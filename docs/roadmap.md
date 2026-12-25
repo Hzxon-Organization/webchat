@@ -449,25 +449,6 @@ Scope: `permission` stops waiting on `turn.ended`, as `question` does, and answe
 Done when tests show that an open permission request gets `cancelled` after Stop and after an answer
 that came meanwhile, and that the turn with that answer ends without waiting out a limit.
 
-### K-173: An account the server adds to a group or a team gets the next key
-
-Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-277).
-
-Why: a group's member list comes from the server unsigned, and so does a team's. Someone who can
-write to the database adds an account to a group, or to a team and its channels, and sets
-`needs_new_key`. The next check-in of a member's page wraps a new key for everyone listed, with the
-older keys linked inside, so the account reads the history and every later message. It shows in the
-member list, and nothing else tells anyone (R-017). D-020 and docs/security.md list this.
-
-Scope: the two parts of K-134 that #729 left out. Make a new key on `needsNewKey` only when someone
-this device saw is gone from the list. That needs the members each device saw per chat, kept across
-reloads, and a chat stays unsendable when no remaining member's device saw the leaver, so decide
-first whether that cost is acceptable. Show a line in the chat when its key changes, naming who made
-it. A copy names only who wrapped it, which for someone added later is whoever added them.
-
-Done when a test shows that a group with a member the server added gets no new key from a page while
-nobody left, that a real leave still gets one, and a chat shows who made its newest key.
-
 ### K-174: Ending a session does not reach a Codex that is still starting
 
 Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
@@ -785,6 +766,54 @@ Scope: that step. It also fails when a heading of `docs/roadmap.md` and a row of
 `docs/roadmap-done.md` share an id, or when two rows do.
 
 Done when a run of the step fails for an id that is both an entry and a row, and passes on main.
+
+### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
+
+Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
+
+Why: D-285 stops a page from making a new key when the server asks for one and nobody left. Two
+other paths in `ensureChatKey` still make a key for every listed member when someone sends. A chat
+with no key gets its first one (D-019). A chat whose key names no chat gets a new one, with the old
+key linked inside (D-112). So someone who can write to the database adds an account to a group, or
+to a team and its channels, and clears `key_id`. The next send gives that account the key to every
+later message, though not to the history. In a chat that still has a key from before D-111, adding
+the account is enough, and it reads the history too.
+
+Scope: `ensureChatKey` and `noteMembers` in the page. Such a group or channel shows its members and
+the button of D-285 instead, and a direct chat goes on as now. A device that once held a key for a
+chat could also refuse to take that chat as one with no key.
+
+Done when a test shows that a page makes no key by itself in either case for a group with a member
+the server added, that the button makes one, and that a direct chat still gets its key on a send.
+
+### K-201: A leave that the server fakes still gets an added account the next key
+
+Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
+
+Why: a page makes a chat's next key by itself when someone it last saw there is gone, and only the
+server says who is gone. Someone who can write to the database adds an account to a group, or to a
+team and its channels, takes any member out and sets `needs_new_key`. The page then makes the key
+for everyone listed, with the older keys linked inside and no click, so the account reads the
+history. Known, from a test of the page's code: it works in a group and in a channel, in one update
+or in two, and the member taken out can be a second account the server added. The member list and
+the line of D-285 show it, once it is done. Only reasoned: a real leave does the same for an account
+the server added before it. Asking whenever the list holds someone new to this device would stop the
+one update, not the two, since the page takes the first for a real add.
+
+Scope: `noteMembers` in the page, and what a page can check about an add or a leave. The owner
+chooses first:
+
+- Keep D-285 as it is, and drop this entry with that reason.
+- Ask with the button of D-285 when the list holds someone this device has no proof of, such as a
+  message they signed under the chat's key. More real leaves then wait for a click.
+- Have the page of whoever adds, removes or leaves sign it, and count only signed changes. Real
+  leaves then need no click, but it is a new signed record, chats from before have none, and it must
+  cover a deleted account and the agents that leave with their owner.
+
+Done when the owner has chosen and, unless they keep D-285, a test shows that a group and a channel
+get no new key from a page by itself for an account the server added, when the server also takes out
+a member or another account it added, in one update or two, and that a real leave still ends with a
+key for exactly those who stay.
 
 ## Open questions
 

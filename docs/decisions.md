@@ -257,7 +257,7 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511 and #729.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729 and #759.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
@@ -267,9 +267,10 @@ step batches (R-072); mutes (D-126); a message's size band (D-059); pull request
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
-(D-123). It supplies the member list of a group and of a team, and it can ask for a new key, so an
-account it adds there gets the next key and through its links the history; a device refuses a direct
-chat or a channel whose list is not its people's (D-277, K-173). Leavers keep their keys (D-044).
+(D-123). It supplies the member list of a group and of a team, so an account it adds there gets the
+next key, and through its links the history, once someone leaves or a member makes that key by hand
+(D-285); a device refuses a direct chat or a channel whose list is not its people's (D-277). Leavers
+keep their keys (D-044).
 A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
 
 Cost: a feature that shows the server something new must add it here and to docs/security.md.
@@ -573,7 +574,7 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too.
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759: only a page that saw the leaver makes the key (D-285).
 
 An agent is in a team or group only while its owner is. When someone leaves or is removed, their
 agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
@@ -582,7 +583,7 @@ readable, for later joiners too (D-026, D-043). A page or agent never encrypts w
 (K-43). On removal, the owner's browser makes each channel's or the group's new key in the removing
 request; under the lock, the server checks that it names the current key and is wrapped for exactly
 who stays. On leaving, the server refuses messages with `409 needs_new_key`. The first member's
-browser to check in or send makes the key; others get `409 stale_key` and take it. The leaver's copy
+browser that saw them and checks in or sends makes the key; others get `409 stale_key` and take it. The leaver's copy
 of the old key opens without D-015's check.
 
 Cost: anyone with the current key reads the whole history. After a leave nobody sends until a
@@ -4098,9 +4099,7 @@ database writer who added an account to a direct chat and set the flag got the n
 other person's page, with the older keys linked inside, and an agent sealed its output with that
 account's key. Cost: such a chat is unreadable until its list is right again, and what a page opened
 meanwhile until it reloads. So is a channel whose team one check-in read across a change, until the
-next. A group has no second list, so an account added to a group, or to a team and its channels,
-still gets the next key. Instead of: a new key only when this device saw someone leave, which needs
-a list kept per device and leaves a chat unsendable when no device left saw the leaver (K-173).
+next. A group has no second list, and a team's comes from the server too: D-285 covers those.
 
 ### D-278: Markdown and `diff` take time in proportion to the text
 
@@ -4187,3 +4186,18 @@ the service worker opened any address. The pair moves because a new one breaks e
 Cost: a dump no longer restores the keys, so the owner keeps a copy of the file, and dumps from
 before still hold them. Anyone can write a page on github.com. Instead of: the pair encrypted in the
 database, which needs a secret in the same file anyway.
+
+### D-285: A page makes a new key by itself only when it remembers who left
+
+Status: Accepted 2026-12-25 in #759. Fixes K-173. It adds to D-044 and D-277.
+
+Each device keeps the members of every chat, as it last saw them with no new key due. When the
+server asks for a new key and one of them is gone, the page makes it (D-044). When nobody is, it
+makes none, and the chat shows its members and a button, so a member decides. Where a chat's key
+changed, a line says whose copy this device holds: the maker's, or for someone added later that of
+whoever added them. Why: a database writer who added an account to a group or a team and set
+`needs_new_key` got the next key from any page, with the older keys linked inside. Cost: a chat
+waits for a click when no device that saw the leaver is left. A database writer can still take a
+member out, one it added before too, and the key then goes to everyone listed, without a click
+(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
+leaves a chat stuck for good.

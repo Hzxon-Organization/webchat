@@ -67,7 +67,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { ensureChatKey, loadChat, loadFirst, loadRest, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
+const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
 const { actions, store } = await import(clientStore);
@@ -628,15 +628,53 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     });
   }
 
+  const everyone = [ME, AGENT, MALLORY];
   for (const kind of ['group', 'channel'] as const) {
+    test(`a ${kind} gets no new key from the page for a member the server added while nobody left (K-173)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      changes = scene(kind, everyone, { needsNewKey: true }, everyone);
+      void syncNow();
+      await until(() => store.get().conversations[CHAT].needsNewKey || keysPut.length);
+      await ensureChatKey(CHAT).catch(noop);
+      assert.equal(await readsThrough(mallory), null);
+    });
+
+    test(`a ${kind} gets no new key from a page that never saw it without that member (K-173)`, async () => {
+      changes = scene(kind, everyone, { needsNewKey: true }, everyone);
+      await openTab();
+      await ensureChatKey(CHAT).catch(noop);
+      assert.equal(await readsThrough(mallory), null);
+    });
+
     test(`a ${kind} that someone really left still gets a new key, for exactly those who stay`, async () => {
-      changes = scene(kind, [ME, AGENT, MALLORY], {}, [ME, AGENT, MALLORY]);
+      changes = scene(kind, everyone, {}, everyone);
       await openTab();
       changes = scene(kind, [ME, AGENT], { needsNewKey: true });
       void syncNow();
       await until(() => keysPut.length);
       assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
       assert.equal(await readsThrough({ id: AGENT, identity: agent }), 'Secret 1');
+    });
+
+    test(`a ${kind} that someone left while the page was closed gets one too, also when the first try failed (K-173)`, async () => {
+      changes = scene(kind, everyone, {}, everyone);
+      await openTab();
+      changes = scene(kind, [ME, AGENT], { needsNewKey: true });
+      for (const tries of [1, 2]) {
+        disk.delete('start');
+        await openTab();
+        await until(() => keysPut.length === tries);
+      }
+    });
+
+    test(`the members of a ${kind} that no page makes a key for get one when someone asks for it (K-173)`, async () => {
+      changes = scene(kind, [ME, AGENT], { needsNewKey: true });
+      await openTab();
+      await assert.rejects(ensureChatKey(CHAT), /needs a new key first/);
+      assert.deepEqual([keysPut, store.get().conversations[CHAT].nobodyLeft], [[], true]);
+      await makeNewKey(CHAT).catch(noop);
+      assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
     });
   }
 });
