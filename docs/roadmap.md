@@ -82,24 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-140: A leaked database lets anyone push notifications that open any page
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: without `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, `server/push.ts` keeps the pair in
-`webchat.meta`, and `deploy/setup.sh` sets only `VAPID_SUBJECT`. A database dump then holds the
-private key and every subscription's endpoint and keys, which is all it takes to push to every
-device. The service worker shows any title and body, and opens `payload.url` on a click with no
-check (`client/src/sw.ts`). A leaked backup becomes an urgent "sign in again" alert that opens a
-look-alike page.
-
-Scope: the service worker opens only this origin or `https://github.com/`. Setup moves the VAPID
-pair into the environment file and keeps the keys the server already has, since new keys break every
-subscription.
-
-Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
-keys live.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -761,6 +743,35 @@ database can also change the stored public key, so this stops a changed flag, no
 
 Done when a test shows that a signed message changed to urgent in the database rings neither Web
 Push nor Bark, and one its sender marked urgent still rings.
+
+### K-191: A leaked database lets anyone alert a Bark phone, with any link
+
+Status: Idea. Found on 2026-12-25 from the code, while fixing K-140 (#745).
+
+Why: `webchat.bark_devices` keeps each phone's APNs token as it is, and the key that signs a push to
+the Bark app is public, since Bark publishes it (docs/hosting.md). So a copy of the database is all
+it takes to send those phones an alert with any text and any link, also a critical one that rings
+through silent mode. K-140 closed this for Web Push only: Bark opens the link itself, and no code of
+ours can refuse it.
+
+Scope: encrypt the device tokens under a key from the settings, as D-033 does for GitHub tokens, and
+convert the rows there are. A restored database then needs the same settings.
+
+Done when a test finds no phone's token in the database, and a linked phone still gets its alerts.
+
+### K-192: A leaked database holds the invite code and the key that signs file addresses
+
+Status: Idea. Found on 2026-12-25 while fixing K-140 (#745): after setup moved the push keys, a
+local server's `webchat.meta` still held `invite_code` and `files_secret`.
+
+Why: `server/app.ts` keeps both there. With the code, anyone can sign up and see everyone's name and
+online status (D-002). With the secret, anyone can sign a download address for each file id in the
+dump and fetch the file. It stays unreadable without its chat's key (D-123).
+
+Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it moves the push keys
+(D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
+
+Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
 
 ## Open questions
 

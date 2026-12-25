@@ -140,5 +140,25 @@ rm -f $app/failed
 /usr/local/sbin/webchat-deploy
 systemctl enable webchat
 systemctl restart webchat
+
+# The server keeps the push keys it makes in the database, where every dump would copy them (D-284).
+served_key() {
+  config=$(curl -fsS -m 5 --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/api/config) &&
+    echo "$config" | sed 's/.*"vapidPublicKey":"\([^"]*\)".*/\1/'
+}
+meta() { runuser -u webchat -- psql -qtA -d webchat -c "$1 FROM webchat.meta WHERE key = 'vapid_keys'"; }
+served=$(served_key)
+public=$(meta "SELECT value::json->>'publicKey'")
+private=$(meta "SELECT value::json->>'privateKey'")
+if [ -n "$private" ]; then
+  [ "$public" != "$served" ] || printf '\nVAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\n' "$public" "$private" >>/etc/webchat.env
+  meta DELETE
+  systemctl restart webchat
+  now=$(served_key)
+  if [ "$now" != "$served" ]; then
+    echo "The server ignores the VAPID lines at the end of /etc/webchat.env. Fix that file, then: sudo systemctl restart webchat" >&2
+    exit 1
+  fi
+fi
 systemctl enable --now webchat-deploy.timer
 echo "WebChat runs at https://$host"

@@ -7,8 +7,9 @@ type Listener = (event: unknown) => void;
 const listeners = new Map<string, Listener>();
 const NEW_ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/new';
 const pages = [0, 1].map(() => ({ received: [] as WorkerToPageMessage[] }));
+const opened: string[] = [];
 const posts: { url: string; body: unknown }[] = [];
-type Shown = { tag: string; body: string; requireInteraction: boolean };
+type Shown = { tag: string; body: string; requireInteraction: boolean; data: unknown };
 const notifications: (Shown & { closed: boolean; close(): void })[] = [];
 
 const saved = new Map<string, Map<string, string>>();
@@ -38,11 +39,13 @@ Object.assign(globalThis, {
     },
   },
   self: {
+    location: { origin: 'https://chat.test' },
     skipWaiting: async () => {},
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     clients: {
       claim: async () => {},
-      matchAll: async () => pages.map((page) => ({ postMessage: (m: WorkerToPageMessage) => page.received.push(m) })),
+      matchAll: async () => pages.map((page) => ({ url: 'https://chat.test/', focus: async () => opened.push('the open tab'), postMessage: (m: WorkerToPageMessage) => page.received.push(m) })),
+      openWindow: async (url: string) => opened.push(url),
     },
     registration: {
       pushManager: {
@@ -52,8 +55,8 @@ Object.assign(globalThis, {
         }),
       },
       getNotifications: async ({ tag }: { tag: string }) => notifications.filter((n) => n.tag === tag && !n.closed),
-      showNotification: async (_title: string, { tag, body, requireInteraction }: Shown) => {
-        notifications.push({ tag, body, requireInteraction, closed: false, close() { this.closed = true; } });
+      showNotification: async (_title: string, { tag, body, requireInteraction, data }: Shown) => {
+        notifications.push({ tag, body, requireInteraction, data, closed: false, close() { this.closed = true; } });
       },
     },
   },
@@ -145,6 +148,24 @@ describe('The service worker in client/src/sw.ts', () => {
     const { tag, body, requireInteraction } = notifications.at(-1)!;
     assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-8', body: 'New encrypted message', requireInteraction: false });
   });
+
+  const click = async (url: string) => {
+    await receive({ ...urgentPush, kind: 'github', urgent: false, conversationId: null, messageId: null, url });
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.get('notificationclick')!({ notification: notifications.at(-1), waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    return opened.splice(0);
+  };
+
+  test('a click opens a page of WebChat or of GitHub (K-140)', async () => {
+    for (const url of ['https://github.com/acme/app/pull/7', 'https://chat.test/?chat=7']) assert.deepEqual(await click(url), [url]);
+  });
+
+  for (const url of ['https://evil.test/sign-in', 'https://github.com.evil.test/', 'https://github.com@evil.test/', '//evil.test/', 'http://github.com/']) {
+    test(`a click never opens ${url}, and shows WebChat instead (K-140)`, async () => {
+      assert.deepEqual(await click(url), ['the open tab']);
+    });
+  }
 });
 
 describe("The page's own files in the service worker (D-273)", () => {

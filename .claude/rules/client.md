@@ -112,6 +112,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every API request names the account its tab shows in `x-webchat-user`; on `409 account_changed` the tab reloads (D-008).
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
+- A click on a notification opens only an address in `OPENABLE` of `client/src/sw.ts`, since whoever can push chooses the address (D-284).
 - The service worker answers only `/` and `/assets/`, never the API: `vite.sw.config.ts` lists the files, so it builds after the client. The reload in `build.ts` drops saved files that hold the page now shown, or it would load that page forever (D-273).
 - A launch shows the saved chat list before the server answers. Until `begun` resolves, the store may be old: whatever deletes, counts as read or needs the network waits for it (D-273).
 - Save the chat list and a chat's page as the server sent them, never opened, and only through `keystore`, which checks the account in the same transaction (D-273).

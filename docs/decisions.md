@@ -4166,3 +4166,17 @@ holds for one call, though Codex offers a session or for good (D-120). Cost: the
 answer to each field, also an optional one, and shows no default. Codex's other two kinds still get
 an error (K-187). Instead of: a card with text fields and links, which waits until a real server
 needs it.
+
+### D-284: The push keys live in the settings, and a notification opens only WebChat or GitHub
+
+Status: Accepted 2026-12-25 in #745, for K-140. It adds to D-003 and D-017.
+
+`deploy/setup.sh` moves the Web Push pair the server made from `webchat.meta` to `/etc/webchat.env`,
+restarts, and fails when the server then serves another key. Without a pair in its settings, the
+server still makes one and keeps it in the database: in development, and until setup runs. A click
+on a notification opens this origin or `https://github.com/`, and shows WebChat for any other
+address. Why: a dump held the private key beside every subscription, which is all a push takes, and
+the service worker opened any address. The pair moves because a new one breaks every subscription.
+Cost: a dump no longer restores the keys, so the owner keeps a copy of the file, and dumps from
+before still hold them. Anyone can write a page on github.com. Instead of: the pair encrypted in the
+database, which needs a secret in the same file anyway.

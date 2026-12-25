@@ -23,6 +23,7 @@ paths:
   - "test/chat.test.ts"
   - "test/claim.test.ts"
   - "test/compress.test.ts"
+  - "test/deploy.test.ts"
   - "test/ignoreBuild.test.ts"
   - "test/oneAgentTest.test.ts"
   - "test/overlap.test.ts"
@@ -61,6 +62,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `npm run build:agent` needs Node from nodejs.org: Homebrew's has single executables disabled. On macOS the file is signed ad hoc, or the system kills it (D-155).
 - A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/` or `agent/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
 - A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: the deploy service runs the copy of `deploy.sh` it installed (D-003).
+- `test/deploy.test.ts` runs the real `deploy/setup.sh`. A command you add there that needs root or changes the machine needs a stand-in in `COMMANDS`, or the test runs it on the laptop (D-284).
 - The server deploys the newest push to main whose `ci` run passed, which it asks GitHub for (D-211): a new job in `ci.yml` that can fail on main blocks every deploy.
 - `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
 - `allowScripts` in `package.json` keeps denying esbuild and fsevents install scripts (D-013).

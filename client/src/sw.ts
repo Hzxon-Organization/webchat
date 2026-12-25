@@ -164,6 +164,8 @@ self.addEventListener('push', (event) => {
   );
 });
 
+const OPENABLE = [`${location.origin}/`, 'https://github.com/'];
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data as { conversationId?: number | null; url?: string } | null;
@@ -171,8 +173,9 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     (async () => {
-      if (data?.url) {
-        await self.clients.openWindow(data.url);
+      const url = data?.url && new URL(data.url, location.origin).href;
+      if (url && OPENABLE.some((start) => url.startsWith(start))) {
+        await self.clients.openWindow(url);
         return;
       }
       const clients = await windowClients();

@@ -19,7 +19,8 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
 1. Copy `deploy/setup.sh` and `deploy/deploy.sh` into one folder on the server.
 2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
    out the push subscriptions when the address changes. Setup restores it before the first start
-   and points Bark links at the new address.
+   and points Bark links at the new address. When the address stays, first copy the old server's
+   `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file.
 
    ```bash
    pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
@@ -53,10 +54,19 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
    URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
 
-The first start generates the invite code and the Web Push keys and keeps them in the database. The
-server log prints the invite code. Share the address and the code, or a link that fills it in:
-`https://webchat.<tailnet>.ts.net/?invite=YOUR_CODE`. Never change the Web Push keys later: that
-breaks every push subscription.
+The first start generates the invite code and keeps it in the database. The server log prints it.
+Share the address and the code, or a link that fills it in:
+`https://webchat.<tailnet>.ts.net/?invite=YOUR_CODE`.
+
+The Web Push keys are `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `/etc/webchat.env`. The server
+makes them on its first start, and setup moves them there from the database, so that a leaked dump
+cannot push to anyone's browser (D-284). Never change them: that breaks every push subscription. The
+nightly dumps do not hold them, so keep a copy of `/etc/webchat.env` in a safe place, apart from the
+dumps.
+
+A server set up before #745 has its keys in the database until you copy the two scripts again and
+run `setup.sh`. The keys stay the same. Dumps from before then still hold the private key. The
+nightly ones are overwritten within a week. Delete other copies and snapshots yourself.
 
 Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `.p8` APNs key that
 [Bark's documentation](https://github.com/Finb/Bark/blob/master/docs/en-us/cert.md) publishes.
