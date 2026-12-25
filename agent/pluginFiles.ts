@@ -2,6 +2,7 @@ import { readFileSync, unlinkSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { repoHome } from './keep.ts';
 
 export const markOf = (dataDir: string, repo: string) => path.join(repoHome(dataDir, repo), 'connected');
@@ -22,8 +23,16 @@ export function writeState(file: string, text: string) {
   const write = (writes.get(file) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {
-      await fs.writeFile(`${file}.tmp`, text, { flush: true });
-      await fs.rename(`${file}.tmp`, file);
+      await fs.writeFile(`${file}.tmp`, text, { flush: true, mode: 0o600 });
+      for (let tries = 1; ; tries++) {
+        try {
+          return await fs.rename(`${file}.tmp`, file);
+        } catch (error) {
+          // Windows refuses to replace a file while another program, such as a virus scanner, has it open.
+          if (tries === 10 || !['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!)) throw error;
+          await sleep(100);
+        }
+      }
     });
   writes.set(file, write);
   return write;
