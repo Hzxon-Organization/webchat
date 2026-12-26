@@ -2,15 +2,19 @@ import { local } from './fakeBrowser.ts';
 import { rows } from './fakeDisk.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import { registerHooks } from 'node:module';
 import type { AddressInfo } from 'node:net';
-import { after, before, beforeEach, describe, test } from 'node:test';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, beforeEach, describe, test, type TestContext } from 'node:test';
 import { BroadcastChannel } from 'node:worker_threads';
 import * as React from 'react';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { createTestApp } from './database.ts';
+import { holdNextSeal } from './holdNextSeal.ts';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -40,7 +44,13 @@ const registration = { pushManager };
 Object.assign((globalThis as unknown as { document: object }).document, { getElementById: () => null });
 Object.assign(navigator, { sendBeacon: () => true, serviceWorker: Object.assign(new EventTarget(), { register: async () => registration, getRegistration: async () => registration, ready: registration }) });
 let reloads = 0;
-Object.assign(globalThis, { React, BroadcastChannel, location: { search: '', pathname: '/', reload: () => reloads++ }, PushManager: noop, Notification: { permission: 'granted' } });
+let device = 1;
+class ChannelHere extends BroadcastChannel {
+  constructor(name: string) {
+    super(`${name}:${device}`);
+  }
+}
+Object.assign(globalThis, { React, BroadcastChannel: ChannelHere, location: { search: '', pathname: '/', reload: () => (reloads++, 'reloaded') }, PushManager: noop, Notification: { permission: 'granted' } });
 
 let again: (() => void) | undefined;
 const { setTimeout } = globalThis;
@@ -89,21 +99,22 @@ let opened = 0;
 async function openTab() {
   const name = ++opened;
   const load = (file: string) => import(`../client/src/${file}?tab=${name}`);
-  const [{ begin }, { api }, core, { createProject }, account, { store }] = await Promise.all(
-    ['App.tsx', 'api.ts', 'chat/core.ts', 'chat/members.ts', 'e2ee/account.ts', 'store.ts'].map(load),
+  const [{ begin }, { api }, core, { createProject }, account, { store }, { createBoard }] = await Promise.all(
+    ['App.tsx', 'api.ts', 'chat/core.ts', 'chat/members.ts', 'e2ee/account.ts', 'store.ts', 'docs.ts'].map(load),
   );
   let form = false;
   const start = async (): Promise<string> => {
     form = false;
     try {
       const result = await begin(() => (form = true));
+      if (result === 'reloaded') return Object.assign(tab, await openTab()).launch();
       return form ? 'sign-in form' : result.status === 'locked' ? `unlock ${result.me.username}` : result.status;
     } catch (error) {
       return (error as Error).message;
     }
   };
   const tab = {
-    ...core, createProject, store, account, start,
+    ...core, createProject, createBoard, store, account, start,
     form: () => form,
     launch: () => (api.bootstrapEarly(), start()),
     signIn: async (username: string) => (await account.signIn(username, PASSWORD), start()),
@@ -116,6 +127,7 @@ async function openTab() {
 const PASSWORD = 'correct horse battery';
 let app: WebChatApp;
 let server: http.Server;
+const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-files-'));
 
 const session = async () => {
   const res = await send('/api/bootstrap');
@@ -133,14 +145,16 @@ async function register(username: string) {
 }
 
 before(async () => {
-  const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
+  const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', FILES_DIR: filesDir, FILES_SECRET: 'signs file addresses' });
   app = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
   server = http.createServer(app.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  await register('bob');
-  cookies.clear();
-  rows.clear();
+  for (const username of ['bob', 'dora']) {
+    await register(username);
+    cookies.clear();
+    rows.clear();
+  }
   await (await register('alice')).createProject('Team', []);
   await quiet();
 });
@@ -148,6 +162,7 @@ after(async () => {
   server.closeAllConnections();
   server.close();
   await app.close();
+  fs.rmSync(filesDir, { recursive: true, force: true });
 });
 beforeEach(async () => {
   for (const tab of tabs.splice(0)) await tab.close();
@@ -176,8 +191,30 @@ const SIGN_OUT = 'POST /api/auth/logout, which outlives the page';
 
 const launchAnother = async () => {
   const tab = await openTab();
-  return { ...tab, shows: await tab.launch() };
+  return Object.assign(tab, { shows: await tab.launch() });
 };
+
+async function elsewhere<T>(username: string, work: (tab: Awaited<ReturnType<typeof openTab>>) => Promise<T>) {
+  const maps: Array<Map<string, unknown>> = [rows, local, cookies];
+  const kept = maps.map((map) => [...map]);
+  const subscribed = subscription;
+  for (const map of maps) map.clear();
+  device++;
+  const tab = await openTab();
+  await tab.launch();
+  await tab.signIn(username);
+  await quiet();
+  const result = await work(tab);
+  await tab.close();
+  await quiet();
+  maps.forEach((map, i) => {
+    map.clear();
+    for (const [key, value] of kept[i]!) map.set(key, value);
+  });
+  device--;
+  subscription = subscribed;
+  return result;
+}
 
 const UNHEARD = [
   ['no network', 'gone', 'Cannot reach the server. Check your connection.'],
@@ -331,24 +368,7 @@ describe('Every other end of a session works as before (K-317)', () => {
 });
 
 describe('A session that ends while chat keys are being opened (K-317)', () => {
-  async function bobAdds(userId: number) {
-    const maps: Array<Map<string, unknown>> = [rows, local, cookies];
-    const kept = maps.map((map) => [...map]);
-    const subscribed = subscription;
-    for (const map of maps) map.clear();
-    const bob = await openTab();
-    await bob.launch();
-    await bob.signIn('bob');
-    await quiet();
-    await bob.startGroupChat('Group', [userId]);
-    await bob.close();
-    await quiet();
-    maps.forEach((map, i) => {
-      map.clear();
-      for (const [key, value] of kept[i]!) map.set(key, value);
-    });
-    subscription = subscribed;
-  }
+  const bobAdds = (userId: number) => elsewhere('bob', (bob) => bob.startGroupChat('Group', [userId]));
 
   for (const [name, end] of [['a sign-out', 'signOut'], ['an expired session', 'sessionExpired']] as const) {
     for (const work of ['decrypt', 'digest'] as const) {
@@ -372,4 +392,198 @@ describe('A session that ends while chat keys are being opened (K-317)', () => {
       });
     }
   }
+});
+
+describe('A page serves one account (K-323)', () => {
+  type Tab = Awaited<ReturnType<typeof openTab>>;
+  const idOf = (tab: Tab, username: string): number => (Object.values(tab.store.get().users) as Array<{ id: number; username: string }>).find((u) => u.username === username)!.id;
+  const authors = async (table: 'messages' | 'doc_revisions') =>
+    (await app.sql.query<{ username: string }>(`SELECT u.username FROM webchat.${table} t JOIN webchat.users u ON u.id = t.${table === 'messages' ? 'sender_id' : 'author_id'} ORDER BY t.id`)).map((row) => row.username);
+  const doraReads = (chat: number) =>
+    elsewhere('dora', async (tab) => {
+      await tab.loadChat(chat);
+      const { messages, reactions } = tab.store.get();
+      const texts = messages[chat].map((m: { senderId: number; text: string }) => `${m.senderId === idOf(tab, 'alice') ? 'alice' : 'someone else'}: ${m.text}`);
+      return reactions[chat] ? [...texts, 'a reaction'] : texts;
+    });
+
+  function holdAnswer(t: TestContext, method: string, ending: string, answer?: Response) {
+    const { fetch } = globalThis;
+    let go!: () => void;
+    let reach!: () => void;
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    let holding = true;
+    t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+      if (!holding || args[1]?.method !== method || !new URL(String(args[0]), base).pathname.endsWith(ending)) return fetch(...args);
+      holding = false;
+      const got = answer ?? (await fetch(...args));
+      reach();
+      await held;
+      return got;
+    });
+    return { reached, on: go };
+  }
+
+  async function signOutDuring(tab: Tab, { reached, on }: ReturnType<typeof holdNextSeal>, work: Promise<unknown>, next = 'bob') {
+    await reached;
+    await tab.signOut();
+    assert.equal(await tab.signIn(next), 'ready');
+    on();
+    await work;
+    await quiet();
+  }
+
+  async function together() {
+    const alice = await openTab();
+    await alice.launch();
+    await alice.signIn('alice');
+    const [bob, dora] = [idOf(alice, 'bob'), idOf(alice, 'dora')];
+    const chat: number = await alice.startGroupChat('Together', [bob, dora]);
+    const apart: number = await alice.startGroupChat('Without bob', [dora]);
+    const channel: number = await alice.createProject('Shared', [bob, dora]);
+    const team: number = alice.store.get().conversations[channel].projectId;
+    await quiet();
+    await app.sql.query('DELETE FROM webchat.messages');
+    return { alice, chat, apart, team };
+  }
+
+  const file = { blob: new Blob(['A plan']), file: { name: 'plan.txt', type: 'text/plain', size: 6 } };
+
+  for (const next of ['bob', 'alice']) {
+    test(`after a sign-out, what still waited to be sent is not sent when ${next} signs in on that page`, async (t) => {
+      const { alice, chat } = await together();
+      const hold = holdAnswer(t, 'POST', '/messages');
+      const sends = [alice.sendMessage(chat, 'First', false), alice.sendMessage(chat, 'Second', false), alice.sendFile(chat, file, false, null)];
+      await signOutDuring(alice, hold, Promise.all(sends), next);
+      assert.deepEqual([await authors('messages'), alice.store.get().pending, alice.store.get().toasts], [['alice'], {}, []]);
+      assert.equal(onDevice().some((key) => key.startsWith('unsent:')), false);
+      assert.deepEqual(await doraReads(chat), ['alice: First']);
+    });
+  }
+
+  test('a send that the server refuses late tells the next account nothing', async (t) => {
+    const { alice, chat } = await together();
+    const hold = holdAnswer(t, 'POST', '/messages', Response.json({ error: 'Try again.' }, { status: 503 }));
+    await signOutDuring(alice, hold, alice.sendMessage(chat, 'First', false));
+    assert.deepEqual([alice.store.get().pending, alice.store.get().toasts], [{}, []]);
+  });
+
+  test('a file that was uploading is not sent by the next account', async (t) => {
+    const { alice, chat } = await together();
+    const hold = holdAnswer(t, 'PUT', '/data');
+    await signOutDuring(alice, hold, alice.sendFile(chat, file, false, null));
+    assert.deepEqual(await authors('messages'), []);
+  });
+
+  for (const during of ['its seal', 'its second try under a new key'] as const) {
+    test(`a reaction that was at ${during} is not sent by the next account`, async (t) => {
+      const { alice, chat } = await together();
+      await alice.sendMessage(chat, 'Look', false);
+      const [message] = alice.store.get().messages[chat];
+      if (during !== 'its seal') await elsewhere('dora', (tab) => tab.makeNewKey(chat));
+      const hold = during === 'its seal' ? holdNextSeal(t) : holdAnswer(t, 'POST', '/messages');
+      await signOutDuring(alice, hold, alice.react(message, '👍'));
+      assert.deepEqual([await authors('messages'), await doraReads(chat)], [['alice'], ['alice: Look']]);
+    });
+  }
+
+  test('a doc that was being made is not made by the next account', async (t) => {
+    const { alice, team } = await together();
+    const hold = holdAnswer(t, 'GET', '/bootstrap');
+    await signOutDuring(alice, hold, alice.createBoard(team, 'roadmap').catch(noop));
+    assert.deepEqual(await authors('doc_revisions'), []);
+  });
+
+  test("a new chat key goes to no other account's device or page", async (t) => {
+    const { alice, apart } = await together();
+    const hold = holdAnswer(t, 'PUT', '/key');
+    await signOutDuring(alice, hold, alice.makeNewKey(apart).catch(noop));
+    assert.deepEqual([alice.store.get().conversations[apart], onDevice().filter((key) => key.startsWith(`chat:${apart}:`))], [undefined, []]);
+  });
+
+  test('a chat keeps a key that everyone can open, when the page that made the next one was signed out', async (t) => {
+    const { alice, chat } = await together();
+    const hold = holdNextSeal(t);
+    await signOutDuring(alice, hold, alice.makeNewKey(chat).catch(noop));
+    await elsewhere('dora', (tab) => tab.sendMessage(chat, 'Still works', false));
+    assert.deepEqual(await authors('messages'), ['dora']);
+  });
+
+  for (const [name, status] of [['brings changes', 200], ['says that the session ended', 401]] as const) {
+    test(`a check-in answer that ${name} does not reach the next account`, async (t) => {
+      const { alice, apart } = await together();
+      await elsewhere('dora', (tab) => tab.sendMessage(apart, 'For alice', false));
+      const hold = holdAnswer(t, 'POST', '/sync', status === 401 ? Response.json({ error: 'Sign in first.' }, { status }) : undefined);
+      await signOutDuring(alice, hold, alice.syncNow());
+      const members = rows.get('group-members') as Record<number, number[]>;
+      assert.deepEqual([alice.form(), alice.store.get().me?.username, onDevice().includes('identity'), members[apart] ?? []], [false, 'bob', true, []]);
+    });
+  }
+
+  test('a second tab saves nothing after a sign-out, and its reload asks nothing', async (t) => {
+    const asks = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      (globalThis as unknown as EventTarget).dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const { alice, chat } = await together();
+    const second = await launchAnother();
+    await until(() => second.store.get().conversations[chat]);
+    const { reached, on } = holdAnswer(t, 'POST', '/messages');
+    const send = second.sendMessage(chat, 'On its way', false);
+    await reached;
+    assert.equal(asks(), true);
+    reloads = 0;
+    await alice.signOut();
+    await until(() => reloads > 0);
+    assert.equal(asks(), false);
+    second.saveDraft(chat, 'Typed late');
+    void second.sendMessage(chat, 'Sent late', false);
+    await quiet();
+    assert.deepEqual(onDevice().filter((key) => /^(draft|unsent):/.test(key)), []);
+    on();
+    await send;
+    assert.deepEqual(await authors('messages'), ['alice']);
+  });
+
+  test('messages in a row, a retry, a send while the page starts and a second tab work as before', async (t) => {
+    const { alice, chat } = await together();
+    await Promise.all(['One', 'Two', 'Three'].map((text) => alice.sendMessage(chat, text, false)));
+    cut = (path) => (path.endsWith('/messages') ? 'gone' : undefined);
+    await alice.sendMessage(chat, 'Four', false);
+    const failed = alice.store.get().messages[chat].at(-1);
+    assert.deepEqual([alice.store.get().pending[failed.clientId], onDevice().includes(`unsent:${failed.clientId}`)], ['failed', true]);
+    cut = noop;
+    alice.retryMessage(failed);
+    await until(() => !onDevice().some((key) => key.startsWith('unsent:')));
+
+    const { reached, on } = holdAnswer(t, 'GET', '/bootstrap');
+    const second = await launchAnother();
+    await reached;
+    const [savedChat] = Object.keys(second.store.get().conversations).map(Number);
+    await second.sendMessage(savedChat, 'While it starts', false);
+    assert.deepEqual(second.store.get().pending, {});
+    on();
+    await until(() => second.store.get().conversations[chat]);
+    await second.sendMessage(chat, 'Five', false);
+    await alice.sendMessage(chat, 'Six', false);
+    assert.deepEqual(await doraReads(chat), ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((text) => `alice: ${text}`));
+    assert.deepEqual(await authors('messages'), Array(7).fill('alice'));
+  });
+
+  test('a first sign-in and an unlock need no reload, and a sign-in after a sign-out takes one', async () => {
+    const tab = await openTab();
+    await tab.launch();
+    const loaded = opened;
+    await tab.signIn('alice');
+    assert.equal(opened, loaded);
+    rows.clear();
+    const locked = await launchAnother();
+    assert.equal(locked.shows, 'unlock alice');
+    await locked.account.unlock({ username: 'alice' }, PASSWORD);
+    assert.deepEqual([await locked.start(), opened], ['ready', loaded + 1]);
+    await locked.signOut();
+    assert.deepEqual([await locked.signIn('bob'), locked.store.get().me.username, opened], ['ready', 'bob', loaded + 2]);
+  });
 });

@@ -92,7 +92,7 @@ beacon can keep pushes away from the phone for up to that long.
 
 ### D-008: Each tab acts only as the account it shows
 
-Status: Accepted 2026-11-01 in b75d690.
+Status: Accepted 2026-11-01 in b75d690. D-350 adds to it.
 
 All tabs of a browser share one session cookie. Every API request names the account its tab shows,
 in the `x-webchat-user` header. The server refuses a mismatch with `409 account_changed`, and the
@@ -682,15 +682,16 @@ maker's access, since no token is left to check it with. The pane names no reque
 
 ### D-051: Drafts and unsent messages stay on the device
 
-Status: Accepted 2026-11-02 in #19.
+Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842).
 
 What someone types in a chat's message box, and every message the server has not confirmed, stay in
 the device's IndexedDB next to the account's keys. A draft comes back when its chat opens again. A
 message that was sending or failed comes back as "Not sent", with a toast that names the chat,
 unless the chat's history shows the server has it. The page never sends it again by itself. "Tap to
 retry" keeps the client id (D-061), and Remove drops the message. A tab with a message still
-sending asks before it closes. Signing out removes them with the keys. A tab holds a Web Lock while
-it keeps unsent messages, and a tab that opens takes over only those of tabs that hold no lock.
+sending asks before it closes, unless its account signed out (D-350). Signing out removes them with
+the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that opens takes over
+only those of tabs that hold no lock.
 
 Cost: drafts and unsent messages sit on the device unencrypted until sent or signed out. A browser
 without Web Locks, such as Safari before 15.4, can show one unsent message in two tabs. A message
@@ -4566,6 +4567,20 @@ saved only while it holds those of their account. Why: the session's cookie is H
 only the server's answer removes it. Cost: nobody signs in in that browser before the server answers,
 until then the session stays open there, and a locked browser gets no pushes until it is unlocked.
 Instead of: a cookie that the page can remove, which any script in the page could read.
+
+### D-350: A page serves one account
+
+Status: Accepted 2026-12-26 in #842, for K-323. It adds to D-008 and D-347, and changes D-051.
+
+A page whose session ended serves no account again. Its requests name nobody, so the server refuses
+them, `request` drops the answers that still come, and the next sign-in reloads the page before the
+account starts. A message that waited is not sent, also when the same account comes back. A tab whose
+account signed out in another tab reloads without the question about a message that is still sending.
+Drafts and unsent messages are saved only while the device holds the keys of their account. Why:
+what a page began belongs to the account that began it, and a reload ends all of it at once. Cost: a
+sign-in after a sign-out in the same tab loads the page once more, 10 ms on a laptop in Chrome 159.
+Instead of: a check wherever work waits, which new code would have to repeat; or a reload at the
+sign-out, which needs the network where no service worker keeps the page.
 
 ### D-351: A device opens and saves a doc only for the chat it belongs to
 
