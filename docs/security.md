@@ -122,11 +122,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   members, and the New channel dialog names them, so check that list. After someone leaves, the new
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
-  Your device makes none while everyone it saw in the chat is still there: it shows who would get
-  the key, and a button (D-285). The button trusts that list, so check it before you click. If they
-  also take a member out, even an account they added before, your device makes the key, and the
-  added account reads the chat and its history (K-201). A line in the chat says that its key changed
-  and who your copy came from, but the member list is only what the server says. A group or a
+  Your device makes one by itself only when it saw someone leave and knows that everyone listed holds
+  the last key: they wrote under it, made your copy of it, or got it from your device (D-285, D-365).
+  Otherwise it shows who would get the key, whom it cannot confirm, and a button. The button trusts
+  that list, so check it before you click. A line in the chat says that its key changed and who your
+  copy came from, but the member list is only what the server says. A group or a
   channel that has no key, or one from before keys named their chat, shows the same list and button,
   and your device sends nothing there before someone makes a key it takes. Your device takes any
   chat's next key only when it follows the last one it took, or when someone it saw there while the

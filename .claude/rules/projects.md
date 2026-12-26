@@ -28,7 +28,7 @@ docs/decisions.md that explains it.
 - Pass the server's answer for a new group, channel or team through `asMade` before anything else reads it. A new direct chat may be one that exists, so `startDirectChat` compares its person instead (D-312).
 - Take a team's chats only through `channelsOf`: a direct chat or a group is never one, whatever team it names (D-312).
 - A new channel's key is wrapped for exactly the current members, by a member; adding people wraps every channel's current key for them, under the project's row lock (D-025).
-- A stale view answers `409 stale_project` or `409 stale_group`; the page reloads and retries once, and shows a second conflict as an error (D-025, D-039, D-043).
+- A stale view answers `409 stale_project` or `409 stale_group`; the page reloads and retries once, and shows a second conflict as an error (D-025, D-039, D-043). What makes keys for a list the user saw, a new channel or a removal, passes that list to `retryIfStale`, which stops when someone new is in it (D-365).
 - The adder wraps its own opened copy of each key; each key links the one it replaced so newcomers read history; their read pointers start at the newest (D-026, D-043).
 - Add at most 20 to a group at once; under the lock the server checks the copies cover exactly those added, the key is current and the adder is a member, for projects too (D-043).
 - A group from before encryption with no key takes members without a key copy; a member's click keys it for everyone (D-043, D-285).

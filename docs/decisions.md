@@ -589,7 +589,7 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759: only a page that saw the leaver makes the key (D-285).
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759 and #857: only a page that saw the leaver and has proof of who stays makes the key (D-285, D-365).
 
 An agent is in a team or group only while its owner is. When someone leaves or is removed, their
 agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
@@ -4222,20 +4222,19 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778, #800 and #805. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805 and #857. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
-When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
-of a group or a channel comes from a member's click: when nobody is gone, when it has no key, when
-its key does not follow the last (D-303) and when its copy names no chat. Until then it shows its
-members and a button. A send makes a direct chat's key, for the two people this device saw in it
-first (D-312). Where a chat's key changed, a line says whose copy this device holds: the maker's, or
-for someone added later that of whoever added them. Why: a database writer who added an account, and
-set `needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a
-click when no device that saw the leaver is left, and each old group and channel does once. A
-database writer can still take a member out, one it added before too, and the key then goes to
-everyone listed (K-201). Instead of: a key only by hand, which stops every chat after each leave; no
-button, which leaves a chat stuck for good.
+When the server asks for a new key, one of them is gone and the device has proof of everyone listed
+(D-365), the page makes it (D-044). Any other key of a group or a channel comes from a member's
+click: also when it has no key, when its key does not follow the last (D-303) and when its copy
+names no chat. Until then it shows its members and a button. A send makes a direct chat's key, for
+the two people this device saw in it first (D-312). Where a chat's key changed, a line says whose
+copy this device holds: the maker's, or for someone added later that of whoever added them. Why: a
+database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
+from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
+old group and channel does once. Instead of: a key only by hand, which stops every chat after each
+leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4643,3 +4642,20 @@ one from after the server's answer. The lists that devices held before this go o
 what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
 after an older database is restored, a doc shows none until it passes the version last read.
 Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-365: A page gives the next key by itself only to people who hold the last one
+
+Status: Accepted 2026-12-26 in #857. Fixes K-201. It adds to D-025, D-039, D-044, D-285 and D-303.
+
+For each key of a group or a channel, a device keeps who it knows to hold it: whoever signed a
+message under it, made this device's copy, or got a copy from this device, which the user picked
+them for or clicked for. The page makes the next key by itself only when that is everyone listed.
+Someone it saw leave never counts again for that key. Otherwise the banner of D-285 names who has no
+proof. A new channel or a removal is tried again after a 409 only when nobody new is listed. Why:
+only the server says who is listed, but it cannot give anyone a key. An older key proves nothing,
+since its holder may have been removed. Cost: a leave waits for a click in each chat where no open
+page has proof of all who stay. That can be a person or an agent who wrote nothing there since its
+last key, and anyone on a new device, after a sign-out or in a chat from before #857. The page that
+made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
+which the server also decides; proof from a team's other channels, whose keys someone removed may
+hold; or signed changes of members, which older chats lack.

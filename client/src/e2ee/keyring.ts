@@ -74,6 +74,7 @@ export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
   refused?: boolean;
   keyByHand?: boolean;
+  unproven?: number[];
   general?: boolean;
 }
 
@@ -106,7 +107,7 @@ const opened = new Map<number, { content: Opened; signed: string }>();
 const held = new Map<number, MessageDTO>();
 const openedDocs = new Map<number, { content: DocContent; signed: string }>();
 const docChats = new Map<string, number>();
-const madeAfter = new WeakMap<CryptoKey, string>();
+const made = new WeakMap<CryptoKey, { after?: string; members: number[] }>();
 
 type SignedMeta = Pick<MessageDTO, 'conversationId' | 'senderId' | 'urgent' | 'kind' | 'clientId'>;
 
@@ -157,6 +158,18 @@ async function learn<K extends keyof SharedRecords>(name: K): Promise<SharedReco
     if (!here[name]) throw error;
   });
   return (here[name] = { ...here[name], ...kept } as SharedRecords[K]);
+}
+
+const holdersOf = ({ id, keyId }: Pick<KeyedConversation, 'id' | 'keyId'>) => `${id}:${keyId}`;
+
+function noteHolders(chat: Pick<KeyedConversation, 'id' | 'keyId'>, ids: number[], holds = true) {
+  const name = holdersOf(chat);
+  const noted = known.holders?.[name];
+  const fresh = ids.filter((id) => noted?.[id] !== false && noted?.[id] !== holds);
+  if (!fresh.length) return;
+  const add = (all: SharedRecords['holders']) => ({ ...all, [name]: { ...all[name], ...Object.fromEntries(fresh.map((id) => [id, holds && all[name]?.[id] !== false])) } });
+  known.holders = add(known.holders ?? {});
+  keystore.changeShared('holders', keys?.self.id, add).catch(() => undefined);
 }
 
 async function saveKeysOf(user: UserDTO, name: 'pins' | 'verified') {
@@ -223,18 +236,27 @@ export const keyring = {
 
   async noteMembers(conversations: ConversationDTO[], projects: ProjectDTO[], keysOf: KeyLookup) {
     const ring = keys!;
-    const groups = await learn('group-members');
+    const [groups] = await Promise.all([learn('group-members'), learn('holders')]);
     const news: typeof groups = {};
     const list = await ring.admit(conversations.map((c) => ({ ...c, refused: c.type === 'direct' && c.id in groups })), projects);
-    const problems = await Promise.all(list.map((c) => ring.take(c, keysOf)));
+    const problems = await Promise.all(
+      list.map(async (c) => {
+        const problem = await ring.take(c, keysOf);
+        if (c.needsNewKey && (await ring.sealingKey(c, keysOf).catch(() => null))) noteHolders(c, [c.myKey!.wrappedBy]);
+        return problem;
+      }),
+    );
     const noted = list.map((c, i) => {
       if (c.type === 'direct' || c.refused) return c;
       const listed = c.members.map((m) => m.userId);
-      const left = groups[c.id]?.some((id) => !listed.includes(id));
+      const left = groups[c.id]?.filter((id) => !listed.includes(id)) ?? [];
+      if (c.needsNewKey) noteHolders(c, left, false);
+      const holders = known.holders?.[holdersOf(c)];
+      const unproven = c.needsNewKey ? listed.filter((id) => id !== ring.self.id && !holders?.[id]) : [];
       const now = c.needsNewKey ? (groups[c.id] ?? []) : listed;
       if (String(now) !== String(groups[c.id])) groups[c.id] = news[c.id] = now;
       const problem = problems[i];
-      return { ...c, keyByHand: !c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left : problem instanceof OldKeyCopyError) };
+      return { ...c, unproven, keyByHand: !c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left.length || unproven.length > 0 : problem instanceof OldKeyCopyError) };
     });
     if (Object.keys(news).length) keystore.changeShared('group-members', ring.self.id, (kept) => ({ ...kept, ...news })).catch(() => undefined);
     return noted;
@@ -266,7 +288,7 @@ export const keyring = {
     );
     const input: ChatKeyInput = { keyId, wrappedKeys };
     const key = await importChatKey(raw);
-    if (last && 'keyId' in last) madeAfter.set(key, last.keyId);
+    made.set(key, { after: last && 'keyId' in last ? last.keyId : undefined, members: type === 'direct' ? [] : members.map((m) => m.id) });
     return { input, key };
   },
 
@@ -282,7 +304,9 @@ export const keyring = {
       throw new EncryptionUnavailableError('This device cannot open one of the channel keys. Reload the page.');
     }
     const { raw } = await openOwnCopy(keys!.self, conversation, keysOf(myKey!.wrappedBy)!.dh);
-    return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId!, id)) })));
+    const copies = await Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId!, id)) })));
+    noteHolders(conversation, recipients.map((r) => r.id));
+    return copies;
   },
 
   async rotateChatKey(
@@ -307,7 +331,10 @@ export const keyring = {
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },
 
-  remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key, madeAfter.get(key)),
+  remember(conversationId: number, keyId: string, key: CryptoKey) {
+    noteHolders({ id: conversationId, keyId }, made.get(key)?.members ?? []);
+    return keys!.remember(conversationId, keyId, key, made.get(key)?.after);
+  },
 
   claim: (chat: ChatIdentity) => keys!.claim(chat),
 
@@ -397,5 +424,8 @@ async function decrypt(message: MessageDTO, envelope: EnvelopeDTO, conversation:
   const { conversationId, senderId, urgent, clientId, kind } = message;
   if (senderId === null) throw new Error('Missing keys.');
   const { key, signKey } = await signedWith(conversation, envelope.kid, senderId, keysOf);
-  return unseal(key, signKey, { conversationId, senderId, urgent, clientId: clientId ?? '', kind }, envelope);
+  const content = await unseal(key, signKey, { conversationId, senderId, urgent, clientId: clientId ?? '', kind }, envelope);
+  const news = conversation.type !== 'direct' && envelope.kid === conversation.keyId && known.holders?.[holdersOf(conversation)]?.[senderId] === undefined;
+  if (news && (await keys?.took(conversation, key).catch(() => false))) noteHolders(conversation, [senderId]);
+  return content;
 }

@@ -16,12 +16,16 @@ export async function createProject(name: string, memberIds: number[]): Promise<
   return adoptConversation(channel);
 }
 
-export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
+const teamIds = (projectId: number) => store.get().projects[projectId]?.memberIds ?? [];
+
+export async function retryIfStale<T>(work: () => Promise<T>, listed: () => number[] = () => []): Promise<T> {
+  const before = listed();
   try {
     return await work();
   } catch (error) {
     if (!(error instanceof ApiError && (error.code === 'stale_project' || error.code === 'stale_group'))) throw error;
     await reloadAll();
+    if (listed().some((id) => !before.includes(id))) throw new Error('Someone was added just now. Check who is listed, then try again.');
     return work();
   }
 }
@@ -32,7 +36,7 @@ export function createChannel(projectId: number, name: string): Promise<number> 
     if (!project || !Number.isInteger(projectId)) throw new Error('Team not found.');
     const key = await firstChatKey(project.memberIds.map(keyRecipient), { type: 'channel', projectId });
     return adoptConversation(asMade(await api.createChannel(projectId, { name, key }), key));
-  });
+  }, () => teamIds(projectId));
 }
 
 export function addProjectMembers(projectId: number, userIds: number[]): Promise<void> {
@@ -77,7 +81,7 @@ export function removeProjectMember(projectId: number, userId: number): Promise<
     actions.upsertProject(await api.removeProjectMember(projectId, userId, { channelKeys }));
     await Promise.all(rotated.map(({ conversationId, input, key }) => keyring.remember(conversationId, input.keyId, key)));
     void syncNow();
-  });
+  }, () => teamIds(projectId));
 }
 
 export function addGroupMembers(conversationId: number, userIds: number[]): Promise<void> {
@@ -110,7 +114,7 @@ export function removeGroupMember(conversationId: number, userId: number): Promi
       rotated ? { id: conversationId, keyId: rotated.input.keyId, key: rotated.key } : undefined,
     );
     void syncNow();
-  });
+  }, () => store.get().conversations[conversationId]?.members.map((m) => m.userId) ?? []);
 }
 
 export async function leaveProject(projectId: number) {
