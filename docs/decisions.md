@@ -4542,13 +4542,13 @@ Status: Accepted 2026-12-26 in #841. Fixes K-315. It adds to D-111, D-112, D-303
 `chatKeyId` makes a new key's id from the key: 8 characters from it alone, then 14 with the chat's
 kind and, for a direct chat, its two people. The first 8 mark such an id, and `openOwnCopy` refuses
 its key in a chat of another kind or pair. `admit` refuses a kind it does not know. Groups and
-channels keep an old random id until their next key. In a direct chat a device goes on with the one
-it took; only an agent with no records yet takes what its chats have, once. A page replaces such a
-key before the next message, and at once in a chat with the user's agent. While the server takes no
-new key, a known chat goes on with the old one. The new key links the old one only when the other
-person made it or, by the copy this account made for them, held it too. Why: copies, links and
-messages bind the id, so older versions open everything. Cost: one more key per old direct chat,
-whose pushes show no text on a device until a page there has it. Instead of: a new copy format.
+channels keep an old random id until their next key. A page sends nothing under one in a direct
+chat: it makes a new key first, and at once in a chat with the user's agent. An agent makes none and
+goes on with the one it took; with no records yet, it takes what its chats have, once. The new key
+links the old one only when the other person made it or, by the copy this account made for them,
+held it too. Why: copies, links and messages bind the id, so older versions open everything. Cost:
+one more key per old direct chat, whose pushes show no text on a device until a page there has it,
+and messages wait while the server cannot store it. Instead of: a new copy format.
 
 ### D-347: A sign-out lasts until the server has heard it
 

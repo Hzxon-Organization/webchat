@@ -72,7 +72,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientMembers, clientAgent, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/chat/members.ts', '../client/src/chat/agent.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, openConversation, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
+const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, openConversation, retryMessage, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
 const { addGroupMembers, addProjectMembers, createChannel, createProject, removeGroupMember, removeProjectMember } = await import(clientMembers);
 const { trustKeys, verifyKeys } = await import(clientAgent);
 const { keystore } = await import(clientKeystore);
@@ -1070,21 +1070,37 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     });
   }
 
-  test('a direct chat this device knows goes on with its last key while the server takes no new one (K-315)', async (t) => {
-    let down = true;
-    answerKeyPuts(t, () => (down ? Response.json({ error: 'Try again.' }, { status: 503 }) : undefined));
-    storesKeys = true;
-    await knowOldKey();
-    changes = scene('direct', [ME, AGENT], oldDirect.fields);
-    await openTab();
-    assert.equal(await says('Meet at five', oldDirect), 'Meet at five');
-    down = false;
-    assert.equal(await says('Meet at six', oldDirect), null);
-    assert.equal(await says('Meet at seven', await myNextKey()), 'Meet at seven');
-    assert.equal(keysPut.length, 1);
-    await arrive(scene('direct', [ME, AGENT], { ...oldDirect.fields, updatedAt: 1 }));
-    assert.equal(await says('Meet at eight', oldDirect), null);
-  });
+  for (const [state, refuse, why] of [
+    ['cannot store its new key', () => Response.json({ error: 'Try again.' }, { status: 503 }), 'Try again.'],
+    ['names another new key and shows none', () => Response.json({ error: 'Try again.', code: 'stale_key' }, { status: 409 }), "This chat's new key is not ready yet. Try again."],
+    ['cannot be reached', () => Promise.reject(new TypeError()), undefined],
+  ] as const) {
+    test(`a message in a direct chat with an earlier key waits as not sent while the server ${state}, and goes out once under the new key (K-315)`, async (t) => {
+      let down = true;
+      answerKeyPuts(t, () => (down ? refuse() : undefined));
+      storesKeys = true;
+      await knowOldKey();
+      changes = scene('direct', [ME, AGENT], oldDirect.fields);
+      await openTab();
+      await sendMessage(CHAT, 'Meet at five', false);
+      assert.deepEqual([posted, store.get().toasts.at(-1)?.body], [[], why]);
+      await openTab();
+      await until(() => store.get().toasts.some((toast: { body: string }) => toast.body === 'A message you wrote was not sent.'));
+      const [waiting] = store.get().messages[CHAT];
+      assert.deepEqual([posted, waiting.text, store.get().pending[waiting.clientId]], [[], 'Meet at five', 'failed']);
+      down = false;
+      retryMessage(waiting);
+      await until(() => !store.get().pending[waiting.clientId]);
+      const { raw: held } = await myNextKey();
+      const meta = { conversationId: CHAT, senderId: ME, urgent: false, clientId: waiting.clientId };
+      assert.deepEqual([posted.length, keysPut.length], [1, 1]);
+      assert.equal(await decryptMessage(await importChatKey(held), mySecrets.publicKeys.sign, meta, posted[0]!.envelope), 'Meet at five');
+      assert.deepEqual([...disk.keys()].filter((key) => key.startsWith('unsent:')), []);
+      await arrive(scene('direct', [ME, AGENT], { ...oldDirect.fields, updatedAt: 1 }));
+      assert.equal(await says('Meet at six', oldDirect), null);
+      assert.deepEqual(posted, []);
+    });
+  }
 
   for (const [how, status] of [['comes second', 409], ['is not taken', 503]] as const) {
     test(`a page whose new key ${how} takes the one another device made, and the chat goes on (K-315)`, async (t) => {

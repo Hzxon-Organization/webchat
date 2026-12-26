@@ -829,23 +829,20 @@ export const makeNewKey = (conversationId: number) => replaceChatKey(conversatio
 export async function ensureChatKey(conversationId: number, retried = false): Promise<{ key: CryptoKey; keyId: string }> {
   const conversation = store.get().conversations[conversationId];
   if (!conversation) throw new Error('Chat not found.');
-  let usable = false;
   if (conversation.keyId && !conversation.needsNewKey) {
     try {
       const key = await keyring.sealingKey(conversation, currentLookup());
       if (!key) throw new EncryptionUnavailableError('This chat has no key for you. Reload the page.');
-      if (retried || !keyring.hasOldKey(conversation)) return { key, keyId: conversation.keyId };
-      usable = true;
+      if (!keyring.hasOldKey(conversation)) return { key, keyId: conversation.keyId };
     } catch (error) {
       if (retried || !(error instanceof OldKeyCopyError)) throw error;
     }
-  } else if (retried) {
-    throw new EncryptionUnavailableError(NOT_READY);
   }
+  if (retried) throw new EncryptionUnavailableError(NOT_READY);
   try {
     await whileSignedIn(replaceChatKey(conversationId));
   } catch (error) {
-    if (!usable || error instanceof EncryptionUnavailableError) throw error;
+    if (error instanceof EncryptionUnavailableError || store.get().conversations[conversationId]?.keyId === conversation.keyId) throw error;
   }
   return ensureChatKey(conversationId, true);
 }
