@@ -157,23 +157,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-355: Past 500 messages in 15 seconds a check-in can lose one that committed late
-
-Status: Idea. Found on 2026-12-26 while K-265 was fixed (#858).
-
-Why: a check-in also returns the messages of the last 15 seconds that are not past its cursor, since two
-chats can commit out of the order of their ids. `messagesSince` in `server/db/messages.ts` returns at most
-500 messages, the oldest first. So the late message, which is among the newest, falls off the end, and
-nobody gets it later. On Postgres, with one message sent to each of eight chats at the same time, again and
-again, the check-ins lost one for good in 21 of 893 rounds. Each lost one stood past place 500 of those 15
-seconds. With the earlier rounds moved out of the 15 seconds, 1,111 rounds lost none. It takes more than 33
-messages a second in one person's chats.
-
-Scope: the order or the limit of that part of the answer.
-
-Done when a test with more than 500 messages in the last 15 seconds and one that commits late gets that one,
-and a check-in still answers with at most 500.
-
 ### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
 
 Status: Idea. Seen on 2026-12-26 while fixing K-184 (#864), with the real Codex 0.180.0 and a
@@ -189,6 +172,30 @@ Scope: what a `failed` patch of more than one file shows. A step may name only a
 
 Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
 file and not the other.
+
+### K-389: A message that commits after a check-in is lost when the next one comes over 15 seconds later
+
+Status: Idea. Found on 2026-12-26 while K-355 was fixed (#872).
+
+Why: a check-in repeats only the messages of the 15 seconds before it (D-048). A message can take its id
+first and commit after a later one of another chat was already sent. Its reader then gets it only from a
+check-in within 15 seconds of its sending. On Postgres, with the commit of a message held until a check-in
+had brought a later one, message 1 came with a check-in 1 s later, and message 3 never came:
+
+```
+the check-in 1 s later: changed true, messages [1,2]
+the check-in 16 s later: changed true, messages []
+the one after that: changed false, messages []
+```
+
+The commit has to fall into the few milliseconds of that check-in. A push or a ring then starts the next one
+at once, so it takes a device that sleeps or loses its network just then, or a hidden tab, which checks in
+every 60 seconds and gets no push for a reaction. Opening the chat still loads its newest page.
+
+Scope: how a check-in finds what committed late, in `messagesSince` in `server/db/messages.ts`.
+
+Done when a test with a message that commits late and a next check-in a minute later gets that message, and
+a check-in after a long sleep repeats no old message.
 
 ## Open questions
 
