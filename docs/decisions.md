@@ -640,17 +640,18 @@ there.
 
 ### D-048: A check-in says when it left messages behind
 
-Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265).
+Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265) and #872 (K-355).
 
-A check-in returns at most 500 messages, those after the cursor first, and its queries each see
-their own moment. The fingerprint it returned could therefore count a message that was not in the
-answer, and every later check-in would answer "unchanged" without it. The server looks for two
-cases: a newest message id past the answer's cursor, and a message that committed since the
-fingerprint it read before the messages. The second has a lower id than the cursor when two chats
-commit out of the order of their ids. In both it answers `more: true` with an empty fingerprint, and
-the page checks in again at once, up to 10 rounds in a row. `GET /api/bootstrap` reads the
-fingerprint before anything else, so a change during the load makes the first check-in "changed".
-
+A check-in returns at most 500 messages, and its queries each see their own moment. The fingerprint
+it returned could therefore count a message that was not in the answer, and every later check-in
+would answer "unchanged" without it. When the newest message id is past the answer's cursor, or a
+message committed since the fingerprint it read before the messages, the server answers `more: true`
+with an empty fingerprint, and the page checks in again at once, up to 10 rounds in a row.
+`GET /api/bootstrap` reads the fingerprint first, so the next check-in shows a change during the load.
+Two chats can commit out of the order of their ids, so an answer repeats the last 15 seconds before
+the cursor. New and repeated messages take turns, each nearest to the cursor first. A late one stands
+just below it, among the first of its half, so new ones cannot crowd it out. The new ones are read
+chat by chat: one `ORDER BY id LIMIT` reads every chat for a person whose chats are quiet.
 Cost: catching up after a long sleep takes several full check-ins in a row.
 
 ### D-049: Only messages new to the user alert
