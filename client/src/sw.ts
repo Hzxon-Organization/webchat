@@ -119,6 +119,10 @@ self.addEventListener('push', (event) => {
     (async () => {
       const clients = await windowClients();
       for (const client of clients) post(client, { type: 'push', payload });
+      if (!(await keystore.getIdentity().catch(() => true))) {
+        await (await self.registration.pushManager.getSubscription())?.unsubscribe();
+        return;
+      }
       if (payload.kind === 'reaction' || payload.kind === 'sync') return;
 
       if (payload.conversationId !== null && payload.messageId !== null) {

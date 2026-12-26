@@ -2,6 +2,7 @@
 paths:
   - "desktop/**"
   - "test/desktop.test.ts"
+  - "test/packaged.test.ts"
   - "client/src/attention.ts"
   - "test/attention.test.ts"
 ---
@@ -13,6 +14,8 @@ docs/decisions.md that explains it.
 - The app shows one origin, `ORIGIN` in `desktop/policy.ts`, and nothing else names it. A new address needs a new release (D-168).
 - `WEBCHAT_DESKTOP_URL` points the app at a local server for work on it; a packaged app ignores it (D-168).
 - DevTools (`debugPort`) and the stand-in folder window (`testPick`) are for work on the app only, and an unpackaged app keeps the `WebChat Dev` data folder, or the one `--user-data-dir` names. A packaged app never opens a DevTools port: it holds the owner's keys (D-178).
+- A packaged app ignores the switches that open a debugger: `main.ts` removes Chromium's switches at its top level, since Electron reads them right after, and the fuse in `electron-builder.yml` turns off Node's. Give a new switch a case in `test/packaged.test.ts`, which the desktop job runs on the app it built (D-317).
+- A packaged app's agent opens no debugger while it runs: `packagedAgent` starts it with Node's `--disable-sigusr1`. Never move that into `NODE_OPTIONS`, which every program the agent starts would inherit (D-317).
 - Every rule of the window is a function in `desktop/policy.ts`, which imports no Electron, so `test/desktop.test.ts` reads it (D-168).
 - The window keeps context isolation, the sandbox and no Node integration. The preload is a plain CommonJS script whose `require` loads only Electron (D-168).
 - The bridge is offered only to the built-in origin, by the preload, and the main process checks the sender's origin again on every call (D-168).
@@ -24,8 +27,10 @@ docs/decisions.md that explains it.
 - The main process never awaits `app.whenReady()` at the top level: Electron gets ready only after the ESM entry has run.
 - The app is built by `.github/workflows/desktop.yml`: the release calls it with its tag, and a run by hand builds a commit, uploads nothing to a release, and keeps the installers on the run for 7 days under the latest release's version, so their updater stays quiet. For a release it holds back no other job: nothing needs it, and it continues on error (D-168).
 - A packaged app runs its agent as `webchat-agent.mjs` on its own Electron with `ELECTRON_RUN_AS_NODE`, on macOS the helper, which has no Dock icon (`packagedAgent`). Never turn off Electron's `runAsNode` fuse, and never ship a second Node for it (D-224).
-- On Windows the agent stays `webchat-agent.exe`, the program with Node inside: as Electron it would have no console, so Windows would open one for each program it starts. Move it only with those hidden, checked on a Windows machine (K-151).
+- On Windows Electron has no console, so `desktop` in `agent/index.ts` hides every program the agent starts. Only the desktop job looks for their windows (`test/packaged.test.ts`), and no pull request runs it: run it by hand after a change to how the agent starts or is started (D-342).
 - The window opens first: the agent and the channel start once the page stops loading, and `electron-updater` is imported only inside `updater()`, at the first check. Its 158 modules held the window back 0.1 s, and an agent that starts beside the page slows its load (D-224).
+- `main.ts` calls `leaveMount` first: an AppImage's launcher puts folders of its own mount in the app's environment, which the agent and an update in place inherit. A new variable the launcher sets goes there too, but `APPIMAGE` stays, since `electron-updater` reads it (D-334).
+- Never pack the Linux app on the default runtime of electron-builder 26 again (`toolsets.appimage`): it starts only where `libfuse2` is installed, so the update to it would stop the app everywhere else (D-327).
 - `afterPack.mjs` takes Chromium's software Vulkan out of the Mac app, which the page never uses: it draws WebGL and WebGPU where no graphics card can. A page that starts to use either needs it back (D-228).
 - On macOS the install line downloads `WebChat-<version>-arm64.tar.xz`, which the desktop job packs from the built app; the DMG and the zip stay for a download by hand and for the update feed. It copies the app through `aa -afsc lzbitmap`, which halves it on disk at no cost to a launch; LZVN, LZFSE and zlib (`--hfsCompression`) slow every launch by 0.1 to 0.4 s (D-224, D-229).
 - The local channel is the main process's one connection to the agent's socket as a `page`, its own agent's or a login service's. A page may only `deliver` a stored message; the agent refuses every other method from it (D-168).

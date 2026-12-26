@@ -7,6 +7,7 @@ export const SYNC_OVERLAP_MS = 15_000;
 export const SYNC_PAGE_SIZE = 500;
 export const SYNC_PAGE_BYTES = 2 * 1024 * 1024;
 export const DOC_LOCK_MS = 2 * 60_000;
+export const monthUploads = () => `uploads:${new Date().toISOString().slice(0, 7)}`;
 
 export interface FileRow {
   id: string;
@@ -107,6 +108,13 @@ export interface GithubAccountRow {
   error: string | null;
   revoked: boolean;
   created_at: number;
+}
+
+export interface DroppedGithub {
+  user_id: number;
+  /** Null when GitHub never said whose token it is. */
+  github_id: number | null;
+  token: string;
 }
 
 export interface GithubEventRow {

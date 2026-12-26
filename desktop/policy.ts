@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { withoutMounts } from '../agent/mount.ts';
 
 export const ORIGIN = 'https://webchat.tailaf4844.ts.net';
 
@@ -19,11 +20,20 @@ export const socketProblem = (socket: string, platform: NodeJS.Platform) => {
   return platform !== 'win32' && bytes > 104 ? `The agent's socket, ${socket}, is ${bytes} bytes long, and this app reaches one of at most 104 bytes, so its page never hears its agent. Set WEBCHAT_AGENT_HOME to a shorter folder.` : undefined;
 };
 
+// AppImage's runtime and electron-builder's AppRun set these. electron-updater reads APPIMAGE, so that one stays.
+export const leaveMount = (env: NodeJS.ProcessEnv) => {
+  for (const name of ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR']) {
+    const dirs = withoutMounts(env[name] ?? '');
+    if (dirs) env[name] = dirs;
+    else delete env[name];
+  }
+  for (const name of ['APPDIR', 'ARGV0', 'OWD']) delete env[name];
+};
+
 export const packagedAgent = (exe: string, resources: string, platform: NodeJS.Platform): { argv: string[]; env?: NodeJS.ProcessEnv } => {
-  if (platform === 'win32') return { argv: [path.join(resources, 'webchat-agent.exe'), 'desktop'] };
   const helper = `${path.basename(exe)} Helper`;
   const node = platform === 'darwin' ? path.join(exe, '..', '..', 'Frameworks', `${helper}.app`, 'Contents', 'MacOS', helper) : exe;
-  return { argv: [node, path.join(resources, 'webchat-agent.mjs'), 'desktop'], env: { ELECTRON_RUN_AS_NODE: '1' } };
+  return { argv: [node, '--disable-sigusr1', path.join(resources, 'webchat-agent.mjs'), 'desktop'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 };
 
 export const mayNavigate = (url: string, origin: string) => [origin, GITHUB].includes(originOf(url));

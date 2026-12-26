@@ -10,6 +10,7 @@ export interface Toast {
   url?: string;
   title: string;
   body: string;
+  preview?: true;
 }
 
 export type PendingStatus = 'sending' | 'failed';
@@ -133,8 +134,7 @@ function insertMessages(list: ChatMessage[], added: ChatMessage[]): ChatMessage[
   const settled = new Map(list.flatMap((m) => (m.id > 0 ? [[m.id, m]] : [])));
   const fresh = added.filter((m) => !same(settled.get(m.id), m));
   if (fresh.length === 0) return list;
-  const sent = new Set(fresh.flatMap((m) => m.clientId ?? []));
-  const sending = list.filter((m) => m.id < 0 && !(m.clientId !== null && sent.has(m.clientId)));
+  const sending = list.filter((m) => m.id < 0 && !fresh.some((f) => f.clientId === m.clientId && f.senderId === m.senderId));
   for (const m of fresh) if (m.id > 0) settled.set(m.id, m);
   return [...[...settled.values()].sort((a, b) => a.id - b.id), ...sending, ...fresh.filter((m) => m.id < 0)];
 }
@@ -228,6 +228,10 @@ function withFlags(s: State, field: 'keyWarnings' | 'verified', ids: Set<number>
   return unchanged ? s : { ...s, [field]: Object.fromEntries([...ids].map((id) => [id, true as const])) };
 }
 
+type KeyMarks = Record<'keyWarnings' | 'verified', Set<number>>;
+
+const withMarks = (s: State, { keyWarnings, verified }: KeyMarks) => withFlags(withFlags(s, 'keyWarnings', keyWarnings), 'verified', verified);
+
 export const actions = {
   reset: () => store.set(() => initialState),
 
@@ -258,25 +262,26 @@ export const actions = {
     messages: ChatMessage[],
     docs: ChatDoc[],
     since: number,
+    marks: KeyMarks,
   ) => {
     if (since !== localEdits) return false;
     store.set((s) => {
-      const settled = messages.flatMap((m) => (m.clientId && s.pending[m.clientId] ? [m.clientId] : []));
-      const pending = settled.length ? { ...s.pending } : s.pending;
-      for (const clientId of settled) delete pending[clientId];
       const listed = new Set(conversations.map((c) => c.id));
-      const current = withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id))));
+      const current = withMarks(withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id)))), marks);
       return {
         ...current,
         ...withEvents(current, messages),
         users: keepEqual(s.users, users),
         projects: keepEqual(s.projects, projects),
         conversations: keepEqual(s.conversations, conversations),
-        pending,
         docs: keepEqual(s.docs, docs),
         docOpen: docs.some((d) => d.id === s.docOpen) ? s.docOpen : null,
       };
     });
+    for (const { conversationId } of state.urgent) {
+      const mine = state.conversations[conversationId]?.members.find((m) => m.userId === state.me?.id);
+      actions.clearUrgent(conversationId, mine?.lastReadId ?? 0);
+    }
     return true;
   },
 
@@ -304,8 +309,7 @@ export const actions = {
     editChats((s) => {
       const projects = { ...s.projects };
       delete projects[projectId];
-      const channels = Object.values(s.conversations).filter((c) => c.projectId === projectId);
-      return { ...withoutChats(s, new Set(channels.map((c) => c.id))), projects };
+      return { ...withoutChats(s, new Set(channelsOf(s, projectId).map((c) => c.id))), projects };
     }),
 
   dropConversation: (conversationId: number) => editChats((s) => withoutChats(s, new Set([conversationId]))),
@@ -407,8 +411,7 @@ export const actions = {
   setBark: (bark: BarkDTO) => store.set((s) => ({ ...s, bark })),
   setFiles: (files: boolean) => store.set((s) => ({ ...s, files })),
 
-  setKeyWarnings: (ids: Set<number>) => store.set((s) => withFlags(s, 'keyWarnings', ids)),
-  setVerified: (ids: Set<number>) => store.set((s) => withFlags(s, 'verified', ids)),
+  setKeyMarks: (marks: KeyMarks) => editChats((s) => withMarks(s, marks)),
 
   setActive: (activeId: number | null) => store.set((s) => (activeId === null ? { ...s, activeId } : show(s, { activeId }))),
 
@@ -477,7 +480,7 @@ export const actions = {
     const id = ++toastId;
     const replaces = (t: Toast) => toast.conversationId !== null && t.conversationId === toast.conversationId;
     store.set((s) => ({ ...s, toasts: [...s.toasts.filter((t) => !replaces(t)), { ...toast, id }].slice(-3) }));
-    setTimeout(() => actions.dismissToast(id), 5000);
+    setTimeout(() => actions.dismissToast(id), toast.preview ? 5000 : Math.max(5000, toast.body.length * 75));
   },
 
   dismissToast: (id: number) =>
@@ -494,11 +497,9 @@ export function rememberedProject() {
   }
 }
 
-export function generalOf(state: State, projectId: number): ChatConversation | undefined {
-  return Object.values(state.conversations)
-    .filter((c) => c.projectId === projectId)
-    .sort((a, b) => a.id - b.id)[0];
-}
+export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
+
+export const generalOf = (state: State, projectId: number) => channelsOf(state, projectId).find((c) => c.general);
 
 export function reloadPath(state: State): string {
   if (state.githubOpen !== null) return `/?github=open&project=${state.githubOpen}`;

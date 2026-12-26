@@ -15,7 +15,7 @@ import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { KeepAwake, type PowerSaveBlocker } from '../desktop/awake.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
 import { Rings } from '../desktop/rings.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
@@ -162,15 +162,41 @@ test('the agent’s socket is a file in its folder; on Windows a pipe it names a
   }
 });
 
-test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon, and on Windows the agent’s own program (D-224)', () => {
+test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon, and with no debugger to open (D-224, D-317)', () => {
   const contents = '/Users/ann/Applications/WebChat.app/Contents';
   assert.deepEqual(packagedAgent(`${contents}/MacOS/WebChat`, `${contents}/Resources`, 'darwin'), {
-    argv: [`${contents}/Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper`, `${contents}/Resources/webchat-agent.mjs`, 'desktop'],
+    argv: [`${contents}/Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper`, '--disable-sigusr1', `${contents}/Resources/webchat-agent.mjs`, 'desktop'],
     env: { ELECTRON_RUN_AS_NODE: '1' },
   });
-  assert.deepEqual(packagedAgent('/opt/WebChat/webchat-desktop', '/opt/WebChat/resources', 'linux').argv, ['/opt/WebChat/webchat-desktop', '/opt/WebChat/resources/webchat-agent.mjs', 'desktop']);
-  // As Electron it would have no console, so Windows would open one for each program it starts (K-151).
-  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32'), { argv: [path.join('C:/WebChat/resources', 'webchat-agent.exe'), 'desktop'] });
+  assert.deepEqual(packagedAgent('/opt/WebChat/webchat-desktop', '/opt/WebChat/resources', 'linux').argv, ['/opt/WebChat/webchat-desktop', '--disable-sigusr1', '/opt/WebChat/resources/webchat-agent.mjs', 'desktop']);
+  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32').argv, ['C:/WebChat/WebChat.exe', '--disable-sigusr1', path.join('C:/WebChat/resources', 'webchat-agent.mjs'), 'desktop']);
+});
+
+test('on Linux the app keeps the person’s own environment, without the folders and names an AppImage gives it (K-291)', () => {
+  const own = { HOME: '/home/ann', PATH: '/home/ann/.local/bin:/usr/bin:/bin', XDG_DATA_DIRS: '/usr/share/ubuntu:/usr/share/' };
+  // What AppImage's runtime and electron-builder's AppRun set, here twice, as after an update in place.
+  const start = (env: NodeJS.ProcessEnv, mount: string): NodeJS.ProcessEnv => ({
+    ...env,
+    APPIMAGE: '/home/ann/WebChat.AppImage',
+    APPDIR: mount,
+    ARGV0: './WebChat.AppImage',
+    OWD: '/home/ann',
+    PATH: `${mount}:${mount}/usr/sbin:${env.PATH}`,
+    XDG_DATA_DIRS: `${mount}/usr/share/:${env.XDG_DATA_DIRS}:/usr/share/gnome`,
+    LD_LIBRARY_PATH: `${mount}/usr/lib${env.LD_LIBRARY_PATH ? `:${env.LD_LIBRARY_PATH}` : ''}`,
+    GSETTINGS_SCHEMA_DIR: `${mount}/usr/share/glib-2.0/schemas`,
+  });
+  const env = start(start(own, '/tmp/.mount_WebChaL11i9p'), '/tmp/.mount_WebChadKCMEn');
+  leaveMount(env);
+  // electron-updater replaces the file that APPIMAGE names.
+  assert.deepEqual(env, { ...own, APPIMAGE: '/home/ann/WebChat.AppImage', XDG_DATA_DIRS: `${own.XDG_DATA_DIRS}:/usr/share/gnome:/usr/share/gnome` });
+
+  const library = start({ ...own, LD_LIBRARY_PATH: '/opt/cuda/lib' }, '/tmp/.mount_WebChaL11i9p');
+  leaveMount(library);
+  assert.equal(library.LD_LIBRARY_PATH, '/opt/cuda/lib', 'the person’s own stays');
+  const mac = { ...own };
+  leaveMount(mac);
+  assert.deepEqual(mac, own, 'with no AppImage nothing changes');
 });
 
 async function paired(home: string) {

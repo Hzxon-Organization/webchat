@@ -20,6 +20,15 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     res.json(await db.conversationFor(me.id, conversationId));
   });
 
+  router.get('/conversations/:id/key/:keyId', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const conversationId = positiveInt(req.params.id, 'Chat id');
+    await requireMember(conversationId, me.id);
+    const copy = await db.copyForOther(conversationId, String(req.params.keyId), me.id);
+    if (!copy) throw keyError('stale_key');
+    res.json(copy);
+  });
+
   router.get('/conversations/:id/messages', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -69,6 +78,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     await sweepFiles();
     const id = toBase64Url(randomBytes(16));
     const refused = await db.insertFile(id, conversationId, me.id, size, kept);
+    if (refused === 'not_member') throw keyError(refused);
     if (refused === 'context_full') {
       throw new HttpError(507, `The team's context holds at most ${LIMITS.contextBytes / 1024 / 1024} MB. Delete something from it first.`, 'context_full');
     }

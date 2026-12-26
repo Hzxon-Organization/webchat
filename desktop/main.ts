@@ -6,13 +6,15 @@ import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { KeepAwake } from './awake.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
 import { Rings } from './rings.ts';
 import { splashPage } from './splash.ts';
 
+leaveMount(process.env);
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
 const awake = new KeepAwake(powerSaveBlocker, path.join(app.getPath('userData'), 'settings.json'));
+if (app.isPackaged) for (const name of ['remote-debugging-port', 'remote-debugging-pipe']) app.commandLine.removeSwitch(name);
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // macOS activates a regular app at launch when the app that started it is in front.

@@ -41,7 +41,7 @@ export default function channelTests(w: World) {
     const agent = await approve(owner, code, 'Paged');
     assert.equal(await starting, true);
     await owner.sync();
-    const direct = (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) })).id;
+    const direct = (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') })).id;
     const project = (await owner.request<CreateProjectResponse>('POST', '/projects', { name: 'Paged', memberIds: [agent.id], key: await newChatKey(owner, [owner.id, agent.id]) })).project.id;
     await owner.sync();
     const client = plugin.client!;
@@ -151,7 +151,7 @@ export default function channelTests(w: World) {
     const agent = await approve(owner, code, 'AwakeAgent');
     assert.equal(await starting, true);
     await owner.sync();
-    const direct = (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) })).id;
+    const direct = (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') })).id;
     await owner.sync();
     const client = plugin.client!;
     (client as unknown as { listen: () => Promise<void> }).listen = async () => undefined;

@@ -92,7 +92,7 @@ beacon can keep pushes away from the phone for up to that long.
 
 ### D-008: Each tab acts only as the account it shows
 
-Status: Accepted 2026-11-01 in b75d690.
+Status: Accepted 2026-11-01 in b75d690. D-350 adds to it.
 
 All tabs of a browser share one session cookie. Every API request names the account its tab shows,
 in the `x-webchat-user` header. The server refuses a mismatch with `409 account_changed`, and the
@@ -183,17 +183,18 @@ Status: Accepted 2026-11-01 in 10ba6d8.
 
 Each chat has a random AES-256-GCM key. The member who creates it wraps a copy for every member with
 a key from ECDH between the two of them, so a wrapped copy proves who made it. The page accepts a
-copy only when the person who wrapped it is a member of the chat. The server checks that a new key
-comes wrapped exactly once for every member. When someone joins, the member adding them wraps their
-own copy for the newcomer (D-026, D-043). When someone leaves or is removed, the chat gets a new
-key, wrapped by a member who stays (D-044).
+copy only when the person who wrapped it is a member of the chat, and seals only with a key that
+follows the last one it took (D-303). The server checks that a new key comes wrapped exactly once
+for every member. When someone joins, the member adding them wraps their own copy for the newcomer
+(D-026, D-043). When someone leaves or is removed, the chat gets a new key, wrapped by a member who
+stays (D-044).
 
 Cost: a page opens a copy wrapped by someone who left only to make the chat's next key, never to
 encrypt with it (D-044).
 
 ### D-016: Encrypt, then sign everything the server could change
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8. Changed in #855: a sender keeps its message as it sealed it.
 
 A message is encrypted with the chat key, then signed with the sender's ECDSA key. The signature
 covers the ciphertext and a header with the chat, the key id, the sender, the urgent flag, the
@@ -205,6 +206,8 @@ A new field that the server stores and the page acts on must join the header the
 
 The page keeps the text of messages it has decrypted, with the signed fields and the signature they
 were checked against. It checks a message again when the server sends it with any of them changed.
+Nobody signs the server's answer to a send, so the page and the agent take only the message's id and
+time from it, and keep the rest as they sealed it.
 
 Cost: the server cannot correct a signed field. It must refuse a bad value instead of changing it.
 For example, it refuses an urgent reaction rather than clearing the urgent flag.
@@ -226,30 +229,40 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806, #817 and #832.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
-user checks them, the page refuses to wrap a new chat key for that person. Two people can compare a
-60-digit security code: matching codes mean nobody swapped keys between them. Until the check, the
-page also refuses to open a new chat key that person wrapped, so it never sends under a key the
-server could know. It shows their new messages as unreadable, and the service worker shows their
-pushes without text. A chat key stored before the change still opens messages, but seals only once
-its copy opens with checked keys (D-112). The pins outlast signing out, so a swap made while nobody
-was signed in still warns. They hold only fingerprints of other people's public keys.
+user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
+decide this from the key itself: `Keyring.pinned` compares the public key they are about to wrap for,
+open a copy with or check a signature with, and a key that has no pin is refused too. The warning and
+the Verified mark change in the same step as the person's record, so they always describe the key in
+use. Two people can compare a 60-digit security code: matching codes mean nobody swapped keys between
+them. Until the check, the page also refuses to open a new chat key that person wrapped, so it never
+sends under a key the server could know. It shows their new messages as unreadable, and the service
+worker shows their pushes without text. A chat key stored before the change still opens messages, but
+seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
+made while nobody was signed in still warns. A save adds to the pins on the device, or changes the
+one whose code the user checked, and writes nothing once another account signed in there. So every
+pin stays when a session ends, when another account signs in and when two tabs save. Every open tab
+compares with these pins (D-332). They hold only fingerprints of other people's public keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
 what failed to open, and opens it again after the check, without a reload (K-26).
 
-### D-019: Accounts and chats from before encryption upgrade once
+### D-019: Chats from before encryption stay, accounts from before it are refused
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #778.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #778 and #801. Fixes K-146.
 
-An account created before encryption has `auth_version` 1. Its owner signs in once with the
-password, which the server checks against the old hash before storing the hash of the new login
-key. That request is the only one that ever carries a password. Old messages stay readable and show
-"Not encrypted". A direct chat from before encryption gets its key from the first member who sends a
-message, a group or a channel from the first who clicks for it (D-285), and the first key set wins.
+An account created before encryption has `auth_version` 1, and its hash covers the password itself.
+No account needs the one-time upgrade any more, so #801 removed it: whoever wrote a 1 into the
+database could make a page send the password. The column stays (D-010), new accounts get 2, and the
+server only refuses a 1, as in an old backup: its owner makes a new account. The refusal never has
+the code `upgrade_required`, on which a page from before #801 sends the password.
+
+Old messages stay readable and show "Not encrypted". A direct chat from before encryption gets its
+key from the first member who sends a message, a group or a channel from the first who clicks for it
+(D-285), and the first key set wins.
 
 The server refuses messages without encryption, so a new one can only come from someone who writes
 to the database. Such a message never alerts, and every preview of it, in toasts, notifications and
@@ -414,17 +427,19 @@ Cost: an OAuth App has one callback URL, so local development needs a second OAu
 
 ### D-033: The server holds the GitHub token
 
-Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click.
+Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click. Changed in #822 (K-281): each token it drops is revoked.
 
 Polls run on the server, which is how an alert reaches a phone while every tab is closed, so the
 token never reaches the browser. The server stores it encrypted with AES-256-GCM under a key derived
 from `GITHUB_CLIENT_SECRET`, which lives only in the environment, so a copy of the database alone
-cannot use it. Disconnecting deletes the token and revokes the grant on GitHub.
+cannot use it. When a disconnect, a new sign-in, one that fails or the end of an account or an agent
+drops a token, WebChat asks GitHub to revoke it. When no other WebChat account uses that person's
+GitHub account, the whole grant goes, which ends every token of theirs. Else only this token goes.
 
 Cost: OAuth Apps have no read-only scope for private repositories, so the token has the `repo`
 scope, although WebChat only reads pull requests. Pull request titles and repository names are not
 end-to-end encrypted: the server keeps the latest lists and 50 recent events. Changing the client
-secret makes everyone connect again.
+secret makes everyone connect again. GitHub may list WebChat, with no token, after a failed sign-in.
 
 ### D-034: The server polls GitHub
 
@@ -574,7 +589,7 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759: only a page that saw the leaver makes the key (D-285).
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759 and #857: only a page that saw the leaver and has proof of who stays makes the key (D-285, D-365).
 
 An agent is in a team or group only while its owner is. When someone leaves or is removed, their
 agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
@@ -669,20 +684,22 @@ maker's access, since no token is left to check it with. The pane names no reque
 
 ### D-051: Drafts and unsent messages stay on the device
 
-Status: Accepted 2026-11-02 in #19.
+Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842) and in #849 (K-335).
 
 What someone types in a chat's message box, and every message the server has not confirmed, stay in
 the device's IndexedDB next to the account's keys. A draft comes back when its chat opens again. A
-message that was sending or failed comes back as "Not sent", with a toast that names the chat,
-unless the chat's history shows the server has it. The page never sends it again by itself. "Tap to
-retry" keeps the client id (D-061), and Remove drops the message. A tab with a message still
-sending asks before it closes. Signing out removes them with the keys. A tab holds a Web Lock while
-it keeps unsent messages, and a tab that opens takes over only those of tabs that hold no lock.
+message that was sending or failed comes back as "Not sent", with a toast that names the chat. It
+counts as sent, and leaves the device, once a check-in or the chat's history brings a message of
+this account with its client id, even when its send ended in an error. The page never sends it again
+by itself. "Tap to retry" keeps the client id (D-061), and Remove drops the message. A tab with a
+message still sending asks before it closes, unless its account signed out (D-350). Signing out
+removes them with the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that
+opens takes over only those of tabs that hold no lock.
 
 Cost: drafts and unsent messages sit on the device unencrypted until sent or signed out. A browser
 without Web Locks, such as Safari before 15.4, can show one unsent message in two tabs. A message
 that reached the server as its tab closed shows as not sent if newer messages push it off the
-chat's first page, until a retry brings back the stored copy (D-061).
+chat's first page, until its page loads or a retry brings back the stored copy (D-061).
 
 ### D-052: The build supports iOS 15.4 and later
 
@@ -907,11 +924,12 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52.
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306). Changed in
+#801: no upgrade (D-019).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
-attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
-the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
+Register, login and the key backup share one limit per network, an IPv4 address or an IPv6 /64: 20
+attempts in a fixed 15-minute window. Each attempt counts before it runs.
+On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
 
@@ -919,8 +937,7 @@ Why: counting first keeps the check atomic; counting after a failure would let p
 pass.
 
 Cost: a full window blocks everyone behind that address, the right password included: 20 wrong
-passwords lock out the class for up to 15 minutes. The first sign-in of an account from before
-encryption counts as a failure, because it answers "upgrade required".
+passwords lock out the class for up to 15 minutes.
 
 ### D-069: A check-in answer older than a change on the page is dropped
 
@@ -956,13 +973,16 @@ the site's quota of pushes without a notification. Safari never gets these pushe
 
 ### D-072: An expired session ends the browser's push subscription
 
-Status: Accepted 2026-11-03 in #47.
+Status: Accepted 2026-11-03 in #47. Changed by D-347 (#839).
 
 When a check-in or the page's first load answers 401, the page ends this browser's push
 subscription, the way "Turn off on this device" does. Without a session the server cannot be asked
 to drop its row, so the row stays until the next push to it. The push service answers 410 Gone, and
-the server deletes the row. "Sign out" still drops the row on the server first and leaves the
-browser subscribed.
+the server deletes the row. "Sign out" has the server drop the row with the session, and leaves the
+browser subscribed. When the server does not hear it, the browser's subscription ends too: the page
+ends it, or the service worker when a push finds no account on the device (D-347). It never depends
+on push (K-225): a browser that has none, refuses, fails or is still installing its first service
+worker signs out all the same.
 
 Why: otherwise the server keeps pushing the old account's messages to that browser, and a push
 names the sender and the chat in its title. Whoever used the browser next would see them (K-18).
@@ -1045,17 +1065,20 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 ### D-079: An unread urgent message rings again every 15 seconds
 
 Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171). Changed
-in #744 and #755: only a message its sender signed as urgent rings.
+in #744 and #755: only a message its sender signed as urgent rings. Changed in #824: each push
+subscription has its own `Topic` (K-289).
 
 The server sends an urgent message's push again every 15 seconds to each member who has not read the
 chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
 repeats the first; through Bark the phone rings for 30 seconds each time, as a critical alert
-through silent mode (D-054). The service worker closes the last notification first, because only
-Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
-that is looking rings on its own (D-023). The server rings on its own timer, and a scheduler may
-also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind `message`
-rings, and only when its signature fits the row and the sender's stored key (D-016, D-019), since
-Bark cannot check one.
+through silent mode (D-054). For an offline device a push service keeps only the newest push with
+one `Topic`. That topic is a hash of the message's tag and the subscription's key (D-140), so a ring
+replaces only that device's own earlier one. The service worker closes the last notification first,
+because only Chromium sounds again for the same tag. Only a chat's newest unread urgent message
+rings, and a page that is looking rings on its own (D-023). The server rings on its own timer, and a
+scheduler may also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind
+`message` rings, and only when its signature fits the row and the sender's stored key (D-016,
+D-019), since Bark cannot check one.
 
 Cost: a phone rings every 15 seconds until opened, at night too. Silent mode and Do Not Disturb
 mute a Web Push, and Bark rings through them only where critical alerts are allowed. A newest one
@@ -1063,7 +1086,7 @@ that fails the check also keeps the chat's older ones from ringing.
 
 ### D-080: A browser that has had an account cannot sign up for another
 
-Status: Accepted 2026-11-03 in #71.
+Status: Accepted 2026-11-03 in #71. D-306 adds a second cookie that names the account, sent only to `/api/auth`.
 
 Each device makes one account, and the browser counts as the device. Signing up, in and out set the
 `webchat_device` cookie: value `1`, 400 days (the browser maximum), restarted at each sign-in.
@@ -1141,20 +1164,22 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166).
+Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #815: it saves its account whole.
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
 with its owner (D-093). The agent, a headless client in `agent/` that runs as its owner in one
 process (D-166), uses the page's `/api` routes and keeps its keys, login key, session cookie and
-pins in `~/.webchat/laptop/account.json`. It checks in with `POST /api/sync` every 15 seconds, or
-every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the section
-lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives keys
-only to members; the owner's keys would expose their direct messages.
+pins in `~/.webchat/laptop/account.json`. Each save writes a new file beside it and renames that
+over it, so the file is always one whole save. It checks in with `POST /api/sync` every 15 seconds,
+or every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the
+section lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives
+keys only to members; the owner's keys would expose their direct messages.
 
 Cost: one account per runtime. Private keys sit in a file in the clear, in a folder of mode 700
 that any program of the owner's can read (Node has no key store). Two agents must not share an
-account file. The agent never makes keys; after a removal (D-044) it waits for a member's browser.
-The busy columns of migrations 14 and 18 are unused.
+account file. On Windows a save waits up to 10 seconds for a program that has the file open. The
+agent never makes keys; after a removal (D-044) it waits for a member's browser. The busy columns of
+migrations 14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
@@ -1175,18 +1200,21 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142) and #757 (K-179): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Changed in #822 (K-281): its agents' tokens are revoked too. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
 `owner`, while the person owns a project or group with others in it. Direct chats and chats with
-nobody else go, with sessions and push, Bark and GitHub links. The `users` row stays, with
-`deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty password
-hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
-it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
-device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent or GitHub token locks its people's rows first, as the deletion does, so none outlives
-them. Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
+nobody else go, with sessions, upload counts and push, Bark and GitHub links. The `users` row stays,
+with `deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty
+password hash and no key backup. Its public keys stay, so members still open what it wrapped and
+check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
+session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
+chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke each
+token that the deletion's own `DELETE` returns, its agents' too, or that a refused sign-in brought
+(D-033). Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its
+name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -1529,7 +1557,7 @@ The pair key that wraps each copy of a chat key names the chat id in its HKDF in
 key. A new chat's first key needs the id before the chat exists. The page reserves one with
 `POST /conversations/ids`, and the chat is created with that id. Only the person an id was
 reserved for can use it, and only once. A channel's id must be above #general's, which pages tell
-by the lowest id (D-081). A copy that fails as v2 is tried as v1, so copies made before still open.
+by the lowest id (D-353). A copy that fails as v2 is tried as v1, so copies made before still open.
 
 Cost: making a chat takes one more request. A copy made before this change names no chat, so the
 server can still move it to another chat between the same two people, where it opens messages but
@@ -1718,11 +1746,11 @@ package.json and the lockfile's integrity. No shipped agent has the package (D-1
 
 ### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171). Changed in #818 (K-202): old upload counts go.
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
-A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count.
+A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count. `webchat.meta` holds both counts of a month, in UTC. The first sign-in after the month deletes them, and a deleted account takes its own along.
 
 Why: the limits come from the Vercel Blob store this began on, and they still keep one looping client, such as an agent sending screenshots, from filling the server's disk in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
 
@@ -1976,19 +2004,20 @@ ordinary message: its start, a draft, a decision it needs, a stop and the end, d
 Cost: the server sees which messages are board traffic or an agent's notes for the pane, which
 D-020's list now names.
 
-### D-140: A push endpoint moves to another account only with its keys
+### D-140: A push subscription belongs to one account
 
-Status: Accepted 2026-11-10 in #185.
+Status: Accepted 2026-11-10 in #185. Changed in #808: it never moves to another account (K-253).
 
-`POST /api/push/subscribe` stores an endpoint for the account that sends it. An endpoint that
-another account holds moves only when the request carries the stored `p256dh` and `auth`, which
-the same browser signed in to the other account sends. Otherwise the server answers
-`409 endpoint_taken`, and the page drops its subscription and subscribes again, with a new
-endpoint. The same account may still change the keys of its own endpoint. Why: the endpoint URL
-alone let anyone who learned it take another person's pushes.
+A browser's push subscription stays with the first account that sends it to
+`POST /api/push/subscribe`, also after a sign-out or once that account is deleted. `webchat.push_keys`
+holds its `p256dh` key and that account, and an endpoint that another account holds is refused too.
+The answer is `409 endpoint_taken`, and the page then ends its subscription and makes a new one, with
+a new address and new keys. The key decides because it is what a browser opens its alerts with. Why:
+only a new subscription shows that the browser itself is asking.
 
-Cost: a browser whose push service changed the keys but kept the endpoint, while another account
-held it, gets one extra subscribe round.
+Cost: a second person in the same browser waits for one more round with the push service. If it
+cannot be reached, the next page load tries again, and until then the tab checks in every 3 seconds
+(D-007). One row per subscription stays for good, and holds no address.
 
 ### D-141: One daemon per laptop is the agent's only host
 
@@ -2187,15 +2216,16 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #838 (K-319): the program opens no debugger.
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
 checksums, never served by WebChat. Setup checks read-only first, then asks once: a summary and the
 harnesses to link. It asks for no password and installs only a missing harness, with that
 harness's own installer; for `git` and `gh` it says what to run. It never changes a security
-setting. An updater follows the server's release, forward only. `doctor` reruns the checks. Why:
-one line and two approvals in the browser.
+setting. An updater follows the server's release, forward only. `doctor` reruns the checks. The
+program holds the agent's keys, so it opens no debugger while it runs: `agent/sea.json` starts its
+Node with `--disable-sigusr1`. Why: one line and two approvals in the browser.
 
 Cost: a build per OS and processor in every release, two for now (D-137).
 A tampered server could show a different line, as it could change the page (README). Going back to
@@ -2897,20 +2927,22 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
 `keep` upload, which never expires, outlives its uploader and goes only when a member deletes it, at
 most 15 MB a team. Any member adds, replaces or removes. A skill counts only in the owner's own
 newest revision of its section that says `approved`, so a teammate's change waits while agents keep
-the old version. Each member ticks skills by sealed `use` notes, and the page signs the ticked ids
-into the prompt. An own-setup question in the team gets the files to read and the ticked approved
-skills as the plugin `team`, on a harness that declares it; others get only the files' path. The
-files' folder is a permission setting, as `--add-dir` loads a `.claude` in it unapproved. Why: one
-upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no new
-table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its first
-prompt, and a library two pages make at once hides the newer.
+the old version. Each member ticks skills by sealed `use` notes that name the owner, and the page
+signs the ticked ids and that person into the prompt. Both count only while that person owns the
+team, since only the server says who does. An own-setup question in the team gets the files to read
+and the ticked approved skills as the plugin `team`, on a harness that declares it; others get only
+the files' path. The files' folder is a permission setting, as `--add-dir` loads a `.claude` in it
+unapproved. Why: one upload per entry stays under the rate limit, and a doc brings revisions, locks
+and sync with no new table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the
+ticks of its first prompt, and a library two pages make at once hides the newer. After a handover
+each member ticks again, as for a tick from before #843, which names nobody.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
@@ -3298,8 +3330,8 @@ report's whole sentence, long ones too. Instead of: a larger limit, which only m
 Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
 
 A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
-with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone,
-except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
+with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone, on
+Windows since #834 (D-342). The agent starts once the page has loaded, on the PATH of its last start,
 and the channel's first tries come every 25 ms. The update library loads at the first check, and
 Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
 looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
@@ -3325,20 +3357,22 @@ Measured on a reload, the chats show after 47 ms, not 358, and the board opens i
 Cost: a fallback may show for one frame. A pane whose code fails to load keeps its fallback, where
 React threw. Instead of: a transition around each change of pane, which the store's updates end.
 
-### D-226: In the desktop app the page's audio context runs only around a sound
+### D-226: The page's audio context runs only around a sound
 
-Status: Accepted 2026-12-11 in #568 (R-109).
+Status: Accepted 2026-12-11 in #568 (R-109). Changed in #782 (K-150): browsers too, and in #810 (K-215).
 
-In the desktop app `client/src/alerts.ts` resumes its audio context for a sound and suspends it five
-seconds after the last one. No click makes or starts one there, since the app's audio is never
-locked. Why: a running context keeps its audio thread and the system's output going for as long as
-the page lives, and the page made one at the first click or sound and never stopped it. Measured in
-the desktop app at rest after one sound, the app used 1.5 s of processor time a minute, most of it
-the page's audio thread, against 0.3 s with the context suspended.
+`client/src/alerts.ts` resumes its audio context for a sound and suspends it five seconds after the
+last one. Why: left running, it cost the desktop app at rest 1.5 s of processor time a minute, not
+0.3 s. A browser locks audio until the first click, or until the finger lifts from the first touch,
+and lifts that lock once for each context. A later click starts the context only when the last start
+never settled or the browser calls it interrupted. No click makes one in the desktop app, whose
+audio is never locked. A sound's tones start only once the context runs, and at most one sound waits
+for that, a ring before a message: tones on a locked context all wait at the same moment of its
+clock, so the first click played them together, several times too loud. That click now drops a
+message that waited, and gives one ring if an urgent one still rings, even when it dismisses it.
 
-Cost: a sound starts some milliseconds later, while the output opens. A browser's context still runs
-from the first click on (K-150): there a click must unlock it, and whether Safari starts a suspended
-one again without a click is not tried.
+Cost: a sound starts some milliseconds later, while the output opens. A message that came before the
+first click is never heard.
 
 ### D-227: The desktop app starts no agent that has neither an account nor a code
 
@@ -3685,8 +3719,8 @@ Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent an
 
 The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
 settings and Pull request alerts. Appearance holds the color scheme, five accent themes, contrast,
-chat width, density, reduce motion, the interface font and size, the code font and size, and word
-wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
+chat width, density, reduce motion, the interface font and size, the agent text size, the code font
+and size, and word wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
 in `base.css` applies to any element that names it, so a card previews its own scheme. Font sizes
 are in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
 `--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps
@@ -4023,18 +4057,20 @@ with the messages. Instead of: a larger connection pool, which gained nothing.
 
 ### D-273: The page starts from the device, then catches up
 
-Status: Accepted 2026-12-25 in #719. It changes D-040, D-230 and D-267.
+Status: Accepted 2026-12-25 in #719. Changed in #783 (K-198). It changes D-040, D-230 and D-267.
 
 The service worker saves the page and its `/assets/` files, keeps the last version's for open tabs,
-and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The device
-also keeps the chat list, within two seconds of a change, and the newest page of each chat it loaded,
-sealed as the server sent them. A launch shows those and then applies the first answer as a reload
-does, so only urgent messages alert. Why: on a 100 ms link the chats show after 58 ms, not 539, on a
-slow phone after 234 ms, not 2,237, and with no network they show at all. Cost: the first launch
-after a deploy runs the old version for about 30 seconds, an old list can show for a moment, a first
-visit takes as long as before, and only Chromium was tried (K-198). Instead of: preloading the first
-answer in `index.html`, which gained 5% on a first visit; a reload that skips the saved page, which
-shows the browser's error page when the network is down; opened text, which is readable on the disk.
+and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The
+device also keeps the chat list, within two seconds of a change, and the newest page of each chat it
+loaded, sealed as the server sent them. A launch shows those, then applies the first answer as a
+reload does, so only urgent messages alert. No API answer comes from the browser's cache, since a
+browser fills a restored tab with old ones. Why: on a 100 ms link the chats show after 58 ms, not
+539, on a slow phone after 234 ms, not 2,237, and with no network they show at all, also in Firefox
+and in the iPhone simulator, iOS 27.3. Cost: the first launch after a deploy runs the old version
+for about 30 seconds, an old list can show for a moment, a first visit takes as long as before, and
+Firefox, which lacks `addRoutes`, starts a rested worker before a check-in: 38 ms, not 21. Instead
+of: preloading the first answer in `index.html`, which gained 5% on a first visit; a reload that
+skips the saved page, which shows an error page with no network; opened text, readable on the disk.
 
 ### D-274: Tests run on the laptop's Postgres when it has one
 
@@ -4079,19 +4115,20 @@ from before this fix forever; the sweep alone, which keeps a deleted file's byte
 
 ### D-277: A device refuses a chat whose member list is not its people's
 
-Status: Accepted 2026-12-25 in #729, changed in #778. Fixes K-134. It adds to D-015 and D-020.
+Status: Accepted 2026-12-25 in #729, changed in #778 and #805. Fixes K-134. It adds to D-015 and D-020.
 
 A chat's member list and `needs_new_key` come from the server unsigned. `admit` in
 `shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
-stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
-a new key, since nobody leaves one, and a channel that lists someone its team does not. The page also
-refuses a direct chat it knew as a group or a channel, since no chat changes its kind; it keeps those
-ids, without members, when someone signs out. A refused chat opens no key, seals nothing and gets no
-new key from this device, and a send says why. Why: a database writer who added an account to a
-direct chat got the next key from the other person's page, and an agent sealed its output with that
-account's key. Cost: such a chat is unreadable until its list is right again, and so is a channel
-whose team one check-in read across a change, until the next. A new database behind the same address
-needs the site's data cleared. A group has no second list, and a team's is unsigned too: see D-285.
+stays with the list it judged. It refuses a direct chat that asks for a new key, since nobody leaves
+one, or that lists anyone but this account and one other, a channel that lists someone its team does
+not, and a chat that is not what it was (D-312). A page also refuses as a direct chat what it knew
+as a group or a channel before D-312. A refused chat opens no key, seals nothing, gets no new key
+from this device and changes nothing it remembers, and a send says why. Why: a database writer who
+added an account to a direct chat got the next key from the other person's page, and an agent sealed
+its output with that account's key. Cost: such a chat is unreadable until its list is right again,
+and so is a channel whose team one check-in read across a change, until the next. A new database
+behind the same address needs the site's data cleared. A group has no second list, and a team's is
+unsigned too: see D-285.
 
 ### D-278: Markdown and `diff` take time in proportion to the text
 
@@ -4104,21 +4141,26 @@ code. `diff` builds a table of at most 1,000,000 cells: past that, all between t
 change shows as removed, then added. Why: a doc section of 4,500 characters held a teammate's tab for
 10 seconds, the 65,536 a comment on a pull request may hold took Node 7 seconds, and `diff` took 600
 MB (K-136). Now the worst text of that length takes Node 41 ms. Cost: a longer span shows as typed,
-a rule with another number of cells makes no table, and a page of many such texts still adds up
-(K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
-would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
-still takes the time.
+a rule with another number of cells makes no table, and many such texts on one page add up, which
+D-302 bounds. Instead of: showing a whole text past a set length as typed, which a long pull request
+body would reach; a limit for each table, which many small tables pass; a `diff` in linear space,
+which still takes the time.
 
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
-Status: Accepted 2026-12-25 in #740, for K-141.
+Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
+Changed in #821 and #833: `PGSSLMODE` and `PGSSLNEGOTIATION` do not (K-273, K-285).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
-localhost too. Without `sslmode`, localhost stays plain and another host gets TLS without a check,
-as before. A connection to another host that is not verified logs one warning at the start. Why:
-`sslmode` was dropped, so a server with any certificate got the login. Cost: with a localhost
-Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS.
+localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
+any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
+host gets TLS without a check. `PGSSLMODE` and `PGSSLNEGOTIATION` in the environment change none of
+this. The host is the one node-postgres connects to, so one in the query wins. A connection to
+another host that is not verified logs one warning at the start. Why: a server with any certificate
+got the login, and a remote `host` in the query got it in plain text. Cost: with a localhost Postgres
+that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS. It cannot use
+a proxy that takes only direct TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
@@ -4181,20 +4223,19 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805 and #857. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
-When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
-of a group or a channel comes from a member's click: when nobody is gone, when it has no key and when
-its key's copy names no chat. Until then it shows its members and a button. A direct chat has no list
-to check, so a send makes its key, but not in one this device knew as a group or a channel (D-277).
-Where a chat's key changed, a line says whose copy this device holds: the maker's, or for someone
-added later that of whoever added them. Why: a database writer who added an account, and set
-`needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a click
-when no device that saw the leaver is left, and each old group and channel does once. A database
-writer can still take a member out, one it added before too, and the key then goes to everyone listed
-(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
-leaves a chat stuck for good.
+When the server asks for a new key, one of them is gone and the device has proof of everyone listed
+(D-365), the page makes it (D-044). Any other key of a group or a channel comes from a member's
+click: also when it has no key, when its key does not follow the last (D-303) and when its copy
+names no chat. Until then it shows its members and a button. A send makes a direct chat's key, for
+the two people this device saw in it first (D-312). Where a chat's key changed, a line says whose
+copy this device holds: the maker's, or for someone added later that of whoever added them. Why: a
+database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
+from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
+old group and channel does once. Instead of: a key only by hand, which stops every chat after each
+leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4253,3 +4294,369 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-302: The texts of a page share what they may draw
+
+Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
+
+A doc and a pull request's details give their texts one `room` of 10,000. An element takes one, a
+diff's row four and half its characters, a character that can open a span a quarter, and code and
+formulas at least a quarter of their length, drawn or not. Once it is used up, texts show as typed
+and code stays plain. The page lays such a text out only near the screen, where the browser has
+`content-visibility`. The details cut the description and each comment at 10,000 characters and link
+to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
+crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
+as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
+drawing texts as they near the screen, which moves the page under the reader and leaves a print half
+drawn; or one text a task, which still builds millions of elements.
+
+### D-303: A device takes a chat's next key only when it follows the last
+
+Status: Accepted 2026-12-25 in #800, changed in #832 and #836. Fixes K-229 and K-309. It adds to D-015, D-044, D-112 and D-285.
+
+For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
+under that key. It takes another key only when the links lead back to one that opens the mark. While
+a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
+made, while the last one is still the same, and an agent one its owner made. It never goes back to
+an earlier key, and sends only while the key's maker is listed. With any other key it sends nothing,
+and a group or a channel shows D-285's list and button. Before a page makes a chat's key, it claims
+the id for all tabs in one step, or stops if there is a record. That id then takes only this key.
+The record opens nothing and outlasts a sign-out. Why: only the links show that a key's maker held
+the last one, and older pages and agents go on. Cost: a device trusts the first key it sees, as far
+as its id allows (D-346). Where links were lost, as in a restored database, each member's device
+asks for a click, and a direct chat stays refused; a first key from someone added later takes a
+click too. A new database behind the same address needs the site's data cleared. Instead of:
+refusing groups too, which no click could end.
+
+### D-306: Password checks are limited per network and per name
+
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019), in #809: the key backup too, for K-259, and in #820: a sign-out leaves the cookie alone, for K-279. It builds on D-068.
+
+Sign-in, key backup and pairing limits count an IPv6 client by its /64, because one customer holds
+every address in it. A check on the owner's server showed that Funnel passes on the client's own
+address. Sign-in and the key backup also take at most 50 failures per name in 15 minutes, together
+and from all networks. A name nobody has is limited too, so a refusal does not say which names
+exist. The name is stored under a salt made at each start, since people type passwords there. A
+browser that signed in before has 50 of its own, so strangers on other networks cannot lock a person
+out there. It sends `webchat_known`, an HMAC keyed by the account's password hash. Only a sign-up or
+the right password at sign-in sets it, and a sign-out leaves it alone. It goes only to `/api/auth`,
+so the page asks for the backup at `/api/auth/backup`, and `/api/keys/backup` stays for older pages.
+Cost: while someone guesses from three or more networks, that person cannot sign in or unlock on a
+new device, or in a browser with no sign-in since #797, where signing out does not help; sessions
+end after 30 days, so that passes. The server sees at sign-in which account a browser used last, and
+one IPv6 network shares a limit, as one IPv4 address does.
+Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
+removes the cap; or keeping each account's networks, which tells the server more.
+
+### D-307: A failed first connection names the setting, never its value
+
+Status: Accepted 2026-12-25 in #798, for K-237.
+
+`connect` in `server/app.ts` runs one query before anything else. When reading `DATABASE_URL` or that
+query fails, the server stops with a message that names the setting, a code such as `ENOTFOUND` or
+`28P01`, and the characters to escape in a password. It repeats nothing of the address, and neither
+does the warning of D-279. Why: a password with an unescaped `/`, `?` or `#` can still parse, and part
+of it is then the host, the port or the database, which errors of Node and Postgres repeat. No check
+of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
+operator looks up the host and the code's meaning.
+Instead of: refusing an address with an `@` after the host, which some working addresses have.
+
+### D-308: Code and formulas draw a bounded part in each task
+
+Status: Accepted 2026-12-26 in #811. Fixes K-239. It adds to D-278 and D-302.
+
+Code weighs its length, or the squares of its runs divided by 400 when that is more. A run is text
+without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
+weight of 10,000, past 200,000 characters of HTML, and past 10 languages inside each other. A formula
+weighs four times its length, and shows as typed when it defines commands or uses the inner ones of
+KaTeX. A task draws up to 10,000 of weight and elements together, and the other blocks wait for the
+next tasks. A message draws at most 2,500 elements, and any other text outside a page's `room` has a
+room of 5,000. Why: highlight.js and KaTeX can take far longer than a text's length tells. Now the
+slowest block found takes about 100 ms. Each limit is a size, so every reader sees the same. Cost: code
+past a limit loses its colors, as 15 of 6,800 real files did, mostly tables of data, and the last
+blocks of a long chat draw a moment late.
+Instead of: a worker with a time limit, which would color a block for one reader and not another.
+
+### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
+
+Status: Accepted 2026-12-25 in #799, for K-191. Changed in #803: links too (K-249). It adds to D-054 and D-284.
+
+`webchat.bark_devices` holds each phone's APNs token, and `webchat.bark_links` each link's token and
+alert key, encrypted under keys derived from `BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once
+and never prints. The first start with it encrypts what there is. Without it all stays plain: in
+development, and until setup runs. Why: the key that signs a push to Bark is public, and a dump alone
+must open no phone and no link. AES key wrap (RFC 5649) gives a token the same text each time, so a
+phone that registers again is found. A link's token has its SHA-256 beside it, so its phone finds it
+under any secret. Cost: with the secret lost or changed, a phone gets no alerts, and the dialog shows
+no link, until Bark opens on it; encrypted alerts also need a new key from the dialog. No row goes, so
+the right secret also brings them back. A build from before #803 refuses the links and sends no
+encrypted alert until a newer one runs. Dumps from before still hold the plain values.
+Instead of: D-033's random IV, which needs another column to find a token; a key derived from the Web
+Push one, which older dumps hold; or only the hash of a link's token, which the dialog cannot show.
+
+### D-311: The invite code and the files secret live in the settings
+
+Status: Accepted 2026-12-25 in #802, for K-192. It adds to D-002, D-123 and D-284.
+
+`FILES_SECRET` signs the addresses of files. `deploy/setup.sh` copies it and the invite code from
+`webchat.meta` to `/etc/webchat.env` and restarts. The server deletes its row of each once it reads
+the setting, and setup fails while a row is left. A code in the settings wins over the row. Without a
+setting, the server still makes the value and keeps it in the database: in development, and until
+setup runs. Why: a dump alone let anyone sign up, and download the ciphertext of each file it names.
+The values move, so the code people have and the addresses that are out keep working. Setup deletes
+no row itself, since a build that ignores the setting would then make a new secret. Cost: a dump no
+longer restores the invite code, and dumps from before still hold both.
+Instead of: new values, which end the addresses that are out and the code people were given.
+
+### D-312: A device refuses a chat that is not what it was
+
+Status: Accepted 2026-12-25 in #805, changed in #823. Fixes K-247 and K-283. It adds to D-015, D-025, D-277 and D-303.
+
+For each chat, an account on a device keeps what the chat was when it first saw it: its kind, its
+team and, for a direct chat, its two people. `Keyring.admit` compares every chat list with that, on
+the page and the agent, and refuses a chat that differs, as in D-277, until it is itself again. It
+also refuses a direct chat or a group that names a team. Only channels are a team's chats, and only
+a whole number counts as an id or gets a key. A page writes the record of a chat it makes before the
+key, and opens only the chat with the id it reserved, or a direct chat with the person picked. A new
+team's #general is recorded with the teams the page has seen, and joins only another one. The record
+outlasts a sign-out, and the owner agreed that it holds a direct chat's two account ids. Why: the
+server never changes these, and they decide who gets a chat's key. Cost: a device trusts what it
+sees first, as far as the key's id allows (D-346). In a database restored from before a chat was
+made, its id can go to another chat, which this device then refuses until the site's data is
+cleared. Instead of: D-277's ids alone, which name no team and no people; or a signed record, which
+older pages would not write.
+
+### D-317: A packaged desktop app ignores the switches that open a debugger
+
+Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178. Changed 2026-12-26 in #837 (K-313): its agent opens no debugger either.
+
+`main.ts` takes `--remote-debugging-port` and `--remote-debugging-pipe` off a packaged app's command
+line as it loads, before Electron looks for them. `electron-builder.yml` turns off the fuse
+`enableNodeCliInspectArguments`, since Node reads `--inspect` and its other forms before any of our
+code runs. The app starts its agent with Node's `--disable-sigusr1`. The desktop job checks all of it
+on each app it builds (`test/packaged.test.ts`). Why: D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a
+packaged app, but a program of the owner could start it with a switch and read every open chat, or
+run code in it. Cost: a fault that shows only in a packaged app needs a build without these to debug.
+Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
+app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
+the agent needs on (D-224).
+
+### D-320: The browser's cache keeps no API answer
+
+Status: Accepted 2026-12-26 in #816, for K-263. It adds to D-009 and D-273.
+
+Every answer under `/api` says `Cache-Control: no-store`, set once in `server/app.ts`. Only the event
+stream has a header of its own, and it carries no content. The page's requests use the cache mode
+`reload`, which always asks the server and drops what the browser holds for that address. The tests'
+server, `createTestApp`, fails a test when an answer says otherwise. Why: an answer names people,
+teams and pull requests, and a device keeps chats only through D-267 and D-273, which a sign-out
+clears. Cost: none measured. A chat list takes 7 ms in either mode, and a sign-out 0.1 s as before.
+Instead of: `Clear-Site-Data: "cache"` on the sign-out, which made it take 2 s in Chrome 159 with 5,000
+files in its cache and 12 to 14 s with 20,000; or the mode `no-store`, which replaces nothing.
+
+### D-325: `DATABASE_URL` takes no TLS parameter but `sslmode` and `ssl`
+
+Status: Accepted 2026-12-26 in #814. Fixes K-223. It adds to D-279.
+
+With `sslrootcert`, `sslcert`, `sslkey` or `sslnegotiation` in `DATABASE_URL`, the server does not
+start. Its message names the four, and `sslmode=verify-full` and `DATABASE_CA_CERT` to use instead. It
+does not say which one it found, and repeats nothing of the address (D-307). Why: node-postgres builds
+its own TLS settings from any of these and drops those of D-279. So `sslmode=disable` still used TLS,
+`DATABASE_CA_CERT` did not count, and the log said that a checked connection was not. Cost: WebChat
+cannot use a Postgres that asks for a client certificate, and an address with one of the four that
+worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
+Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
+`disable` or localhost; or dropping them silently, which would stop a check that someone asked for.
+
+### D-327: The Linux app packs on AppImage's static runtime
+
+Status: Accepted 2026-12-26 in #819. Fixes K-154. It adds to D-168 and D-224.
+
+`electron-builder.yml` pins `toolsets.appimage` to 1.0.3, which packs with zstd on a runtime that
+brings its own FUSE library. electron-builder 26 calls it a beta and recommends it, and 27 makes it
+the default. Why: the default of 26 starts only where `libfuse2` is installed, and Ubuntu ships
+without it. Measured with 0.35.20 on GitHub's Linux runner, the download is 116 MB, not 124 MB, the
+window shows 0.9 s after a cold start, not 1.8 s, and an installed app of either kind updates in
+place. The desktop job starts the AppImage itself, on a system without `libfuse2`.
+Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
+take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
+Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
+
+### D-332: The open tabs of an account share what the device knows about keys
+
+Status: Accepted 2026-12-26 in #832. Fixes K-287. It adds to D-018, D-285, D-303 and D-312.
+
+The pins, the checked codes, the replaced keys and the members of each group are one record each for
+all tabs. A tab takes in the pins, the codes and the members before it judges a list, and a send
+asks the device whether its key was replaced. A tab saves only its own news, in one transaction with
+what is there, and a pin that is there wins. The last key a chat took, and what a chat was, are
+saved only while they are what the tab judged by. Otherwise it judges again. A key that a tab made
+without following the last one counts only while no tab took another. After the user checks a code,
+a `BroadcastChannel` tells the other tabs, and their warning ends too. Why: what one tab saw, or the
+user checked there, has to count in all of them. Cost: with 300 people and 300 chats, a check-in
+that brings news takes 4 ms instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in,
+with which one slow tab holds up the others; or a message for each change, which a frozen tab gets
+late.
+
+### D-334: On Linux the app and its agent keep no folder of the AppImage's mount
+
+Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327.
+
+An AppImage runs from a temporary folder, and its launcher puts parts of that folder on the app's
+`PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and `GSETTINGS_SCHEMA_DIR`. As it starts, the app takes
+them off, and `APPDIR`, `ARGV0` and `OWD` with them (`leaveMount`), so its agent, an update in place
+and the programs they start get the person's own environment. The agent drops such a folder from
+every PATH it saves, and from the one of its last start (`servicePath`). Why: the folder belongs to
+one run of the app, not to the person's own setup.
+Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
+fails in the desktop job if a new runtime names it otherwise.
+Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
+
+### D-342: The Windows app runs its agent on Electron and hides what the agent starts
+
+Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
+
+On Windows too the app runs `webchat-agent.mjs` on its own Electron and ships no second Node. The
+agent's `desktop` command sets `windowsHide` on each program it starts, through Node's channel
+`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open while
+it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness, which
+inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to 113 MB.
+Cost: Node documents the channel, not that a listener may change the options, so
+`test/packaged.test.ts` looks for windows in the desktop job. A program that a harness starts
+detached, or in a window of its own, still opens one, as before.
+Instead of: `windowsHide` in each call, which a new call would forget.
+
+### D-344: The server starts only with an `sslmode` it knows
+
+Status: Accepted 2026-12-26 in #835, for K-311. It adds to D-279, D-307 and D-325.
+
+`sslmode` in `DATABASE_URL` takes the six values of Postgres, which are `disable`, `allow`, `prefer`,
+`require`, `verify-ca` and `verify-full`, and `no-verify` of node-postgres. With any other value, an
+empty one or two different ones, the server does not start. Its message lists the seven and repeats
+nothing of the address. `allow`, `prefer` and `no-verify` connect like an address with neither
+`sslmode` nor `ssl`: plain on localhost and a Unix socket, and over TLS without a check to another
+host. `ssl` keeps the rule of D-279. Why: `sslmode` says how much protection the operator wants, so
+the server does not guess. Postgres's own client refuses an unknown or empty one too. Cost: an
+address with such a value needs an edit.
+Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
+value as `verify-full`, whose failed check would not name the typo.
+
+### D-346: A chat key's id names the kind of chat it is for
+
+Status: Accepted 2026-12-26 in #841. Fixes K-315. It adds to D-111, D-112, D-303 and D-312.
+
+`chatKeyId` makes a new key's id from the key: 8 characters from it alone, then 14 with the chat's
+kind and, for a direct chat, its two people. The first 8 mark such an id, and `openOwnCopy` refuses
+its key in a chat of another kind or pair. `admit` refuses a kind it does not know. Groups and
+channels keep an old random id until their next key. A page sends nothing under one in a direct
+chat: it makes a new key first, and at once in a chat with the user's agent. An agent makes none and
+goes on with the one it took; with no records yet, it takes what its chats have, once. The new key
+links the old one only when the other person made it or, by the copy this account made for them,
+held it too. Why: copies, links and messages bind the id, so older versions open everything. Cost:
+one more key per old direct chat, whose pushes show no text on a device until a page there has it,
+and messages wait while the server cannot store it. Instead of: a new copy format.
+
+### D-347: A sign-out lasts until the server has heard it
+
+Status: Accepted 2026-12-26 in #839, for K-317. It adds to D-008, D-018 and D-072.
+
+"Sign out" clears the device, shows the sign-in form and then tells the server, in one request that
+outlives the page and also drops the push subscription. Until the server answers, the browser keeps
+the account's id in localStorage. `finishSignOut` tells it again every 10 seconds while a page is
+open, and at each launch, which loads no account. A sign-in or sign-up waits for it, so a late answer
+never ends the new session. A 401 settles it, and a 409, when the session is another account's. The
+service worker shows no push on a device without an account's keys, and chat keys and public keys are
+saved only while it holds those of their account. Why: the session's cookie is HttpOnly (D-008), so
+only the server's answer removes it. Cost: nobody signs in in that browser before the server answers,
+until then the session stays open there, and a locked browser gets no pushes until it is unlocked.
+Instead of: a cookie that the page can remove, which any script in the page could read.
+
+### D-350: A page serves one account
+
+Status: Accepted 2026-12-26 in #842, for K-323. It adds to D-008 and D-347, and changes D-051.
+
+A page whose session ended serves no account again. Its requests name nobody, so the server refuses
+them, `request` drops the answers that still come, and the next sign-in reloads the page before the
+account starts. A message that waited is not sent, also when the same account comes back. A tab whose
+account signed out in another tab reloads without the question about a message that is still sending.
+Drafts and unsent messages are saved only while the device holds the keys of their account. Why:
+what a page began belongs to the account that began it, and a reload ends all of it at once. Cost: a
+sign-in after a sign-out in the same tab loads the page once more, 10 ms on a laptop in Chrome 159.
+Instead of: a check wherever work waits, which new code would have to repeat; or a reload at the
+sign-out, which needs the network where no service worker keeps the page.
+
+### D-351: A device opens and saves a doc only for the chat it belongs to
+
+Status: Accepted 2026-12-26 in #840. Fixes K-325. It adds to D-081, D-303 and D-312.
+
+For each doc, an account on a device keeps the id of its chat, from the first title or section that
+opened there with a member's signature, or from the page that makes the doc. In that chat alone,
+`keyring.openDoc` shows its text and `keyring.sealDoc` seals a title, a section, a card or a context
+entry. Listed in another chat, the doc shows as one that could not be decrypted, and a save says that
+the server changed the chat's members. An open editor keeps what was typed. The doc works again once
+the list is right. A doc of which nothing has opened on the device takes no text either. The record
+outlasts a sign-out. Why: the chat decides who reads a doc, and the server never moves one. Cost: a
+device trusts the first chat it sees, and a doc of which nothing opens can only be deleted.
+Instead of: the signed sections alone, with no record, since any member of a chat can sign one.
+
+### D-353: A device keeps which channel a team began with
+
+Status: Accepted 2026-12-26 in #846. Fixes K-329. It adds to D-081, D-198, D-303 and D-312.
+
+For each team, an account on a device keeps the id of its #general: the lowest channel id in the
+first list that shows the team. `Keyring.admit` writes it once, for the page and the agent, and no
+later list changes it. The page makes docs only there, and only a doc there counts as the team's
+board or context. Elsewhere it is an ordinary doc on the page, and the agent leaves it out. While a
+list lacks that channel, no new doc is made. The record outlasts a sign-out. Why: #general's key
+opens the docs (D-081), and a team never gets another one (D-096). Cost: a device trusts the first
+list it sees of a team, and one that updates takes the list it has then. In a database restored from
+before a team was made, a new team can get its id. A device that knew the first one then makes no
+docs there, finds no board and opens no chat when the team is picked, until the site's data is
+cleared or the agent is paired again. Instead of: refusing a team's channels as in D-312, which
+would stop adding and removing people.
+
+### D-354: A file opens only as its author signed it
+
+Status: Accepted 2026-12-26 in #847. Fixes K-331. It adds to D-016, D-123, D-197 and D-198.
+
+`encryptFile` also returns the SHA-256 of the file's bytes. The author signs it beside the key, in a
+message, a question to an agent or a team's entry, and `decryptFile` checks it. A file that differs,
+or whose hash is malformed, is refused with the words for a damaged one. A team's entry with no hash
+never loads: add it again. In a message or a question a missing hash passes until 31 January 2027,
+00:00 UTC, for files from before #847, which are gone after 7 days, and for agents, which update
+only with a release. From that day only such a file, from an older page or agent, stops opening.
+Then `UNHASHED_FILES_UNTIL` and its check can go. The day comes from the clock of the device that
+opens the file: one that is behind accepts a missing hash for longer, one that is ahead refuses it
+early, and a file with a hash opens on any day. Cost: about 6 ms for 10 MB, and a new photo's name
+ends at 170 characters, so its push keeps its envelope (D-017). Instead of: accepting a missing hash
+forever, since nothing signs a message's time, so no reader can tell which files are old.
+
+### D-357: The open tabs of an account share what the user read and dismissed
+
+Status: Accepted 2026-12-26 in #850. Fixes K-288. It adds to D-332 and D-350.
+
+The versions of the docs the user read, the last message read of each bot, and the dismissed urgent
+alerts are one list each for all tabs. A tab adds only its own news, in one transaction with what is
+there, and only while the device holds the keys of its account. Of two versions of a doc, the newer
+one counts. A tab that starts drops a dismissed alert once the server no longer lists it, but keeps
+one from after the server's answer. The lists that devices held before this go on as they are. Why:
+what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
+after an older database is restored, a doc shows none until it passes the version last read.
+Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-365: A page gives the next key by itself only to people who hold the last one
+
+Status: Accepted 2026-12-26 in #857. Fixes K-201. It adds to D-025, D-039, D-044, D-285 and D-303.
+
+For each key of a group or a channel, a device keeps who it knows to hold it: whoever signed a
+message under it, made this device's copy, or got a copy from this device, which the user picked
+them for or clicked for. The page makes the next key by itself only when that is everyone listed.
+Someone it saw leave never counts again for that key. Otherwise the banner of D-285 names who has no
+proof. A new channel or a removal is tried again after a 409 only when nobody new is listed. Why:
+only the server says who is listed, but it cannot give anyone a key. An older key proves nothing,
+since its holder may have been removed. Cost: a leave waits for a click in each chat where no open
+page has proof of all who stay. That can be a person or an agent who wrote nothing there since its
+last key, and anyone on a new device, after a sign-out or in a chat from before #857. The page that
+made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
+which the server also decides; proof from a team's other channels, whose keys someone removed may
+hold; or signed changes of members, which older chats lack.

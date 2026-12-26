@@ -106,20 +106,19 @@ export async function syncPushSubscription(): Promise<void> {
   }
 }
 
+/** Safari has no `pushManager` in an iPhone's tab, and `ready` waits until a first worker is installed. */
+export async function subscriptionHere() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  return reg?.pushManager?.getSubscription();
+}
+
 export async function disablePushHere(): Promise<PushState> {
-  const reg = await registerServiceWorker();
-  const subscription = reg ? await reg.pushManager.getSubscription() : null;
+  const subscription = await subscriptionHere();
   if (subscription) {
     await api.unsubscribePush(subscription.endpoint).catch(() => undefined);
     await subscription.unsubscribe();
   }
   return getPushState();
-}
-
-export async function forgetPushOnServer(): Promise<void> {
-  const reg = await registerServiceWorker();
-  const subscription = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-  if (subscription) await api.unsubscribePush(subscription.endpoint).catch(() => undefined);
 }
 
 export type NotificationTarget = { conversationId: number } | { url: string };

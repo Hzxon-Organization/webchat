@@ -34,6 +34,7 @@ export interface Conversation {
   ownSetup?: boolean;
   project?: number;
   skills?: string[];
+  approver?: number;
   seen?: Record<string, { doc: string; section: string; hash: string }>;
   full?: true;
   pulls?: string;
@@ -132,7 +133,7 @@ export class Conversations {
     const conversation =
       live ?? (prompt.kind === 'prompt'
         ? message.clientId
-          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, ...(prompt.skills && { skills: prompt.skills }), asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
+          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, ...(prompt.skills && { skills: prompt.skills, approver: prompt.approver }), asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
           : undefined
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     if (!this.client.remember(message.clientId ?? '', prompt.sentAt)) return;

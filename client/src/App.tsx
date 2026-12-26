@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { UserDTO } from '../../shared/types';
-import { api, ApiError, loadChatCode } from './api';
+import { api, ApiError, loadChatCode, tabUserGone } from './api';
 import { AuthScreen } from './components/AuthScreen';
 import { UnlockScreen } from './components/UnlockScreen';
 import styles from './components/Auth.module.css';
@@ -12,6 +12,7 @@ const loading = <p className={styles.centered}>Loading…</p>;
 const SignedIn = lazily(() => import('./ChatLayout').then((m) => m.default), loading);
 
 async function begin(signedOut: () => void) {
+  if (tabUserGone()) return location.reload();
   if (!(await keystore.getIdentity().catch(() => undefined)) && (await api.signedOut())) {
     void disablePushHere();
     signedOut();
@@ -56,7 +57,7 @@ export function App() {
   if (phase === 'loading') return loading;
   if (phase === 'signed-out') return <AuthScreen onSignedIn={start} />;
   if (phase === 'locked' && lockedUser) {
-    const leave = () => void loadChatCode().then((chat) => chat.signOut()).then(() => setPhase('signed-out'));
+    const leave = () => void loadChatCode().then((chat) => chat.signOut());
     return <UnlockScreen me={lockedUser} onUnlocked={start} onSignOut={leave} />;
   }
   if (phase === 'error') {

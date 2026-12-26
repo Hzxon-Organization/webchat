@@ -54,7 +54,7 @@ function alertAbout(event: GithubEventDTO) {
   const { title, body } = describeGithubEvent(event);
   if (attention.isAttentive()) {
     sound.message();
-    actions.addToast({ conversationId: null, url: event.url, title, body });
+    actions.addToast({ conversationId: null, url: event.url, title, body, preview: true });
   } else if (!pushActiveHere()) {
     void showLocalNotification(title, body, `github-${event.repo}#${event.number}`, false, { url: event.url });
   }
@@ -78,8 +78,7 @@ function handleReturn() {
     if (result.startsWith('repos')) actions.setReposFor(projectId, result === 'repos-left-out');
     else actions.setGithubOpen(projectId);
   }
-  const toast = RETURN_TOASTS[result];
-  if (toast) actions.addToast({ conversationId: null, ...toast });
+  if (Object.hasOwn(RETURN_TOASTS, result)) actions.addToast({ conversationId: null, ...RETURN_TOASTS[result]! });
 }
 
 export function startGithub(isPushActiveHere: () => boolean): () => void {

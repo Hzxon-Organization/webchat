@@ -8,59 +8,15 @@ import {
   linkChatKey,
   newChatKeyBytes,
   newKeyId,
+  openKeyLink,
   wrapChatKey,
   type Identity,
   type IdentitySecrets,
 } from '../shared/e2ee.ts';
-import { OldKeyCopyError, Keyring as SharedKeyring } from '../shared/keyring.ts';
-import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
+import { OldKeyCopyError, StrayKeyError, Keyring as SharedKeyring, type Taken, type TakenStore } from '../shared/keyring.ts';
+import type { ConversationDTO, MessageDTO, ProjectDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
+import { failing, rows } from './fakeDisk.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
-
-const rows = new Map<string, unknown>();
-const failing = new Set<string>();
-type Range = { includes: (key: string) => boolean };
-const isRange = (key: unknown): key is Range => typeof key === 'object' && key !== null && 'includes' in key;
-const fakeDatabase = {
-  onversionchange: null,
-  transaction() {
-    const tx: { oncomplete?: () => void; onabort?: () => void; error: Error; objectStore: () => unknown } = {
-      error: new Error('The transaction aborted.'),
-      objectStore: () => ({
-        get: (key: string) => {
-          if (!failing.delete(key)) return done(rows.get(key));
-          queueMicrotask(() => tx.onabort?.());
-          return { result: undefined };
-        },
-        put: (value: unknown, key: string) => done(rows.set(key, value) && key),
-        delete: (key: string | Range) => {
-          for (const k of [...rows.keys()]) if (isRange(key) ? key.includes(k) : k === key) rows.delete(k);
-          return done(undefined);
-        },
-      }),
-    };
-    const done = (result: unknown) => {
-      queueMicrotask(() => tx.oncomplete?.());
-      return { result };
-    };
-    return tx;
-  },
-};
-Object.assign(globalThis, {
-  indexedDB: {
-    open() {
-      const request: { result: typeof fakeDatabase; onsuccess?: () => void } = { result: fakeDatabase };
-      queueMicrotask(() => request.onsuccess?.());
-      return request;
-    },
-  },
-  IDBKeyRange: {
-    upperBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k < bound : k <= bound) }),
-    lowerBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k > bound : k >= bound) }),
-    bound: (lower: string, upper: string, lowerOpen: boolean, upperOpen: boolean): Range => ({
-      includes: (k) => (lowerOpen ? k > lower : k >= lower) && (upperOpen ? k < upper : k <= upper),
-    }),
-  },
-});
 
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 
@@ -202,11 +158,69 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
   });
 
+  test('goes on with the pins it read before when a later read of them fails', async () => {
+    failing.add('pins');
+    assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+  });
+
   test('never replaces the pins with one after a failed read, when the user trusts new keys', async () => {
     await keyring.adopt(ME, mine);
     failing.add('pins');
     await assert.rejects(keyring.trust(user(OTHER + 1, real.publicKeys)));
     assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+  });
+
+  const [FRIEND, NEXT] = [3, 4];
+  const friend = () => user(FRIEND, structuredClone(real.publicKeys));
+  const pinned = () => Object.keys(rows.get('pins') as object).map(Number);
+  for (const [name, act] of [
+    ['a check of who has which keys', () => keyring.checkKeys([friend()])],
+    ["the user's check of a code", () => keyring.trust(friend())],
+  ] as const) {
+    test(`keeps every pin when the session ends during ${name} (K-267)`, async () => {
+      const late = act();
+      await keyring.forget();
+      await late;
+      await keyring.adopt(ME, mine);
+      assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+    });
+
+    test(`changes no pin once the next account signed in, when the session ended during ${name} (K-267)`, async (t) => {
+      const theirs = await createIdentity();
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      let go!: () => void;
+      const held = new Promise<void>((resolve) => (go = resolve));
+      t.mock.method(crypto.subtle, 'digest', (...args: Parameters<typeof digest>) => held.then(() => digest(...args)), { times: 1 });
+      const late = act();
+      await keyring.forget();
+      await keyring.adopt(NEXT, theirs);
+      await keyring.checkKeys([user(ME, mine.publicKeys)]);
+      go();
+      await late;
+      assert.deepEqual(pinned(), [ME, OTHER]);
+    });
+  }
+
+  test('saves a code the user checked also once the session ended, with every other pin (K-267)', async () => {
+    await keyring.forget();
+    await keyring.trust(friend());
+    await keyring.adopt(ME, mine);
+    assert.deepEqual(await keyring.checkKeys([OTHER, FRIEND].map((id) => user(id, swapped.publicKeys))), new Set([OTHER, FRIEND]));
+  });
+
+  test('keeps what each of two tabs pinned and what the user checked in either, also when the session ends in one (K-267)', async () => {
+    const tab: Keyring & { load: (userId: number) => Promise<boolean> } = (await import(`${clientKeyring}?tab`)).keyring;
+    await tab.load(ME);
+    await tab.checkKeys([user(OTHER, real.publicKeys)]);
+    await keyring.checkKeys([friend()]);
+    await keyring.trust(user(OTHER, swapped.publicKeys));
+    await tab.checkKeys([user(NEXT, real.publicKeys)]);
+    assert.deepEqual(pinned(), [OTHER, FRIEND, NEXT]);
+    await keyring.forget();
+    await tab.checkKeys([user(NEXT + 1, real.publicKeys)]);
+    await tab.trust(user(NEXT, swapped.publicKeys));
+    await keyring.adopt(ME, mine);
+    assert.deepEqual(await keyring.checkKeys([OTHER, FRIEND, NEXT, NEXT + 1].map((id) => user(id, swapped.publicKeys))), new Set([FRIEND, NEXT + 1]));
   });
 
   test('never takes a failed read of the verified marks for none as the page loads', async () => {
@@ -243,6 +257,12 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
 });
 
 describe('The key checks in shared/keyring.ts, which the page and the agent share (K-40)', () => {
+  const noChats = { getChat: async () => undefined, setChat: async () => undefined, general: async (_team: number, first: number) => first };
+  const ringOf = async (self: SharedKeyring['self'], taken: TakenStore) => {
+    const made = new SharedKeyring(self, {}, () => {}, taken);
+    await made.checkPins([user(OTHER, other.publicKeys)], {});
+    return made;
+  };
   let ring: SharedKeyring;
   let other: Identity;
   let keysOf: KeyLookup;
@@ -255,7 +275,7 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   before(async () => {
     const mine = await importIdentity(await createIdentity());
     other = await importIdentity(await createIdentity());
-    ring = new SharedKeyring({ id: ME, identity: mine }, {}, () => {});
+    ring = await ringOf({ id: ME, identity: mine }, { ...noChats, get: async () => undefined, set: async () => undefined });
     keysOf = (id) => (id === ME ? mine.publicKeys : other.publicKeys);
     const newerRaw = newChatKeyBytes();
     const wrapped = await wrapChatKey(newerRaw, { id: OTHER, identity: other }, { id: ME, dh: mine.publicKeys.dh }, newer, CHAT);
@@ -268,6 +288,12 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
     const iv = new Uint8Array(12);
     const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await importChatKey(olderRaw), new Uint8Array([7]));
     assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, sealed)), new Uint8Array([7]));
+  });
+
+  test("keeps a team's first channel when the device saves nothing", async () => {
+    const team = { id: 10, memberIds: [ME, OTHER] } as ProjectDTO;
+    const first = async (...ids: number[]) => (await ring.admit(ids.map((id) => ({ ...chat, id, type: 'channel', projectId: 10 })), [team])).filter((c) => c.general).map((c) => c.id);
+    assert.deepEqual([await first(21, 20), await first(22), await first(19, 20, 21)], [[20], [], [20]]);
   });
 
   test('never hands out a replaced key as current, even when the server names it so', () => {
@@ -290,6 +316,28 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
     const old = { ...chat, id: CHAT + 2, keyId, myKey, keyLinks: [] };
     await assert.rejects(ring.sealingKey(old, keysOf), OldKeyCopyError);
     assert.ok(await ring.keyFor(old, keyId, keysOf), 'it still opens what was sealed with it');
+  });
+
+  test('seals with the key it checked, not with another one it opened under the same id (K-229)', async () => {
+    const taken = new Map<number, Taken>();
+    const { self } = ring;
+    const fresh = await ringOf(self, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => void taken.set(id, last) });
+    const copyOf = async (raw: Uint8Array<ArrayBuffer>, keyId: string) => ({ wrappedBy: OTHER, ...(await wrapChatKey(raw, { id: OTHER, identity: other }, { id: ME, dh: self.identity.publicKeys.dh }, keyId, CHAT)) });
+    assert.ok(await fresh.sealingKey({ ...chat, type: 'group', keyId: older, myKey: await copyOf(olderRaw, older), keyLinks: [] }, keysOf));
+    const swapped = { ...chat, type: 'group' as const, myKey: await copyOf(newChatKeyBytes(), newer) };
+    assert.ok(await fresh.chatKey(swapped, keysOf));
+    await assert.rejects(fresh.sealingKey(swapped, keysOf), StrayKeyError);
+    const key = (await fresh.sealingKey({ ...chat, type: 'group' }, keysOf))!;
+    assert.ok(await openKeyLink(key, newer, CHAT, link, older));
+  });
+
+  test('still seals with the last key right after this device made the next one, until the chat lists it (K-229)', async () => {
+    const taken = new Map<number, Taken>();
+    const fresh = await ringOf(ring.self, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => void taken.set(id, last) });
+    const listed = { ...chat, type: 'group' as const, keyLinks: [] };
+    assert.ok(await fresh.sealingKey(listed, keysOf));
+    await fresh.remember(CHAT, newKeyId(), await importChatKey(newChatKeyBytes()));
+    assert.ok(await fresh.sealingKey(listed, keysOf));
   });
 });
 

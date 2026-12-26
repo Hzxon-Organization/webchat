@@ -171,7 +171,8 @@ export default function runTests(w: World) {
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
     w.bot = await AgentClient.load(w.botFile);
     await w.bot.sync();
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    const pinned = async () => JSON.parse(await fs.readFile(w.botFile, 'utf8')).pins[w.carol.id];
+    assert.equal(await pinned(), 'old');
     const written = `${w.cardText}\n\nCarol saw it too.`;
     await w.carol.editSection(w.roadmap, w.cardId, () => ({ text: written, pos: 1 }));
     const runs = new Runs(w.bot, async () => ({ branch: 'agent/k1' }));
@@ -182,7 +183,7 @@ export default function runTests(w: World) {
     };
     assert.deepEqual(await start(), ['I could not run K-1: I can’t find that card on the board anymore. Open it again and press Start.']);
 
-    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id]) })).id;
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id], 'direct') })).id;
     const fingerprint = await keyFingerprint(w.carol.identity.publicKeys);
     const trust = (from: AgentClient, chat: number, trusted: { fingerprint?: string; sentAt?: number } = {}) =>
       from.send(chat, { text: 'I checked Carol’s security code.', trust: { user: w.carol.id, fingerprint, sentAt: Date.now(), ...trusted } });
@@ -192,13 +193,12 @@ export default function runTests(w: World) {
     await trust(w.alice, w.generalId);
     await trust(w.alice, direct, { fingerprint: 'other' });
     await w.bot.sync();
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    assert.equal(await pinned(), 'old');
 
     const sentAt = Date.now() - REQUEST_TTL_MS - 1000;
     const checked = await trust(w.alice, direct, { sentAt });
     await w.bot.sync();
-    assert.deepEqual(w.bot.keysOf(w.carol.id), w.carol.identity.publicKeys);
-    assert.equal(JSON.parse(await fs.readFile(w.botFile, 'utf8')).pins[w.carol.id], fingerprint);
+    assert.equal(await pinned(), fingerprint);
     assert.deepEqual(await start(), ['I am on K-1: Pushes with bad keys', 'I finished K-1 on agent/k1.']);
 
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
@@ -206,7 +206,7 @@ export default function runTests(w: World) {
     w.bot = await AgentClient.load(w.botFile);
     await w.bot.sync();
     assert.ok(older.id > checked.id);
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    assert.equal(await pinned(), 'old');
     await w.alice.editSection(w.roadmap, w.cardId, () => ({ text: w.cardText, pos: 1 }));
     await trust(w.alice, direct);
     await w.bot.sync();
@@ -263,7 +263,7 @@ export default function runTests(w: World) {
     await room.listen(file, {} as Parameters<Room['listen']>[1]);
     const runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, keys), version: pkg.version });
     try {
-      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id]) })).id;
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id], 'direct') })).id;
       await w.bot.sync();
       const permits = new Permits(w.bot, () => false);
       const schema = { type: 'object', properties: { replies: { type: 'array' } }, required: ['replies'] };
@@ -279,7 +279,7 @@ export default function runTests(w: World) {
       assert.deepEqual([run, text, sent!.name, sent!.type, sent!.size, sent!.width, sent!.height], [{ kind: 'note', request: 4242 }, '📷 desktop', 'image.png', 'image/png', png.length, 1, 1]);
       const { url } = await w.alice.request<{ url: string }>('GET', `/files/${sent!.id}`);
       const sealed = new Uint8Array(await (await fetch(new URL(url, w.baseUrl))).arrayBuffer());
-      assert.deepEqual(Buffer.from(await decryptFile(sent!.key, sealed)), png);
+      assert.deepEqual(Buffer.from(await decryptFile(sent!, sealed)), png);
       const stored = Buffer.concat(await Promise.all((await fs.readdir(path.join(w.home, 'files'))).map((f) => fs.readFile(path.join(w.home, 'files', f)))));
       assert.ok(!stored.includes(png.subarray(8, 24)), 'the store holds ciphertext');
       const rows = JSON.stringify([await w.instance.sql.query('SELECT * FROM webchat.files'), await w.instance.sql.query('SELECT * FROM webchat.messages WHERE id = $1', [photos[0]!.id])]);

@@ -29,7 +29,7 @@ import {
 } from '../shared/e2ee.ts';
 import { cardSections } from '../shared/board.ts';
 import { libraryOf, oldestDoc, unpack, type ContextEntry } from '../shared/context.ts';
-import { admit, Keyring } from '../shared/keyring.ts';
+import { Keyring, type Taken } from '../shared/keyring.ts';
 import {
   fileTypeOf,
   PAIRING_TTL_MS,
@@ -52,6 +52,7 @@ import {
   type UserDTO,
 } from '../shared/types.ts';
 import { Api, ApiError, send } from './api.ts';
+import { writeState } from './pluginFiles.ts';
 import { REQUEST_TTL_MS } from './runs.ts';
 
 export interface AccountFile {
@@ -63,6 +64,9 @@ export interface AccountFile {
   cookie: string;
   pins: Record<number, string>;
   replaced?: Record<number, string[]>;
+  taken?: Record<number, Taken>;
+  chats?: Record<number, string>;
+  generals?: Record<number, number>;
   trusted?: Record<number, number>;
   cursor: number;
   owner: number | null;
@@ -139,10 +143,31 @@ export class AgentClient {
     this.api = new Api(file.server, file.cookie);
     this.id = file.userId;
     this.identity = identity;
-    this.keys = new Keyring({ id: file.userId, identity }, file.replaced ?? {}, (replaced) => {
-      this.file.replaced = replaced;
+    const saveReplaced = (conversationId: number, keyIds: string[]) => {
+      (this.file.replaced ??= {})[conversationId] = keyIds;
       this.save().catch(() => undefined);
+    };
+    this.keys = new Keyring({ id: file.userId, identity, owner: file.owner }, file.replaced ?? {}, saveReplaced, {
+      get: async (conversationId) => this.file.taken?.[conversationId],
+      set: async (conversationId, taken) => {
+        (this.file.taken ??= {})[conversationId] = taken;
+        this.save().catch(() => undefined);
+      },
+      getChat: async (conversationId) => this.file.chats?.[conversationId],
+      setChat: async (conversationId, chat) => {
+        (this.file.chats ??= {})[conversationId] = chat;
+        this.save().catch(() => undefined);
+      },
+      general: async (projectId, first) => {
+        const generals = (this.file.generals ??= {});
+        if (!(projectId in generals)) {
+          generals[projectId] = first;
+          this.save().catch(() => undefined);
+        }
+        return generals[projectId]!;
+      },
     });
+    this.keys.takesOldDirect = !file.chats;
     this.floor = file.cursor;
   }
 
@@ -207,6 +232,10 @@ export class AgentClient {
   }
 
   async copyTo(filePath: string) {
+    // A rename replaces even a file that this process cannot open.
+    await fs.open(filePath, 'r+').then((file) => file.close(), (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
     const { cursor } = await this.request<BootstrapDTO>('GET', '/bootstrap');
     const copy = new AgentClient({ ...this.file, cursor, running: undefined, handled: undefined }, filePath, this.identity);
     await copy.save();
@@ -222,7 +251,7 @@ export class AgentClient {
   private static async create(filePath: string, data: Omit<AccountFile, 'cursor'>, flag?: string) {
     const api = new Api(data.server, data.cookie);
     const { cursor } = await api.request<BootstrapDTO>('GET', '/bootstrap');
-    const file: AccountFile = { ...data, cursor };
+    const file: AccountFile = { chats: {}, ...data, cursor };
     const client = new AgentClient(file, filePath, await importIdentity(file.secrets));
     await client.save(flag);
     return client;
@@ -234,7 +263,8 @@ export class AgentClient {
       .then(async () => {
         this.file.cookie = this.api.cookie;
         await fs.mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-        await fs.writeFile(this.filePath, JSON.stringify(this.file, null, 2) + '\n', { flag, mode: 0o600 });
+        const text = JSON.stringify(this.file, null, 2) + '\n';
+        await (flag ? fs.writeFile(this.filePath, text, { flag, mode: 0o600 }) : writeState(this.filePath, text));
       });
     return this.written;
   }
@@ -280,11 +310,18 @@ export class AgentClient {
       this.file.cursor = answer.cursor;
       this.stamp = answer.stamp;
       if (!answer.changed) break;
+      const conversations = await this.keys.admit(answer.conversations, answer.projects);
+      dirty = (await this.keys.checkPins(answer.users, this.file.pins)).pinned || dirty;
       this.users = new Map(answer.users.map((u) => [u.id, u]));
       this.projects = answer.projects;
-      this.conversations = new Map(admit(answer.conversations, answer.projects).map((c) => [c.id, c]));
+      this.conversations = new Map(conversations.map((c) => [c.id, c]));
       this.docs = answer.docs;
-      dirty = (await this.keys.checkPins(answer.users, this.file.pins)) || dirty;
+      await Promise.all([...this.conversations.values()].map((c) => this.keys.take(c, this.keysOf)));
+      if (this.keys.takesOldDirect) {
+        this.keys.takesOldDirect = false;
+        this.file.chats ??= {};
+        dirty = true;
+      }
       fresh.push(...answer.messages);
       if (!answer.more) break;
     }
@@ -326,7 +363,6 @@ export class AgentClient {
     if (trust.sentAt <= (trusted[trust.user] ?? 0) || trust.fingerprint !== (await keyFingerprint(keys))) return false;
     trusted[trust.user] = trust.sentAt;
     this.file.pins[trust.user] = trust.fingerprint;
-    this.keys.changed.delete(trust.user);
     return true;
   }
 
@@ -383,7 +419,7 @@ export class AgentClient {
 
   keysOf = (userId: number): PublicKeysDTO | null => {
     if (userId === this.id) return this.identity.publicKeys;
-    return this.keys.unchecked(userId) ? null : (this.users.get(userId)?.keys ?? null);
+    return this.users.get(userId)?.keys ?? null;
   };
 
   private async currentKey(conversationId: number) {
@@ -402,7 +438,7 @@ export class AgentClient {
     if (message.kind === 'github') return { ...message, content: null, security: 'github' };
     if (!message.envelope) return { ...message, content: { text: message.body }, security: 'plain' };
     const conversation = this.conversations.get(message.conversationId);
-    const signerKeys = message.senderId === null ? null : this.keysOf(message.senderId);
+    const signerKeys = message.senderId === null ? null : await this.keys.pinned(message.senderId, this.keysOf(message.senderId));
     if (!conversation || !signerKeys) return { ...message, content: null, security: 'failed' };
     try {
       const key = await this.keyFor(conversation, message.envelope.kid);
@@ -422,11 +458,20 @@ export class AgentClient {
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity.signPrivate, meta, content);
     try {
-      const message = await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      const { id, createdAt } = await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      const message = { ...meta, id, createdAt, body: '', envelope };
       this.sent?.(message);
       return message;
     } catch (error) {
       if (kind === 'sync' && error instanceof ApiError && error.message === 'Unknown message kind.') return this.send(conversationId, content, { urgent, kind: 'message' });
+      if (error instanceof ApiError && error.code === 'stale_key') {
+        const { conversations, projects } = await this.request<BootstrapDTO>('GET', '/bootstrap');
+        const [listed] = await this.keys.admit(conversations.filter((c) => c.id === conversationId), projects);
+        if (listed && listed.keyId !== keyId) {
+          this.conversations.set(conversationId, listed);
+          return this.send(conversationId, content, options);
+        }
+      }
       throw error;
     }
   }
@@ -437,21 +482,21 @@ export class AgentClient {
     const res = await send(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     res?.resume();
     if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload.');
-    return { id, key: sealed.key };
+    return { id, key: sealed.key, hash: sealed.hash };
   }
 
   async downloadFile(file: FileDTO) {
     const { url } = await this.request<{ url: string }>('GET', `/files/${file.id}`);
     const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
-    const plain = await decryptFile(file.key, new Uint8Array(await arrayBuffer(res)));
+    const plain = await decryptFile(file, new Uint8Array(await arrayBuffer(res)));
     if (fileTypeOf(file.name, plain) !== file.type) throw new Error(`${file.name} was refused: its contents do not match its name.`);
     return plain;
   }
 
   async openDoc(doc: DocDTO, revision: DocRevisionDTO): Promise<DocContent | null> {
     const conversation = this.conversations.get(doc.conversationId);
-    const authorKeys = this.keysOf(revision.authorId);
+    const authorKeys = await this.keys.pinned(revision.authorId, this.keysOf(revision.authorId));
     if (!conversation || !authorKeys) return null;
     const meta: DocMeta = { conversationId: doc.conversationId, authorId: revision.authorId, docId: doc.id, section: revision.section };
     try {
@@ -461,9 +506,13 @@ export class AgentClient {
     }
   }
 
+  private docsOf(projectId: number) {
+    return this.docs.filter((d) => d.title && d.conversationId === this.file.generals?.[projectId] && this.conversations.get(d.conversationId)?.projectId === projectId);
+  }
+
   async boardDocs(projectId: number): Promise<Partial<Record<NonNullable<DocContent['board']>, DocDTO>>> {
     const found: Partial<Record<NonNullable<DocContent['board']>, DocDTO>> = {};
-    const docs = this.docs.filter((d) => d.title && this.conversations.get(d.conversationId)?.projectId === projectId);
+    const docs = this.docsOf(projectId);
     const titles = await Promise.all(docs.map((d) => this.openDoc(d, d.title!)));
     docs.forEach((doc, i) => {
       const board = titles[i]?.board;
@@ -475,7 +524,7 @@ export class AgentClient {
   }
 
   async library(projectId: number, ownerId: number) {
-    const docs = this.docs.filter((d) => d.title && this.conversations.get(d.conversationId)?.projectId === projectId);
+    const docs = this.docsOf(projectId);
     const titles = await Promise.all(docs.map((d) => this.openDoc(d, d.title!)));
     const doc = oldestDoc(docs.filter((_, i) => titles[i]?.context));
     if (!doc) return [];
@@ -484,10 +533,11 @@ export class AgentClient {
   }
 
   async entryFiles(entry: ContextEntry) {
+    if (!entry.bundle.hash) throw new Error(`${entry.name} has no hash.`);
     const { url } = await this.request<{ url: string }>('GET', `/files/${entry.bundle.id}`);
     const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
-    return unpack(entry, await decryptFile(entry.bundle.key, new Uint8Array(await arrayBuffer(res))));
+    return unpack(entry, await decryptFile(entry.bundle, new Uint8Array(await arrayBuffer(res))));
   }
 
   async sections(doc: DocDTO): Promise<DocSection[]> {

@@ -1,12 +1,18 @@
 import type { Router } from 'express';
 import pkg from '../../package.json' with { type: 'json' };
-import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
-import { keyBackupOf, toUserDTO } from '../db.js';
+import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, KNOWN_COOKIE, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
+import { keyBackupOf, toUserDTO, type UserRow } from '../db.js';
 import { LIMITS, type ConfigDTO, type LoginResponse, type PairingInput } from '../../shared/types.js';
-import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, positiveInt, text } from './helpers.js';
+import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, networkOf, positiveInt, text } from './helpers.js';
 import type { Context } from './context.js';
 
-export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, requireAuth }: Context) {
+function refuseOldAccount(user: UserRow | undefined) {
+  if (user?.auth_version === 1) {
+    throw new HttpError(403, 'This account is from before encryption and can no longer sign in. Ask the owner of this site for help.');
+  }
+}
+
+export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, requireAuth }: Context) {
   router.get('/config', (_req, res) => {
     const body: ConfigDTO = { vapidPublicKey: push.publicKey, kdfSalt, release: pkg.version, files: files !== null };
     res.json(body);
@@ -32,60 +38,35 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   });
 
   router.post('/auth/login', limitAuth, async (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
+    // Postgres may lowercase \u0130 to a plain i, and JavaScript does not.
+    const username = String(req.body?.username ?? '').trim().toLowerCase();
     const authKey = typeof req.body?.authKey === 'string' ? req.body.authKey : '';
     const user = await db.findUserByUsername(username);
-    if (user?.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
+    refuseOldAccount(user);
+    const nameLimitKey = await limitName(req, username, user);
     const valid = await verifyPassword(authKey, user?.password_hash ?? (await dummyPasswordHash()));
     if (!user || !valid) throw new HttpError(401, 'Wrong username or password.');
     await db.returnRateLimit(authLimitKey(req));
+    await db.returnRateLimit(nameLimitKey);
     await startSession(req, res, user);
     inBackground(db.purgeExpired(), config.logger);
     const body: LoginResponse = { user: toUserDTO(user), backup: keyBackupOf(user) };
     res.json(body);
   });
 
-  router.post('/auth/upgrade', limitAuth, async (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
-    const password = String(req.body?.password ?? '');
-    const authKey = loginKey(req.body);
-    const user = await db.findUserByUsername(username);
-    const valid = await verifyPassword(password, user?.password_hash ?? (await dummyPasswordHash()));
-    if (!user || user.auth_version !== 1 || !valid) throw new HttpError(401, 'Wrong username or password.');
-    const upgraded = await db.upgradeAuth(user.id, await hashPassword(authKey));
-    if (!upgraded) throw new HttpError(409, 'This account was already upgraded. Sign in again.');
-    await db.returnRateLimit(authLimitKey(req));
-    await startSession(req, res, upgraded);
-    const body: LoginResponse = { user: toUserDTO(upgraded), backup: null };
-    res.json(body);
-  });
-
-  router.post('/keys/backup', limitAuth, requireAuth, async (req, res) => {
+  router.post(['/auth/backup', '/keys/backup'], limitAuth, requireAuth, async (req, res) => {
     const me = currentUser(res);
-    if (me.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
+    refuseOldAccount(me);
+    const nameLimitKey = await limitName(req, me.username.toLowerCase(), me);
     if (!(await verifyPassword(loginKey(req.body), me.password_hash))) throw new HttpError(403, 'Wrong password.');
     await db.returnRateLimit(authLimitKey(req));
+    await db.returnRateLimit(nameLimitKey);
     const body: LoginResponse = { user: toUserDTO(me), backup: keyBackupOf(me) };
     res.json(body);
   });
 
-  router.put('/keys', limitAuth, requireAuth, async (req, res) => {
-    const me = currentUser(res);
-    if (me.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
-    if (!(await verifyPassword(loginKey(req.body), me.password_hash))) throw new HttpError(403, 'Wrong password.');
-    const updated = await db.setUserKeys(me.id, accountKeys(req.body?.keys));
-    if (!updated) throw new HttpError(409, 'This account already has keys.');
-    await db.returnRateLimit(authLimitKey(req));
-    res.json(toUserDTO(updated));
-  });
-
   router.post('/auth/logout', requireAuth, async (req, res) => {
+    if (typeof req.body?.endpoint === 'string') await db.deleteUserPushSubscription(req.body.endpoint, currentUser(res).id);
     await db.deleteSession(res.locals.sessionHash!);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     markDevice(req, res);
@@ -94,19 +75,20 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
 
   router.delete('/auth/account', requireAuth, async (_req, res) => {
     const me = currentUser(res);
-    const githubAccount = await db.githubAccount(me.id);
-    if (!(await db.deleteUser(me.id))) {
+    const removed = await db.deleteUser(me.id);
+    if (!removed) {
       throw new HttpError(409, 'Hand over or delete the teams and groups you own first.', 'owner');
     }
-    if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
+    await github.revoke(removed);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
+    res.clearCookie(KNOWN_COOKIE, { path: '/api/auth' });
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });
 
   router.post('/pairings', async (req, res) => {
-    if (!(await db.takeRateLimit(`pair:${req.ip ?? 'unknown'}`, 10, 15 * 60_000))) {
+    if (!(await db.takeRateLimit(`pair:${networkOf(req.ip)}`, 10, 15 * 60_000))) {
       throw new HttpError(429, 'Too many pairings. Try again in 15 minutes.');
     }
     const body = req.body as Partial<PairingInput> | undefined;
@@ -140,7 +122,9 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   });
 
   router.delete('/agents/:id', requireAuth, async (req, res) => {
-    if (!(await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent')))) throw new HttpError(404, 'Agent not found.');
+    const removed = await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent'));
+    if (!removed) throw new HttpError(404, 'Agent not found.');
+    await github.revoke(removed);
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });

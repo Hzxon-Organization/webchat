@@ -1,10 +1,10 @@
-import { FILE_ID, FILE_KEY, isSize, LIMITS } from './types.js';
+import { FILE_ID, FILE_KEY, isFileHash, isSize, LIMITS } from './types.js';
 
 export interface ContextEntry {
   name: string;
   skill?: true;
   description?: string;
-  bundle: { id: string; key: string; size: number };
+  bundle: { id: string; key: string; hash?: string; size: number };
   files: Array<{ path: string; size: number }>;
   approved?: true;
 }
@@ -18,9 +18,9 @@ const safePath = (value: unknown, parts = Infinity): value is string =>
   value.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
 export function readEntry(raw: unknown): ContextEntry | undefined {
-  const entry = raw as { name?: unknown; skill?: unknown; description?: unknown; bundle?: { id?: unknown; key?: unknown; size?: unknown }; files?: unknown; approved?: unknown } | undefined;
+  const entry = raw as { name?: unknown; skill?: unknown; description?: unknown; bundle?: { id?: unknown; key?: unknown; hash?: unknown; size?: unknown }; files?: unknown; approved?: unknown } | undefined;
   const bundle = entry?.bundle;
-  if (!entry || !safePath(entry.name, 1) || typeof bundle?.id !== 'string' || !FILE_ID.test(bundle.id) || typeof bundle.key !== 'string' || !FILE_KEY.test(bundle.key)) return;
+  if (!entry || !safePath(entry.name, 1) || typeof bundle?.id !== 'string' || !FILE_ID.test(bundle.id) || typeof bundle.key !== 'string' || !FILE_KEY.test(bundle.key) || !isFileHash(bundle.hash)) return;
   if (!isSize(bundle.size) || bundle.size > LIMITS.fileBytes || !Array.isArray(entry.files) || entry.files.length === 0 || entry.files.length > LIMITS.contextFiles) return;
   const files = entry.files.map((f: { path?: unknown; size?: unknown }) => ({ path: f?.path, size: f?.size }));
   if (!files.every((f): f is { path: string; size: number } => safePath(f.path) && isSize(f.size))) return;
@@ -28,7 +28,7 @@ export function readEntry(raw: unknown): ContextEntry | undefined {
   const skill = entry.skill === true;
   if (skill && !files.some((f) => f.path === 'SKILL.md')) return;
   const description = typeof entry.description === 'string' && entry.description.length <= LIMITS.skillDescriptionLength ? entry.description : undefined;
-  return { name: entry.name, ...(skill && { skill: true as const }), ...(description && { description }), bundle: { id: bundle.id, key: bundle.key, size: bundle.size }, files, ...(entry.approved === true && { approved: true as const }) };
+  return { name: entry.name, ...(skill && { skill: true as const }), ...(description && { description }), bundle: { id: bundle.id, key: bundle.key, ...(bundle.hash && { hash: bundle.hash }), size: bundle.size }, files, ...(entry.approved === true && { approved: true as const }) };
 }
 
 export function skillDescription(text: string) {

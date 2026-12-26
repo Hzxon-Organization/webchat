@@ -186,6 +186,12 @@
   background: var(--quote-bg);
 }
 
+pre.markdown-typed {
+  white-space: pre-wrap;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 300px;
+}
+
 .markdown pre code {
   padding: 0;
   background: none;

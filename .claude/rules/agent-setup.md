@@ -4,6 +4,7 @@ paths:
   - "agent/setup.ts"
   - "agent/start.ts"
   - "agent/socket.ts"
+  - "agent/mount.ts"
   - "agent/room.ts"
   - "agent/update.ts"
   - "agent/lockroom.ts"
@@ -33,13 +34,16 @@ docs/decisions.md that explains it.
 - The agent asks a server only through `send` in `agent/api.ts`, never `fetch`, and takes `node:http` from `http` there, never by `import`: either loads Node's fetch library, which holds megabytes of its memory (D-232).
 - `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as the script's `desktop` command, a child process on the app's own Electron as Node (D-166, D-168, D-224).
 - The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
+- `desktop` sets `windowsHide` on every program the agent starts, so a single call sets none. A `*Sync` call goes past it, so start nothing with one (D-342).
 - `desktop` also deletes `ELECTRON_RUN_AS_NODE` before any harness starts: an Electron app a harness started would run as Node (D-224).
 - The agent's code also runs on Electron's Node, which is 24 while `engines` says 26, with BoringSSL for OpenSSL. So CI's `build` job runs every test file that imports `agent/` there too: a test that starts `process.execPath` with an environment of its own passes `ELECTRON_RUN_AS_NODE` on, or the child opens as an app (D-224, K-149).
 - `desktop` starts on the PATH of its last start, kept in `<home>/path`, and takes the login shell's once it answers. Never make its start wait for the shell again: that took 2 seconds (D-224).
+- Every PATH the agent saves or takes from its last start goes through `servicePath`, which drops the folder of a running AppImage. The kept one goes through it before the login shell runs, since the shell inherits it and its answer is saved (D-334).
 - Only `desktop` reads its stdin, as folder picks from the app (`picks`); no harness inherits it, since each gets pipes of its own (D-177).
 - `desktop` exits when its stdin ends, which is the app gone even if killed: a leftover agent holds the keyholder's socket, so the app's next agent never starts (D-168).
 - `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
 - `accountFile` in `agent/socket.ts` is where a paired agent keeps its account, `account.json` in `Plugin`'s `dataDir`. The desktop app starts its agent only once that file exists, so the two never move apart (D-227).
+- `AgentClient.save` replaces the account file through `writeState`, never in place. The temporary file holds the keys too, so it has mode 600. A rename also replaces a file the agent cannot open, so `copyTo` opens the old one first (D-085).
 - On Windows the pipe's name and key live in `<home>/pipe`, new at each start (`newPipe`). Read the name at each connection, never once, and never derive it from anything another account knows (D-215).
 - A hello carries a nonce, and a client heeds only a keyholder whose `proof` matches the pipe's key (`proves`). The agent writes nothing on a connection before its hello (D-215).
 - `startAgent` is the one host of `Plugin`, and sets umask 077; `plugin.ts` never names a harness or a command of its host (D-141).
@@ -49,6 +53,7 @@ docs/decisions.md that explains it.
 - Setup changes nothing before its one question, asked on `/dev/tty` because stdin is the script piped into `sh` (D-155).
 - No process of the install line holds the pairing code in its arguments. `installLine` in the Connect dialog hands it to `install.sh` as `$1` through stdin, never otherwise: the page on `main` names the last release, whose script is already published (D-280).
 - Setup never changes a security setting; it prints the fix (D-155).
+- The built program opens no debugger while it runs: `agent/sea.json` starts its Node with `--disable-sigusr1`. Never move that into `NODE_OPTIONS`, which every program the agent starts would inherit. `test/setup.test.ts` checks the program that `WEBCHAT_BUILT_AGENT` names, which CI's `build` job sets (D-155).
 - Setup pairs before it installs anything, since a pairing code lapses after 10 minutes (R-066).
 - Every value in a systemd unit or launchd plist goes through `systemdUnit` or `launchdPlist`, which escape it (R-066).
 - An agent's account comes only from pairing. The server sees only the code's SHA-256 and HMAC proofs, and each side pins the keys the code proved (D-093).

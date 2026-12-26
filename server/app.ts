@@ -17,7 +17,7 @@ import { createLand } from './land.js';
 import { ringUrgent } from './notify.js';
 import { createPush } from './push.js';
 import { createRings, watchWrites, type Rings } from './rings.js';
-import { connectPostgres, openPglite, type Sql } from './sql.js';
+import { connectPostgres, openPglite, RefusedParameter, type Sql } from './sql.js';
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -49,7 +49,20 @@ export interface WebChatApp {
 
 async function connect(config: Config): Promise<Sql> {
   if (!config.databaseUrl) return openPglite(config.pgliteDir);
-  return connectPostgres({ connectionString: config.databaseUrl, caCert: config.databaseCaCert });
+  let sql: Sql | undefined;
+  try {
+    sql = connectPostgres({ connectionString: config.databaseUrl, caCert: config.databaseCaCert });
+    await sql.query('SELECT 1');
+    return sql;
+  } catch (error) {
+    if (error instanceof RefusedParameter) throw error;
+    const { code, name, message } = error as NodeJS.ErrnoException;
+    // Once the URL is read, only the errors of node-postgres that carry a code can repeat a part of it.
+    const reason = code ?? (sql ? message : name);
+    throw new Error(
+      `WebChat could not connect to the database in DATABASE_URL (${reason}). The usual cause is a password with a character that must be escaped: write % / ? # @ as %25 %2F %3F %23 %40. Otherwise check the host, port, user and database, and that Postgres runs there. 28P01 means that it refused the password.`,
+    );
+  }
 }
 
 export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | null {
@@ -69,16 +82,16 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   rings = createRings(db.stamp, config.logger);
   const build = buildId(config);
 
-  const inviteCode = config.inviteCode ?? (await db.claimMeta('invite_code', randomInviteCode()));
+  const inviteCode = await db.claimMeta('invite_code', randomInviteCode(), config.inviteCode);
   const kdfSalt = await db.claimMeta('kdf_salt', toBase64Url(randomBytes(16)));
 
-  const bark = createBark(db, config);
+  const bark = await createBark(db, config);
   const push = await createPush(db, config, bark);
   const github = createGithub(db, push, config);
   const githubApp = createGithubApp(db, config);
   const land = createLand(db, github, config);
   const files = config.filesDir
-    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))), db.knownFiles)
+    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32)), config.filesSecret), db.knownFiles)
     : null;
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -97,6 +110,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     });
   }
   app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json = (body) => {
       const text = JSON.stringify(body);
       res.type('json').vary('Accept-Encoding');

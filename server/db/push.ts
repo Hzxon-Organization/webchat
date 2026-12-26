@@ -2,22 +2,28 @@ import type { Sql } from '../sql.js';
 import { type PushSubscriptionRow } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function pushQueries(sql: Sql, _helpers: Helpers) {
+export function pushQueries(sql: Sql, { lockLiveUsers }: Helpers) {
   return {
 
-    savePushSubscription: async (userId: number, endpoint: string, p256dh: string, auth: string) => {
-      const saved = await sql.query(
-        `INSERT INTO webchat.push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
-         -- Another account takes an endpoint only with its keys, as the same browser signed in to it
-         -- sends them; the endpoint alone would let anyone who learned it take someone's pushes.
-         WHERE push_subscriptions.user_id = EXCLUDED.user_id
-            OR (push_subscriptions.p256dh = EXCLUDED.p256dh AND push_subscriptions.auth = EXCLUDED.auth)
-         RETURNING endpoint`,
-        [endpoint, userId, p256dh, auth, Date.now()],
-      );
-      return saved.length > 0;
-    },
+    savePushSubscription: (userId: number, endpoint: string, p256dh: string, auth: string) =>
+      sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [userId]))) return false;
+        const key = await tx.query(
+          `INSERT INTO webchat.push_keys (p256dh, user_id) VALUES ($1, $2)
+           ON CONFLICT (p256dh) DO UPDATE SET user_id = EXCLUDED.user_id WHERE push_keys.user_id = EXCLUDED.user_id
+           RETURNING p256dh`,
+          [p256dh, userId],
+        );
+        if (!key.length) return false;
+        const saved = await tx.query(
+          `INSERT INTO webchat.push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
+           WHERE push_subscriptions.user_id = EXCLUDED.user_id
+           RETURNING endpoint`,
+          [endpoint, userId, p256dh, auth, Date.now()],
+        );
+        return saved.length > 0;
+      }),
     deletePushSubscription: async (endpoint: string) => {
       await sql.query('DELETE FROM webchat.push_subscriptions WHERE endpoint = $1', [endpoint]);
     },

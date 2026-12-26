@@ -33,23 +33,7 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - run: npm ci
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # At most 14 characters, or `net user` stops to ask.
-          $env:WEBCHAT_OTHER_PASSWORD = "K9!" + [guid]::NewGuid().ToString("N").Substring(0, 11)
-          echo "::add-mask::$env:WEBCHAT_OTHER_PASSWORD"
-          net user k98other $env:WEBCHAT_OTHER_PASSWORD /add
-          $env:WEBCHAT_OTHER_USER = "k98other"
-          node --test --test-force-exit --import tsx test/pipe.test.ts
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - run: |
-          npx vite build --config vite.agent.config.ts
-          if [ "$RUNNER_OS" = Windows ]; then
-            node --build-sea agent/sea.json
-            mv dist/agent/webchat-agent dist/agent/webchat-agent.exe
-            rm dist/agent/webchat-agent.mjs
-          fi
+      - run: npx vite build --config vite.agent.config.ts
       - working-directory: desktop
         env:
           TAG: ${{ inputs.tag }}
@@ -59,15 +43,39 @@ jobs:
           version=${TAG#v}
           npx electron-builder --publish never -c.extraMetadata.version="${version:-$(node -p "require('../package.json').version")}"
           ls -l release
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # At most 14 characters, or `net user` stops to ask.
+          $env:WEBCHAT_OTHER_PASSWORD = "K9!" + [guid]::NewGuid().ToString("N").Substring(0, 11)
+          echo "::add-mask::$env:WEBCHAT_OTHER_PASSWORD"
+          net user k98other $env:WEBCHAT_OTHER_PASSWORD /add
+          $env:WEBCHAT_OTHER_USER = "k98other"
+          $env:ELECTRON_RUN_AS_NODE = 1
+          # PowerShell waits for a program without a console only when its output is piped.
+          desktop/release/win-unpacked/WebChat.exe --test --test-force-exit --import tsx --import ./test/wholeReport.ts test/pipe.test.ts | Out-Host
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - working-directory: desktop/release
         run: |
           version=$(node -p "require('../../package.json').version")
           case "$RUNNER_OS" in
             macOS) cd mac*/WebChat.app/Contents && set -- 'Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper' Resources/webchat-agent.mjs ;;
             Linux) cd linux*-unpacked && set -- ./webchat* resources/webchat-agent.mjs ;;
-            Windows) cd win*-unpacked && set -- resources/webchat-agent.exe ;;
+            Windows) cd win*-unpacked && set -- ./WebChat.exe resources/webchat-agent.mjs ;;
           esac
           test "$(ELECTRON_RUN_AS_NODE=1 "$@" --version)" = "$version"
+      - run: |
+          case "$RUNNER_OS" in
+            macOS) app=$(echo desktop/release/mac*/WebChat.app/Contents/MacOS/WebChat) ;;
+            Linux)
+              app=$(echo desktop/release/*.AppImage)
+              # Chromium's sandbox runs here only with user namespaces, which Ubuntu restricts.
+              sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+              unshare -Ur true
+              set -- xvfb-run -a ;;
+            Windows) app=$(echo desktop/release/win*-unpacked/WebChat.exe) ;;
+          esac
+          WEBCHAT_PACKAGED_APP=$app "$@" node --test --test-force-exit --import tsx test/packaged.test.ts
       - if: runner.os == 'macOS'
         working-directory: desktop/release
         run: |

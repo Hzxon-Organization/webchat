@@ -6,6 +6,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { json } from 'node:stream/consumers';
 import { after, before, describe, test, type TestContext } from 'node:test';
 import express from 'express';
 import webpush from 'web-push';
@@ -106,8 +107,8 @@ describe('push (server/push.ts)', () => {
       pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
       deletePushSubscription: () => sleep(50),
     };
-    const bark: Bark = { configured: true, sendToUser: () => Promise.reject(new Error('database gone')) };
-    const push = await createPush(db as Db, config as Config, bark);
+    const bark: Partial<Bark> = { sendToUser: () => Promise.reject(new Error('database gone')) };
+    const push = await createPush(db as Db, config as Config, bark as Bark);
     await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
   });
 });
@@ -237,19 +238,49 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('an account deleted while a request that names it runs (K-142, K-179)', () => {
+describe('an account deleted while a request that names it runs (K-142, K-179, K-196, K-233)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
   let base: string;
+  const HEAD = 'a'.repeat(40);
+  const revoked: string[] = [];
+  const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-files-'));
+
+  // One answer for every address of GitHub's that these requests read.
+  const githubAnswer = (code = '') => ({
+    id: 4242,
+    login: 'octo',
+    name: null,
+    access_token: `gho_${code}`,
+    installations: [{ id: 1 }],
+    repositories: [{ id: 7, full_name: 'acme/app', permissions: { admin: true } }],
+    data: {
+      viewer: { login: 'octo' },
+      search: { nodes: [] },
+      nodes: [{ id: 'PR_left', state: 'MERGED', mergedBy: null }],
+      repository: {
+        pullRequest: {
+          id: `PR_${crypto.randomUUID()}`, number: 1, title: 'A plan', url: 'https://github.com/acme/app/pull/1', state: 'OPEN', isDraft: false,
+          baseRefName: 'main', headRefOid: HEAD, createdAt: '2026-12-25T00:00:00Z', commits: { nodes: [] }, comments: { totalCount: 0, nodes: [] },
+          repository: { nameWithOwner: 'acme/app', squashMergeAllowed: true },
+        },
+      },
+    },
+  });
 
   before(async () => {
     assert.ok(process.env.WEBCHAT_TEST_DATABASE_URL || !process.env.GITHUB_ACTIONS, 'the job that runs this test must set WEBCHAT_TEST_DATABASE_URL');
-    github = http.createServer((req, res) => res.end(JSON.stringify(req.url === '/user' ? { id: 4242, login: 'octo', name: null } : { access_token: 'gho_test' })));
+    github = http.createServer(async (req, res) => {
+      const body = req.method === 'GET' ? {} : ((await json(req)) as { code?: string; access_token?: string });
+      if (req.method === 'DELETE' && req.url === '/applications/id/grant') revoked.push(body.access_token!);
+      res.end(JSON.stringify(githubAnswer(body.code)));
+    });
     await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
     const githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;
-    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' });
-    app = await createTestApp({ ...config, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } }, freshDatabase);
+    const config = loadConfig({ PGLITE_DIR: ':memory:', FILES_DIR: filesDir, INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret', GITHUB_APP_SLUG: 'webchat', GITHUB_APP_CLIENT_ID: 'app', GITHUB_APP_CLIENT_SECRET: 'secret', GITHUB_WEBHOOK_SECRET: 'secret' });
+    const barkApnsKey = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+    app = await createTestApp({ ...config, barkApnsKey, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } }, freshDatabase);
     server = http.createServer(app.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -260,6 +291,7 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await app.close();
     await new Promise<void>((resolve) => github.close(() => resolve()));
+    fs.rmSync(filesDir, { recursive: true, force: true });
   });
 
   const random = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
@@ -324,10 +356,13 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
     assert.equal((await approve(await newPairing(), late)).status, 401);
   });
 
-  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'insert' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>, path = '/auth/account') {
-    const { transaction } = app.sql;
+  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'insert' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>, path = '/auth/account', statement?: string) {
+    const { query, transaction } = app.sql;
     const held = gate();
-    t.mock.method(app.sql, 'transaction', (async (work) => {
+    let caught = false;
+    const hold: Sql['transaction'] = async (work) => {
+      if (caught) return transaction(work);
+      caught = true;
       if (pauseBefore === 'start') await held.wait();
       return transaction(async (tx) => {
         const result = await work({
@@ -339,7 +374,10 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
         if (pauseBefore === 'commit') await held.wait();
         return result;
       });
-    }) as Sql['transaction'], { times: 1 });
+    };
+    t.mock.method(app.sql, 'transaction', hold);
+    t.mock.method(app.sql, 'query', ((text, params, planName) =>
+      statement && text.includes(statement) ? hold((tx) => tx.query(text, params)) : query(text, params, planName)) as Sql['query']);
     const answer = request();
     await held.reached;
     const deletion = call('DELETE', path, cookie);
@@ -379,7 +417,14 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
   const newGroup = creating('/conversations/group');
   const newTeam = creating('/projects');
 
-  const writes: { name: string; prepare: Prepare; done: number; refused: number; owned?: string[] }[] = [
+  async function connectGithub({ cookie }: Person, code: string) {
+    const { location, cookie: state } = await call('GET', '/github/connect', cookie);
+    return () => call('GET', `/github/callback?code=${code}&state=${new URL(location!).searchParams.get('state')}`, `${cookie}; ${state}`);
+  }
+
+  const sealed = (keyId: string) => ({ v: 1, kid: keyId, iv: random(12), ct: random(100), sig: random(64) });
+
+  const writes: { name: string; prepare: Prepare; done: number; refused: number; owned?: string[]; statement?: string }[] = [
     { name: 'a new direct chat', prepare: creating('/conversations/direct'), done: 200, refused: 404 },
     { name: 'a new group', prepare: newGroup, done: 201, refused: 404 },
     { name: 'a new group of their own', prepare: (me, other) => newGroup(other, me), done: 201, refused: 404, owned: ['members', 'conversation_keys'] },
@@ -410,13 +455,105 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
     },
     {
       name: 'a GitHub sign-in',
+      prepare: (_me, other) => connectGithub(other, 'good-code'),
+      done: 303,
+      refused: 303,
+    },
+    {
+      name: 'the end of a GitHub poll',
       prepare: async (_me, other) => {
-        const { location, cookie } = await call('GET', '/github/connect', other.cookie);
-        const state = new URL(location!).searchParams.get('state');
-        return () => call('GET', `/github/callback?code=good-code&state=${state}`, `${other.cookie}; ${cookie}`);
+        await (await connectGithub(other, 'good-code'))();
+        const left = { id: 'PR_left', repo: 'acme/app', number: 2, title: 'A private plan', url: 'https://github.com/acme/app/pull/2' };
+        await app.sql.query('UPDATE webchat.github_accounts SET pulls = $2 WHERE user_id = $1', [other.id, JSON.stringify({ authored: [left], reviewRequested: [] })]);
+        return () => call('GET', '/github?refresh=1', other.cookie);
+      },
+      done: 200,
+      refused: 200,
+    },
+    {
+      name: 'a sign-in to the GitHub App',
+      prepare: async (_me, other) => {
+        const { data } = await call<{ project: { id: number } }>('POST', '/projects', other.cookie, { name: 'Lab', memberIds: [], key: await firstKey(other) });
+        const { location, cookie } = await call('GET', `/github/app/link?project=${data.project.id}`, other.cookie);
+        return () => call('GET', `/github/app/callback?code=good-code&state=${new URL(location!).searchParams.get('state')}`, `${other.cookie}; ${cookie}`);
       },
       done: 303,
       refused: 303,
+    },
+    {
+      name: 'a pull request sent to land',
+      prepare: async (_me, other) => {
+        await (await connectGithub(other, 'good-code'))();
+        return () => call('POST', '/github/pulls/acme/app/1/land', other.cookie, { method: 'squash', head: HEAD });
+      },
+      statement: 'INSERT INTO webchat.land_line',
+      done: 204,
+      refused: 204,
+    },
+    {
+      name: 'a push subscription',
+      prepare: async (_me, other) => {
+        const body = { endpoint: `https://fcm.googleapis.com/fcm/send/${random(16)}`, keys: { p256dh: random(65), auth: random(16) } };
+        return () => call('POST', '/push/subscribe', other.cookie, body);
+      },
+      statement: 'INSERT INTO webchat.push_subscriptions',
+      done: 204,
+      refused: 409,
+    },
+    {
+      name: 'the repositories of a check-in',
+      prepare: async (_me, other) => () => call('POST', '/sync', other.cookie, { attentive: true, tabId: 'tab', repos: ['acme/app', 'acme/site'] }),
+      statement: 'INSERT INTO webchat.agent_repos',
+      done: 200,
+      refused: 200,
+    },
+    {
+      name: 'the push address of a check-in',
+      prepare: async (_me, other) => () => call('POST', '/sync', other.cookie, { attentive: true, tabId: 'tab', endpoint: 'https://fcm.googleapis.com/fcm/send/tab' }),
+      statement: 'SET last_active_at',
+      done: 200,
+      refused: 200,
+    },
+    {
+      name: 'a Bark link',
+      prepare: async (_me, other) => () => call('POST', '/bark/link', other.cookie),
+      statement: 'INSERT INTO webchat.bark_links',
+      done: 200,
+      refused: 200,
+    },
+    {
+      name: 'an iPhone that registers with a Bark link',
+      prepare: async (_me, other) => {
+        const { data } = await call<{ link: { serverUrl: string } }>('POST', '/bark/link', other.cookie);
+        const path = `/bark/${data.link.serverUrl.split('/').at(-1)}/register?devicetoken=${crypto.randomBytes(32).toString('hex')}`;
+        return () => call('GET', path);
+      },
+      statement: 'INSERT INTO webchat.bark_devices',
+      done: 200,
+      refused: 404,
+    },
+    {
+      name: 'the lock of a doc section',
+      prepare: async (me, other) => {
+        const key = await firstKey(me, other);
+        assert.equal((await call('POST', '/projects', me.cookie, { name: 'Lab', memberIds: [other.id], key })).status, 201);
+        const id = random(16);
+        assert.equal((await call('POST', '/docs', me.cookie, { id, conversationId: key.conversationId, revisions: [{ section: 'title', envelope: sealed(key.keyId) }] })).status, 201);
+        return () => call('POST', `/docs/${id}/sections/title/lock`, other.cookie);
+      },
+      statement: 'INSERT INTO webchat.doc_locks',
+      done: 204,
+      refused: 409,
+    },
+    {
+      name: 'the count of an upload',
+      prepare: async (me, other) => {
+        const key = await firstKey(me, other);
+        assert.equal((await call('POST', '/conversations/group', me.cookie, { title: 'Lab', memberIds: [other.id], key })).status, 201);
+        return () => call('POST', `/conversations/${key.conversationId}/files`, other.cookie, { size: 100 });
+      },
+      done: 201,
+      refused: 404,
     },
   ];
 
@@ -427,7 +564,7 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
     const { cookie } = await call('POST', '/auth/login', '', { username: agent.username, authKey: pairing.authKey });
     const key = await firstKey(owner, { ...agent, authKey: pairing.authKey, cookie });
     assert.equal((await call('POST', '/conversations/group', owner.cookie, { title: 'Lab', memberIds: [agent.id], key })).status, 201);
-    const send = () => call('POST', `/conversations/${key.conversationId}/messages`, cookie, { clientId: random(16), envelope: { v: 1, kid: key.keyId, iv: random(12), ct: random(100), sig: random(64) } });
+    const send = () => call('POST', `/conversations/${key.conversationId}/messages`, cookie, { clientId: random(16), envelope: sealed(key.keyId) });
 
     assert.deepEqual(await deleteDuring(t, 'insert', owner, send, `/agents/${agent.id}`), [201, 204]);
     assert.deepEqual(await liveAgentsOf(owner.id), []);
@@ -436,26 +573,82 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
   });
 
   async function rowsOf({ id }: Person) {
-    const tables = ['members', 'project_members', 'conversation_keys', 'github_accounts'];
+    const tables = ['members', 'project_members', 'conversation_keys', 'github_accounts', 'github_events', 'github_app_grants', 'land_line', 'push_subscriptions', 'agent_repos', 'bark_links', 'bark_devices', 'doc_locks'];
     const rows = await Promise.all(tables.map((table) => app.sql.query(`SELECT 1 FROM webchat.${table} WHERE user_id = $1`, [id])));
-    return tables.filter((_, i) => rows[i]!.length > 0);
+    const seen = await app.sql.query('SELECT 1 FROM webchat.users WHERE id = $1 AND deleted_at IS NOT NULL AND (last_active_at IS NOT NULL OR attentive_endpoint IS NOT NULL)', [id]);
+    const counts = await app.sql.query('SELECT 1 FROM webchat.meta WHERE key LIKE $1', [`uploads:%:${id}`]);
+    return [...tables.filter((_, i) => rows[i]!.length > 0), ...(seen.length ? ['users'] : []), ...(counts.length ? ['meta'] : [])];
   }
 
-  for (const { name, prepare, done, refused, owned } of writes) {
+  for (const [pauseBefore, name] of [['start', 'that a deletion overtook'], ['commit', 'that commits just before the deletion']] as const) {
+    test(`GitHub is asked to revoke a sign-in ${name}`, async (t) => {
+      const other = await someone();
+      const code = random(8);
+      const codes = await deleteDuring(t, pauseBefore, other, await connectGithub(other, code));
+      const asked = revoked.filter((token) => token === `gho_${code}`).length;
+      assert.deepEqual({ codes, rows: await rowsOf(other), asked }, { codes: [303, 204], rows: [], asked: 1 });
+    });
+  }
+
+  for (const { name, prepare, done, refused, owned, statement } of writes) {
     test(`${name} writes nothing for an account whose deletion committed first`, async (t) => {
       const [me, other] = [await someone(), await someone()];
       const write = await prepare(me, other);
-      const [answer, deletion] = await deleteDuring(t, 'start', other, write);
+      const [answer, deletion] = await deleteDuring(t, 'start', other, write, undefined, statement);
       assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: refused, deletion: 204, rows: [] });
     });
 
     test(`${name} that has yet to commit ${owned ? 'stops the deletion of its owner' : 'leaves nothing for a deleted account'}`, async (t) => {
       const [me, other] = [await someone(), await someone()];
       const write = await prepare(me, other);
-      const [answer, deletion] = await deleteDuring(t, 'commit', other, write);
+      const [answer, deletion] = await deleteDuring(t, 'commit', other, write, undefined, statement);
       assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: done, deletion: owned ? 409 : 204, rows: owned ?? [] });
     });
   }
+});
+
+describe('how many files each person sent in a month (K-202)', () => {
+  async function counting(t: TestContext) {
+    const sql = await openTestSql();
+    t.after(() => sql.close());
+    const db = await openDb(sql);
+    await db.claimMeta('vapid_keys', 'the push keys');
+    await sql.query("INSERT INTO webchat.users (id, username, display_name, password_hash, created_at) OVERRIDING SYSTEM VALUE VALUES (12, 'ann', 'Ann', '', 0), (112, 'bo', 'Bo', '', 0)");
+    const [{ id: chat }] = (await sql.query<{ id: number }>("INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id")) as [{ id: number }];
+    const rows = async () => Object.fromEntries((await sql.query<{ key: string; value: string }>('SELECT key, value FROM webchat.meta')).map((row) => [row.key, row.value]));
+    const kept = await rows();
+    t.mock.timers.enable({ apis: ['Date'] });
+    return {
+      db,
+      async upload(at: string, ...people: number[]) {
+        t.mock.timers.setTime(Date.parse(at));
+        for (const person of people) assert.equal(await db.insertFile(crypto.randomUUID(), chat, person, 100), null);
+      },
+      async counts() {
+        const { vapid_keys, schema_version, ...counts } = await rows();
+        assert.deepEqual({ vapid_keys, schema_version }, kept);
+        return counts;
+      },
+    };
+  }
+
+  test('the counts of a month go once it is over in UTC, and those of this month stay', async (t) => {
+    const { db, upload, counts } = await counting(t);
+    await upload('2026-12-31T23:59:59.999Z', 12, 112, 12);
+    await db.purgeExpired();
+    assert.deepEqual(await counts(), { 'uploads:2026-12': '3', 'uploads:2026-12:12': '2', 'uploads:2026-12:112': '1' });
+    await upload('2027-01-01T00:00:00Z', 12);
+    await db.purgeExpired();
+    assert.deepEqual(await counts(), { 'uploads:2027-01': '1', 'uploads:2027-01:12': '1' });
+  });
+
+  test("a deleted account takes its own counts, not another account's or the shared ones", async (t) => {
+    const { db, upload, counts } = await counting(t);
+    await upload('2026-11-30T12:00:00Z', 12);
+    await upload('2026-12-01T12:00:00Z', 12, 112);
+    assert.ok(await db.deleteUser(12));
+    assert.deepEqual(await counts(), { 'uploads:2026-11': '1', 'uploads:2026-12': '2', 'uploads:2026-12:112': '1' });
+  });
 });
 
 describe('the chat key under its lock (K-97)', () => {

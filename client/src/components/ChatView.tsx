@@ -8,7 +8,7 @@ import { firstEmoji } from '../chatText';
 import { sendsOnKey, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
-import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
+import { downloadFile, formatSize, isExpired, openedName, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
@@ -110,7 +110,11 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const title = isChannel ? `#${conversation.title ?? 'channel'}` : chatTitle(conversation);
   const otherId = otherMemberId(conversation, meId);
   const people = conversation.members.length;
-  const names = conversation.members.map((m) => (m.userId === meId ? 'You' : (users[m.userId]?.displayName ?? 'Unknown'))).join(', ');
+  const namesOf = (ids: number[]) => ids.map((id) => (id === meId ? 'You' : senderName(users, id, 'Unknown'))).join(', ');
+  const names = namesOf(conversation.members.map((m) => m.userId));
+  const { unproven = [] } = conversation;
+  const whom = unproven.length > 3 ? `${unproven.length} people` : namesOf(unproven);
+  const unsure = unproven.length > 0 ? `cannot confirm ${whom}` : conversation.needsNewKey && 'saw nobody leave';
   const subtitle = isChannel
     ? `${project?.name ?? 'Team'} · ${people} ${people === 1 ? 'member' : 'members'}`
     : otherId !== undefined
@@ -202,7 +206,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           status="warning"
           container="section"
           title="Nobody can send here until a member makes a new key"
-          description={`${conversation.needsNewKey ? 'This device saw nobody leave, so check' : 'Check'} who gets the key. It opens the whole chat for: ${names}.`}
+          description={`${unsure ? `This device ${unsure}, so check` : 'Check'} who gets the key. It opens the whole chat for: ${names}.`}
           endContent={
             <button
               type="button"
@@ -396,7 +400,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         const fromAgent = message.senderId !== null && users[message.senderId]?.agentOwner != null;
         const bot = fromAgent && postOf(message)?.name;
         return (
-          <Fragment key={message.clientId ?? message.id}>
+          <Fragment key={(mine && message.clientId) || message.id}>
             {newDay && <div className="day-pill">{dayLabel(message.createdAt)}</div>}
             <MessageRow
               message={message}
@@ -408,7 +412,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               original={message.replyTo ? byId.get(message.replyTo.id) : undefined}
               report={reports.get(message.id)}
               marks={reactions[message.id]}
-              status={message.clientId ? pending[message.clientId] : undefined}
+              status={mine && message.clientId ? pending[message.clientId] : undefined}
               receipt={mine && lastOfRun && message.id > 0 ? receiptState(conversation, message.id, meId) : undefined}
               tray={trayFor === message.id}
               flash={flashId === message.id}
@@ -651,7 +655,7 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
     return () => {
       current = false;
     };
-  }, [file.id]);
+  }, [openedName(file)]);
   const about = (
     <span className="file-about">
       <span className="file-name">{file.name}</span>

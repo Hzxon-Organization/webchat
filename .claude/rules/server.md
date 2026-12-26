@@ -52,6 +52,7 @@ paths:
   - "test/rings.test.ts"
   - "test/serverFixes.test.ts"
   - "test/shutdown.test.ts"
+  - "test/signInLimits.test.ts"
 ---
 # Server, database and sync
 
@@ -72,12 +73,17 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every API request names its account in `x-webchat-user`; a mismatch answers `409 account_changed` (D-008).
 - Attention lasts 45 seconds after the last check-in; a closing tab ends it with `POST /api/away` (D-007).
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
-- A push endpoint moves to another account only with its stored keys; the endpoint alone is not proof. A refusal answers `409 endpoint_taken`, and the page subscribes anew.
+- A push subscription stays with the first account that sends it: `push_keys` holds its decoded `p256dh` key, and nothing deletes a row there, not even a sign-out or a deleted account. A refusal answers `409 endpoint_taken`, and the page subscribes anew (D-140).
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
+- Every `/api` answer says `Cache-Control: no-store`, set once in `server/app.ts`; only the stream of `GET /api/events` has its own header. `createTestApp` fails a test whose server answered otherwise (D-320).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
+- Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
+- A route that checks a password takes `limitAuth` and `limitName` and sits under `/api/auth`, the only path where browsers send `webchat_known` (D-306).
+- Set `webchat_known` only in `startSession`, after a sign-up or the right password (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
+- Revoke the GitHub tokens that the deletion's own `DELETE`s return, its agents' too, never one read before them: a sign-in can commit in between (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
 - `DELETE /api/auth/account` refuses with `owner` while the person owns a project or group with others (D-088).
 - A read or delivered pointer never passes the chat's newest event; the fingerprint sums pointers as BIGINT (D-022).
@@ -88,10 +94,13 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A route answers JSON or 204 (D-056), but `GET /api/events`, a stream of `ring` that carries no content (D-201).
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
-- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys stay there only until `deploy/setup.sh` moves them (D-284).
+- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys, the invite code and the files secret stay there only until `deploy/setup.sh` moves them (D-284, D-311).
+- Only the server deletes its row of the invite code or the files secret, once it reads the setting. Setup only copies them, so a build that ignores the setting loses neither (D-311).
+- Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
+- node-postgres drops the `ssl` it is given when the address holds a TLS parameter of its own, and reads a TLS setting it is not given from the environment. `connectPostgres` refuses, removes or sets each one, so look for new ones when you update `pg` (D-279, D-325). An `sslmode` it does not know stops the server and never counts as none (D-344).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
-- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
+- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the tag hashed with the subscription's `p256dh`, never the tag alone, so a ring replaces only its own device's earlier push; a Bark alert for an urgent message is critical (D-079).
 - `conversations.last_event_id` follows reactions, `last_message_id` does not (D-030).
 - A reaction push only wakes a tab the recipient is looking at and notifies nobody (D-030, D-070).
 - Only a member sets their own mute; a muted chat's message pushes as a `sync`, never through Bark, unless urgent (D-126).
@@ -100,7 +109,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Everyone on a deployment sees every member's name and online status; sign-up needs `INVITE_CODE` (D-002).
 - `/api/pairings` needs no sign-in, so it holds only public keys, proofs and what the code seals; approving needs the owner's session (D-093).
 - Deleting an account deletes the agents it owns, in the same transaction (D-093).
-- A write that puts an account in a chat or team, or gives it an agent or a GitHub token, calls `lockLiveUsers` before it locks a project or chat. `removeAccount` locks in the same order, so neither misses the other and they never deadlock. Lock a person's or an agent's row `FOR NO KEY UPDATE`, since `FOR UPDATE` blocks the foreign key check of a message they are sending (D-088).
+- A write that puts an account in a chat or team, or keeps a row of its own, such as a push address or a GitHub event, calls `lockLiveUsers` before it locks a project or chat. `removeAccount` locks in the same order, so neither misses the other and they never deadlock. Lock a person's or an agent's row `FOR NO KEY UPDATE`, since `FOR UPDATE` blocks the foreign key check of a message they are sending (D-088).
+- A check-in updates the person's row and adds their repositories in one statement that skips `deleted_at`. `lockLiveUsers` before that update would deadlock two check-ins of one account, since its lock is shared (D-088).
 - A sign-in can add a session after its account is deleted, so whatever reads a session skips `deleted_at` (D-088).
 - A check-in names repositories, never a path; the sync fingerprint covers them (D-094).
 - A new chat takes the id its first key names, usable once and only by the person it was reserved for; a channel's id must be above #general's (D-111).
@@ -109,6 +119,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - With no scheduler, `sweepFiles` runs on each upload address and each deletion of something that owns files (D-123).
 - A file gets its row before its bytes: the upload writes only while the row exists, and `sweepFiles` deletes what `FILES_DIR` holds under a file id with no row once it is 10 minutes old (D-276).
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
+- Only upload counts may have a key in `webchat.meta` that starts with `uploads:`, since `purgeExpired` deletes those of past months (D-123).
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
 - A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).

@@ -84,6 +84,13 @@ describe('The request helper in client/src/api.ts', () => {
     assert.deepEqual(asked, calls.map(([, before, after]) => `/api${before}${encodeURIComponent(away)}${after}`));
   });
 
+  test('a request drops what the browser cache holds and never reads it, as a restored tab would (K-198, D-320)', async () => {
+    let cache: RequestInit['cache'];
+    globalThis.fetch = async (_url, init) => ((cache = init?.cache), Response.json({}));
+    await api.bootstrap();
+    assert.equal(cache, 'reload');
+  });
+
   test('the first check-in may leave before anyone asks, and answers the first ask only (D-230)', async () => {
     let sent = 0;
     globalThis.fetch = async () => (sent++, new Response('{"cursor":1}', { status: 200 }));

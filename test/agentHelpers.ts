@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { AgentClient } from '../agent/client.ts';
 import { repoHome } from '../agent/keep.ts';
 import { checkHash } from '../shared/board.ts';
-import { newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from '../shared/e2ee.ts';
+import { chatKeyId, newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from '../shared/e2ee.ts';
 import type { DocDTO, FirstChatKeyInput, PairingDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
 import { fakeRoom, testLayout } from './fakeRoom.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
@@ -122,15 +122,14 @@ export function askQuestion(...questions: Array<[question: string, options: stri
 
 export const PASSWORD = 'correct horse battery';
 
-export async function newChatKey(client: AgentClient, memberIds: number[]): Promise<FirstChatKeyInput> {
+export const wrapFor = (client: AgentClient, memberIds: number[], raw: Uint8Array<ArrayBuffer>, keyId: string, chat: number) =>
+  Promise.all(memberIds.map(async (userId) => ({ userId, ...(await wrapChatKey(raw, client, { id: userId, dh: client.keysOf(userId)!.dh }, keyId, chat)) })));
+
+export async function newChatKey(client: AgentClient, memberIds: number[], type?: 'direct'): Promise<FirstChatKeyInput> {
   const raw = newChatKeyBytes();
-  const keyId = newKeyId();
+  const keyId = type ? await chatKeyId(raw, type, memberIds) : newKeyId();
   const { id: conversationId } = await client.request<{ id: number }>('POST', '/conversations/ids');
-  const me = { id: client.id, identity: client.identity };
-  const wrappedKeys = await Promise.all(
-    memberIds.map(async (id) => ({ id, ...(await wrapChatKey(raw, me, { id, dh: client.keysOf(id)!.dh }, keyId, conversationId)) })),
-  ).then((keys) => keys.map(({ id, ...k }) => ({ userId: id, ...k })));
-  return { conversationId, keyId, wrappedKeys };
+  return { conversationId, keyId, wrappedKeys: await wrapFor(client, memberIds, raw, keyId, conversationId) };
 }
 
 export async function withEnv<T>(vars: Record<string, string>, work: () => Promise<T>) {

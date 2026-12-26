@@ -22,7 +22,7 @@ import {
 } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 import type { Config } from './config.js';
-import { isAttentive, type Db } from './db.js';
+import { isAttentive, type Db, type DroppedGithub } from './db.js';
 import type { Push } from './push.js';
 
 /** Lets the token read pull requests in private repositories too. OAuth Apps have no read-only scope for that. */
@@ -170,7 +170,7 @@ query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
       autoMergeRequest { enabledBy { login } }
       repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed }
       author { login }
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${DETAIL_ITEMS}) { nodes {
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: ${DETAIL_ITEMS}) { totalCount nodes {
         __typename
         ... on CheckRun { name status conclusion detailsUrl }
         ... on StatusContext { context state targetUrl }
@@ -203,7 +203,7 @@ interface PullDetailsResult {
           createdAt: string;
           baseRefName: string;
           headRefName: string;
-          commits: { nodes: Array<{ commit: { statusCheckRollup: { contexts: { nodes: Array<CheckNode | null> | null } } | null } } | null> | null };
+          commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string; contexts: { totalCount: number; nodes: Array<CheckNode | null> | null } } | null } } | null> | null };
           latestReviews: { nodes: Array<{ state: string; author: { login: string } | null } | null> | null } | null;
           comments: { totalCount: number; nodes: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string } | null> | null };
           files: { totalCount: number; nodes: Array<{ path: string; additions: number; deletions: number } | null> | null } | null;
@@ -594,7 +594,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
     if (!account) return;
     const token = tokens.open(account.token, userId);
     if (!token) {
-      await db.setGithubError(userId, 'The server’s GitHub settings changed. Connect GitHub again.', true);
+      await db.setGithubError(account, 'The server’s GitHub settings changed. Connect GitHub again.', true);
       return;
     }
     try {
@@ -616,14 +616,19 @@ export function createGithub(db: Db, push: Push, config: Config) {
     } catch (error) {
       if (!(error instanceof GithubError)) config.logger.error(`GitHub poll for user ${userId} failed`, error);
       const message = error instanceof GithubError ? error.message : 'Could not reach GitHub. Trying again in a few minutes.';
-      await db.setGithubError(userId, message, error instanceof GithubError && error.revoked);
+      await db.setGithubError(account, message, error instanceof GithubError && error.revoked);
     }
   }
 
-  async function revokeGrant(userId: number, sealedToken: string) {
+  async function revokeOne({ user_id: userId, github_id: githubId, token: sealedToken }: DroppedGithub) {
     const token = tokens?.open(sealedToken, userId);
     if (!token) return;
-    const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/grant`, {
+    const kept = await db.workingGithubAccounts(userId, githubId);
+    // GitHub's documentation does not say that a new sign-in always gets a new token.
+    if (kept.some((row) => tokens!.open(row.token, row.user_id) === token)) return;
+    // Deleting a grant also ends every other token of that person on GitHub.
+    const what = githubId === null || kept.some((row) => row.github_id === githubId) ? 'token' : 'grant';
+    const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/${what}`, {
       method: 'DELETE',
       headers: {
         accept: 'application/vnd.github+json',
@@ -634,15 +639,17 @@ export function createGithub(db: Db, push: Push, config: Config) {
       },
       body: JSON.stringify({ access_token: token }),
       signal: AbortSignal.timeout(10_000),
-    }).catch((error: unknown) => {
-      config.logger.warn(`Could not revoke the GitHub grant of user ${userId}: ${String(error)}`);
-      return null;
     });
     // 404 or 422: the user already revoked it on GitHub.
-    if (res && !res.ok && res.status !== 404 && res.status !== 422) {
-      config.logger.warn(`Could not revoke the GitHub grant of user ${userId} (${res.status}).`);
-    }
+    if (!res.ok && res.status !== 404 && res.status !== 422) throw new Error(`GitHub answered ${res.status}`);
   }
+
+  const revoke = (dropped: DroppedGithub[]) =>
+    Promise.all(
+      dropped.map((one) =>
+        revokeOne(one).catch((error: unknown) => config.logger.warn(`Could not revoke the GitHub access of user ${one.user_id}: ${String(error)}`)),
+      ),
+    );
 
   return {
     configured,
@@ -724,14 +731,18 @@ export function createGithub(db: Db, push: Push, config: Config) {
       // GitHub reports a bad code in the body, not always with an error status.
       const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
       if (!res.ok || !data.access_token) throw new GithubError(`GitHub refused the sign-in (${data.error ?? res.status}).`);
-      const user = await rest<{ id: number; login: string; name: string | null }>(data.access_token, '/user');
-      const saved = await db.saveGithubAccount(userId, {
-        githubId: user.id,
-        login: user.login,
-        name: user.name,
-        token: tokens!.seal(data.access_token, userId),
-      });
-      if (!saved) throw new GithubError('The WebChat account was deleted during the sign-in.');
+      const token = tokens!.seal(data.access_token, userId);
+      const mine: DroppedGithub = { user_id: userId, github_id: null, token };
+      let dropped = [mine];
+      try {
+        const user = await rest<{ id: number; login: string; name: string | null }>(data.access_token, '/user');
+        mine.github_id = user.id;
+        const replaced = await db.saveGithubAccount(userId, { githubId: user.id, login: user.login, name: user.name, token });
+        if (!replaced) throw new GithubError('The WebChat account was deleted during the sign-in.');
+        dropped = replaced;
+      } finally {
+        await revoke(dropped);
+      }
     },
 
     setNotify: (userId: number, notify: boolean) => db.setGithubNotify(userId, notify),
@@ -786,7 +797,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const { data } = await graphql<PullDetailsResult>(token, PULL_QUERY, { owner, name, number, ref: `refs/pull/${number}/head` });
       const pull = data.repository?.pullRequest;
       if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
-      const contexts = pull.commits.nodes?.[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
+      const rollup = pull.commits.nodes?.[0]?.commit.statusCheckRollup;
       const allowed = { squash: pull.repository.squashMergeAllowed, merge: pull.repository.mergeCommitAllowed, rebase: pull.repository.rebaseMergeAllowed };
       const compare = pull.baseRef?.compare;
       return {
@@ -806,7 +817,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
         deletions: pull.deletions,
         conflicts: pull.mergeable === 'CONFLICTING',
         review: pull.reviewDecision ? REVIEW[pull.reviewDecision] : null,
-        checks: contexts.flatMap((node) => (node ? [checkOf(node)] : [])),
+        checks: (rollup?.contexts.nodes ?? []).flatMap((node) => (node ? [checkOf(node)] : [])),
+        checksTotal: rollup?.contexts.totalCount ?? 0,
+        rollup: checksOf(rollup?.state),
         reviews: (pull.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.author && VERDICTS[review.state] ? [{ login: review.author.login, state: VERDICTS[review.state]! }] : [],
         ),
@@ -865,12 +878,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
     },
 
     async disconnect(userId: number) {
-      const account = await db.githubAccount(userId);
-      if (!account) return;
-      await db.deleteGithubAccount(userId);
-      await revokeGrant(userId, account.token);
+      await revoke(await db.deleteGithubAccount(userId));
     },
 
-    revokeGrant,
+    revoke,
   };
 }

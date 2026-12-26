@@ -121,10 +121,10 @@ export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatCo
 
 export const agentChats = (state: Pick<State, 'users' | 'me' | 'conversations'>) => Object.values(state.conversations).filter((c) => agentOf(state, c));
 
-export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, team: number) {
+export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, team: number, owner: number) {
   const ticks = new Map<string, boolean>();
   const notes = agentChats(state).flatMap((c) => state.messages[c.id] ?? []);
-  for (const m of inOrder(notes)) if (m.use?.team === team && m.senderId === state.me?.id) ticks.set(m.use.skill, m.use.on);
+  for (const m of inOrder(notes)) if (m.use?.team === team && m.senderId === state.me?.id) ticks.set(m.use.skill, m.use.on && m.use.approver === owner);
   return [...ticks].filter(([, on]) => on).map(([skill]) => skill);
 }
 

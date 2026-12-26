@@ -119,96 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-146: The page sends the password whenever the server asks for an upgrade
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `client/src/e2ee/account.ts` posts the plain password whenever the server answers
-`upgrade_required`, and the server decides that from `users.auth_version` alone. No device remembers
-that an account already signs in with a login key. So a database write of `auth_version = 1` makes
-the next sign-in send the password. Someone who also reads request bodies on the host then has the
-password, and with it the backup key and every private key. D-019 keeps the upgrade for accounts
-from before encryption.
-
-Question: retire the upgrade if no `auth_version` 1 account is left, or have the device remember an
-upgraded account and never send its password again?
-
-Done when the owner picks one, and the code follows.
-
-### K-148: Sign-in and pairing limits count per address only
-
-Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
-2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `limitAuth` in `server/api/context.ts` and `POST /api/pairings` key their limits by the full
-client address, and no limit counts per account. If clients reach the server over IPv6 and Funnel
-passes their address on, one attacker holds a whole /64 of addresses. That allows unlimited password
-guesses against one account, and unlimited scrypt work on `/api/auth/login` and `/api/pairings`.
-
-Scope: check what `req.ip` holds behind Funnel. If it can be IPv6, key those limits by /64, and add
-a limit per username on sign-in.
-
-Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
-
-### K-150: In a browser the page's audio context runs for as long as the tab lives
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
-
-Why: the page makes its audio context at the first click or sound and never stops it. A running
-context keeps an audio thread and the system's output going. In the desktop app that was about one
-second of processor time a minute, most of what the app used at rest, and on a phone it costs
-battery. D-226 suspends it between sounds in the desktop app only: a browser locks audio until a
-click, and nobody has tried whether Safari and an iPhone start a suspended context again without
-one.
-
-Scope: suspend the context between sounds in browsers too, and keep the first click's unlock. Try a
-message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home
-screen, with the page in view, and again after a call or another app has interrupted its audio.
-WebKit's tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and
-273511, not read in full), so keep a click able to start the context again.
-
-Done when the context is suspended at rest in every browser, and both sounds still play in Safari
-and on an iPhone.
-
-### K-151: On Windows the desktop app's agent is still a program with Node inside
-
-Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
-libuv's documentation, while the agent moved onto Electron's Node elsewhere (#568, D-224).
-
-Why: on macOS and Linux the app runs its agent on its own Electron as Node. On Windows that agent
-would have no console, so Windows would open a console window for each program it starts, such as
-git and the harnesses. So the Windows app still ships `webchat-agent.exe`, and its download did not
-shrink. The app also starts that program without `windowsHide`, so it may show a console window of
-its own today.
-
-Measured on GitHub's Windows runner on 2026-12-11 (#568): the agent's program is 101 MB of the
-app's 427 MB. Packed whole by 7-Zip at its highest level the app is 117 MB, and 93 MB without that
-program, where the installer is 141 MB. The installer packs each file alone, so that an update
-downloads only the files that changed (`differentialPackage`). Half of 0.35.4's installer is 75 MB,
-so Electron alone stays over half on Windows.
-
-Scope: on a Windows machine, see which windows the app's agent and the programs it starts open.
-Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
-
-Done when the Windows app ships no second Node and opens no console window.
-
-### K-152: A packaged desktop app opens a DevTools port when its command line asks
-
-Status: Idea. Found on 2026-12-11 while measuring the app (#568): a packaged copy started with
-`--remote-debugging-port=9334` answered on that port.
-
-Why: D-178 says a packaged app never opens a DevTools port, since it holds the owner's keys, and
-`debugPort` in `policy.ts` keeps `WEBCHAT_DESKTOP_DEBUG_PORT` from one. Chromium reads the switch
-itself, though. So a program of the owner that starts the app with it can read every chat the page
-has open, with no password.
-
-Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
-line before it is ready. Node's `--inspect` opens too: a packaged copy started with
-`--inspect=9231` answered there on 2026-12-11, and that port runs code in the main process. A fuse
-governs it.
-
-Done when a packaged app started with either switch opens no port, and the desktop job checks it.
-
 ### K-153: An empty `claude.json` stops the agent at every start
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
@@ -224,31 +134,6 @@ Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exis
 what a settings file that does not parse means for the sandbox check: write it anew, or say so.
 
 Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
-
-### K-154: The Linux desktop app packs with gzip on AppImage's old runtime
-
-Status: Idea. Not yet confirmed: it needs a Linux desktop. Found on 2026-12-11 in electron-builder's
-source, while the app's downloads were cut (#568).
-
-Why: the AppImage is 124 MB, the largest of the three downloads, and nearly all of it is Electron.
-electron-builder packs it with gzip on its old runtime, which starts only where `libfuse2` is
-installed. Its newer runtime needs no such library and packs with zstd, which is smaller and unpacks
-faster at each launch. electron-builder 26.18.0 still calls that runtime a beta
-(`toolsets.appimage`).
-
-Measured on GitHub's Linux runner on 2026-12-11 (#568), from the app's 282 MB unpacked. As now,
-with gzip, it is 124 MB and unpacks whole on one core in 1.2 s. With zstd at level 22 in blocks of
-1 MB it is 105 MB and unpacks in 0.5 s. With xz in blocks of 1 MB it is 97 MB and unpacks in 3.3 s.
-As a `.tar.xz` it is 89 MB, where half of 0.35.4's 174 MB is 87 MB. An install line could unpack
-that, but the app would then take 282 MB on disk, not 124 MB, and need an update of its own, since
-electron-updater updates only an AppImage.
-
-Scope: on a Linux desktop, build with `toolsets.appimage` and compare the size, the launch and an
-update in place. `appImage.compression: xz` on the old runtime packs smaller still, but an AppImage
-unpacks what it reads at each launch, and xz unpacks several times slower than gzip.
-
-Done when the Linux download is measured both ways and the smaller one that launches no slower
-ships, or a measurement shows nothing to gain.
 
 ### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
 
@@ -267,25 +152,6 @@ and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font o
 Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
-
-### K-159: The merge box says every check passed beside one that failed
-
-Status: Idea. Found on 2026-12-13 while trying R-112 in a browser (#587).
-
-Why: when a repository requires no checks, GitHub merges a pull request whose checks failed or
-still run, and calls its state `UNSTABLE`. `MERGEABLE_STATES` in `server/github.ts` counts that
-state as mergeable, so the merge box in `PullDetails.tsx` says "Every check and review GitHub
-requires has passed." Right below it, the same pane lists the failed check in red. The line is
-true, since GitHub requires none, but it reads as a contradiction, and someone may merge thinking
-the checks passed. Most repositories on a personal account require no checks.
-
-Scope: the merge box's line for a pull request that GitHub would merge while a check failed or
-still runs. The line says so, and that GitHub requires none of them. Merge stays offered, and
-GitHub's rules still decide.
-
-Done when a pull request with a failed check, in a repository that requires no checks, shows a line
-that says a check failed and GitHub would still merge it, and one whose checks all passed keeps
-today's line.
 
 ### K-161: A busy bot makes its agent's chat long, and the page loads all of it
 
@@ -362,55 +228,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
-
-Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
-
-Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
-connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
-everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
-`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
-nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
-socket in `host`, which is right to stay plain.
-
-Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
-`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
-where it does not today, which is the owner's call.
-
-Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
-the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
-
-### K-177: A toast cuts a refusal's reason after one line
-
-Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
-
-Why: a toast shows its body on one line, at most 340 pixels wide, and ends it with an ellipsis
-(`.toast-main span` in `client/src/styles/chat.css`). A message that is not sent gives its reason
-there and nowhere else. About 44 characters fit. So "The security code of whoever shared this chat's
-key changed. Check it first." loses what to do, and "Someone left this chat, and its new key is not
-ready yet. Try again." loses its end.
-
-Scope: show the whole reason of a message that was not sent, in the toast or under the message. A
-message preview in a toast stays one line.
-
-Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
-desktop width.
-
-### K-180: A page of many crafted texts still adds up
-
-Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
-
-Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
-10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
-sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
-characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
-
-Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
-near the screen. Cut a pull request's body and comments to a set length.
-
-Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
-longer than 200 ms.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
@@ -441,73 +258,6 @@ Scope: look at `codex features list` after a Codex update. Once one is on, show 
 the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
-
-### K-191: A leaked database lets anyone alert a Bark phone, with any link
-
-Status: Idea. Found on 2026-12-25 from the code, while fixing K-140 (#745).
-
-Why: `webchat.bark_devices` keeps each phone's APNs token as it is, and the key that signs a push to
-the Bark app is public, since Bark publishes it (docs/hosting.md). So a copy of the database is all
-it takes to send those phones an alert with any text and any link, also a critical one that rings
-through silent mode. K-140 closed this for Web Push only: Bark opens the link itself, and no code of
-ours can refuse it.
-
-Scope: encrypt the device tokens under a key from the settings, as D-033 does for GitHub tokens, and
-convert the rows there are. A restored database then needs the same settings.
-
-Done when a test finds no phone's token in the database, and a linked phone still gets its alerts.
-
-### K-192: A leaked database holds the invite code and the key that signs file addresses
-
-Status: Idea. Found on 2026-12-25 while fixing K-140 (#745): after setup moved the push keys, a
-local server's `webchat.meta` still held `invite_code` and `files_secret`.
-
-Why: `server/app.ts` keeps both there. With the code, anyone can sign up and see everyone's name and
-online status (D-002). With the secret, anyone can sign a download address for each file id in the
-dump and fetch the file. It stays unreadable without its chat's key (D-123).
-
-Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it moves the push keys
-(D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
-
-Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
-
-### K-193: The test of Antigravity's question once missed the line that Stop sends
-
-Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
-which changes only the version files. Main's CI passed on the same code at 80a14aa7, and a second run
-of the job passed. Not investigated.
-
-Why: "Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a
-skip and Stop each close it (R-132)" in `test/agentRunner.ts` expects two lines after Stop and got
-one:
-
-```
-✖ Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132) (851.052613ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-    {
-      said: [
-        [
-          'failed',
-          'I stopped, as you asked.'
-        ],
-  -     [
-  -       'stopped',
-  -       'Stopped.'
-  -     ]
-      ],
-      told: '{"action":"cancel"}'
-    }
-      at TestContext.<anonymous> (test/agentRunner.ts:487:18)
-```
-
-If the test is at fault, it fails runs at random, as K-183 and K-189 do, and this one held up a
-release. If the agent is at fault, a Stop during a question can leave its "Stopped." line unsent.
-
-Scope: find which one it is, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
 
 ### K-195: The agent suite once failed while it removed its own folder
 
@@ -540,131 +290,43 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-196: Smaller writes still keep something of an account deleted meanwhile
+### K-265: Four agent tests can run past their time limits on a busy laptop
 
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757). Each function below stored a row when
-called with a deleted account's id on a local server. None was run as a request.
+Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
+job passed on the same code. Not investigated.
 
-Why: K-179 closed the writes that put a person in a chat or a team, or keep their GitHub token.
-These pass the same sign-in check and then write without looking again:
-
-- `addGithubEvents` runs at the end of a poll, after GitHub answers. It keeps repository names and
-  pull request titles, which are not encrypted (D-033), and nothing removes them.
-- `savePushSubscription` keeps the browser's push address. No chat pushes to it.
-- `saveGithubGrants`, `joinLand` and the `agent_repos` of a check-in, whose rows go on their own.
-
-From the code: a GitHub sign-in that a deletion overtakes keeps no token since K-179, but nothing
-revokes it, so WebChat stays in the person's list of authorized apps on GitHub.
-
-Scope: those five, through `lockLiveUsers`, and `revokeGrant` for the refused sign-in. The Bark
-link and `doc_locks` have the same shape and were not tried.
-
-Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
-asked to revoke the refused sign-in's grant.
-
-### K-198: The page from the device was tried only in Chromium
-
-Status: Idea. Found on 2026-12-25 while building D-273 (#719).
-
-Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
-again for a check-in after it has rested, and nobody has timed that.
-
-Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
-and in Firefox, with two accounts.
-
-Done when all three work there, and a check-in after a minute of rest is timed against main.
-
-### K-201: A leave that the server fakes still gets an added account the next key
-
-Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
-
-Why: a page makes a chat's next key by itself when someone it last saw there is gone, and only the
-server says who is gone. Someone who can write to the database adds an account to a group, or to a
-team and its channels, takes any member out and sets `needs_new_key`. The page then makes the key
-for everyone listed, with the older keys linked inside and no click, so the account reads the
-history. Known, from a test of the page's code: it works in a group and in a channel, in one update
-or in two, and the member taken out can be a second account the server added. The member list and
-the line of D-285 show it, once it is done. Only reasoned: a real leave does the same for an account
-the server added before it. Asking whenever the list holds someone new to this device would stop the
-one update, not the two, since the page takes the first for a real add.
-
-Scope: `noteMembers` in the page, and what a page can check about an add or a leave. The owner
-chooses first:
-
-- Keep D-285 as it is, and drop this entry with that reason.
-- Ask with the button of D-285 when the list holds someone this device has no proof of, such as a
-  message they signed under the chat's key. More real leaves then wait for a click.
-- Have the page of whoever adds, removes or leaves sign it, and count only signed changes. Real
-  leaves then need no click, but it is a new signed record, chats from before have none, and it must
-  cover a deleted account and the agents that leave with their owner.
-
-Done when the owner has chosen and, unless they keep D-285, a test shows that a group and a channel
-get no new key from a page by itself for an account the server added, when the server also takes out
-a member or another account it added, in one update or two, and that a real leave still ends with a
-key for exactly those who stay.
-
-### K-202: How many files a person sent each month stays forever
-
-Status: Idea. Found on 2026-12-25 while checking R-005 (#760).
-
-Why: each upload adds one to a row of `webchat.meta` named after the month and the account's id, such
-as `uploads:2026-12:<id>`, for that person's share (D-123). Only the current month's row is read, and
-nothing deletes one. Two accounts that sent files and were then deleted left theirs behind. So the
-database and its nightly dumps keep how many files each account sent in each month, long after the
-files are gone. A row names no file and no chat. Neither docs/security.md nor D-088 says it stays.
-
-Scope: `purgeExpired` in `server/db/system.ts`, which already deletes old rows of other tables, for
-the months before this one, and `removeAccount` in `server/db/helpers.ts` for a deleted account.
-
-Done when a test shows that the counts of past months go, and that a deleted account's own count goes
-with it while the month's shared count stays.
-
-### K-207: The test that crafted Markdown renders at once fails on a busy laptop
-
-Status: Idea. Found on 2026-12-25 in a full test run for #775, which touches no Markdown. The next full
-run passed. Not investigated.
-
-Why: `quick` in `test/markdown.test.ts` allows each render 200 ms of wall-clock time. With another
-session's tests and a build beside it, at a load average of about 25 on eight cores, one render took
-longer:
+Why: with other sessions beside it, at a load average of 20 to 30 on eight cores, the run was cut off in
+four tests. No test failed an assertion:
 
 ```
-✖ marks that nothing closes render at once, as typed, and so does a span past 500 characters (232.320042ms)
-  AssertionError [ERR_ASSERTION]: 65536 characters of [a]( took 221 ms
+✖ serves every folder from one window, ... (R-030, R-035, R-036) (240009.262666ms)
+✖ a turn that changes a harness's models or thinking levels sends its owner one fresh setup state, ... (D-199) (30027.128709ms)
+✖ Stop interrupts a conversation's turn and keeps its process and background tasks (D-248) (15724.369ms)
+✖ Plugin sets AGENT_LEVEL.bots with any usable harness, ... (15014.823708ms)
 ```
 
-Alone, the whole test took 89 to 164 ms in five runs. So a busy machine can fail a run at random, as in
-K-193 and K-195.
+On their own just after, at a load of 10 to 20, they passed in 124, 2.4, 7.1 and 5.5 seconds. So a busy
+machine can fail a run at random, as in K-219. Whether each one hangs or is only slow is not known.
 
-Scope: that limit. It must still fail for the slow patterns that K-136 removed.
+Scope: find which of the four hang and which are slow, then fix the cause or the limit.
 
-Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
-on the code before #730.
+Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
+suite runs beside them.
 
-### K-219: The test of an image sent mid-turn hangs at random beside other tests
+### K-307: On Windows the agent finds no harness that is an `.exe`
 
-Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
-no agent file. CI's `test` job passed on the same commit. Not investigated.
+Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
 
-Why: "an image sent mid-turn reaches its owner from Claude Code and an ACP agent, ... (R-129)" in
-`test/agentRunner.ts` hit its time limit in both runs that had other test files beside it. Alone, or
-beside one other copy, it passed three times in about 3 seconds, so 15 seconds looks like a hang
-rather than a slow laptop:
+Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
+named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
+an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
+the same function.
 
-```
-✖ an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129) (15003.712709ms)
-  'test timed out after 15000ms'
-```
+Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
+needs a shell and is a question of its own.
 
-What it left running then failed the next test, "Antigravity's question waits for its owner" (R-132),
-which found a note "📷 Sales" that is not its own. So this is not the failure of K-193. If the test is
-at fault, it fails runs at random. If the agent is at fault, a turn that sends an image can hang.
-
-Scope: find where it waits, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
+Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
+job's Windows test can show without its empty `codex` file.
 
 ## Open questions
 
@@ -731,8 +393,7 @@ where this app takes 0.47 s, and 1.32 s after one in turns with other apps, wher
 the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
 under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
 from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
-a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
-session has ended.
+a key of its own.
 
 Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
 `--in-process-gpu` it held 134 MB, and with its network service inside the main process
@@ -753,8 +414,8 @@ gives up its page, and the app then holds 91 to 96 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
-On Linux and Windows the downloads are 124 MB and 141 MB, where half is 87 MB and 75 MB; K-154 and
-K-151 hold what could still come off there.
+On Linux and Windows the downloads are 116 MB (D-327) and 113 MB (D-342), where half is 87 MB and
+75 MB.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 

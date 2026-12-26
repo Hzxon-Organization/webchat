@@ -135,6 +135,11 @@ FILES_DIR=$app/files
 VAPID_SUBJECT=https://$host
 EOF
 fi
+# The server encrypts the tokens of Bark phones under this, so a dump alone cannot alert them (D-309).
+if ! grep -q '^BARK_TOKEN_SECRET=.' /etc/webchat.env; then
+  secret=$(openssl rand -hex 32)
+  printf '\nBARK_TOKEN_SECRET=%s\n' "$secret" >>/etc/webchat.env
+fi
 
 rm -f $app/failed
 /usr/local/sbin/webchat-deploy
@@ -157,6 +162,23 @@ if [ -n "$private" ]; then
   now=$(served_key)
   if [ "$now" != "$served" ]; then
     echo "The server ignores the VAPID lines at the end of /etc/webchat.env. Fix that file, then: sudo systemctl restart webchat" >&2
+    exit 1
+  fi
+fi
+
+# The server makes these two in the database as well, and deletes a row once it reads the setting (D-311).
+row() { runuser -u webchat -- psql -qtA -d webchat -c "SELECT value FROM webchat.meta WHERE key = '$1'"; }
+code=$(row invite_code)
+files=$(row files_secret)
+if [ -n "$code$files" ]; then
+  [ -z "$code" ] || grep -q '^INVITE_CODE=.' /etc/webchat.env || printf '\nINVITE_CODE=%s\n' "$code" >>/etc/webchat.env
+  [ -z "$files" ] || grep -q '^FILES_SECRET=.' /etc/webchat.env || printf '\nFILES_SECRET=%s\n' "$files" >>/etc/webchat.env
+  systemctl restart webchat
+  served_key >/dev/null
+  code=$(row invite_code)
+  files=$(row files_secret)
+  if [ -n "$code$files" ]; then
+    echo "The server still keeps the invite code or the files secret in the database. It runs an older build, or ignores the INVITE_CODE and FILES_SECRET lines of /etc/webchat.env. Fix that, then run this script again." >&2
     exit 1
   fi
 fi

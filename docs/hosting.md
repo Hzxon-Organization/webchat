@@ -20,7 +20,9 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
 2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
    out the push subscriptions when the address changes. Setup restores it before the first start
    and points Bark links at the new address. When the address stays, first copy the old server's
-   `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file.
+   `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file. When
+   it changes, replace `INVITE_CODE` and `BARK_TOKEN_SECRET` in the new file with the old ones in
+   step 5. Otherwise the invite code is another one, and linked Bark phones get no alerts.
 
    ```bash
    pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
@@ -42,9 +44,10 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    {"src": ["my-mac"], "dst": ["tag:webchat"], "ip": ["tcp:443"]},
    ```
 
-5. Add your settings to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the GitHub
-   ones, then restart. A value of several lines, such as `BARK_APNS_KEY`, goes on one line in single
-   quotes, with `\n` where each line ends, or the server does not start.
+5. Add your settings to `/etc/webchat.env`, such as `BARK_APNS_KEY` and the GitHub ones, and replace
+   the `INVITE_CODE` that setup wrote there if you want your own. Then restart. A value of several
+   lines, such as `BARK_APNS_KEY`, goes on one line in single quotes, with `\n` where each line ends,
+   or the server does not start.
 
    ```bash
    sudo systemctl restart webchat
@@ -54,8 +57,8 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
    URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
 
-The first start generates the invite code and keeps it in the database. The server log prints it.
-Share the address and the code, or a link that fills it in:
+The first start generates the invite code, and setup moves it to `/etc/webchat.env`, where you can
+change it. The server log prints it. Share the address and the code, or a link that fills it in:
 `https://webchat.<tailnet>.ts.net/?invite=YOUR_CODE`.
 
 The Web Push keys are `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `/etc/webchat.env`. The server
@@ -71,6 +74,22 @@ nightly ones are overwritten within a week. Delete other copies and snapshots yo
 Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `.p8` APNs key that
 [Bark's documentation](https://github.com/Finb/Bark/blob/master/docs/en-us/cert.md) publishes.
 `BARK_APNS_KEY_ID` and `BARK_APNS_TEAM_ID` override the built-in ids for another build of Bark.
+
+That key is public, so the token of a linked phone is all it takes to alert it. The server encrypts
+those tokens, and the token and alert key of each link, under `BARK_TOKEN_SECRET`, which setup makes
+in `/etc/webchat.env` (D-309). Never change it: linked phones then get no alerts until the old value
+is back or Bark is opened on each, and encrypted alerts also need a new key from the bell dialog. A
+restored database needs the same value, so it belongs in your copy of that file. On a server set up
+before #799, copy the two scripts again and run `setup.sh`. Dumps from before then still hold the
+phones' tokens, and those from before #803 the links' tokens and keys. Unlinking Bark in the bell
+dialog and linking it again makes a new link.
+
+The invite code and the key that signs the addresses of files are `INVITE_CODE` and `FILES_SECRET` in
+`/etc/webchat.env`. Setup moves both there from the database, so that a leaked dump lets nobody sign
+up or download a file's ciphertext (D-311). On a server set up before #802, copy the two scripts
+again and run `setup.sh`. Both stay the same, and dumps from before then still hold them. If such a
+dump leaks, change both and restart, with the output of `openssl rand -hex 32` as `FILES_SECRET`. That
+locks nobody out: it only ends the file addresses that are out, which last an hour at most.
 
 Photos and files keep their ciphertext in `FILES_DIR`. WebChat refuses files at 900 MB or 1,800
 uploads a month, and each person at 225 MB and 450 uploads. The server deletes any file there that

@@ -43,6 +43,17 @@ describe("A chat's newest key, in client/src/components/ChatView.tsx (K-173)", (
   test('a chat that no page makes a new key for shows who would get it, and a button', () => {
     assert.match(shown([message(1, 'k2')], { keyByHand: true }), />Check who gets the key.*You, Ann, Mallory\..*Make a new key/s);
     assert.match(shown([message(1, 'k2')], { keyByHand: true, needsNewKey: true }), /saw nobody leave.*You, Ann, Mallory\./s);
+    assert.match(shown([message(1, 'k2')], { keyByHand: true, needsNewKey: true, unproven: [ANN, MALLORY] }), />This device cannot confirm Ann, Mallory, so check who gets the key.*You, Ann, Mallory\./s);
+    assert.match(shown([message(1, 'k2')], { keyByHand: true, needsNewKey: true, unproven: [ANN, MALLORY, 4, 5] }), /cannot confirm 4 people, so check/);
     assert.doesNotMatch(shown([message(1, 'k2')]), /Make a new key/);
+  });
+});
+
+describe('A message that was not sent, in client/src/components/ChatView.tsx (K-335)', () => {
+  test("another person's message with the same client id does not show it", () => {
+    store.set((s: object) => ({ ...s, pending: { c1: 'failed' } }));
+    const mine = { ...message(-5, 'k2'), senderId: ME, clientId: 'c1' };
+    const parts = shown([message(1, 'k2'), mine]).split('Not sent. Try again');
+    assert.deepEqual([parts.length, /Text 1.*Text -5/s.test(parts[0]!)], [2, true]);
   });
 });

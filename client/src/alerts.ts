@@ -23,28 +23,45 @@ function notifySound() {
   for (const listener of soundListeners) listener();
 }
 
-// Browsers keep audio locked until the user interacts with the page once.
+let started = false;
+let rest: ReturnType<typeof setTimeout> | undefined;
+let waiting: ((ctx: AudioContext) => void) | undefined;
+
+function wake(ctx: AudioContext) {
+  started = false;
+  clearTimeout(rest);
+  void ctx.resume().then(() => {
+    started = true;
+    clearTimeout(rest);
+    rest = setTimeout(() => void ctx.suspend(), 5000);
+    waiting?.(ctx);
+    waiting = undefined;
+  });
+}
+
+function start(play: (ctx: AudioContext) => void) {
+  const ctx = audio();
+  if (!ctx) return;
+  if (waiting !== ring) waiting = play;
+  wake(ctx);
+}
+
+// Browsers keep audio locked until the user interacts with the page once, and a touch counts only
+// when the finger lifts. In WebKit, a call or another app can interrupt it, and a `resume()` may
+// then never settle. The clock of a locked context stands at 0.
 function unlock() {
   const ctx = audio();
-  if (ctx && ctx.state !== 'running') void ctx.resume();
+  if (!ctx || (started && ctx.state !== 'interrupted')) return;
+  if (ctx.currentTime === 0) waiting = ringTimer ? ring : undefined;
+  wake(ctx);
 }
-let rest: ReturnType<typeof setTimeout> | undefined;
 if (!desktopApp) {
-  for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+  for (const event of ['pointerdown', 'keydown', 'touchend'] as const) {
     window.addEventListener(event, unlock, { capture: true });
   }
 }
 
-function tone(frequency: number, start: number, duration: number, volume: number) {
-  const ctx = audio();
-  if (!ctx) return;
-  if (desktopApp) {
-    clearTimeout(rest);
-    void ctx.resume().then(() => {
-      clearTimeout(rest);
-      rest = setTimeout(() => void ctx.suspend(), 5000);
-    });
-  }
+function tone(ctx: AudioContext, frequency: number, start: number, duration: number, volume: number) {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';
@@ -58,14 +75,25 @@ function tone(frequency: number, start: number, duration: number, volume: number
   oscillator.stop(at + duration + 0.05);
 }
 
+function ding(ctx: AudioContext) {
+  tone(ctx, 880, 0, 0.12, 0.25);
+  tone(ctx, 1320, 0.1, 0.18, 0.2);
+}
+
 let ringTimer: ReturnType<typeof setInterval> | undefined;
 
-function ringOnce() {
+function ring(ctx: AudioContext) {
+  if (ringTimer) repeatRing();
   for (const offset of [0, 0.45]) {
     for (let i = 0; i < 6; i++) {
-      tone(i % 2 ? 960 : 760, offset + i * 0.06, 0.07, 0.35);
+      tone(ctx, i % 2 ? 960 : 760, offset + i * 0.06, 0.07, 0.35);
     }
   }
+}
+
+function repeatRing() {
+  clearInterval(ringTimer);
+  ringTimer = setInterval(() => start(ring), 2500);
 }
 
 export const sound = {
@@ -83,14 +111,12 @@ export const sound = {
     return () => soundListeners.delete(listener);
   },
   message() {
-    if (!soundOn) return;
-    tone(880, 0, 0.12, 0.25);
-    tone(1320, 0.1, 0.18, 0.2);
+    if (soundOn) start(ding);
   },
   startRinging() {
     if (ringTimer) return;
-    ringOnce();
-    ringTimer = setInterval(ringOnce, 2500);
+    start(ring);
+    repeatRing();
   },
   stopRinging() {
     clearInterval(ringTimer);

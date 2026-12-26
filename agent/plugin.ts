@@ -1189,7 +1189,7 @@ export class Plugin {
       : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full);
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     const cwd = own && folder ? folder.dir : scratch!;
-    const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session, !!harness.offers.team) : undefined;
+    const context = own && board ? await this.teamContext(conversation, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     let compacted = false;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
@@ -1308,11 +1308,11 @@ export class Plugin {
     return { project: project.name, cards, decisions: decisions.filter((d) => isHeld(d.text)) };
   }
 
-  private async teamContext(projectId: number, ticked: string[], session: string, loads: boolean) {
+  private async teamContext({ project: projectId, skills: ticked = [], approver, session }: Conversation, loads: boolean) {
     const client = this.client!;
     const project = client.projects.find((p) => p.id === projectId)!;
-    const items = await client.library(projectId, project.ownerId).catch(() => []);
-    const chosen = items.filter((item) => item.newest.skill && ticked.includes(item.id) && item.approved);
+    const items = await client.library(project.id, project.ownerId).catch(() => []);
+    const chosen = items.filter((item) => item.newest.skill && ticked.includes(item.id) && item.approved && approver && approver === project.ownerId);
     const entries = [...items.filter((item) => !item.newest.skill).map((item) => item.newest), ...(loads ? chosen.map((item) => item.approved!) : [])];
     const key = entries.map((e) => e.bundle.id).join(' ');
     const kept = this.contexts.get(session);

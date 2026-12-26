@@ -17,12 +17,15 @@ const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
+const appearanceModule = '../client/src/appearance.ts';
+const settingsDialog = '../client/src/components/SettingsDialog.tsx';
 const pullDetails = '../client/src/components/PullDetails.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const githubModule = '../client/src/github.ts';
 const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
-const { store } = await import(clientStore);
+const alertsModule = '../client/src/components/Alerts.tsx';
+const { actions, store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
@@ -30,14 +33,17 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { ReviewBox } = await import(pullDetails);
+const { Checks, MergeBox, ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
+const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
+const { SettingsDialog } = await import(settingsDialog);
 const { lazily } = await import(lazilyModule);
 const { startGithub } = await import(githubModule);
 const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
+const { Toasts } = await import(alertsModule);
 
 const ME = 1;
 const AGENT = 2;
@@ -108,6 +114,38 @@ test('back from GitHub, the repositories dialog says why one cannot be linked, o
   };
   assert.match(back('repos-left-out'), /app is installed on a repository that you cannot link.*admin or maintainer.*Ask for that role, or make someone who has it the owner/);
   assert.match(back('repos'), /First install the WebChat app/);
+});
+
+test('back from GitHub, only a result that WebChat knows shows a notice (K-269)', (t) => {
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const notices = (result: string) => {
+    Object.assign(globalThis, { location: { search: `?github=${result}&project=8` }, history: { replaceState: () => {} } });
+    store.set((s: object) => ({ ...s, toasts: [] }));
+    startGithub(() => false)();
+    return store.get().toasts.map((toast: { title: string }) => toast.title);
+  };
+  assert.deepEqual(notices('connected'), ['GitHub connected']);
+  for (const result of ['nobody-knows', ...Object.getOwnPropertyNames(Object.prototype)]) assert.deepEqual(notices(result), [], result);
+});
+
+test('a toast shows all of a reason, long enough to read it, and a preview of what someone wrote on one line (K-177)', (t) => {
+  const css = fs.readFileSync('client/src/styles/chat.css', 'utf8');
+  const cut = [...css.matchAll(/([^{}]*toast[^{}]*)\{[^{}]*white-space: nowrap/g)].map((m) => m[1]!.trim());
+  assert.deepEqual(cut, ['.toast-preview'], 'only a preview stays on one line');
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const body = 'Your files fill your share of this server, 225 MB. Try again when older ones expire.';
+  const shows = (toast: object) => {
+    store.set((s: object) => ({ ...s, toasts: [] }));
+    actions.addToast({ conversationId: 9, title: 'Ann', body, ...toast });
+    const tag = /<span[^>]*>/.exec(renderToStaticMarkup(React.createElement(Toasts)))![0];
+    let seconds = 0;
+    for (; store.get().toasts.length; seconds++) t.mock.timers.tick(1000);
+    return { tag, seconds };
+  };
+  assert.deepEqual(shows({}), { tag: '<span>', seconds: 7 });
+  assert.deepEqual(shows({ body: 'Slow down a little.' }), { tag: '<span>', seconds: 5 });
+  assert.deepEqual(shows({ preview: true }), { tag: '<span class="toast-preview">', seconds: 5 });
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {
@@ -256,6 +294,7 @@ describe('Preact in place of React (D-263)', () => {
       assert.doesNotMatch(code, /\bonSelect=/, `${file}: select fires for a selection only, so a moved caret needs selectionchange`);
       assert.doesNotMatch(code, /spellCheck=\{false\}/, `${file}: false removes the attribute, so write spellCheck="false"`);
       assert.doesNotMatch(code, /onChange=\{\((\w+)\) => \w+\(\1\.slice\(/, `${file}: a field keeps what its handler cut, so limit it with maxLength`);
+      assert.doesNotMatch(code, /\{\.\.\.\{[^}]*: ''/, `${file}: Preact sets a true/false attribute as a property, and empty text turns it off, so write true`);
     }
   });
 });
@@ -325,7 +364,41 @@ describe('Full-screen photo lightbox in client/src/ui/ImageLightbox.tsx', () => 
   });
 });
 
-describe('Pull request review form in client/src/components/PullDetails.tsx (R-37)', () => {
+describe('Agent text size in client/src/appearance.ts and SettingsDialog.tsx (R-7)', () => {
+  test('agentSize defaults to default, sets --agent-size in px, and clears on reset', () => {
+    assert.deepEqual(OPTIONS.agentSize, ['default', '12', '13', '14', '15', '16', '17', '18']);
+    const props = new Map<string, string>();
+    const root = (globalThis as unknown as { document: { documentElement: { dataset: Record<string, string>; style: { setProperty: (k: string, v: string) => void; removeProperty: (k: string) => string } } } }).document.documentElement;
+    const prevStyle = root.style;
+    root.style = {
+      setProperty: (k: string, v: string) => void props.set(k, v),
+      removeProperty: (k: string) => (props.delete(k), ''),
+    };
+    try {
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+      const htmlDefault = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlDefault, /Agent text size/);
+      assert.doesNotMatch(htmlDefault, /Reset agent text size/);
+
+      setAppearance('agentSize', '18');
+      assert.equal(appearance().agentSize, '18');
+      assert.equal(props.get('--agent-size'), '18px');
+      assert.equal(root.dataset.agentSize, '18');
+      const htmlSized = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlSized, /Reset agent text size/);
+
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+    } finally {
+      root.style = prevStyle;
+    }
+  });
+});
+
+describe('Merge box and review form in client/src/components/PullDetails.tsx (R-37)', () => {
   const details = {
     id: 'PR_21',
     repo: 'acme/app',
@@ -344,6 +417,8 @@ describe('Pull request review form in client/src/components/PullDetails.tsx (R-3
     conflicts: false,
     review: null,
     checks: [],
+    checksTotal: 0,
+    rollup: null,
     reviews: [],
     requested: [],
     comments: { total: 0, list: [] },
@@ -359,6 +434,32 @@ describe('Pull request review form in client/src/components/PullDetails.tsx (R-3
     line: null,
   };
   const noop = () => undefined;
+
+  test('the merge box names a failed or running check that GitHub does not require, and still offers Merge (K-159)', () => {
+    const box = (changes: object) => renderToStaticMarkup(React.createElement(MergeBox, { details: { ...details, ...changes }, onDone: noop }));
+    const line = (changes: object) => /<p[^>]*>(.*?)<\/p>/.exec(box(changes))?.[1];
+    const passed = 'Every check and review GitHub requires has passed.';
+    const failed = 'A check failed. GitHub does not require it and would still merge this.';
+    assert.equal(line({ rollup: 'failure', checks: [{ name: 'lint', state: 'failure', url: null }] }), failed);
+    assert.equal(line({ rollup: 'failure' }), failed, 'the page gets only the first 50 checks');
+    assert.equal(line({ rollup: 'pending' }), 'A check still runs. GitHub does not require it and would still merge this.');
+    assert.equal(line({ rollup: 'success' }), passed);
+    assert.equal(line({ rollup: null }), passed, 'no checks at all');
+    assert.match(line({ rollup: 'failure', mergeable: false })!, /^Checks or reviews still hold it/);
+    assert.match(box({ rollup: 'failure' }), /<button type="button" class="btn btn-primary sm">Squash and merge</);
+  });
+
+  test('the details say how many checks they leave out (K-293)', () => {
+    const says = (listed: number, checksTotal: number) => {
+      const checks = Array.from({ length: listed }, (_, i) => ({ name: `check ${i + 1}`, state: 'success', url: null }));
+      const html = renderToStaticMarkup(React.createElement(Checks, { details: { ...details, checks, checksTotal } }));
+      return /<p[^>]*>(.*?)<\/p>/.exec(html)?.[1]?.replace(/<[^>]*>/g, '');
+    };
+    assert.equal(says(50, 60), '10 more checks are on GitHub.');
+    assert.equal(says(50, 51), '1 more check is on GitHub.');
+    assert.equal(says(50, 50), undefined);
+    assert.equal(says(0, 0), 'No checks on the newest commit.');
+  });
 
   test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {
     const html = renderToStaticMarkup(

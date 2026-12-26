@@ -6,6 +6,7 @@ const clientStore = '../client/src/store.ts';
 const { actions, localEditCount, reloadPath, store } = await import(clientStore);
 const chat = (id: number) => ({ id, projectId: null });
 const project = (id: number) => ({ id, memberIds: [] });
+const noMarks = { keyWarnings: new Set(), verified: new Set() };
 
 describe('A check-in answer in client/src/store.ts, against changes this page made (K-15, D-069)', () => {
   beforeEach(() => actions.reset());
@@ -13,13 +14,13 @@ describe('A check-in answer in client/src/store.ts, against changes this page ma
   test('an answer requested before the page added a chat is ignored, so the chat stays', () => {
     const since = localEditCount();
     actions.upsertConversation(chat(7));
-    assert.equal(actions.applySync([], [], [], [], [], since), false);
+    assert.equal(actions.applySync([], [], [], [], [], since, noMarks), false);
     assert.ok(store.get().conversations[7]);
   });
 
   test('an answer requested after it applies, and drops a chat it no longer lists', () => {
     actions.upsertConversation(chat(7));
-    assert.equal(actions.applySync([], [], [], [], [], localEditCount()), true);
+    assert.equal(actions.applySync([], [], [], [], [], localEditCount(), noMarks), true);
     assert.equal(store.get().conversations[7], undefined);
   });
 
@@ -27,11 +28,11 @@ describe('A check-in answer in client/src/store.ts, against changes this page ma
     actions.upsertConversation(chat(7));
     let since = localEditCount();
     actions.dropConversation(7);
-    assert.equal(actions.applySync([], [], [chat(7)], [], [], since), false);
+    assert.equal(actions.applySync([], [], [chat(7)], [], [], since, noMarks), false);
     assert.equal(store.get().conversations[7], undefined);
     since = localEditCount();
     actions.upsertProject(project(3));
-    assert.equal(actions.applySync([], [], [], [], [], since), false);
+    assert.equal(actions.applySync([], [], [], [], [], since, noMarks), false);
     assert.ok(store.get().projects[3]);
   });
 });
@@ -42,7 +43,7 @@ describe('What a check-in leaves alone in client/src/store.ts (D-259)', () => {
   const ids = () => store.get().messages[7].map((m: { id: number }) => m.id);
 
   test('an answer that repeats what the page has keeps the same objects, and a changed chat alone is new', () => {
-    const answer = (title: string) => actions.applySync([{ id: 1 }], [project(3)], [chat(7), { ...chat(8), title }], [message(5)], [], localEditCount());
+    const answer = (title: string) => actions.applySync([{ id: 1 }], [project(3)], [chat(7), { ...chat(8), title }], [message(5)], [], localEditCount(), noMarks);
     actions.bootstrap({ me: { id: 1 }, users: [], projects: [], conversations: [chat(7)], docs: [], docsSeen: {} });
     actions.setHistory(7, [message(4)], true);
     answer('Old');
@@ -151,7 +152,7 @@ describe('What the desktop app brings from the agent, in client/src/store.ts (R-
   test('an agent’s message shows once in its chat, whichever road brings it first', () => {
     actions.setHistory(7, [], true);
     actions.addMessages(7, [message(5)]);
-    assert.equal(actions.applySync([], [], [chat(7)], [message(5), message(6)], [], localEditCount()), true);
+    assert.equal(actions.applySync([], [], [chat(7)], [message(5), message(6)], [], localEditCount(), noMarks), true);
     actions.addMessages(7, [message(6)]);
     assert.deepEqual(store.get().messages[7].map((m: { id: number }) => m.id), [5, 6]);
   });

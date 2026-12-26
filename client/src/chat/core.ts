@@ -1,14 +1,14 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
+import { announceAccountChange, api, ApiError, dropTabUser, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabUserGone } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
 import {
-  admit,
   EncryptionUnavailableError,
   keyring,
+  MEMBERS_CHANGED,
   OldKeyCopyError,
   type ChatConversation,
   type ChatDoc,
@@ -20,10 +20,10 @@ import { refreshGithub, startGithub } from '../github';
 import { followRings } from '../rings';
 import {
   disablePushHere,
-  forgetPushOnServer,
   getPushState,
   oldIos,
   showLocalNotification,
+  subscriptionHere,
   syncPushSubscription,
 } from '../push';
 import { keyedQueue } from '../queue';
@@ -80,7 +80,7 @@ function lookupFrom(users: UserDTO[]): KeyLookup {
 export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
 const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
-  Promise.all((await keyring.noteMembers(admit(list, projects), keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
+  Promise.all((await keyring.noteMembers(list, projects, keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -88,8 +88,9 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
     list
       .filter((d) => byId.has(d.conversationId))
       .map(async (d) => {
-        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
-        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo, ...(title?.context && { context: true as const }) };
+        const chat = byId.get(d.conversationId)!;
+        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, chat, keysOf));
+        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: chat.general ? title?.board : undefined, repo: title?.repo, context: (chat.general && title?.context) || undefined };
       }),
   );
 }
@@ -164,14 +165,18 @@ function onAnswer() {
   actions.setConnected(true);
 }
 
-export async function checkKeys(users: UserDTO[]) {
-  actions.setKeyWarnings(await keyring.checkKeys(users));
-  actions.setVerified(await keyring.verifiedOf(users));
+const marksOf = async (users: UserDTO[]) => ({ keyWarnings: await keyring.checkKeys(users), verified: await keyring.verifiedOf(users) });
+
+export async function checkKeys(): Promise<void> {
+  const { users } = store.get();
+  const marks = await marksOf(Object.values(users));
+  if (store.get().users !== users) return checkKeys();
+  actions.setKeyMarks(marks);
 }
 
 async function applyChanges(result: Extract<SyncResponse, { changed: true }>, since: number): Promise<boolean> {
   const keysOf = lookupFrom(result.users);
-  await checkKeys(result.users);
+  const marks = await marksOf(result.users);
   const conversations = await openConversations(result.conversations, keysOf, result.projects);
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const messages = await Promise.all(
@@ -181,7 +186,8 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (!running) return false;
 
   const before = store.get();
-  if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since)) return false;
+  if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since, marks)) return false;
+  settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
   for (const c of conversations) {
@@ -193,7 +199,6 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
   const pullRuns = ['done', 'merged', 'closed', 'reverted'];
   if (fresh.some((m) => m.id > alertFloor && pullRuns.includes(m.run?.kind ?? ''))) void refreshGithub(true);
-  for (const message of messages) if (message.senderId === meId && message.clientId) forgetUnsent(message.clientId);
 
   const open = before.activeId === null ? undefined : before.conversations[before.activeId];
   if (open && !byId.has(open.id)) {
@@ -201,7 +206,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   }
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
-  for (const c of conversations) if (c.keyId && c.needsNewKey) replaceChatKey(c.id).catch(() => undefined);
+  for (const c of conversations) if (c.keyId && (c.needsNewKey || (keyring.hasOldKey(c) && agentOf(store.get(), c)))) replaceChatKey(c.id).catch(() => undefined);
   return true;
 }
 
@@ -212,9 +217,9 @@ export function shouldAlert(message: ChatMessage, conversation: ChatConversation
   return message.id > alertFloor && message.id > readUpTo;
 }
 
-async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: number) {
-  const dismissed = new Set(await keystore.getDismissed().catch(() => undefined));
-  keystore.setDismissed(urgent.map((m) => m.id).filter((id) => dismissed.has(id))).catch(() => undefined);
+async function alertMissedUrgent({ urgent, cursor: upTo }: BootstrapDTO, keysOf: KeyLookup, run: number) {
+  const current = (ids: number[]) => ids.filter((id) => id > upTo || urgent.some((m) => m.id === id));
+  const dismissed = new Set(await keystore.changeShared('dismissed', meId, current).catch(() => undefined));
   const { conversations } = store.get();
   const missed = await Promise.all(
     urgent
@@ -227,10 +232,7 @@ async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: n
 
 export function dismissUrgent(message: ChatMessage) {
   actions.clearUrgent(message.conversationId, message.id);
-  keystore
-    .getDismissed()
-    .then((ids = []) => keystore.setDismissed([...ids, message.id]))
-    .catch(() => undefined);
+  keystore.changeShared('dismissed', meId, (ids) => [...ids, message.id]).catch(() => undefined);
 }
 
 async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
@@ -259,6 +261,11 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const run = ++generation;
   teardown();
   onSignedOut = signedOut;
+  if (signOutOwed()) {
+    await endSession();
+    void finishSignOut().catch(() => undefined);
+    return { status: 'stale' };
+  }
   const answer = api.bootstrap();
   answer.catch(() => undefined);
   const saved = await keystore.getStart().catch(() => undefined);
@@ -270,13 +277,14 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
 
   meId = data.me.id;
   const keysOf = lookupFrom(data.users);
-  await checkKeys(data.users);
+  const marks = await marksOf(data.users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
-  const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
+  const docsSeen = (await keystore.getShared('docs-seen').catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
+  actions.setKeyMarks(marks);
   const left = handedOver(kept, data.me.id);
   kept = undefined;
   cursor = left?.cursor ?? 0;
@@ -299,7 +307,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
       stamp = left ? '' : first.stamp;
       actions.setMe(first.me);
       saveStart();
-      if (!left) void alertMissedUrgent(first.urgent, currentLookup(), run);
+      if (!left) void alertMissedUrgent(first, currentLookup(), run);
       resolve();
     };
   });
@@ -398,6 +406,7 @@ window.webchatDesktop?.onLeave?.(async () => {
 
 function warnWhileSending(): () => void {
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (tabUserGone()) return;
     event.preventDefault();
     // For older browsers, such as Chrome before 119.
     event.returnValue = true;
@@ -423,6 +432,7 @@ async function openTabs(): Promise<Set<string>> {
 }
 
 async function restoreUnsent(run: number) {
+  const sentHere = new Set(unsent.keys());
   const [entries, open] = await Promise.all([keystore.getUnsent().catch((): StoredUnsent[] => []), openTabs()]);
   const byChat = new Map<number, StoredUnsent[]>();
   for (const entry of entries) {
@@ -437,8 +447,8 @@ async function restoreUnsent(run: number) {
     await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
-    const settled = new Set(store.get().messages[conversationId]?.map((m) => m.clientId));
-    const left = list.filter((entry) => !settled.has(entry.clientId));
+    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 && m.senderId === meId ? [m.clientId] : [])));
+    const left = list.filter((entry) => !settled.has(entry.clientId) && !sentHere.has(entry.clientId));
     for (const entry of list) if (settled.has(entry.clientId)) keystore.deleteUnsent(entry.clientId).catch(() => undefined);
     for (const entry of left) {
       rememberUnsent({ ...entry, tabId });
@@ -508,7 +518,7 @@ export function onIncoming(message: ChatMessage) {
   else sound.message();
 
   if (attention.isAttentive()) {
-    if (!message.urgent) actions.addToast({ conversationId: message.conversationId, title, body });
+    if (!message.urgent) actions.addToast({ conversationId: message.conversationId, title, body, preview: true });
   } else if (!pushActiveHere) {
     void showLocalNotification(
       message.urgent ? `URGENT from ${title}` : title,
@@ -615,9 +625,17 @@ async function showSaved(conversationId: number) {
 
 const isShown = (m: ChatMessage) => m.kind !== 'reaction' && m.kind !== 'sync';
 
-function openAll(rows: MessageDTO[], conversation: ChatConversation): Promise<ChatMessage[]> {
-  const keysOf = currentLookup();
-  return Promise.all(rows.map((m) => keyring.open(m, conversation, keysOf)));
+async function openAll(rows: MessageDTO[], conversation: ChatConversation): Promise<ChatMessage[]> {
+  const open = () => {
+    const keysOf = currentLookup();
+    const current = store.get().conversations[conversation.id] ?? conversation;
+    return Promise.all(rows.map((m) => keyring.open(m, current, keysOf)));
+  };
+  const newKey = replacing.get(conversation.id);
+  const page = await open();
+  if (!newKey || page.every((m) => m.security !== 'failed')) return page;
+  await newKey.catch(() => undefined);
+  return open();
 }
 
 export async function loadOlder(conversationId: number, long = false) {
@@ -641,6 +659,7 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    settle(page);
     if (complete || page.some(isShown)) return;
   }
 }
@@ -675,7 +694,10 @@ async function pageRest(id: number, run: number) {
     const oldest = rows[0]!.id;
     if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
       const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
-      if (listed()) actions.setHistory(id, older, true);
+      if (listed()) {
+        actions.setHistory(id, older, true);
+        settle(older);
+      }
       after = newestSaved;
     } else {
       await save(0, []);
@@ -709,14 +731,12 @@ async function pageSteps(conversationId: number, since: number) {
   }
 }
 
-export async function adoptConversation(dto: ConversationDTO, created?: { keyId: string; key: CryptoKey }) {
-  if (created && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
+export async function adoptConversation(dto: ConversationDTO, created?: { id: number; keyId: string; key: CryptoKey }) {
+  if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
   const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
   return dto.id;
 }
-
-export const warnedIds = () => new Set(Object.keys(store.get().keyWarnings).map(Number));
 
 export function keyRecipient(id: number) {
   const user = store.get().users[id];
@@ -725,10 +745,17 @@ export function keyRecipient(id: number) {
     : { id, name: user?.displayName ?? 'Someone', keys: user?.keys ?? null };
 }
 
-export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
+export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, chat: Pick<ConversationDTO, 'type' | 'projectId'>) {
   const { id } = await api.reserveConversationId();
-  const { input, key } = await keyring.createChatKey({ id }, members, warnedIds());
-  return { input: { ...input, conversationId: id }, key };
+  const refused = !Number.isInteger(id) || !(await keyring.claim({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
+  const { input, key } = await keyring.createChatKey({ id, type: chat.type, refused }, members);
+  await keyring.remember(id, input.keyId, key);
+  return { ...input, conversationId: id };
+}
+
+export function asMade(chat: ConversationDTO, { conversationId }: FirstChatKeyInput) {
+  if (chat.id !== conversationId) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+  return chat;
 }
 
 export async function startDirectChat(userId: number): Promise<number> {
@@ -739,11 +766,14 @@ export async function startDirectChat(userId: number): Promise<number> {
   if (existing) return existing.id;
   const other = state.users[userId];
   if (!other) throw new Error('Person not found.');
-  const { input, key } = await firstChatKey([
+  const members = [
     { id: meId, name: 'You', keys: keyring.myKeys() },
     { id: other.id, name: other.displayName, keys: other.keys },
-  ]);
-  return adoptConversation(await api.openDirect(userId, input), { keyId: input.keyId, key });
+  ];
+  const input = await firstChatKey(members, { type: 'direct', projectId: null });
+  const opened = await api.openDirect(userId, input);
+  if (opened.type !== 'direct' || !opened.members.some((m) => m.userId === userId)) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+  return adoptConversation(opened);
 }
 
 export async function startGroupChat(title: string, memberIds: number[]): Promise<number> {
@@ -752,8 +782,8 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  const { input, key } = await firstChatKey(members);
-  return adoptConversation(await api.createGroup(title, memberIds, input), { keyId: input.keyId, key });
+  const key = await firstChatKey(members, { type: 'group', projectId: null });
+  return adoptConversation(asMade(await api.createGroup(title, memberIds, key), key));
 }
 
 const replacing = new Map<number, Promise<void>>();
@@ -771,11 +801,11 @@ function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
       const members = conversation.members.map((m) => keyRecipient(m.userId));
       try {
         if (keyId) {
-          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, warnedIds());
-          await adoptConversation(await api.replaceChatKey(conversationId, input), { keyId: input.keyId, key });
+          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, () => api.copyOfOther(conversationId, keyId));
+          await adoptConversation(await api.replaceChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         } else {
-          const { input, key } = await keyring.createChatKey(conversation, members, warnedIds());
-          await adoptConversation(await api.setChatKey(conversationId, input), { keyId: input.keyId, key });
+          const { input, key } = await keyring.createChatKey(conversation, members);
+          await adoptConversation(await api.setChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         }
       } catch (error) {
         if (!(error instanceof ApiError && ['stale_key', 'has_key', 'stale_group'].includes(error.code ?? ''))) throw error;
@@ -796,14 +826,17 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
     try {
       const key = await keyring.sealingKey(conversation, currentLookup());
       if (!key) throw new EncryptionUnavailableError('This chat has no key for you. Reload the page.');
-      return { key, keyId: conversation.keyId };
+      if (!keyring.hasOldKey(conversation)) return { key, keyId: conversation.keyId };
     } catch (error) {
       if (retried || !(error instanceof OldKeyCopyError)) throw error;
     }
-  } else if (retried) {
-    throw new EncryptionUnavailableError("This chat's new key is not ready yet. Try again.");
   }
-  await replaceChatKey(conversationId);
+  if (retried) throw new EncryptionUnavailableError("This chat's new key is not ready yet. Try again.");
+  try {
+    await replaceChatKey(conversationId);
+  } catch (error) {
+    if (error instanceof EncryptionUnavailableError || store.get().conversations[conversationId]?.keyId === conversation.keyId) throw error;
+  }
   return ensureChatKey(conversationId, true);
 }
 
@@ -822,14 +855,14 @@ const sealAndSend = (
   conversationId: number,
   meta: { urgent: boolean; clientId: string; kind: NonNullable<SendMessageInput['kind']> },
   content: MessageContent,
-): Promise<MessageDTO> =>
+) =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
     const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
     const state = store.get();
     if (state.conversations[conversationId]?.members.some((m) => state.users[m.userId]?.agentOwner === meId)) window.webchatDesktop?.deliver?.(message).catch(() => undefined);
-    return message;
+    return { id: message.id, createdAt: message.createdAt, envelope };
   });
 
 export const quoteOf = (message: ChatMessage): QuotedMessage => ({
@@ -910,8 +943,13 @@ function rememberUnsent(entry: StoredUnsent) {
 
 function forgetUnsent(clientId: string) {
   if (!unsent.delete(clientId)) return;
+  actions.setPending(clientId, null);
   keystore.deleteUnsent(clientId).catch(() => undefined);
   if (unsent.size === 0) dropTabLock();
+}
+
+function settle(stored: ChatMessage[]) {
+  for (const { senderId, clientId } of stored) if (senderId === meId && clientId) forgetUnsent(clientId);
 }
 
 // Held only while needed: some browsers keep a page that holds a lock out of the back/forward cache.
@@ -939,7 +977,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   try {
     const message = await sendInOrder(conversationId, async () => {
       if (!blob) return send();
-      if (!content.file!.id) await uploadFile(entry, blob);
+      if (!content.file!.hash) await uploadFile(entry, blob);
       try {
         return await send();
       } catch (error) {
@@ -950,10 +988,10 @@ export async function sendContent(conversationId: number, content: MessageConten
     });
     seen.add(message.id);
     actions.addMessage({ ...sending, ...message }, false);
-    actions.setPending(clientId, null);
     forgetUnsent(clientId);
     schedule(2500);
   } catch (error) {
+    if (!unsent.has(clientId)) return;
     actions.setPending(clientId, 'failed');
     if (error instanceof EncryptionUnavailableError || (error instanceof ApiError && error.status >= 400)) {
       actions.addToast({ conversationId, title: 'Message not sent', body: error.message });
@@ -962,8 +1000,8 @@ export async function sendContent(conversationId: number, content: MessageConten
 }
 
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  const { id, key } = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
-  entry.content.file = { ...entry.content.file!, id, key };
+  const sealed = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
+  entry.content.file = { ...entry.content.file!, ...sealed };
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
@@ -972,7 +1010,7 @@ export async function uploadSealed(conversationId: number, plain: Uint8Array<Arr
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
-  return { id, key: sealed.key };
+  return { id, key: sealed.key, hash: sealed.hash };
 }
 
 export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
@@ -984,7 +1022,6 @@ export function sendFile(conversationId: number, { blob, file }: Attachment, urg
 
 export function discardMessage(message: ChatMessage) {
   actions.dropSending(message.conversationId, message.clientId!);
-  actions.setPending(message.clientId!, null);
   forgetUnsent(message.clientId!);
 }
 
@@ -1016,7 +1053,6 @@ export async function react(message: ChatMessage, emoji: string) {
 
 function teardown() {
   running = false;
-  setTabUser(null);
   clearTimeout(timer);
   begin = null;
   unsavedStart = null;
@@ -1041,6 +1077,7 @@ function teardown() {
 }
 
 async function endSession() {
+  dropTabUser();
   teardown();
   await keyring.forget();
   onSignedOut();
@@ -1057,10 +1094,33 @@ export async function deleteAccount() {
   announceAccountChange();
 }
 
+const SIGN_OUT_RETRY_MS = 10_000;
+let signOutRetry: ReturnType<typeof setTimeout> | undefined;
+
+export async function finishSignOut() {
+  await navigator.locks.request('webchat-sign-out', async () => {
+    const userId = signOutOwed();
+    if (!userId) return;
+    clearTimeout(signOutRetry);
+    const subscription = await subscriptionHere().catch(() => null);
+    try {
+      await api.logout(userId, subscription?.endpoint);
+    } catch (error) {
+      const { status } = error as ApiError;
+      if (status !== 409) await subscription?.unsubscribe().catch(() => undefined);
+      if (status !== 401 && status !== 409) {
+        signOutRetry = setTimeout(() => finishSignOut().catch(() => undefined), SIGN_OUT_RETRY_MS);
+        throw error;
+      }
+    }
+    signOutDone();
+  });
+}
+
 export async function signOut() {
   sendAwayBeacon(tabId);
-  await forgetPushOnServer();
-  await api.logout().catch(() => undefined);
+  oweSignOut();
   await endSession();
   announceAccountChange();
+  await finishSignOut().catch(() => undefined);
 }

@@ -1,42 +1,21 @@
-import './fakeBrowser.ts';
+import { click, FakeContext, settled } from './fakeAudio.ts';
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 
-class FakeContext {
-  static made: FakeContext[] = [];
-  state = 'suspended';
-  currentTime = 0;
-  destination = {};
-  constructor() {
-    FakeContext.made.push(this);
-  }
-  async resume() {
-    this.state = 'running';
-  }
-  async suspend() {
-    this.state = 'suspended';
-  }
-  createOscillator() {
-    return { frequency: {}, connect: (node: unknown) => node, start() {}, stop() {} };
-  }
-  createGain() {
-    return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (node: unknown) => node };
-  }
-}
-Object.assign(globalThis, { AudioContext: FakeContext, webchatDesktop: {} });
+Object.assign(globalThis, { webchatDesktop: {} });
 const clientAlerts = '../client/src/alerts.ts';
 const { sound } = await import(clientAlerts);
-const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 test('in the desktop app the audio context runs only around a sound', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  (globalThis as unknown as EventTarget).dispatchEvent(new Event('pointerdown'));
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  click();
   assert.equal(FakeContext.made.length, 0, 'a click makes none: the app’s audio is never locked');
 
   sound.message();
   await settled();
   const [context] = FakeContext.made;
   assert.equal(context!.state, 'running');
+  assert.equal(context!.tones.length, 2, 'the message sounds without a click');
   mock.timers.tick(4000);
   sound.message();
   await settled();

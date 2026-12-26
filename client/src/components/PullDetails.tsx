@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { MergeMethod, PullCheckDTO, PullDetailsDTO, ReviewEvent } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { refreshGithub } from '../github';
@@ -10,9 +10,12 @@ import { StatusDot } from '../ui/StatusDot';
 import { TextArea } from '../ui/TextArea';
 import { confirmAction } from './ConfirmHost';
 import { formatAgo } from './format';
-import { Markdown } from './Markdown';
+import { Markdown, PAGE_ROOM } from './Markdown';
 import { PullTags, RUN_TAGS, Tag } from './PullTags';
+import type { Room } from './RichText';
 import styles from './PullDetails.module.css';
+
+const TEXT_LENGTH = 10_000;
 
 const CHECK_DOTS: Record<PullCheckDTO['state'], [Parameters<typeof StatusDot>[0]['variant'], string]> = {
   success: ['success', 'Passed'],
@@ -27,6 +30,22 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   commented: 'commented',
   dismissed: 'review dismissed',
 };
+
+const githubLink = (label: string, href: string | null) =>
+  href && (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  );
+
+export function PullText({ text, url, room }: { text: string; url: string; room: Room }) {
+  return (
+    <>
+      <Markdown text={text.slice(0, TEXT_LENGTH)} room={room} />
+      {text.length > TEXT_LENGTH && <p className={styles.muted}>The rest is on {githubLink('GitHub', url)}.</p>}
+    </>
+  );
+}
 
 export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: () => void; peek?: () => void }) {
   const viewer = useAppState((s) => s.github?.account?.login ?? null);
@@ -52,6 +71,8 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     return () => clearTimeout(timer);
   }, [details]);
 
+  const texts = [details?.body, ...(details?.comments.list ?? []).map((comment) => comment.body)].join('\0');
+  const room = useMemo(() => ({ left: PAGE_ROOM }), [texts]);
   const ownPull = Boolean(viewer && details?.author && viewer.toLowerCase() === details.author.toLowerCase());
 
   async function handleClose() {
@@ -69,12 +90,6 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     onClose();
   }
 
-  const githubLink = (label: string, href: string | null) =>
-    href && (
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {label}
-      </a>
-    );
   return (
     <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
@@ -140,25 +155,10 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
 
           <section className={styles.section}>
             <h3>Description</h3>
-            {details.body.trim() ? <Markdown text={details.body} /> : <p className={styles.muted}>No description.</p>}
+            {details.body.trim() ? <PullText text={details.body} url={details.url} room={room} /> : <p className={styles.muted}>No description.</p>}
           </section>
 
-          <section className={styles.section}>
-            <h3>Checks</h3>
-            {details.checks.length === 0 ? (
-              <p className={styles.muted}>No checks on the newest commit.</p>
-            ) : (
-              <ul className={styles.rows}>
-                {details.checks.map((check, i) => (
-                  <li key={i}>
-                    <StatusDot variant={CHECK_DOTS[check.state][0]} label={CHECK_DOTS[check.state][1]} />
-                    <span className={styles.grow}>{check.name}</span>
-                    {githubLink('Details', check.url)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Checks details={details} />
 
           <section className={styles.section}>
             <h3>Reviews</h3>
@@ -195,7 +195,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
                   <p className={styles.muted}>
                     <strong>{comment.author ?? 'Someone'}</strong> · {githubLink(formatAgo(comment.at), comment.url)}
                   </p>
-                  <Markdown text={comment.body} />
+                  <PullText text={comment.body} url={comment.url} room={room} />
                 </article>
               ))
             )}
@@ -223,13 +223,40 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   );
 }
 
+export function Checks({ details }: { details: PullDetailsDTO }) {
+  const more = details.checksTotal - details.checks.length;
+  return (
+    <section className={styles.section}>
+      <h3>Checks</h3>
+      {details.checks.length === 0 ? (
+        <p className={styles.muted}>No checks on the newest commit.</p>
+      ) : (
+        <ul className={styles.rows}>
+          {details.checks.map((check, i) => (
+            <li key={i}>
+              <StatusDot variant={CHECK_DOTS[check.state][0]} label={CHECK_DOTS[check.state][1]} />
+              <span className={styles.grow}>{check.name}</span>
+              {githubLink('Details', check.url)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {more > 0 && (
+        <p className={styles.muted}>
+          {more} more {more === 1 ? 'check is' : 'checks are'} on {githubLink('GitHub', details.url)}.
+        </p>
+      )}
+    </section>
+  );
+}
+
 const METHODS: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
   merge: 'Create a merge commit',
   rebase: 'Rebase and merge',
 };
 
-function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
+export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
   const [method, setMethod] = useState(details.methods[0] ?? 'merge');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -245,7 +272,7 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
       setBusy(false);
     }
   }
-  const stands = details.conflicts ? 'conflicts' : details.autoMergeBy !== null ? 'auto' : details.mergeable ? 'clear' : 'held';
+  const stands = details.conflicts ? 'conflicts' : details.autoMergeBy !== null ? 'auto' : details.mergeable ? (details.rollup ?? 'success') : 'held';
   const waits = stands === 'held' && details.autoMerge;
   const many = details.methods.length > 1;
   return (
@@ -279,7 +306,9 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
               {
                 conflicts: 'It has conflicts. Resolve them on GitHub first.',
                 auto: `Auto-merge is on${details.autoMergeBy ? `, by ${details.autoMergeBy}` : ''}. GitHub merges it once its checks and reviews pass.`,
-                clear: 'Every check and review GitHub requires has passed.',
+                success: 'Every check and review GitHub requires has passed.',
+                failure: 'A check failed. GitHub does not require it and would still merge this.',
+                pending: 'A check still runs. GitHub does not require it and would still merge this.',
                 held: 'Checks or reviews still hold it. GitHub says which if you merge now.',
               }[stands]
             }

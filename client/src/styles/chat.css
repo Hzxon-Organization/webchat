@@ -691,12 +691,16 @@
   border: 0;
   background: transparent;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .toast-main span {
-  overflow: hidden;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.toast-preview {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
