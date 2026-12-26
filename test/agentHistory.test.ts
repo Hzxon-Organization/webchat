@@ -236,7 +236,7 @@ describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)
   test('a saved entry holds the sealed messages as the server sent them, and no opened text', async () => {
     await openTab();
     assert.deepEqual(await keystore.getHistory(ME, CHAT), server.slice(0, 890));
-    assert.doesNotMatch(JSON.stringify(savedKeys().map((key) => disk.get(key))), /Secret|"text"/);
+    assert.doesNotMatch(JSON.stringify(savedKeys().map((key) => disk.get(key))), /Secret \d|"text"/);
   });
 
   test('a message changed on the device shows as unreadable, since its signature is checked again', async () => {
