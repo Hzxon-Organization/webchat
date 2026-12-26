@@ -1,0 +1,63 @@
+# Temporary, for K-356. Goes before the merge.
+name: k356
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: k356-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  loaded:
+    if: github.head_ref == 'claude/k356-tests-by-clock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: [split, memory, postgres, others]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Start Postgres, as on a laptop
+        if: matrix.part == 'split' || matrix.part == 'postgres'
+        run: |
+          docker run -d --name postgres -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:18
+          timeout 60 sh -c 'until docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
+      - name: How long the setup and the test take, with a limit that only a hang meets
+        if: matrix.part == 'split'
+        env:
+          WEBCHAT_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+        run: |
+          sed -i 's/{ timeout: 120_000 }/{ timeout: 300_000 }/; s/^before(async () => {/let setupBegan = 0;\nbefore(() => void (setupBegan = Date.now()));\n&/; s/^after(async () => {/before(() => console.log("shown setup", Date.now() - setupBegan));\n&/' test/bots.test.ts
+          git diff --stat
+          export LIMIT=300000
+          for hogs in 0 20 60; do
+            echo "== in memory"; HOGS=$hogs .github/k356/repeat.sh 5 bots 'a bot looks cards up'
+            echo "== on Postgres"; HOGS=$hogs GITHUB_ACTIONS= .github/k356/repeat.sh 5 bots 'a bot looks cards up'
+          done
+      - name: The bot test, fifty times, in memory
+        if: matrix.part == 'memory'
+        run: HOGS=20 .github/k356/repeat.sh 50 bots 'a bot looks cards up'
+      - name: The bot test, fifty times, on Postgres
+        if: matrix.part == 'postgres'
+        run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres HOGS=20 .github/k356/repeat.sh 50 bots 'a bot looks cards up'
+      - name: Every file that starts a server in its setup, once, in memory beside 20 loops
+        if: matrix.part == 'others'
+        run: |
+          for _ in $(seq 20); do (while :; do :; done) & done
+          for f in bots account chat compress docChat files github githubGrants rings sendAnswer serverFixes signInLimits signOut; do
+            timeout 400 node --test --test-timeout=15000 --test-force-exit --import tsx --import ./test/wholeReport.ts test/$f.test.ts > one.log 2>&1
+            echo "FILE $f exit $? $(grep -E '^ℹ (pass|fail|cancelled|duration_ms) ' one.log | tr -d 'ℹ' | paste -sd' ' -)"
+            sed -n '/failing tests/,$p' one.log | grep -E "^ *✖|Error|timed out" | cut -c1-150 | awk '!seen[$0]++' | head -8
+          done
+          uptime
+          kill $(jobs -p)
