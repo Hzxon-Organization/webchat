@@ -101,6 +101,7 @@ let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
 const held = new Map<number, MessageDTO>();
 const openedDocs = new Map<number, { content: DocContent; signed: string }>();
+const docChats = new Map<string, number>();
 const madeAfter = new WeakMap<CryptoKey, string>();
 
 type SignedMeta = Pick<MessageDTO, 'conversationId' | 'senderId' | 'urgent' | 'kind' | 'clientId'>;
@@ -187,6 +188,7 @@ export const keyring = {
     opened.clear();
     held.clear();
     openedDocs.clear();
+    docChats.clear();
     await keystore.clearKeys().catch(() => undefined);
   },
 
@@ -304,7 +306,18 @@ export const keyring = {
     return encryptMessage(chatKey, keyId, keys!.self.identity.signPrivate, { ...meta, senderId: keys!.self.id }, content);
   },
 
-  sealDoc(chatKey: CryptoKey, keyId: string, meta: Omit<DocMeta, 'authorId'>, content: DocContent) {
+  async chatOfDoc(docId: string, signedFor?: number) {
+    const { id } = keys!.self;
+    const first =
+      docChats.get(docId) ??
+      (await keystore.getDocChat(id, docId)) ??
+      (signedFor && ((await keystore.setDocChat(id, docId, signedFor).catch(() => undefined)) ?? signedFor));
+    if (first) docChats.set(docId, first);
+    return first;
+  },
+
+  async sealDoc(chatKey: CryptoKey, keyId: string, meta: Omit<DocMeta, 'authorId'>, content: DocContent) {
+    if ((await keyring.chatOfDoc(meta.docId)) !== meta.conversationId) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     return encryptDoc(chatKey, keyId, keys!.self.identity.signPrivate, { ...meta, authorId: keys!.self.id }, content);
   },
 
@@ -316,6 +329,7 @@ export const keyring = {
     try {
       const { key, signKey } = await signedWith(conversation, revision.envelope.kid, revision.authorId, keysOf);
       const content = await decryptDoc(key, signKey, meta, revision.envelope);
+      if ((await keyring.chatOfDoc(meta.docId, meta.conversationId)) !== meta.conversationId) return null;
       openedDocs.set(revision.id, { content, signed });
       return content;
     } catch {

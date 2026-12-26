@@ -117,7 +117,7 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
         return listed(input.id, 6);
       },
     });
-    Object.assign(keyring, { openDoc: async () => ({ text: 'Roadmap', board: 'roadmap' }), sealingKey: async () => ({}), sealDoc: async () => 'sealed' });
+    Object.assign(keyring, { openDoc: async () => ({ text: 'Roadmap', board: 'roadmap' }), sealingKey: async () => ({}), chatOfDoc: async () => 1, sealDoc: async () => 'sealed' });
 
     assert.equal((await createBoard(10, 'roadmap')).id, 'theirs');
     assert.deepEqual(calls, []);

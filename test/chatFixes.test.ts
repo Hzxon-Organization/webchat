@@ -164,6 +164,7 @@ describe('Doc revisions on the page, in client/src/api.ts and client/src/chat/co
     const keyId = newKeyId();
     const key = await importChatKey(newChatKeyBytes());
     await keyring.remember(CHAT, keyId, key);
+    await keyring.chatOfDoc('X', CHAT);
     const general = { id: CHAT, keyId, myKey: { wrappedBy: ME }, members: [], keyLinks: [] };
     let id = 0;
     const revision = async (docId: string, section: string, text: string) => ({
