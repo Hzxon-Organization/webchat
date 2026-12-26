@@ -1,9 +1,11 @@
-import { libraryOf, oldestDoc, pack, readEntry, skillDescription, type ContextEntry, type LibraryItem } from '../../shared/context';
+import { libraryOf, oldestDoc, pack, readEntry, skillDescription, unpack, type ContextEntry, type LibraryItem } from '../../shared/context';
+import { TamperedMessageError } from '../../shared/e2ee';
 import { LIMITS } from '../../shared/types';
 import { api } from './api';
-import { uploadSealed } from './chat';
-import { createMarked, newSectionId, openRevisions, replaceSection } from './docs';
+import { syncNow, uploadSealed } from './chat';
+import { createMarked, newSectionId, openRevisions, replaceSection, saveSection } from './docs';
 import type { ChatDoc } from './e2ee/keyring';
+import { fileBytes } from './files';
 import { store, type State } from './store';
 
 export const libraryDoc = (docs: State['docs'], conversations: State['conversations'], projectId: number) =>
@@ -57,13 +59,71 @@ export async function addEntry(projectId: number, picked: Picked[], replace?: Li
   }
 }
 
-export const approve = (doc: ChatDoc, item: LibraryItem) => save(doc, item.id, { ...item.newest, approved: true }, bundles(item.approved).filter((b) => b !== item.newest.bundle.id));
+async function filesOf(entry: ContextEntry) {
+  if (!entry.bundle.hash) throw new TamperedMessageError('no hash');
+  return new Map(unpack(entry, await fileBytes(entry.bundle)).map((f) => [f.path, f.data]));
+}
 
-export const reject = (doc: ChatDoc, item: LibraryItem) => (item.approved ? save(doc, item.id, item.approved, bundles(item.newest)) : remove(doc, item));
+const SHOWN_BYTES = 256 * 1024;
+
+// Characters that draw nothing or turn the reading direction. An emoji needs some of them, so a whole one stays.
+const HIDDEN = /([#*\d]\uFE0F\u20E3|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?)*)|(?![\t\n]|\r\n)[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+
+export const showHidden = (text: string) =>
+  text.replace(HIDDEN, (char, emoji?: string) => emoji ?? `[U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`);
+
+function textOf(data: Uint8Array) {
+  try {
+    return data.length > SHOWN_BYTES ? null : showHidden(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data));
+  } catch {
+    return null;
+  }
+}
+
+export interface ReviewFile {
+  path: string;
+  size: number;
+  text: string | null;
+  before?: string | null;
+  state?: 'New' | 'Changed' | 'Removed' | 'Unchanged';
+  isOpen: boolean;
+}
+
+export async function filesToReview({ newest, approved }: LibraryItem): Promise<ReviewFile[]> {
+  // Any member can delete the older upload. Every file then shows whole.
+  const [now, old] = await Promise.all([filesOf(newest), approved && filesOf(approved).catch(() => undefined)]);
+  let room = SHOWN_BYTES;
+  return [...new Set([...now.keys(), ...(old?.keys() ?? [])])]
+    .sort((a, b) => Number(b === 'SKILL.md') - Number(a === 'SKILL.md') || a.localeCompare(b))
+    .map((path) => {
+      const [data, was] = [now.get(path), old?.get(path)];
+      const same = data && was && data.length === was.length && data.every((byte, i) => byte === was[i]);
+      const state = old && (!was ? 'New' : !data ? 'Removed' : same ? 'Unchanged' : 'Changed');
+      const shown = (data ?? was)!;
+      const text = textOf(shown);
+      return { path, size: shown.length, text, ...(state === 'Changed' && { before: textOf(was!) }), state, isOpen: !same && (text === null || (room -= shown.length) >= 0) };
+    });
+}
+
+async function decide(doc: ChatDoc, read: LibraryItem, entry: ContextEntry | null, dropped: string[]) {
+  await api.lockSection(doc.id, read.id);
+  try {
+    const now = (await loadLibrary(doc)).find((item) => item.id === read.id);
+    if (now?.newest.bundle.id !== read.newest.bundle.id || now.approved?.bundle.id !== read.approved?.bundle.id) throw new Error('This skill changed while you read it. Close this and review it again.');
+    await save(doc, read.id, entry, dropped, saveSection);
+  } finally {
+    await api.unlockSection(doc.id, read.id);
+    void syncNow();
+  }
+}
+
+export const approve = (doc: ChatDoc, item: LibraryItem) => decide(doc, item, { ...item.newest, approved: true }, bundles(item.approved));
+
+export const reject = (doc: ChatDoc, item: LibraryItem) => decide(doc, item, item.approved ?? null, bundles(item.newest));
 
 export const remove = (doc: ChatDoc, item: LibraryItem) => save(doc, item.id, null, bundles(item.newest, item.approved));
 
-async function save(doc: ChatDoc, section: string, entry: ContextEntry | null, dropped: string[]) {
-  await replaceSection(doc, section, entry ? { text: entry.name, entry } : { text: '', removed: true });
-  await Promise.all(dropped.map((id) => api.deleteFile(id).catch(() => undefined)));
+async function save(doc: ChatDoc, section: string, entry: ContextEntry | null, dropped: string[], write: typeof saveSection | typeof replaceSection = replaceSection) {
+  await write(doc, section, entry ? { text: entry.name, entry } : { text: '', removed: true });
+  await Promise.all(dropped.filter((id) => id !== entry?.bundle.id).map((id) => api.deleteFile(id).catch(() => undefined)));
 }

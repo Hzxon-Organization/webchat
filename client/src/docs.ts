@@ -245,4 +245,8 @@ export function markSeen(doc: Pick<ChatDoc, 'id' | 'version'>) {
 
 export const wordCount = (texts: string[]) => texts.reduce((n, t) => n + (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0), 0);
 
-export const lineDiff = (before: string, after: string) => diff(before ? before.split('\n') : [], after ? after.split('\n') : []);
+const SIGN = { same: ' ', added: '+', removed: '-' };
+export const lineDiff = (before: string, after: string) =>
+  diff(before ? before.split('\n') : [], after ? after.split('\n') : [])
+    .map(({ kind, text }) => SIGN[kind] + text)
+    .join('\n');
