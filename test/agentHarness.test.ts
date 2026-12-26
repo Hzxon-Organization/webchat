@@ -301,6 +301,14 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
   }
 });
 
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
 test('a Codex that never answers while it starts ends at once on Stop, and at its deadline with a reason, and leaves no process (K-163)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-start-')));
   const program = path.join(dir, 'codex');
@@ -309,13 +317,6 @@ test('a Codex that never answers while it starts ends at once on Stop, and at it
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_HANG: '' });
   const [patient, hasty] = [codexHarness(program, dir), codexHarness(program, dir, 300)];
   const hung = async () => (await logLines<{ hung?: string; pid: number }>(log)).filter((e) => e.hung);
-  const alive = (pid: number) => {
-    try {
-      return process.kill(pid, 0);
-    } catch {
-      return false;
-    }
-  };
   try {
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
     const told: SessionAboutDTO[] = [];
@@ -346,6 +347,47 @@ test('a Codex that never answers while it starts ends at once on Stop, and at it
   } finally {
     restore();
     await Promise.all([patient.end?.(), hasty.end?.()]);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ending a session ends its Codex that is still starting, and no other session (K-174)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-end-')));
+  const [program, real, otherMayStart, starts] = [path.join(dir, 'codex'), path.join(dir, 'real'), path.join(dir, 'other-may-start'), path.join(dir, 'starts.log')];
+  await fs.writeFile(real, FAKE_CODEX, { mode: 0o755 });
+  const neverAnswersEnded = [
+    '#!/bin/sh',
+    `echo "{\\"session\\":\\"$WEBCHAT_SESSION\\",\\"pid\\":$$}" >> '${starts}'`,
+    `until [ "$WEBCHAT_SESSION" = other ] && [ -e '${otherMayStart}' ]; do sleep 0.1; done`,
+    `exec '${real}' "$@"`,
+  ];
+  await fs.writeFile(program, neverAnswersEnded.join('\n'), { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: path.join(dir, 'codex.log'), CODEX_HOME: path.join(dir, 'home') });
+  const harness = codexHarness(program, dir);
+  const started = () => logLines<{ session: string; pid: number }>(starts);
+  try {
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const outcomes: Record<string, unknown> = {};
+    const turn = (session: string) =>
+      void harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal }).then((answer) => (outcomes[session] = answer), (error: Error) => (outcomes[session] = error.message));
+    turn('ended');
+    turn('other');
+    await waitFor('both sessions wait for their Codex', async () => (await started()).length === 2);
+    await harness.end!('ended');
+    await waitFor("the ended session's turn is over", () => 'ended' in outcomes);
+    const { pid } = (await started()).find((e) => e.session === 'ended')!;
+    await waitFor("the ended session's Codex is gone", () => !alive(pid));
+    await fs.writeFile(otherMayStart, '');
+    await waitFor("the other session's turn is over", () => 'other' in outcomes);
+    turn('early');
+    await harness.end!();
+    await waitFor('a turn that has no Codex yet is over', () => 'early' in outcomes);
+    const stopped = 'the owner cancelled the run.';
+    assert.deepEqual(outcomes, { ended: stopped, other: { reply: 'It adds.' }, early: stopped });
+    await waitFor('no Codex is left', async () => !(await started()).some((e) => alive(e.pid)));
+  } finally {
+    restore();
+    await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

@@ -225,6 +225,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
   const file = path.join(dataDir, 'codex-threads.json');
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
+  const opening = new Map<AbortController, string>();
   let models: string[] | undefined;
   let efforts: Record<string, string[]> | undefined;
 
@@ -477,10 +478,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         live = undefined;
       }
       if (live) clearTimeout(live.timer);
-      else lives.set(t.session, (live = await open(t, key)));
+      else {
+        const ended = new AbortController();
+        t = { ...t, signal: AbortSignal.any([t.signal, ended.signal]) };
+        opening.set(ended, t.session);
+        try {
+          lives.set(t.session, (live = await open(t, key)));
+        } finally {
+          opening.delete(ended);
+        }
+      }
       return converse(live, t);
     },
     async end(session) {
+      for (const [ended, id] of opening) if (!session || id === session) ended.abort();
       await Promise.all([...lives].filter(([id]) => !session || id === session).map(([, live]) => close(live)));
     },
   };
