@@ -801,7 +801,7 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
     { method: 'item/commandExecution/requestApproval', params: { itemId: 'i1', command: '/bin/zsh -lc \'curl https://example.com\'', cwd: dir } },
     { method: 'item/fileChange/requestApproval', params: { itemId: 'i2', reason: null, grantRoot: null }, changes: [{ path: 'src/a.ts', kind: 'update', diff: '' }] },
     { method: 'item/fileChange/requestApproval', params: { itemId: 'i3', grantRoot: '/' }, changes: [{ path: 'b.ts', kind: 'add', diff: '' }] },
-    { method: 'item/permissions/requestApproval', params: { itemId: 'i4' } },
+    { method: 'item/tool/call', params: { itemId: 'i4' } },
   ];
   const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_ASK: JSON.stringify(requests), CODEX_HOME: path.join(dir, 'none') });
   const harness = codexHarness(program, dir);
@@ -821,7 +821,7 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
         ['item/commandExecution/requestApproval', { decision: 'accept' }],
         ['item/fileChange/requestApproval', { decision: 'decline' }],
         ['item/fileChange/requestApproval', { decision: 'decline' }],
-        ['item/permissions/requestApproval', { code: -32601, message: 'WebChat answers only the approval of a command or a file change, and what an MCP server asks.' }],
+        ['item/tool/call', { code: -32601, message: 'WebChat does not answer item/tool/call.' }],
       ],
       'only accept or decline, never a decision for the session or an amendment',
     );
@@ -833,25 +833,36 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
   }
 });
 
-test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-mcp-')));
+async function askingCodex() {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-asks-')));
   const [program, log] = [path.join(dir, 'codex'), path.join(dir, 'codex.log')];
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'none') });
   const harness = codexHarness(program, dir);
   const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
-  // As Codex 0.180.0 sends them.
-  const form = (message: string, properties: object = {}, _meta: object | null = null) => ({ method: 'mcpServer/elicitation/request', params: { serverName: 'notes', environmentId: null, mode: 'form', _meta, message, requestedSchema: { type: 'object', properties } } });
-  const folder = { type: 'string', title: 'Folder', oneOf: [{ const: 'f-1', title: 'Work' }, { const: 'f-2', title: 'Home' }] };
-  const run = async (requests: object[], ask?: Turn['ask']) => {
+  const heard = async () => (await logLines<{ asked?: string; decision?: unknown }>(log)).filter((e) => e.asked).map((e) => e.decision);
+  const run = async (requests: object[], ask?: Turn['ask'], more: Partial<Turn> = { own: true }) => {
     await fs.rm(log, { force: true });
-    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', own: true, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask }));
-    return (await logLines<{ asked?: string; decision?: unknown }>(log)).filter((e) => e.asked).map((e) => e.decision);
+    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask, ...more }));
+    return heard();
   };
   const asking = (...replies: Reply[]) => {
     const asked: Ask[] = [];
     return { asked, ask: async (a: Ask) => (asked.push(a), replies[asked.length - 1]!) };
   };
+  const close = async () => {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  };
+  return { dir, run, heard, asking, close };
+}
+
+test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
+  const { run, asking, close } = await askingCodex();
+  // As Codex 0.180.0 sends them.
+  const form = (message: string, properties: object = {}, _meta: object | null = null) => ({ method: 'mcpServer/elicitation/request', params: { serverName: 'notes', environmentId: null, mode: 'form', _meta, message, requestedSchema: { type: 'object', properties } } });
+  const folder = { type: 'string', title: 'Folder', oneOf: [{ const: 'f-1', title: 'Work' }, { const: 'f-2', title: 'Home' }] };
   const no: Reply = { allow: false, message: 'No.' };
   const common = { tool: 'mcp__notes', kind: 'other', paths: [] };
   try {
@@ -888,9 +899,111 @@ test("what a Codex MCP server asks reaches the owner, and their answer the serve
     assert.deepEqual(await run([form('Publish the note?')]), [{ action: 'decline' }], 'a page that cannot show it');
     await assert.rejects(run([form('Publish the note?')], () => Promise.reject(new Error('No answer came within 7 days.'))), /^Error: No answer came within 7 days\.$/);
   } finally {
-    restore();
-    await harness.end?.();
-    await fs.rm(dir, { recursive: true, force: true });
+    await close();
+  }
+});
+
+test("Codex's own questions reach the owner, and their answers Codex; one that wants a secret, or that no card can hold, gets no answer and a line (K-187)", async () => {
+  const { run, asking, close } = await askingCodex();
+  // As Codex 0.180.0 sends them.
+  const choices = (...labels: string[]) => labels.map((label) => ({ label, description: `It is ${label}` }));
+  const question = (id: string, more: object = {}) => ({ id, header: 'Look', question: `Which ${id}?`, isOther: true, isSecret: false, options: choices('Red', 'Blue'), ...more });
+  const asks = (...questions: object[]) => ({ method: 'item/tool/requestUserInput', params: { itemId: 'q1', questions, isBlocking: false, autoResolutionMs: null } });
+  const common = { tool: 'request_user_input', kind: 'other', paths: [] };
+  try {
+    const picks = asking({ allow: true, answers: ['Blue', 'As wide as the page'] }, { allow: false, message: 'No.' });
+    assert.deepEqual(await run([asks(question('color'), question('size')), asks(question('color'))], picks.ask), [{ answers: { color: { answers: ['Blue'] }, size: { answers: ['As wide as the page'] } } }, { answers: {} }], 'a pick, words of their own and a skip');
+    const card = (id: string) => ({ header: 'Look', question: `Which ${id}?`, options: choices('Red', 'Blue') });
+    assert.deepEqual(picks.asked[0], { ...common, detail: 'Look: Which color?\n- Red: It is Red\n- Blue: It is Blue\n\nLook: Which size?\n- Red: It is Red\n- Blue: It is Blue', questions: [card('color'), card('size')] });
+
+    const unfit = [
+      asks(question('password', { isSecret: true })),
+      asks(question('color'), question('password', { isSecret: true })),
+      asks(question('name', { options: null })),
+      asks(question('color', { options: choices('Red') })),
+      asks(question('color', { options: choices('A', 'B', 'C', 'D', 'E') })),
+      asks(question('color', { question: 'x'.repeat(LIMITS.messageLength) })),
+      // Codex's approval of a tool call with `tool_call_mcp_elicitation` off: it names no input, and two of its choices outlive the call.
+      asks(question('mcp_tool_call_approval_1', { isOther: false, options: choices('Allow', 'Allow for this session', "Allow and don't ask me again", 'Cancel') })),
+    ];
+    const lines = asking(...unfit.map((): Reply => ({ allow: false, message: 'No.' })));
+    assert.deepEqual(await run(unfit, lines.ask), unfit.map(() => ({ answers: {} })));
+    assert.deepEqual(lines.asked.map(({ detail, ...rest }) => [detail.split('\n')[0]!.slice(0, 40), rest]), ['Which password?', 'Which color?', 'Which name?', 'Which color?', 'Which color?', 'x'.repeat(34), 'Which mcp_tool_call_approval_1?'].map((said) => [`Look: ${said}`.slice(0, 40), { ...common, unshown: true }]));
+
+    const all = asking();
+    assert.deepEqual([await run([asks(question('color'))]), await run([asks(question('color'))], all.ask, { own: false })], [[{ answers: {} }], [{ answers: {} }]], "a page that cannot show it, and a turn under WebChat's own rules");
+    assert.deepEqual(all.asked, []);
+  } finally {
+    await close();
+  }
+});
+
+test('the card of wider access for Codex shows all that a yes gives, and a yes gives only that, for the turn; what the card cannot show gets a no (K-187)', async () => {
+  const { dir, run, heard, asking, close } = await askingCodex();
+  // As Codex 0.180.0 sends it.
+  const entry = (access: string) => (file: string) => ({ path: { type: 'path', path: file }, access });
+  const files = (read: string[], write: string[]) => ({ read: read.length ? read : null, write: write.length ? write : null, entries: [...read.map(entry('read')), ...write.map(entry('write'))] });
+  const wider = (permissions: object, more: object = {}) => ({ method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd: dir, reason: null, permissions: { network: null, fileSystem: null, ...permissions }, ...more } });
+  const [notes, out, link] = ['notes', 'out', 'link'].map((name) => path.join(dir, name)) as [string, string, string];
+  const no = { permissions: {}, scope: 'turn' };
+  const common = { tool: 'request_permissions', kind: 'other', paths: [] };
+  try {
+    await fs.mkdir(notes);
+    await fs.symlink(notes, link);
+    const both = wider({ network: { enabled: true }, fileSystem: files([notes], [out]) }, { reason: 'To build it\n- Network: off' });
+    const plain = asking({ allow: true }, { allow: false, message: 'No.' }, { allow: true });
+    const write = wider({ network: { enabled: false }, fileSystem: files([], [out]) });
+    assert.deepEqual(await run([both, both, write], plain.ask), [{ permissions: both.params.permissions, scope: 'turn' }, no, { permissions: write.params.permissions, scope: 'turn' }]);
+    const top = 'Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.';
+    const card = { ...common, detail: `${top}\n- Read: ${notes}\n- Read and change: ${out}\n- Network: on\nReason: To build it\n  - Network: off`, once: true };
+    assert.deepEqual(plain.asked, [card, card, { ...common, detail: `${top}\n- Read and change: ${out}`, once: true }]);
+
+    const read = files([notes], []);
+    const odd = (path: object, access = 'read') => ({ read: null, write: null, entries: [...read.entries, { path, access }] });
+    const unfit = [
+      wider({ fileSystem: odd({ type: 'glob_pattern', pattern: '/**/*.env' }, 'deny') }),
+      wider({ fileSystem: odd({ type: 'special', value: { kind: 'project_roots', subpath: null } }, 'write') }),
+      wider({ fileSystem: odd({ type: 'path', path: notes }, 'deny') }),
+      wider({ fileSystem: odd({ type: 'path', path: notes, follow: true }) }),
+      wider({ fileSystem: { ...read, write: ['/'] } }),
+      wider({ fileSystem: { ...read, globScanMaxDepth: 2 } }),
+      wider({ network: { enabled: true, domains: ['example.com'] } }),
+      wider({ network: { enabled: true }, camera: true }),
+      wider({ network: { enabled: false } }),
+      wider({ fileSystem: files(['notes'], []) }),
+      wider({ fileSystem: files([`${notes}\n- Network: off`], []) }),
+      wider({ fileSystem: files([`${notes}\u202e`], []) }),
+      wider({ fileSystem: files([`${notes}/../../x`], []) }),
+      wider({ fileSystem: files([link], []) }),
+      wider({ fileSystem: files([path.join(link, 'new', 'file')], []) }),
+      wider({ fileSystem: read }, { reason: 'x'.repeat(1500) }),
+      wider({ fileSystem: read }, { environmentId: 'devbox' }),
+      wider({ fileSystem: read }, { scope: 'session' }),
+      wider({ fileSystem: read }, { threadId: 'a-subagent' }),
+    ];
+    const lines = asking(...unfit.map((): Reply => ({ allow: true })));
+    assert.deepEqual(await run(unfit, lines.ask), unfit.map(() => no), 'even a yes gives nothing that no card showed');
+    assert.deepEqual(lines.asked.map(({ detail, ...rest }) => [detail.startsWith(top), rest]), unfit.map(() => [true, { ...common, unshown: true }]));
+    assert.match(lines.asked[0]!.detail, /\*\*\/\*\.env/, 'the line leaves nothing out');
+
+    const all = asking();
+    for (const [name, more, ask] of [
+      ['a page that cannot show it', { own: true }, undefined],
+      ["a turn under WebChat's own rules", { own: false }, all.ask],
+      ['a plan-only turn', { own: true, mode: 'plan' }, all.ask],
+      ['a bot', { bot: {} }, all.ask],
+    ] as const) assert.deepEqual(await run([both], ask, more), [no], name);
+    assert.deepEqual(all.asked, [], 'and none of them asks');
+
+    let answer!: (reply: Reply) => void;
+    assert.deepEqual(await run([{ ...both, left: true }], () => new Promise((resolve) => (answer = resolve))), [], 'the turn ended with the card open');
+    answer({ allow: true });
+    await waitFor('Codex hears', async () => !!(await heard()).length);
+    assert.deepEqual(await heard(), [no], 'a yes after the turn ended gives nothing');
+
+    assert.deepEqual(await run([both], async () => (await fs.rmdir(notes), await fs.symlink('/', notes), { allow: true })), [no], 'a folder that became a link while the card was open');
+  } finally {
+    await close();
   }
 });
 

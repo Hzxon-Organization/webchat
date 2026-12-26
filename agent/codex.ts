@@ -3,16 +3,16 @@ import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
-import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
+import type { AgentQuestion, SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
 import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
 import { Peer, RpcError } from './rpc.ts';
-import { shellPaths } from './rulebook.ts';
+import { real, shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
 import { named, walled } from './wall.ts';
 
@@ -255,6 +255,28 @@ interface Elicitation {
 const YES_NO = [{ const: true, title: 'Yes' }, { const: false, title: 'No' }];
 const choicesOf = (f: Field) => (f.type === 'boolean' ? YES_NO : (f.oneOf ?? f.enum?.map((value, i) => ({ const: value, title: f.enumNames?.[i] ?? value })) ?? []));
 
+interface OwnQuestion extends Omit<AgentQuestion, 'options'> {
+  id: string;
+  isOther: boolean;
+  isSecret: boolean;
+  options: AgentQuestion['options'] | null;
+}
+
+interface Access {
+  threadId: string;
+  environmentId: string | null;
+  reason: string | null;
+  permissions: {
+    network: { enabled: boolean | null } | null;
+    fileSystem: { read: string[] | null; write: string[] | null; entries?: { path: { type: string; path?: string }; access: string }[] } | null;
+  };
+}
+
+const ACCESS_FIELDS = ['threadId', 'turnId', 'itemId', 'environmentId', 'startedAtMs', 'cwd', 'reason', 'permissions'];
+
+// Codex 0.180.0 opens the target of a link for reading. macOS keeps /tmp, /var and /etc as links into /private.
+const isPlain = (file: string) => [file, `/private${file}`].includes(real(file)) && !/[\p{C}\p{Zl}\p{Zp}]/u.test(file);
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -266,7 +288,7 @@ interface Live {
   thread: string;
   /** The files a file change names, by item id: its approval request does not. */
   changes: Map<string, string[]>;
-  turn?: { id?: string; cwd: string; ask?: Turn['ask']; note: (method: string, params: any) => void; fail: (error: Error) => void };
+  turn?: { id?: string; cwd: string; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
 }
 
@@ -302,7 +324,12 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
-      handle: (method, params) => (method === 'mcpServer/elicitation/request' ? question(live, params) : approval(live, method, params)),
+      handle: (method, params) => {
+        if (method === 'mcpServer/elicitation/request') return question(live, params);
+        if (method === 'item/tool/requestUserInput') return ownQuestion(live, params);
+        if (method === 'item/permissions/requestApproval') return access(live, params);
+        return approval(live, method, params);
+      },
       notified: (method, params) => {
         if (method === 'item/started' && params.item?.type === 'fileChange') live.changes.set(params.item.id, (params.item.changes ?? []).map((c: { path: string }) => c.path));
         live.turn?.note(method, params);
@@ -355,11 +382,10 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     return live;
   }
 
-  const askOwner = (turn: NonNullable<Live['turn']>, ask: Ask) =>
-    turn.ask!(ask).catch((error: unknown) => {
-      turn.fail(error as Error);
-      return { allow: false as const };
-    });
+  const askOwner = async (live: Live, turn: NonNullable<Live['turn']>, ask: Ask) => {
+    const reply = await turn.ask!(ask).catch((error: unknown) => turn.fail(error as Error));
+    return reply?.allow && live.turn === turn ? reply : { allow: false as const };
+  };
 
   async function question(live: Live, params: Elicitation, note = ''): Promise<object> {
     const { turn } = live;
@@ -370,15 +396,48 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const questions = readQuestions(fields.map((f) => ({ header, question: [note, message, f.name].filter(Boolean).join('\n'), options: f.choices.map((c) => ({ label: c.title, description: '' })) })));
     const detail = questions ? questionText(questions) : [`${header}: ${message}`, url, inputLines(_meta?.tool_params ?? {}), ...fields.map((f) => `- ${f.name}`)].filter(Boolean).join('\n');
     const fit = (questions || (mode === 'form' && !fields.length)) && fitsCard({ detail, questions });
-    const reply = await askOwner(turn, { tool: `mcp__${serverName}`, kind: 'other', paths: [], detail, ...(fit ? questions && { questions } : { unshown: true }) });
+    const reply = await askOwner(live, turn, { tool: `mcp__${serverName}`, kind: 'other', paths: [], detail, ...(fit ? questions && { questions } : { unshown: true }) });
     if (!reply.allow) return { action: 'decline' };
     const picked = fields.map((f, i) => f.choices.find((c) => c.title === reply.answers![i]));
     if (picked.includes(undefined)) return question(live, params, 'The server takes only one of these choices.');
     return { action: 'accept', content: Object.fromEntries(fields.map((f, i) => [f.id, picked[i]!.const])) };
   }
 
+  async function ownQuestion(live: Live, { questions: given }: { questions: OwnQuestion[] }) {
+    const none = { answers: {} };
+    const { turn } = live;
+    if (!turn?.ask || !turn.own) return none;
+    const detail = questionText(given.map((q) => ({ ...q, options: q.options ?? [] })));
+    // Codex 0.180.0 sets `isOther` on each question of its model. Its own approval of an MCP tool lacks it, names no input and offers to allow the tool for good.
+    const questions = given.every((q) => q.isOther && q.isSecret === false) ? readQuestions(given) : undefined;
+    const reply = await askOwner(live, turn, { tool: 'request_user_input', kind: 'other', paths: [], detail, ...(questions && fitsCard({ detail, questions }) ? { questions } : { unshown: true }) });
+    return reply.allow ? { answers: Object.fromEntries(given.map((q, i) => [q.id, { answers: [reply.answers![i]] }])) } : none;
+  }
+
+  async function access(live: Live, params: Access) {
+    const none = { permissions: {}, scope: 'turn' };
+    const { turn } = live;
+    if (!turn?.ask || !turn.own || turn.mode === 'plan') return none;
+    const { threadId, environmentId, reason, permissions } = params;
+    const { network, fileSystem } = permissions;
+    const pathsTo = (mode: string) => (fileSystem?.entries ?? []).flatMap((e) => (e.access === mode && e.path.path ? [e.path.path] : []));
+    const entries = (files: string[], mode: string) => files.map((file) => ({ path: { type: 'path', path: file }, access: mode }));
+    const [read, write, on] = [pathsTo('read'), pathsTo('write'), network?.enabled === true];
+    const known = isDeepStrictEqual(permissions, {
+      network: network && { enabled: on },
+      fileSystem: fileSystem && { read: read.length ? read : null, write: write.length ? write : null, entries: [...entries(read, 'read'), ...entries(write, 'write')] },
+    });
+    const lines = known ? [...read.map((file) => `- Read: ${file}`), ...write.map((file) => `- Read and change: ${file}`), ...(on ? ['- Network: on'] : [])] : [inputLines(permissions)];
+    const detail = ['Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [inputLines({ Reason: reason })] : [])].join('\n');
+    const plain = () => [...read, ...write].every(isPlain);
+    // A subagent has a turn of its own, which can outlast this one.
+    const whole = known && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && plain();
+    const reply = await askOwner(live, turn, { tool: 'request_permissions', kind: 'other', paths: [], detail, ...(whole ? { once: true } : { unshown: true }) });
+    return whole && reply.allow && plain() ? { permissions, scope: 'turn' } : none;
+  }
+
   async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
-    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error('WebChat answers only the approval of a command or a file change, and what an MCP server asks.');
+    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error(`WebChat does not answer ${method}.`);
     const turn = live.turn;
     const decline = { decision: 'decline' };
     if (!turn?.ask) return decline;
@@ -388,7 +447,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const ask: Ask = command
       ? { tool: 'shell', kind: 'execute', paths: shellPaths(params.command ?? '', turn.cwd), detail: params.command ?? '' }
       : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
-    const reply = await askOwner(turn, ask);
+    const reply = await askOwner(live, turn, ask);
     return { decision: reply.allow ? 'accept' : 'decline' };
   }
 
@@ -426,6 +485,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       const turn: NonNullable<Live['turn']> = (live.turn = {
         cwd: t.cwd,
         ask: t.ask,
+        own: t.own,
+        mode: t.mode,
         fail: finish,
         note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
