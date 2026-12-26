@@ -143,31 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-356: Three more tests can fail on a busy machine
-
-Status: Idea. Found on 2026-12-26 in the runs for K-265 (#858).
-
-Why: each fails by its clock, not by what it checks. On GitHub's 4-core runner with 20 busy loops, the
-first two failed 26 of 26 times, and each also failed beside the whole suite at a load of 26 to 74:
-
-```
-✖ styles 32K characters of stars or dollars in a few milliseconds
-  AssertionError: **a… took 67.99 ms
-✖ a photo on screen is checked again when its message changes (D-354)
-  AssertionError: Expected values to be strictly deep-equal
-✖ a bot looks cards up on the board its owner picked, ... (15043.708625ms)
-```
-
-- `test/chatText.test.ts` allows 50 ms for each text.
-- `test/richText.test.ts` waits 100 ms for the photo, then looks once.
-- The third, in `test/bots.test.ts`, takes 4 seconds alone and has only the run's 15. It met them once on
-  the laptop at a load of 25. At background priority it took 6.8 to 8.5 seconds and passed, so it is slow.
-
-Scope: these three tests. The first guards against a regex that takes far longer than its text, so it needs
-a measure that a busy machine does not change.
-
-Done when the three pass 50 times in a row beside 20 busy loops on GitHub's 4-core runner.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

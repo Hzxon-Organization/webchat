@@ -45,11 +45,20 @@ describe('Chat text styles in client/src/chatText.ts', () => {
     }
   });
 
-  test('styles 32K characters of stars or dollars in a few milliseconds', () => {
-    for (const text of ['**a'.repeat(10_900), ' **a'.repeat(8_175), `${'x**a'.repeat(8_175)}a** `, '$'.repeat(32_000), `$$a${'x'.repeat(32_000)}`]) {
-      const start = performance.now();
+  // Processor time, since other work on the machine stretches the time on the clock.
+  test('styles 32K characters of stars or dollars about as fast in one text as in 32', () => {
+    const cost = (texts: string[]) => {
+      const started = process.cpuUsage();
+      for (const text of texts) chatSpans(text);
+      const { user, system } = process.cpuUsage(started);
+      return user + system;
+    };
+    const textsOf = (length: number) => ['**a'.repeat(length / 3), ' **a'.repeat(length / 4), `${'x**a'.repeat(length / 4)}a** `, '$'.repeat(length), `$$a${'x'.repeat(length)}`];
+    const short = textsOf(1_000);
+    for (const [i, text] of textsOf(32_000).entries()) {
       assert.deepEqual(chatSpans(text), [{ style: 'plain', text }]);
-      assert.ok(performance.now() - start < 50, `${text.slice(0, 4)}… took ${performance.now() - start} ms`);
+      const times = Math.min(...Array.from({ length: 5 }, () => cost([text]) / cost(Array(32).fill(short[i]))));
+      assert.ok(times < 4, `${text.slice(0, 4)}… took ${times.toFixed(1)} times as long in one text as in 32`);
     }
   });
 
