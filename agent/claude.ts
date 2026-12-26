@@ -694,7 +694,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     offers: () => ({
       instructions: path.join(claudeHome(), 'CLAUDE.md'),
       skills: path.join(claudeHome(), 'skills'),
-      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk'],
+      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot'],
       models: listed?.models ?? CLAUDE_MODELS,
       ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
       team: true,
