@@ -682,21 +682,22 @@ maker's access, since no token is left to check it with. The pane names no reque
 
 ### D-051: Drafts and unsent messages stay on the device
 
-Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842).
+Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842) and in #849 (K-335).
 
 What someone types in a chat's message box, and every message the server has not confirmed, stay in
 the device's IndexedDB next to the account's keys. A draft comes back when its chat opens again. A
-message that was sending or failed comes back as "Not sent", with a toast that names the chat,
-unless the chat's history shows the server has it. The page never sends it again by itself. "Tap to
-retry" keeps the client id (D-061), and Remove drops the message. A tab with a message still
-sending asks before it closes, unless its account signed out (D-350). Signing out removes them with
-the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that opens takes over
-only those of tabs that hold no lock.
+message that was sending or failed comes back as "Not sent", with a toast that names the chat. It
+counts as sent, and leaves the device, once a check-in or the chat's history brings a message of
+this account with its client id, even when its send ended in an error. The page never sends it again
+by itself. "Tap to retry" keeps the client id (D-061), and Remove drops the message. A tab with a
+message still sending asks before it closes, unless its account signed out (D-350). Signing out
+removes them with the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that
+opens takes over only those of tabs that hold no lock.
 
 Cost: drafts and unsent messages sit on the device unencrypted until sent or signed out. A browser
 without Web Locks, such as Safari before 15.4, can show one unsent message in two tabs. A message
 that reached the server as its tab closed shows as not sent if newer messages push it off the
-chat's first page, until a retry brings back the stored copy (D-061).
+chat's first page, until its page loads or a retry brings back the stored copy (D-061).
 
 ### D-052: The build supports iOS 15.4 and later
 
