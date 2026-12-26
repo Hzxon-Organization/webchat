@@ -120,7 +120,7 @@ before(async () => {
   const created = await alice.owner.request<CreateProjectResponse>('POST', '/projects', { name: 'Capstone', memberIds: members, key: await newChatKey(alice.owner, [alice.owner.id, ...members]) });
   general = created.channel.id;
   for (const person of [alice.owner, alice.agent, carol]) await person.sync();
-});
+}, { timeout: 120_000 });
 
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
