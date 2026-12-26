@@ -32,7 +32,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   one each time they use it. Until you check the new code, that person's new messages show as
   unreadable. Your open tabs share what the device remembers, so a code you check in one counts in
   all of them (D-332). It also remembers the two people of each direct chat, and refuses the chat if
-  the server lists anyone else (D-312).
+  the server lists anyone else (D-312). It remembers the team of each doc and board too, and shows
+  and saves them only there (D-351).
 
 ## What it does not protect against
 

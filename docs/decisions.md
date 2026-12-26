@@ -4564,3 +4564,17 @@ saved only while it holds those of their account. Why: the session's cookie is H
 only the server's answer removes it. Cost: nobody signs in in that browser before the server answers,
 until then the session stays open there, and a locked browser gets no pushes until it is unlocked.
 Instead of: a cookie that the page can remove, which any script in the page could read.
+
+### D-351: A device opens and saves a doc only for the chat it belongs to
+
+Status: Accepted 2026-12-26 in #840. Fixes K-325. It adds to D-081, D-303 and D-312.
+
+For each doc, an account on a device keeps the id of its chat, from the first title or section that
+opened there with a member's signature, or from the page that makes the doc. In that chat alone,
+`keyring.openDoc` shows its text and `keyring.sealDoc` seals a title, a section, a card or a context
+entry. Listed in another chat, the doc shows as one that could not be decrypted, and a save says that
+the server changed the chat's members. An open editor keeps what was typed. The doc works again once
+the list is right. A doc of which nothing has opened on the device takes no text either. The record
+outlasts a sign-out. Why: the chat decides who reads a doc, and the server never moves one. Cost: a
+device trusts the first chat it sees, and a doc of which nothing opens can only be deleted.
+Instead of: the signed sections alone, with no record, since any member of a chat can sign one.

@@ -216,6 +216,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-315: A new chat key's id names the kind of chat the key is for and, in a direct chat, its two people. Pages and agents refuse it in a chat of another kind or pair, and an older direct chat gets a new key (D-346) | #841 |
 | K-317: A sign-out clears the device at once and lasts until the server has heard it. A session that ends saves no chat key afterwards, and a browser without an account shows no push (D-347) | #839 |
 | K-319: The `webchat-agent` program of a release opens no debugger while it runs, and CI checks that on the program it built (D-155) | #838 |
+| K-325: A page shows and saves a doc, a card of a board and a team's context only in the chat they belong to, which the device remembers (D-351) | #840 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

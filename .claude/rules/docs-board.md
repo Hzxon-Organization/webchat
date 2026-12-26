@@ -32,6 +32,7 @@ paths:
   - "test/boardCopy.test.ts"
   - "test/checkSources.test.ts"
   - "test/context.test.ts"
+  - "test/docChat.test.ts"
   - "test/docs.test.ts"
 ---
 # Docs and the board
@@ -40,6 +41,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - Docs exist only in a channel, keyed by #general; a revision is sealed under the `webchat/doc/v1` header binding chat, key id, author, doc and section (D-081).
+- Never move a doc to another chat: every device that knew the doc would refuse it. Open and seal its text only through `keyring.openDoc` and `keyring.sealDoc`, which keep to the chat `chatOfDoc` remembers, and give a new doc's chat to `chatOfDoc` before its first seal. The record is a `taken:…:doc` row, which `clearKeys` keeps through a sign-out (D-351).
 - A section save needs its `doc_locks` lock, which lapses 2 minutes after the last check-in; doc versions and held locks are in the sync fingerprint (D-081, D-021).
 - A board is two docs marked by a `board` field in the sealed title. Pages write `Ready` and `Running:`. Only `readCard` reads the old `Next`, `Planned` and `In progress`, so no other code tests the old words (D-082, D-150).
 - A card's opener counts only when its oldest revision's sealed content says `opened`, which only `addCard` writes (D-150).
