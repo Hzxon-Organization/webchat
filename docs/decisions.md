@@ -4298,15 +4298,16 @@ D-168 forbids for a `page`, or `prevent-display-sleep`.
 Status: Accepted 2026-12-25 in #785. It changes D-265.
 
 A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
-through `list_files` and `read_file`, which refuse a path or a link that leads out of it. Each adapter
-runs a bot's turn (`Turn.bot`) with its harness's own tools off and none of the owner's setup, and
-ends it once another tool is on offer or has run. Codex cannot hide its patch tool, so its read-only
-sandbox refuses the write. On macOS the program also runs behind a wall, the Seatbelt profile of
-`agent/wall.ts`: of the owner's files it reads only its own settings and sign-in, it writes only in
-WebChat's folder, and it reaches no other program. Why: a bot works unwatched, a page or a card can
-steer it, and a tool that is off is only a vendor's promise. Cost: a bot runs no command and writes no
-file; one with tools needs a Mac; the network and the keychain stay open, since a sign-in the program
-cannot store would sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
+folder that holds its own keys. Each adapter runs a bot's turn (`Turn.bot`) with its harness's tools
+off and none of the owner's setup, and ends it once it sees another tool. An `@` before a word reaches
+a bot as `＠`, since Hermes opens what `@url:` names in a prompt without a tool call. Codex cannot hide
+its patch tool, so its read-only sandbox refuses the write. On macOS the program also runs behind a
+wall (`agent/wall.ts`): of the owner's files it reads only its own settings and sign-in, and it writes
+only in WebChat's folder. Why: a bot works unwatched, a page or a card can steer it, and a tool that
+is off is only a vendor's promise. Cost: a bot runs no command and writes no file; one with tools
+needs a Mac; the network and the keychain stay open, since a sign-in the program cannot store would
+sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
 Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
 
 ### D-302: The texts of a page share what they may draw

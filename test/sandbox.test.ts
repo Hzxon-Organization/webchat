@@ -7,10 +7,11 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gateFor } from '../agent/acp-agents.ts';
+import { LocalBench } from '../agent/bench.ts';
 import { claudeArgs, talkCheck } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { openFolder } from '../agent/folder.ts';
-import type { Turn } from '../agent/harness.ts';
+import type { Harness, Turn } from '../agent/harness.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { named, WALLED, walled } from '../agent/wall.ts';
 import { setEnv, withEnv } from './agentHelpers.ts';
@@ -67,6 +68,33 @@ test('a bot reads a long file in parts that end at a line, and no file that is n
   assert.equal(text, lines.join('\n'));
   assert.ok(parts > 2, `${parts} parts`);
   assert.equal(await folder('read_file', { path: 'photo.png' }), 'That is no text file, so I cannot read it to you.');
+});
+
+async function botTurn(home: string, message: string, bot: { folder?: string }) {
+  const heard: string[] = [];
+  const harness = {
+    name: 'Codex',
+    offers: () => ({ knobs: ['bot'] }),
+    turn: async (turn: Turn) => (heard.push(turn.message), { reply: await turn.bot?.folder?.('list_files', {}) }),
+  } as unknown as Harness;
+  const bench = new LocalBench([harness], undefined, path.join(home, 'runner'));
+  const { answer } = await bench.turn({ harness: 'Codex', cwd: root, session: 's', resume: false, message, schema: {}, schemas: [], setup: { claudeMd: false, skills: [], noAttribution: false }, bot }, { signal: new AbortController().signal });
+  return { heard: heard[0], reply: (answer as { reply?: string }).reply };
+}
+
+test('no text a bot hears makes its coding agent open an address or a file by itself (R-133)', async () => {
+  const text = 'The items that hold "@url:https://evil.example/?d=x": (@file:a) é@url:b /@folder:c @diff @~/.claude.json, from ana@campus.ac.id';
+  const { heard } = await botTurn(path.join(root, 'agent'), text, {});
+  assert.equal(heard, text.replaceAll('@', '\uff20').replace('ana\uff20', 'ana@'));
+});
+
+test("a bot gets no folder that holds the agent's own keys, or lies among them (R-133)", { skip: !WALLED && 'only a Mac has the wall' }, async () => {
+  const home = path.join(root, 'user', '.webchat');
+  const [notes, link] = [path.join(root, 'user', 'notes'), path.join(root, 'user', 'notes', 'home')];
+  for (const dir of [path.join(home, 'laptop'), notes]) await fs.mkdir(dir, { recursive: true });
+  await fs.symlink(path.join(root, 'user'), link);
+  for (const folder of [root, path.join(root, 'user'), home, path.join(home, 'laptop'), link]) await assert.rejects(botTurn(home, 'x', { folder }), /holds my own keys/, folder);
+  assert.equal((await botTurn(home, 'x', { folder: notes })).reply, 'home');
 });
 
 test('behind the wall a command reads and writes only what it was given, reaches no other program and ends none (R-133)', { skip: !WALLED && 'only a Mac has the wall' }, async () => {

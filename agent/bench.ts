@@ -13,7 +13,7 @@ import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn }
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { folderTaken } from './pluginFiles.ts';
-import { judge, OUTSIDE, real } from './rulebook.ts';
+import { judge, OUTSIDE, real, within } from './rulebook.ts';
 import { endLeft, type Quiet } from './runner.ts';
 import { WALLED } from './wall.ts';
 
@@ -343,8 +343,12 @@ export class LocalBench implements Bench {
       if (talk && !harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
       if (bot && !harness.offers().knobs.includes('bot')) throw new Error(`${name} cannot run a bot.`);
       if ((bot?.folder || bot?.web) && !WALLED) throw new Error('A bot can use tools only on a Mac for now, since only there can I keep it to them. Turn its tools off, and it can talk here.');
+      const [keys, folder] = [real(path.dirname(this.dataDir)), bot?.folder && real(bot.folder)];
+      if (folder && (within(keys, folder) || within(folder, keys))) throw new Error('A bot cannot read a folder that holds my own keys, such as your whole home folder. Pick another folder for it.');
       const tools = bot && { ...(bot.folder && { folder: openFolder(bot.folder, secretDirs(this.dataDir)) }), ...(bot.web && { web: true }) };
-      const answer = await harness.turn({ cwd, session, resume, message, schema, schemas, model, effort, signal, setup: {}, ...(tools ? { bot: tools } : { talk }) });
+      // Hermes 1.1.1 opens what `@url:` or `@file:` in a prompt names, with no tool call. It leaves a full-width ＠ alone.
+      const heard = bot ? message.replace(/(?<![a-z\d])@/gi, '\uff20') : message;
+      const answer = await harness.turn({ cwd, session, resume, message: heard, schema, schemas, model, effort, signal, setup: {}, ...(tools ? { bot: tools } : { talk }) });
       return { answer, applied: { claudeMd: false, skills: [], noAttribution: false } };
     }
     if (own) {

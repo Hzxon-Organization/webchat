@@ -111,7 +111,8 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     addDir: '--add-dir',
     // agy 1.6.2 sends each call of it as `elicitation/create` to a client that offers forms.
     asks: 'ask_question',
-    bot: {
+    // The line that starts the hook is quoted for sh, which Windows does not read.
+    bot: process.platform === 'win32' ? undefined : {
       args: ['--sandbox', '--gemini-dir', '{data}'],
       env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
       search: 'search_web',

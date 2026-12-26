@@ -138,7 +138,8 @@ Why: a bot with a folder or web search runs only on a Mac, the one system where 
 to put around the harness's program (D-290).
 
 Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
-Each must keep the program's own sign-in writable, or a refresh signs the owner out.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out. On Windows
+Antigravity runs no bot at all until somebody checks there that its hook refuses a tool.
 
 ## Known issues
 

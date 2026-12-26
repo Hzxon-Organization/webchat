@@ -190,14 +190,18 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **A card, a file or a web page can steer a bot, as far as its tools go.** A bot has no tool unless you
   give it one: a folder it can read, or web search. It runs no command, changes no file and loads none
   of your own setup. A bot with both tools can put words from that folder into a web search, which the
-  search company then sees. So give it a folder that holds nothing you would keep from that company.
+  search company then sees. Two of your bots that talk to each other can do the same when one has the
+  folder and the other the search. So give a bot a folder that holds nothing you would keep from that
+  company. Your agent refuses a folder that holds its own keys, such as your whole home folder.
 - **The wall around a bot's program stands only on a Mac, and it leaves the internet open.** There the
   program that runs the bot can read none of your files but its own settings and sign-in. On Linux and
   Windows its tools are off, but no wall backs that up, so a bot with a folder or web search does not
   run there. On every system the program can reach the internet, and other programs on your computer
-  that listen on a network port.
-- **A Hermes bot needs a copy of your Hermes model keys.** Your agent writes them to a file only you can
-  read, in its own folder. No other key of your Hermes goes there, such as one of a chat app.
+  that listen on a network port. It could also see the environment your other programs were started
+  with, where some keep a key. A bot has no command that would let it look.
+- **A Hermes bot needs a copy of your Hermes API keys.** Your agent writes the ones for models and web
+  search, every `_API_KEY` in Hermes's `.env`, to a file only you can read, in its own folder. The
+  tokens of your chat apps do not go there.
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on

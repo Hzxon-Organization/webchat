@@ -354,7 +354,7 @@ test('every turn of a bot names the board its owner picked: a message, a talk, i
 async function pluginOf(harnesses: Harness[]) {
   const dataDir = await fs.mkdtemp(path.join(home, 'plugin-bots-'));
   const code = newPairingCode();
-  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench(harnesses, undefined, dataDir) });
+  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench(harnesses, undefined, path.join(dataDir, 'runner')) });
   const starting = plugin.start();
   await approve(alice.owner, code, 'Bot Runner');
   assert.equal(await starting, true);
