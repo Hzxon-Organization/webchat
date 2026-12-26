@@ -67,6 +67,7 @@ export interface AccountFile {
   taken?: Record<number, Taken>;
   chats?: Record<number, string>;
   generals?: Record<number, number>;
+  had?: Record<string, number[]>;
   trusted?: Record<number, number>;
   cursor: number;
   owner: number | null;
@@ -165,6 +166,15 @@ export class AgentClient {
           this.save().catch(() => undefined);
         }
         return generals[projectId]!;
+      },
+      had: async (chatKey, userIds) => {
+        const had = (this.file.had ??= {});
+        const all = [...new Set([...(had[chatKey] ?? []), ...userIds])];
+        if (all.length !== had[chatKey]?.length) {
+          had[chatKey] = all;
+          this.save().catch(() => undefined);
+        }
+        return all;
       },
     });
     this.keys.takesOldDirect = !file.chats;
