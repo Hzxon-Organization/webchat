@@ -956,7 +956,7 @@ export class Plugin {
   private async pause(pull: Watched, slip?: NoForm): Promise<RunResult> {
     await this.leftovers(pull);
     pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
-    pull.unfinished = { paused: Date.now(), stopped: true };
+    pull.unfinished = { paused: Date.now(), stopped: true, ...(slip && { itself: true }) };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
     return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip };
@@ -1506,9 +1506,11 @@ export class Plugin {
               pull.unfinished.reminded = true;
               await this.saveWatched();
               const card = pull.request.card;
-              const [kind, note, text] = pull.unfinished.stopped
-                ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
-                : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
+              const [kind, note, text] = pull.unfinished.itself
+                ? (['paused', 'I paused by myself and still wait for you.', `I paused ${card} by myself and still wait for you. Tell me how to go on, or start the card over.`] as const)
+                : pull.unfinished.stopped
+                  ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
+                  : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
               await this.runs.report(pull.taken, { kind, note, pull: pull.pull }, text);
             }
             continue;

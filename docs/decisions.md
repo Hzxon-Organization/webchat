@@ -1935,7 +1935,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1947,6 +1947,8 @@ A run pauses by itself when its form is still wrong after the reminders: none, o
 last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
+After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
+saved before #862 does not say which it was, so it keeps the words of a stop.
 During a turn whose signed request says `events`, the agent sends the session's steps as sealed
 `events` messages to the request's client id, as for a question (R-072). A run from an older page,
 or one kept without the client id, sends one sentence as a `progress` report instead, at most every
