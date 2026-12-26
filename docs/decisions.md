@@ -3700,11 +3700,12 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop), and #727 (order).
+Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop), #727 (order), and #869 (a failure in a group).
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
 steps and answer go through the turn's `later` sink into the thread, as the owner's turns do, and
-wait until the owner's turn has sent its own answer. The process stays while a task runs or such a
+wait until the owner's turn has sent its own answer. A failed one tells a group no more than a failed
+mention does (D-169). The process stays while a task runs or such a
 turn is open. Stop during a turn interrupts that turn and
 keeps the process and its shell tasks, and says that a second Stop ends them. The process still
 closes when the turn has not ended in 5 seconds, on a card run's Stop, and on Stop with no turn
