@@ -256,6 +256,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-389: A check-in brings a message that commits late however long ago it was sent, also to a device that slept or a hidden tab. Before, one that came over 15 seconds later lost it. A long sleep repeats no old message (D-048) | #876 |
 | K-401: The card of a Codex command says that it may run outside Codex's sandbox, and in which folder when that is not the session's. Allow for this run covers exactly what the card says. Text typed into a running program asks each time, and a request that the card cannot show gets a no and a line (D-389) | #880 |
 | K-403: Two copies of the K-172 test on one computer no longer end each other's programs. The test was at fault: each copy ended every process of the session name `s-ends`. Now each run ends a session name of its own | #879 |
+| K-407: The card of a Claude Code command says when Claude Code asks to run it outside its sandbox, and Allow for this run covers exactly what the card says. A `cd` holds only for the command it is in, so a later one for that folder names it on its card (D-392) | #882 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

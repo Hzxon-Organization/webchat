@@ -70,9 +70,15 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     return [...closed, '--setting-sources', '', '--tools', bot.web ? 'WebSearch' : '', ...(mcp ? ['--mcp-config', mcp] : []), ...(allowed.length ? ['--allowedTools', allowed.join(',')] : [])];
   }
   const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL, '--allowedTools', SEND_IMAGE] : ['--permission-prompts', 'none'];
-  // Claude Code reads a folder in this setting, but takes skills, commands and agents only from a folder in --add-dir.
-  const team = [...(context.files ? ['--settings', JSON.stringify({ permissions: { additionalDirectories: [context.files] } })] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
-  if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), ...team, ...asking, ...tail];
+  const ownSettings = {
+    // Claude Code 2.1.358 names no folder when it asks. With this, a `cd` holds only for the command it is in.
+    // A settings file beats an environment variable, and `--settings` beats the project's and the owner's files.
+    env: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' },
+    // Claude Code reads a folder in this setting, but takes skills, commands and agents only from a folder in --add-dir.
+    ...(context.files && { permissions: { additionalDirectories: [context.files] } }),
+  };
+  const team = context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [];
+  if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), '--settings', JSON.stringify(ownSettings), ...team, ...asking, ...tail];
   return [
     '-p',
     '--input-format',
@@ -365,7 +371,8 @@ export function claudeAsk({ tool_name: tool, input }: Call, cwd: string, auto = 
   const paths = [...named.map((p) => path.resolve(cwd, p)), ...shellPaths(text('command') ?? '', cwd)];
   const target = text('command') ?? named[0] ?? text('url') ?? text('query') ?? text('pattern') ?? '';
   const url = text('url');
-  return { tool, kind, paths, urls: url ? [url] : [], detail: kind === 'execute' ? target : kind === 'other' ? `${tool} ${JSON.stringify(input)}` : `${tool} ${target}` };
+  const command = input.dangerouslyDisableSandbox ? `Claude Code may run this outside its sandbox:\n${target}` : target;
+  return { tool, kind, paths, urls: url ? [url] : [], detail: kind === 'execute' ? command : kind === 'other' ? `${tool} ${JSON.stringify(input)}` : `${tool} ${target}` };
 }
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; enum?: unknown[] };
