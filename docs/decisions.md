@@ -290,10 +290,10 @@ Cost: a feature that shows the server something new must add it here and to docs
 
 ### D-021: The sync fingerprint is the change detector
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the list follows `stamp` in `server/db/messages.ts`.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the list follows `stamp` in `server/db/messages.ts`. Changed in #876 (K-389): each chat's newest id, not their sum (D-048).
 
-`db.stamp` builds one string per user from a single query. It covers the sum of the newest event
-ids in their chats, the read and delivered pointers, how many chats they are in, the sum of the
+`db.stamp` builds one string per user from a single query. It covers the newest event id
+of each of their chats, the read and delivered pointers, how many chats they are in, the sum of the
 times their members joined those chats, how many chats have keys, the sum of the times their keys
 were replaced (D-044), a hash of who owns each of their projects and groups (D-045), how many people
 there are and how many have keys, who is online, a hash of every agent with its owner and level
@@ -303,7 +303,7 @@ each doc's version, a hash of the doc locks held now (D-081), and which chats th
 whose stamp matches answers "unchanged" without loading anything else.
 
 Cost: any new state that pages must see has to change this string, or pages miss it until
-something else changes.
+something else changes. The newest ids take about 10 bytes for each chat.
 
 ### D-022: Receipts are per-member pointers
 
@@ -640,18 +640,18 @@ there.
 
 ### D-048: A check-in says when it left messages behind
 
-Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265) and #872 (K-355).
+Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265), #872 (K-355) and #876 (K-389).
 
-A check-in returns at most 500 messages, and its queries each see their own moment. The fingerprint
-it returned could therefore count a message that was not in the answer, and every later check-in
-would answer "unchanged" without it. When the newest message id is past the answer's cursor, or a
-message committed since the fingerprint it read before the messages, the server answers `more: true`
-with an empty fingerprint, and the page checks in again at once, up to 10 rounds in a row.
+A check-in returns at most 500 messages, and its queries each see their own moment. While the newest
+id is past its cursor, or when a message committed since the fingerprint it read first, a new one
+would count what the answer lacks. So it says `more: true` with only each chat's newest id that it
+knew or brought, and the page checks in again at once, up to 10 rounds in a row.
 `GET /api/bootstrap` reads the fingerprint first, so the next check-in shows a change during the load.
-Two chats can commit out of the order of their ids, so an answer repeats the last 15 seconds before
-the cursor. New and repeated messages take turns, each nearest to the cursor first. A late one stands
-just below it, among the first of its half, so new ones cannot crowd it out. The new ones are read
-chat by chat: one `ORDER BY id LIMIT` reads every chat for a person whose chats are quiet.
+Two chats can commit out of the order of their ids. A send locks its chat before it takes an id, so
+a late message is its chat's newest at or below the cursor. An answer brings it, however old, when
+the client's fingerprint lists a lower id, and repeats the last 15 seconds, for a client without
+one. These and the new ones take turns, each nearest to the cursor first, so new ones cannot crowd a
+late one out. New ones are read chat by chat, or a person with quiet chats has all of theirs read.
 Cost: catching up after a long sleep takes several full check-ins in a row.
 
 ### D-049: Only messages new to the user alert

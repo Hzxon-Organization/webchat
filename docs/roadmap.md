@@ -198,30 +198,6 @@ Scope: what a `failed` patch of more than one file shows. A step may name only a
 Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
 file and not the other.
 
-### K-389: A message that commits after a check-in is lost when the next one comes over 15 seconds later
-
-Status: Idea. Found on 2026-12-26 while K-355 was fixed (#872).
-
-Why: a check-in repeats only the messages of the 15 seconds before it (D-048). A message can take its id
-first and commit after a later one of another chat was already sent. Its reader then gets it only from a
-check-in within 15 seconds of its sending. On Postgres, with the commit of a message held until a check-in
-had brought a later one, message 1 came with a check-in 1 s later, and message 3 never came:
-
-```
-the check-in 1 s later: changed true, messages [1,2]
-the check-in 16 s later: changed true, messages []
-the one after that: changed false, messages []
-```
-
-The commit has to fall into the few milliseconds of that check-in. A push or a ring then starts the next one
-at once, so it takes a device that sleeps or loses its network just then, or a hidden tab, which checks in
-every 60 seconds and gets no push for a reaction. Opening the chat still loads its newest page.
-
-Scope: how a check-in finds what committed late, in `messagesSince` in `server/db/messages.ts`.
-
-Done when a test with a message that commits late and a next check-in a minute later gets that message, and
-a check-in after a long sleep repeats no old message.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
