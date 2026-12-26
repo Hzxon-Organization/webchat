@@ -30,7 +30,7 @@ import {
 import { keyedQueue } from '../queue';
 import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
 import { sessionUnread } from '../bots';
-import { actions, chatTitle, localEditCount, loudUnread, reloadPath, senderName, store, type State } from '../store';
+import { actions, chatTitle, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
 
 export const newClientId = () =>
   typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -170,14 +170,16 @@ const marksOf = async (users: UserDTO[]) => ({ keyWarnings: await keyring.checkK
 
 export async function checkKeys(): Promise<void> {
   const { users } = store.get();
-  const marks = await marksOf(Object.values(users));
+  const judged = await keyring.checkOwners(Object.values(users));
+  const marks = await marksOf(judged);
   if (store.get().users !== users) return checkKeys();
-  actions.setKeyMarks(marks);
+  actions.setKeyMarks(marks, judged);
 }
 
 async function applyChanges(result: Extract<SyncResponse, { changed: true }>, since: number): Promise<boolean> {
-  const keysOf = lookupFrom(result.users);
-  const marks = await marksOf(result.users);
+  const users = await keyring.checkOwners(result.users);
+  const keysOf = lookupFrom(users);
+  const marks = await marksOf(users);
   const conversations = await openConversations(result.conversations, keysOf, result.projects);
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const messages = await Promise.all(
@@ -187,7 +189,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (!running) return false;
 
   const before = store.get();
-  if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since, marks)) return false;
+  if (!actions.applySync(users, result.projects, conversations, messages, docs, since, marks)) return false;
   settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
@@ -239,6 +241,7 @@ export function dismissUrgent(message: ChatMessage) {
 async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
   const since = localEditCount();
   const data = await answer;
+  if (data.me.id !== meId) throw new ApiError(401, 'Sign in first.');
   if (await applyChanges({ ...data, changed: true, messages: [], more: false }, since)) return data;
 }
 
@@ -277,24 +280,21 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   if (!(await keyring.load(data.me.id))) return { status: 'locked', me: data.me };
 
   meId = data.me.id;
-  const keysOf = lookupFrom(data.users);
-  const marks = await marksOf(data.users);
+  const users = await keyring.checkOwners(data.users);
+  const keysOf = lookupFrom(users);
+  const marks = await marksOf(users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
   const docsSeen = (await keystore.getShared('docs-seen').catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
-  actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
-  actions.setKeyMarks(marks);
+  actions.bootstrap({ me: data.me, users, projects: data.projects, conversations, docs, docsSeen });
+  actions.setKeyMarks(marks, users);
   const left = handedOver(kept, data.me.id);
   kept = undefined;
   cursor = left?.cursor ?? 0;
   for (const id of left?.seen ?? []) seen.add(id);
-  let request: Promise<BootstrapDTO> | undefined = answer.then((first) => {
-    if (first.me.id !== data.me.id) throw new ApiError(401, 'Sign in first.');
-    return first;
-  });
-  request.catch(() => undefined);
+  let request: Promise<BootstrapDTO> | undefined = answer;
   begun = new Promise((resolve) => {
     begin = async () => {
       const asked = request ?? api.bootstrap();
@@ -656,7 +656,7 @@ export async function loadOlder(conversationId: number, long = false) {
     if (agentOf(store.get(), conversation)) {
       const newer = fetched.get(conversationId) ?? [];
       fetched.set(conversationId, [...raw.filter((m) => m.id < (newer[0]?.id ?? Infinity)), ...newer]);
-    } else if (before === undefined) keystore.addHistory(meId, conversationId, 0, raw).catch(() => undefined);
+    } else if (before === undefined && !store.get().users[otherMemberId(conversation, meId)!]?.unconfirmed) keystore.addHistory(meId, conversationId, 0, raw).catch(() => undefined);
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);

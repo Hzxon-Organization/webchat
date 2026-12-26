@@ -46,6 +46,7 @@ paths:
   - "client/src/components/AuthScreen.tsx"
   - "client/src/components/Avatar.tsx"
   - "client/src/components/ChatView.tsx"
+  - "client/src/components/ConfirmAgent.tsx"
   - "client/src/components/ConfirmHost.tsx"
   - "client/src/components/Dialog.tsx"
   - "client/src/components/GithubView.tsx"
@@ -110,6 +111,7 @@ paths:
   - "test/fakeAudio.ts"
   - "test/fakeBrowser.ts"
   - "test/markdown.test.ts"
+  - "test/ownAgents.test.ts"
   - "test/panes.test.ts"
   - "test/quote.test.ts"
   - "test/richText.test.ts"
@@ -196,6 +198,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes. A note counts only while its `approver` owns the team, and the prompt signs that person as its `approver` too: never fill in one that is missing (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
+- `agentOwner` in an answer is only the server's word: every list of users passes `keyring.checkOwners` before the store takes it. An account it marks `unconfirmed` stays a person, and the page saves none of its chat, until `confirmAgent` adds it. A pairing calls that only for an account that `keyring.isNew` finds. The page's own account comes only from an answer that `applyStart` took, since `ownAgents` compares with it (D-372).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
