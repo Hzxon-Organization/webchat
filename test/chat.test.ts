@@ -672,6 +672,20 @@ describe('chat server', () => {
     await alice.bootstrap();
   });
 
+  test('whoever made the current key of a direct chat gets the copy they made for the other person, and nobody gets any other (K-315)', async () => {
+    const asks = async (client: Client, chat: ConversationDTO, keyId = chat.keyId) => {
+      const { status, data } = await client.request<{ iv: string; data: string }>('GET', `/conversations/${chat.id}/key/${keyId}`);
+      return status === 200 ? data : status;
+    };
+    const { iv, data } = (await viewOf(bob, directChat.id)).myKey!;
+    assert.deepEqual(await asks(alice, directChat), { iv, data });
+    assert.deepEqual(await Promise.all([asks(bob, directChat), asks(alice, directChat, newKeyId()), asks(carol, directChat)]), [409, 409, 404]);
+    const key = await alice.newChatKey([alice, bob].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const { data: group } = await alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Study', memberIds: [bob.id], key });
+    assert.equal(await asks(alice, group), 409);
+    assert.equal((await alice.request('DELETE', `/conversations/${group.id}`)).status, 204);
+  });
+
   test('a new chat takes the id its key copies name, reserved for its creator and used once (D-111)', async () => {
     const members = [alice, bob].map((c) => ({ id: c.id, keys: keysOf(c) }));
     const group = (key: object) => alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Reserved', memberIds: [bob.id], key });

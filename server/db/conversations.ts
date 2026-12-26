@@ -95,6 +95,15 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         ),
       )) ?? { key_id: null, needs_new_key: false },
 
+    copyForOther: (conversationId: number, keyId: string, wrappedBy: number) =>
+      one(
+        sql.query<{ iv: string; data: string }>(
+          `SELECT k.iv, k.wrapped AS data FROM webchat.conversation_keys k JOIN webchat.conversations c ON c.id = k.conversation_id
+           WHERE c.id = $1 AND c.type = 'direct' AND c.key_id = $2 AND k.wrapped_by = $3 AND k.user_id <> $3`,
+          [conversationId, keyId, wrappedBy],
+        ),
+      ),
+
     keyRefusal: (conversationId: number, userId: number, keyIds: string[]) => keyRefusal(sql, conversationId, userId, keyIds),
 
     conversationsFor: (userId: number) => conversations(userId, null),

@@ -81,7 +81,7 @@ export default function runnerTests(w: World) {
       await waitFor('the second window waits', () => /Another process on this machine/.test(second.problem));
 
       await w.alice.sync();
-      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
       await w.alice.sync();
       await w.alice.send(direct, { text: 'Go to sleep', sleep: { sentAt: Date.now() } });
       for (const message of await first.client!.sync()) await first.handle(message);
@@ -169,8 +169,8 @@ export default function runnerTests(w: World) {
       const agent = await approve(w.alice, code, 'Lister');
       assert.equal(await starting, true);
       await w.alice.sync();
-      const key = () => newChatKey(w.alice, [w.alice.id, agent.id]);
-      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key() })).id;
+      const key = (type?: 'direct') => newChatKey(w.alice, [w.alice.id, agent.id], type);
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key('direct') })).id;
       const group = (await w.alice.request<{ id: number }>('POST', '/conversations/group', { title: 'Listers', memberIds: [agent.id], key: await key() })).id;
       await w.alice.sync();
       await plugin.client!.sync();
@@ -234,8 +234,8 @@ export default function runnerTests(w: World) {
       const agent = await approve(w.alice, code, 'Plain');
       assert.equal(await starting, true);
       await w.alice.sync();
-      const key = () => newChatKey(w.alice, [w.alice.id, agent.id]);
-      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key() })).id;
+      const key = (type?: 'direct') => newChatKey(w.alice, [w.alice.id, agent.id], type);
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key('direct') })).id;
       const groups: Record<string, number> = {};
       for (const { name } of harnesses) groups[name] = (await w.alice.request<{ id: number }>('POST', '/conversations/group', { title: name, memberIds: [agent.id], key: await key() })).id;
       await w.alice.sync();
@@ -405,7 +405,7 @@ export default function runnerTests(w: World) {
 
       await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', async () => {
         SANDBOX.on = false;
-        const own = await newChatKey(w.alice, [w.alice.id, agent.id]);
+        const own = await newChatKey(w.alice, [w.alice.id, agent.id], 'direct');
         const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: own })).id;
         await w.alice.sync();
         const chart = path.join(w.home, 'chart.png');
