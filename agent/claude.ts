@@ -14,6 +14,7 @@ import { APPROVE_TOOL, openApprover, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } fr
 import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
+import { readState, writeState } from './pluginFiles.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
 
@@ -484,7 +485,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   let attribution = false;
   const writeSettings = async () => {
     await fs.mkdir(path.dirname(settings), { recursive: true });
-    await fs.writeFile(settings, JSON.stringify(claudeSettings({ secrets, npmCache, env: process.env, noAttribution: attribution })));
+    await writeState(settings, JSON.stringify(claudeSettings({ secrets, npmCache, env: process.env, noAttribution: attribution })));
   };
   const approveDir = path.join(dataDir, 'laptop', 'approve');
 
@@ -816,9 +817,12 @@ export const restrictedSettings = (file: string): SettingsFile[] => [
 
 export async function sandboxProblem(projectDir: string, secrets: string[], sources: SettingsFile[]) {
   const home = os.homedir();
-  const settings = await Promise.all(
-    sources.map(async ([file, base]) => ({ base, json: (JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}')) ?? {}) as Settings })),
-  );
+  const settings: Array<{ base: string; json: Settings }> = [];
+  for (const [file, base] of sources) {
+    const json = await readState<Settings | null>(file, {}, null);
+    if (!json) return `${file} is not valid JSON, so I cannot tell what Claude Code’s sandbox keeps from my shell.`;
+    settings.push({ base, json });
+  }
   const first = <T>(pick: (s: Settings) => T | undefined) => settings.map((s) => pick(s.json)).find((value) => value !== undefined);
   if (first((s) => s.sandbox?.enabled) !== true) return 'Claude Code’s managed settings turn its sandbox off on my machine.';
   const resolve = (base: string, rule: string) => (rule === '~' || rule.startsWith('~/') ? path.join(home, rule.slice(1)) : path.resolve(base, rule));
