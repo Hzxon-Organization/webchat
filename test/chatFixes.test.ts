@@ -202,7 +202,7 @@ describe('Files on the page, in client/src/files.ts', () => {
     const sealed = await encryptFile(plain);
     const id = 'f'.repeat(22);
     globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/f' }) : sealed.data);
-    const photo = { id, key: sealed.key, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
+    const photo = { id, key: sealed.key, hash: sealed.hash, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
     assert.match(await openFile(photo), /^blob:/);
     await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
@@ -213,7 +213,7 @@ describe('Files on the page, in client/src/files.ts', () => {
     const sealed = await encryptFile(program);
     const id = 'p'.repeat(22);
     globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/p' }) : sealed.data);
-    await assert.rejects(openFile({ id, key: sealed.key, name: 'report.pdf', type: 'application/pdf', size: program.length }), RefusedFileError);
+    await assert.rejects(openFile({ id, key: sealed.key, hash: sealed.hash, name: 'report.pdf', type: 'application/pdf', size: program.length }), RefusedFileError);
   });
 });
 
@@ -322,6 +322,21 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     await sendFile(CHAT, photo, true, quote);
     assert.equal(sent[0]!.urgent, true);
     assert.deepEqual((await open(sent[0]!)).replyTo, quote);
+  });
+
+  test('a file that an earlier version uploaded but never sent goes up again, with its hash (D-354)', async () => {
+    const CHAT = 35;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'n'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) === 'https://files.test/up') return new Response(null);
+      sent.push(JSON.parse(String(init?.body)) as Sent);
+      return stored(CHAT, 1, sent[0]!);
+    };
+    await sendContent(CHAT, { text: '📷 Photo', file: { ...photo.file, id: 'f'.repeat(22), key: 'k'.repeat(43) } }, false, undefined, photo.blob);
+    const { id, hash } = (await open(sent[0]!)).file!;
+    assert.deepEqual([id, hash], ['n'.repeat(22), (await encryptFile(new Uint8Array(await photo.blob.arrayBuffer()))).hash]);
   });
 
   test("an upload that ends after sign-out writes nothing of the file back on the device (D-051)", async () => {

@@ -279,7 +279,7 @@ export default function runTests(w: World) {
       assert.deepEqual([run, text, sent!.name, sent!.type, sent!.size, sent!.width, sent!.height], [{ kind: 'note', request: 4242 }, '📷 desktop', 'image.png', 'image/png', png.length, 1, 1]);
       const { url } = await w.alice.request<{ url: string }>('GET', `/files/${sent!.id}`);
       const sealed = new Uint8Array(await (await fetch(new URL(url, w.baseUrl))).arrayBuffer());
-      assert.deepEqual(Buffer.from(await decryptFile(sent!.key, sealed)), png);
+      assert.deepEqual(Buffer.from(await decryptFile(sent!, sealed)), png);
       const stored = Buffer.concat(await Promise.all((await fs.readdir(path.join(w.home, 'files'))).map((f) => fs.readFile(path.join(w.home, 'files', f)))));
       assert.ok(!stored.includes(png.subarray(8, 24)), 'the store holds ciphertext');
       const rows = JSON.stringify([await w.instance.sql.query('SELECT * FROM webchat.files'), await w.instance.sql.query('SELECT * FROM webchat.messages WHERE id = $1', [photos[0]!.id])]);
