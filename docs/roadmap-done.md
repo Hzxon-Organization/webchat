@@ -241,6 +241,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-349: The test of an agent put to sleep waits for the line that says so. The agent falls asleep first and sends that line right after, and the test looked for it once, as soon as the agent was asleep | #854 |
 | K-351: A team's owner reads the files of a waiting skill, and what changed since the approved version, in the window where they approve it. An approval takes exactly the version in that window (D-364) | #860 |
 | K-361: A group's or a channel's key ends once someone who had it is no longer in the chat. Each page and agent decides that itself, writes nothing more under it, and the chat gets its next key as after a leave (D-369) | #866 |
+| K-385: The test of a channel listed later no longer fails at random. The test was at fault: it started a second agent from the account file before the first had finished writing it. Now it waits until the file holds the team | #871 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
