@@ -86,7 +86,8 @@ export default function runnerTests(w: World) {
       await w.alice.send(direct, { text: 'Go to sleep', sleep: { sentAt: Date.now() } });
       for (const message of await first.client!.sync()) await first.handle(message);
       await waitFor('the first window sleeps', () => /asleep/.test(first.problem));
-      const said = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
+      const said: Array<string | undefined> = [];
+      await waitFor('the first window says so', async () => (said.push(...(await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text)), said.length > 0));
       assert.deepEqual(said, ['I go to sleep now. To wake me, run webchat-agent wake in a terminal on your machine.']);
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
       assert.match((await second.status()).text, /Your agent is asleep/);
