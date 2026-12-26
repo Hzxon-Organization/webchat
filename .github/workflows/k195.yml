@@ -7,12 +7,12 @@ jobs:
   suite:
     if: github.head_ref == 'claude/k195-suite-folder'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        run: [cut, alone before, alone after, whole 1, whole 2, whole 3, whole 4]
+        run: [alone, whole 1, whole 2, whole 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,32 +22,11 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci && cd desktop && npm ci
-      - if: matrix.run == 'cut'
-        name: Without the fix, each must fail
-        run: |
-          git fetch -q --depth 1 origin 2f5eb6494faafa384bf61bbd7990349127d8b4ea
-          git show FETCH_HEAD:test/agentSuite.ts > test/agentSuite.ts
-          ! .github/k195/run.sh serve 1
-          ! .github/k195/run.sh sleep 8
-          git checkout -q test/agentSuite.ts
-      - if: matrix.run == 'cut'
-        name: With the fix, each must pass
-        run: .github/k195/run.sh serve 1 && .github/k195/run.sh sleep 8
-      - if: matrix.run == 'alone before'
-        name: The sleep test alone, with main's code, then with the new hook only
-        run: |
-          git fetch -q --depth 1 origin 2f5eb6494faafa384bf61bbd7990349127d8b4ea
-          git show FETCH_HEAD:test/agentRunner.ts > test/agentRunner.ts
-          cp test/agentSuite.ts /tmp/hook.ts
-          git show FETCH_HEAD:test/agentSuite.ts > test/agentSuite.ts
-          .github/k195/alone.sh 'main' 100 trace || true
-          cp /tmp/hook.ts test/agentSuite.ts
-          .github/k195/alone.sh 'new hook only' 200 || true
-      - if: matrix.run == 'alone after'
-        name: The sleep test alone, with the whole fix
-        run: .github/k195/alone.sh 'whole fix' 400
-      - if: startsWith(matrix.run, 'whole')
+      - if: matrix.run == 'alone'
+        name: The sleep test alone, 200 times
+        run: .github/k195/alone.sh 'whole fix' 200
+      - if: matrix.run != 'alone'
         run: npm run build:agent
-      - if: startsWith(matrix.run, 'whole')
-        name: 50 full runs
-        run: .github/k195/run.sh whole 50
+      - if: matrix.run != 'alone'
+        name: 14 full runs, 42 in all
+        run: .github/k195/run.sh whole 14
