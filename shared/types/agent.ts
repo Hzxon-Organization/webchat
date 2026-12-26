@@ -1,8 +1,8 @@
 import { type PublicKeysDTO, type UserDTO } from './account.js';
 
-export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768 } as const;
+export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536 } as const;
 
-export const MAX_AGENT_LEVEL = 2 ** 16;
+export const MAX_AGENT_LEVEL = 2 ** 17;
 
 export const runsCards = (level: number) => (level & AGENT_LEVEL.cards) !== 0;
 export const takesSetup = (level: number) => (level & AGENT_LEVEL.setup) !== 0;

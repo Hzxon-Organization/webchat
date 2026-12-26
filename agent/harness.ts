@@ -4,6 +4,7 @@ import { commandName } from '../shared/command.ts';
 import { LIMITS, type AgentQuestion, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import type { Lab } from './browser.ts';
 import { line } from './drafts.ts';
+import type { FolderCall } from './folder.ts';
 import type { Quiet } from './runner.ts';
 import type { Action } from './rulebook.ts';
 
@@ -25,6 +26,8 @@ export interface Ask extends Action {
 }
 
 export type Reply = { allow: true; answers?: string[]; setMode?: 'auto' } | { allow: false; message: string };
+
+export const strayed = (name: string, tool: string) => new Error(`I ended the turn, because ${name} used a tool this bot was not given: ${tool}.`);
 
 export function shownPath(cwd: string, file: string) {
   const relative = path.relative(cwd, path.resolve(cwd, file));
@@ -82,6 +85,8 @@ export interface Turn {
   setup: { instructions?: string; skills?: string };
   own?: boolean;
   talk?: boolean;
+  /** A bot's turn: only these tools, none of the harness's own or the owner's setup, behind the wall. */
+  bot?: { folder?: FolderCall; web?: boolean };
   model?: string;
   effort?: string;
   mode?: PermissionMode;

@@ -13,9 +13,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { acpAbout, acpHarness, acpSteps } from '../agent/acp.ts';
 import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
+import { openFolder } from '../agent/folder.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
-import { SHOT } from '../agent/permits.ts';
+import { IMAGE_TOOL, SHOT } from '../agent/permits.ts';
 import { Peer } from '../agent/rpc.ts';
+import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
@@ -140,6 +142,7 @@ async function prompt(params) {
     const reply = (await mcp('tools/call', { name: 'submit_answer' })).result;
     log({ call: 'omitted', isError: reply.isError ?? false, text: reply.content[0].text });
   }
+  for (const call of JSON.parse(env.FAKE_ACP_TOOLS ?? '[]')) log({ tool: call.name, text: (await mcp('tools/call', call)).result.content[0].text });
   if (env.FAKE_ACP_HANG) return new Promise(() => {});
   const calls = JSON.parse(env.FAKE_ACP_ANSWERS ?? '[[{"reply":"It adds."}]]')[n] ?? [];
   if (calls.length) log({ tools: (await mcp('tools/list', {})).result.tools });
@@ -218,6 +221,19 @@ const FAKE: AcpAgent = {
 
 const LISTING: AcpAgent = { ...FAKE, listing: { args: ['--settings', '{data}'], env: { FAKE_NO_UPDATE: '1' }, checked: '2026-12-23: fake-acp --settings <folder> listed its models' } };
 
+const BOT: AcpAgent = {
+  ...FAKE,
+  bot: {
+    args: ['--home', '{data}'],
+    env: { FAKE_ACP_LOG: '{data}/log.jsonl', FAKE_ACP_PIDFILE: '{data}/pid' },
+    search: 'web_search',
+    lasts: true,
+    prepare: async ({ gate, web }) => ({ files: { 'config/settings.json': JSON.stringify({ gate, web }) } }),
+    min: '0.3.0',
+    checked: '2026-12-25: fake-acp --home <folder> read its settings there',
+  },
+};
+
 const ANTIGRAVITY = ACP_AGENTS.find((a) => a.id === 'antigravity')!;
 
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
@@ -228,7 +244,7 @@ function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^\d+(\.\d+)*$/.test(agent.min)) return 'its minimum version is no version';
   if (!/^\d{4}-\d\d-\d\d: \S/.test(agent.checked)) return 'it has no dated check';
   if (agent.listing && !/^\d{4}-\d\d-\d\d: \S/.test(agent.listing.checked)) return 'its listing has no dated check';
-  if (agent.bot !== undefined && !/^\d{4}-\d\d-\d\d: \S/.test(agent.bot)) return 'its bots have no dated check';
+  if (agent.bot && !/^\d{4}-\d\d-\d\d: \S/.test(agent.bot.checked)) return 'its bots have no dated check';
   const { isolation } = agent;
   if (!isolation) return HARNESS_WARNING[agent.name] ? undefined : 'it has no isolation and no warning for the owner';
   if (!isolation.args?.length && !Object.keys(isolation.env ?? {}).length) return 'it has no flag or variable that skips the owner\'s settings and MCP servers';
@@ -337,7 +353,7 @@ describe('the ACP adapter', () => {
       socket.write(`${JSON.stringify({ token: 'wrong', id: 1, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, error: 'No.' });
       socket.write(`${JSON.stringify({ token: listener.env[1].value, id: 2, op: 'schema' })}\n`);
-      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 2, schema: { type: 'object' } });
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 2, schema: { type: 'object' }, tools: [IMAGE_TOOL] });
       socket.destroy();
     } finally {
       await listener.close();
@@ -351,7 +367,7 @@ describe('the ACP adapter', () => {
       const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
       socket.write(`x\nnull\n${JSON.stringify({ token: listener.env[1].value, id: 1, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { error: 'No.' });
-      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: { type: 'object' } });
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: { type: 'object' }, tools: [IMAGE_TOOL] });
       socket.destroy();
     } finally {
       await listener.close();
@@ -940,6 +956,59 @@ describe('the ACP adapter', () => {
     assert.ok(agy.isolation?.args.includes('--sandbox'));
   });
 
+  test('two bots at once start apart, each with settings, a working folder and a folder to read of its own, and their home serves the next bot (R-133)', async () => {
+    process.env.FAKE_ACP_TOOLS = JSON.stringify([{ name: 'read_file', arguments: { path: 'notes.md' } }, { name: 'read_file', arguments: { path: '../secret.md' } }]);
+    await fs.writeFile(path.join(root, 'secret.md'), 'KIWI');
+    const folders = await Promise.all(['MANGO', 'PLUM'].map(async (word) => {
+      const dir = await fs.mkdtemp(path.join(root, 'notes-'));
+      await fs.writeFile(path.join(dir, 'notes.md'), word);
+      return openFolder(dir, []);
+    }));
+    const harness = adapter({}, BOT);
+    const run = (session: string, bot: Turn['bot']) => harness.turn(turn({ session, bot }));
+    await Promise.all(folders.map((folder, i) => run(`b${i}`, { folder })));
+    await Promise.all(['b0', 'b1'].map((session) => harness.end!(session)));
+    delete process.env.FAKE_ACP_TOOLS;
+    await run('b2', {});
+    const read: string[][] = [];
+    for (const name of ['fake-bot', 'fake-bot-2']) {
+      const home = path.join(data, name);
+      const lines = await logLines<Record<string, any>>(path.join(home, 'log.jsonl'));
+      const all = (key: string) => lines.filter((entry) => key in entry);
+      assert.deepEqual(all('start')[0]!.start.argv, ['--acp', '--home', home]);
+      assert.equal(all('start')[0]!.start.env.WEBCHAT_SESSION, undefined, 'ending the session must not end what the home keeps running');
+      assert.equal(all('in').find((entry) => entry.in === 'session/new')!.params.cwd, path.join(home, 'work'));
+      assert.deepEqual(all('tools')[0]!.tools.map((tool: { name: string }) => tool.name), ['submit_answer', 'list_files', 'read_file']);
+      assert.match(JSON.parse(await fs.readFile(path.join(home, 'config', 'settings.json'), 'utf8')).gate, / 'gate'$/);
+      read.push(all('tool').map((entry) => entry.text));
+      if (name === 'fake-bot') assert.deepEqual(all('tools').at(-1)!.tools.map((tool: { name: string }) => tool.name), ['submit_answer'], 'the third bot took the free home, and has no tool');
+    }
+    assert.deepEqual(read.map((texts) => texts[0]).sort(), ['MANGO', 'PLUM']);
+    assert.deepEqual(read.map((texts) => texts[1]), [OUTSIDE, OUTSIDE], 'and no file above it');
+    assert.equal(existsSync(path.join(data, 'acp-fake.json')), false, 'no session of a bot is kept');
+  });
+
+  test("a bot's turn ends once a tool it was not given has run, and each request for one is refused (R-133)", async () => {
+    const call = (status: string, more: object) => JSON.stringify([{ sessionUpdate: 'tool_call', toolCallId: 't', status: 'in_progress', ...more }, { sessionUpdate: 'tool_call_update', toolCallId: 't', status }]);
+    const harness = adapter({}, BOT);
+    const run = (bot: Turn['bot'] = {}) => harness.turn(turn({ bot })).finally(() => harness.end!());
+    const shell = { kind: 'execute', title: 'touch /tmp/x' };
+    process.env.FAKE_ACP_CALLS = call('completed', shell);
+    await assert.rejects(run(), /I ended the turn, because Fake used a tool this bot was not given: touch \/tmp\/x\./);
+    process.env.FAKE_ACP_CALLS = call('failed', shell);
+    assert.deepEqual(await run(), { reply: 'It adds.' }, 'a refused one ends nothing');
+    process.env.FAKE_ACP_CALLS = call('completed', { kind: 'fetch', title: 'web_search: sums' });
+    await assert.rejects(run(), /web_search/);
+    assert.deepEqual(await run({ web: true }), { reply: 'It adds.' });
+    delete process.env.FAKE_ACP_CALLS;
+    process.env.FAKE_ACP_ASK = JSON.stringify([shell, { title: 'mcp_webchat_submit_answer' }, { title: 'mcp_webchat_read_file' }].map((toolCall) => ({ toolCall })));
+    await run({ folder: openFolder(work, []) });
+    await run();
+    const answers = (await logLines<Record<string, any>>(path.join(data, 'fake-bot', 'log.jsonl'))).filter((entry) => 'permission' in entry).map((entry) => entry.answer.outcome.optionId);
+    assert.deepEqual(answers, ['ro', 'ao', 'ao', 'ro', 'ao', 'ro'], 'the folder tools only with a folder');
+    await assert.rejects(adapter({}, { ...BOT, bot: { ...BOT.bot!, min: '9.0.0' } }).turn(turn({ bot: {} })), /older than 9\.0\.0/);
+  });
+
   test('refusal and found say what this laptop has', async () => {
     assert.equal(await acpHarness({ agent: FAKE, program: '', self: SELF, dataDir: data }).refusal(), 'I cannot find Fake on this machine.');
     const harness = adapter();
@@ -975,7 +1044,7 @@ describe('the ACP adapter', () => {
       [{ min: 'latest' }, /minimum version/],
       [{ checked: '' }, /dated check/],
       [{ listing: { args: [], env: {}, checked: 'checked' } }, /listing has no dated check/],
-      [{ bot: 'checked' }, /bots have no dated check/],
+      [{ bot: { ...BOT.bot!, checked: 'checked' } }, /bots have no dated check/],
     ];
     for (const [change, why] of bad) assert.match(entryProblem({ ...FAKE, ...change })!, why);
     assert.match(entryProblem(FAKE, [FAKE])!, /taken/);
@@ -1012,7 +1081,7 @@ describe('the ACP adapter', () => {
       const token = listener.env[1].value;
       const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
       socket.write(`${JSON.stringify({ token, id: 1, op: 'schema' })}\n`);
-      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: REPLY });
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: REPLY, tools: [IMAGE_TOOL] });
       socket.write(`${JSON.stringify({ token, id: 9, op: 'image', arguments: { path: 'a.png' } })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 9, text: SHOT.ended }, 'no turn runs');
       const pending = listener.ask(REPLY, () => true);

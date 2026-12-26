@@ -10,10 +10,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { http } from './api.ts';
-import { onPath } from './claude.ts';
 import { isCredential } from './harness.ts';
 import { layoutFor } from './lockroom.ts';
-import { onRunPort, real } from './rulebook.ts';
+import { onRunPort } from './rulebook.ts';
+import { fileRules, nodeFiles, subpaths } from './wall.ts';
 
 const BIN = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js');
 
@@ -73,7 +73,6 @@ function proxy(ports: number[]) {
 }
 
 export function devProfile({ ports, writable, readable, secrets }: { ports: number[]; writable: string[]; readable: string[]; secrets: string[] }) {
-  const paths = (dirs: string[]) => dirs.map((dir) => `(subpath ${JSON.stringify(real(dir))})`).join(' ');
   return [
     '(version 1)',
     '(allow default)',
@@ -81,13 +80,9 @@ export function devProfile({ ports, writable, readable, secrets }: { ports: numb
     ...ports.map((port) => `(allow network-bind network-inbound (local ip "localhost:${port}"))`),
     ...ports.map((port) => `(allow network-outbound (remote ip "localhost:${port}"))`),
     // One rule a folder: the filter takes one path.
-    ...writable.map((dir) => `(allow network* (local unix-socket ${paths([dir])}) (remote unix-socket ${paths([dir])}))`),
-    '(deny file-write*)',
-    `(allow file-write* ${paths(writable)} (literal "/dev/null") (literal "/dev/tty"))`,
-    // File contents only: a path's lookup and a stat still work, which Node needs to resolve one.
-    `(deny file-read-data ${paths(['/Users', '/Volumes', '/private/tmp', '/private/var/folders', os.homedir()])})`,
-    `(allow file-read-data ${paths(readable)})`,
-    ...(secrets.length ? [`(deny file-read* ${paths(secrets)})`] : []),
+    ...writable.map((dir) => `(allow network* (local unix-socket ${subpaths([dir])}) (remote unix-socket ${subpaths([dir])}))`),
+    ...fileRules(readable, writable),
+    ...(secrets.length ? [`(deny file-read* ${subpaths(secrets)})`] : []),
     '(deny mach-lookup)',
     '(deny signal)',
     '(allow signal (target same-sandbox))',
@@ -146,8 +141,7 @@ export class Lab {
     this.stop();
     const [port, port2] = this.ports as [number, number];
     const env = { ...Object.fromEntries(Object.entries(process.env).filter((entry) => !isCredential(entry))), PORT: String(port), PORT_2: String(port2), TMPDIR: this.tmp, npm_config_cache: path.join(this.tmp, 'npm'), npm_config_userconfig: '/dev/null', BROWSER: 'none' };
-    const node = await onPath('node');
-    const readable = [cwd, this.tmp, ...(node ? [path.dirname(path.dirname(await fs.realpath(node)))] : [])];
+    const readable = [cwd, this.tmp, ...(await nodeFiles())];
     const profile = devProfile({ ports: this.ports, writable: [cwd, this.tmp], readable, secrets: this.secrets });
     const child = (this.dev = spawn('/usr/bin/sandbox-exec', ['-p', profile, '/bin/sh', '-c', command], { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }));
     running.add(this);

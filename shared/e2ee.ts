@@ -895,7 +895,7 @@ function readBot(raw: unknown): BotDTO | undefined {
   if (!card || !voice || words === undefined) return;
   const harness = short(record.harness, LIMITS.harnessFieldLength);
   const { model, effort } = readControls(record);
-  const on = (['bots', 'asleep'] as const).filter((flag) => record[flag] === true);
+  const on = (['bots', 'asleep', 'web'] as const).filter((flag) => record[flag] === true);
   return {
     ...card,
     tone: voice,
@@ -905,6 +905,7 @@ function readBot(raw: unknown): BotDTO | undefined {
     ...(model && { model }),
     ...(effort && { effort }),
     ...(isId(record.board) && { board: record.board }),
+    ...(typeof record.folder === 'string' && (isRepoName(record.folder) || WORKSPACE_ID.test(record.folder)) && { folder: record.folder }),
     ...Object.fromEntries(on.map((flag) => [flag, true as const])),
   };
 }

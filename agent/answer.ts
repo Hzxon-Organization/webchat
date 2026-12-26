@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { FOLDER_TOOLS } from './folder.ts';
 import type { Turn } from './harness.ts';
 import { IMAGE_TOOL, sendImage } from './permits.ts';
 import { mcpInit, Peer, RpcError } from './rpc.ts';
@@ -82,10 +83,13 @@ process.on('exit', () => {
   dirs.clear();
 });
 
-export async function listenForAnswers(initial: Schema = { type: 'object' }) {
+/** How the folder of an answer socket starts, in the temporary folder. */
+export const SOCKET_FOLDER = 'webchat-answer-';
+
+export async function listenForAnswers(initial: Schema = { type: 'object' }, bot?: Turn['bot']) {
   const id = randomBytes(8).toString('hex');
   const token = randomBytes(16).toString('hex');
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-answer-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), SOCKET_FOLDER));
   dirs.add(dir);
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\webchat-answer-${id}` : path.join(dir, 's');
   const connections = new Set<net.Socket>();
@@ -94,6 +98,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
   // An agent lists the tool when its session opens, before any turn: MCP requires an object schema, and Hermes drops a server that serves `{}`.
   let schema: Schema = initial;
   let served: string | undefined;
+  const tools = !bot ? [IMAGE_TOOL] : bot.folder ? FOLDER_TOOLS : [];
 
   const server = net.createServer((socket) => {
     connections.add(socket.on('close', () => connections.delete(socket)).on('error', () => undefined));
@@ -109,9 +114,13 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
       if (call.token !== token) return reply({ error: 'No.' });
       if (call.op === 'schema') {
         served = JSON.stringify(schema);
-        return reply({ schema });
+        return reply({ schema, tools });
       }
       if (call.op === 'image') return void sendImage(turn?.shot, call.arguments).then((text) => reply({ text }));
+      if (call.op === 'folder') {
+        const { name, given } = Object(call.arguments) as { name?: unknown; given?: unknown };
+        return void (bot?.folder?.(name, given) ?? Promise.resolve('You have no such tool.')).then((text) => reply({ text }));
+      }
       if (!turn) return reply({ error: 'No question is waiting for an answer.' });
       const value = withoutNulls(call.arguments);
       const problem = fits(turn.schema, value);
@@ -143,6 +152,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
   }
 
   return {
+    tools,
     env: [
       { name: 'WEBCHAT_ANSWER_SOCKET', value: address },
       { name: 'WEBCHAT_ANSWER_TOKEN', value: token },
@@ -175,7 +185,7 @@ export function runAnswerServer() {
   const socket = net.connect(process.env.WEBCHAT_ANSWER_SOCKET ?? '');
   const token = process.env.WEBCHAT_ANSWER_TOKEN;
   let next = 1;
-  type Reply = { schema?: object; ok?: true; error?: string; text?: string };
+  type Reply = { schema?: object; tools?: object[]; ok?: true; error?: string; text?: string };
   const waiting = new Map<number, (message: Reply) => void>();
   const quit = () => process.exit(0);
   socket.on('error', quit).on('close', quit);
@@ -211,10 +221,13 @@ export function runAnswerServer() {
           return mcpInit(params, true);
         case 'ping':
           return {};
-        case 'tools/list':
-          return { tools: [{ name: 'submit_answer', description: DESCRIPTION, inputSchema: (await call('schema')).schema }, IMAGE_TOOL] };
+        case 'tools/list': {
+          const { schema, tools } = await call('schema');
+          return { tools: [{ name: 'submit_answer', description: DESCRIPTION, inputSchema: schema }, ...tools!] };
+        }
         case 'tools/call': {
           if (params.name === IMAGE_TOOL.name) return { content: [{ type: 'text', text: (await call('image', params.arguments)).text }] };
+          if (FOLDER_TOOLS.some((tool) => tool.name === params.name)) return { content: [{ type: 'text', text: (await call('folder', { name: params.name, given: params.arguments })).text }] };
           if (params.name !== 'submit_answer') throw new RpcError(-32602, `Unknown tool ${params.name}.`);
           const { error } = await call('answer', params.arguments);
           return { content: [{ type: 'text', text: error ?? 'Received. Write nothing more.' }], ...(error && { isError: true }) };

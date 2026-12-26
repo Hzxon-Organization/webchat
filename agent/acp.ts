@@ -8,12 +8,14 @@ import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
 import { HARNESS_WARNING, LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
-import { listenForAnswers, noForm, replyOf } from './answer.ts';
+import { listenForAnswers, noForm, replyOf, SOCKET_FOLDER } from './answer.ts';
 import { strings } from './drafts.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { writeState } from './pluginFiles.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
+import { named, selfFiles, walled } from './wall.ts';
 
 const exec = promisify(execFile);
 
@@ -27,6 +29,8 @@ export const TIMING = {
 };
 
 const running = new Set<ChildProcess>();
+/** The settings folders that a running bot holds. */
+const homes = new Set<string>();
 process.on('exit', () => running.forEach((child) => child.kill()));
 
 const stopped = (signal: AbortSignal) =>
@@ -199,6 +203,8 @@ export function acpSteps(update: Update, cwd: string, open: Map<string, SessionE
   return title && (held || STEPS[update.kind ?? 'other'] === 'edit') ? [cutStep({ kind: 'edit', title, at })] : [];
 }
 
+const quoted = (words: string[]) => words.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ');
+
 const WORDS: Partial<Record<Action['kind'], string>> = { read: 'Reading', edit: 'Editing', delete: 'Deleting', move: 'Moving', search: 'Searching', fetch: 'Reading the web', execute: 'Running a command' };
 
 const readJson = (file: string): unknown => {
@@ -230,10 +236,11 @@ interface Live {
   cwd: string;
   also: string;
   own: boolean;
+  bot?: Turn['bot'];
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void; over: () => void; ended: Promise<void> };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; calls: Map<string, Update>; fail?: (error: Error) => void; over: () => void; ended: Promise<void> };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
@@ -325,12 +332,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       const action = actionOf(call, turn.cwd);
       const name = toolName(action.tool);
       // A server of the owner's own can have a `send_image` too, and an agent may name a tool without its server.
-      const ours = (name === 'submit_answer' || (name === 'send_image' && action.tool !== name)) && (action.kind === 'other' || action.kind === 'think');
-      const verdict: Verdict = ours
-        ? { allow: true }
-        : turn.own
-          ? { allow: false, ask: true, why: 'I could not ask my owner about it in this run.' }
-          : judge(action, { folders: [turn.cwd, ...turn.also], secrets: secretDirs(dataDir), tools: [] });
+      const ours = (name === 'submit_answer' || (action.tool !== name && live.listener.tools.some((tool) => tool.name === name))) && (action.kind === 'other' || action.kind === 'think');
+      const decide = (): Verdict => {
+        if (ours) return { allow: true };
+        if (live.bot) return { allow: false, why: 'This bot was not given that tool.' };
+        if (turn.own) return { allow: false, ask: true, why: 'I could not ask my owner about it in this run.' };
+        return judge(action, { folders: [turn.cwd, ...turn.also], secrets: secretDirs(dataDir), tools: [] });
+      };
+      const verdict = decide();
       let allow = verdict.allow;
       if (!verdict.allow) {
         let askedOwner = false;
@@ -392,6 +401,13 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       turn?.about?.(more);
     }
     if (!turn || turn.done) return;
+    if (live.bot && update.toolCallId) {
+      const call = { ...turn.calls.get(update.toolCallId), ...update };
+      turn.calls.set(update.toolCallId, call);
+      const { tool, kind } = actionOf(call as ToolCall, turn.cwd);
+      const given = kind === 'other' || kind === 'think' || tool === 'call_mcp_tool' || (live.bot.web && tool?.startsWith(agent.bot!.search));
+      if (call.status === 'completed' && !given) turn.fail?.(strayed(name, String(call.title ?? tool ?? kind)));
+    }
     if (turn.events) {
       for (const step of acpSteps(update, turn.cwd, turn.open, agent.asks)) turn.events(step);
       tell(turn);
@@ -423,9 +439,44 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
   }
 
+  /** Starts the agent for a bot: with settings written anew in a folder of its own, behind the wall. */
+  async function startBot({ web }: NonNullable<Turn['bot']>) {
+    const bot = agent.bot!;
+    const old = olderThan(name, await versionOf(), bot.min);
+    if (old) throw new Error(old);
+    const base = path.join(dataDir, `${agent.id}-bot${web ? '-web' : ''}`);
+    let [home, n] = [base, 1];
+    while (homes.has(home)) home = `${base}-${++n}`;
+    homes.add(home);
+    const fill = (text: string) => text.replaceAll('{data}', home);
+    // In the desktop app this program is the app's Electron, which only that variable runs as Node (D-224).
+    const gate = `${process.versions.electron ? 'ELECTRON_RUN_AS_NODE=1 ' : ''}${quoted([...self, 'gate', ...(web ? ['web'] : [])])}`;
+    // A program that lasts keeps the wall of the home's first bot, so every bot of a home works in one folder.
+    const [tmp, work] = [path.join(home, 'tmp'), path.join(home, 'work')];
+    try {
+      if (!bot.lasts) await fs.rm(home, { recursive: true, force: true });
+      for (const dir of [home, tmp, work]) await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+      const { files, program: own = program, reads = [] } = await bot.prepare({ program, gate, web });
+      for (const [name, text] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(home, name)), { recursive: true });
+        await writeState(path.join(home, name), text);
+      }
+      const [command, args] = await walled(own, [...agent.args, ...bot.args.map(fill)], {
+        reads: [...selfFiles(), ...reads],
+        writes: [home],
+        sockets: named(os.tmpdir(), `${SOCKET_FOLDER}[^/]+`),
+      });
+      const env = Object.fromEntries(Object.entries(bot.env).map(([key, value]) => [key, fill(value)]));
+      return { work, child: spawn(command, args, { cwd: work, env: { ...environment(), ...env, TMPDIR: tmp }, stdio: ['pipe', 'pipe', 'pipe'] }).on('close', () => homes.delete(home)) };
+    } catch (error) {
+      homes.delete(home);
+      throw error;
+    }
+  }
+
   async function open(t: Turn, signal: AbortSignal): Promise<Live> {
     if (signal.aborted) throw stopped(signal);
-    const listener = await listenForAnswers(t.schema);
+    const listener = await listenForAnswers(t.schema, t.bot);
     if (signal.aborted) {
       await listener.close();
       throw stopped(signal);
@@ -437,13 +488,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       const folders = (t.also ?? []).flatMap((dir) => [agent.addDir!, dir]);
       return spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: { ...environment(t.own), WEBCHAT_SESSION: t.session }, stdio: ['pipe', 'pipe', 'pipe'] });
     };
-    let child: ReturnType<typeof startChild>;
+    let started: { child: ReturnType<typeof startChild>; work: string };
     try {
-      child = startChild();
+      started = t.bot ? await startBot(t.bot) : { child: startChild(), work: t.cwd };
     } catch (error) {
       await listener.close().catch(() => undefined);
       throw error;
     }
+    const { child, work } = started;
     running.add(child);
     let stderr = '';
     child.stderr.on('data', (data: Buffer) => (stderr = (stderr + data).slice(-2000))).on('error', () => undefined);
@@ -467,7 +519,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       peer.fail(new Error(why));
       void close(live);
     });
-    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, also: JSON.stringify(t.also ?? []), own: !!t.own, about: {} };
+    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, also: JSON.stringify(t.also ?? []), own: !!t.own, bot: t.bot, about: {} };
     child.stdout.on('data', () => live.touch?.());
     let startTimer: NodeJS.Timeout | undefined;
     const start = new Promise<never>((_, reject) => {
@@ -479,7 +531,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     aborted.catch(() => undefined);
     try {
       if (signal.aborted) throw stopped(signal);
-      await Promise.race([setup(live, t), gone, start, aborted]);
+      await Promise.race([setup(live, t, work), gone, start, aborted]);
     } catch (error) {
       await close(live);
       throw error;
@@ -542,12 +594,12 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     await listing;
   }
 
-  async function setup(live: Live, { session, resume }: Turn) {
+  async function setup(live: Live, { session, resume, bot }: Turn, cwd: string) {
     const init = await initialize(live.peer, live.own && !!agent.asks);
     const mcpServers = [{ name: 'webchat', command: self[0], args: [...self.slice(1), 'answer'], env: live.listener.env }];
     const stored = sessions()[session];
     let method = 'session/new';
-    let params: object = { cwd: live.cwd, mcpServers };
+    let params: object = { cwd, mcpServers };
     const can = init.agentCapabilities;
     const resumes = !!(can?.sessionCapabilities?.resume || can?.loadSession);
     let goesOn = resume === 'maybe' ? !!stored && resumes : resume;
@@ -555,7 +607,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       if (!stored) throw new Error('I no longer have that session.');
       if (!resumes) throw new Error(`${name} cannot resume a session.`);
       method = can.sessionCapabilities?.resume ? 'session/resume' : 'session/load';
-      params = { sessionId: stored, cwd: live.cwd, mcpServers };
+      params = { sessionId: stored, cwd, mcpServers };
     }
     const open = async (): Promise<{ sessionId?: string; configOptions?: ConfigOption[] } | undefined> => {
       try {
@@ -571,7 +623,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     };
     const result = await open().catch((error: unknown) => {
       if (resume !== 'maybe' || !goesOn || !(error instanceof RpcError)) throw error;
-      [goesOn, method, params] = [false, 'session/new', { cwd: live.cwd, mcpServers }];
+      [goesOn, method, params] = [false, 'session/new', { cwd, mcpServers }];
       return open();
     });
     live.acp = goesOn ? (result?.sessionId ?? stored) : (result?.sessionId ?? '');
@@ -580,14 +632,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     live.options = options;
     see(options, !goesOn);
     live.about = { ...live.about, ...configAbout(options) };
-    if (!goesOn) {
+    if (!goesOn && !bot) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
     }
   }
 
   async function configure(live: Live, t: Turn) {
-    if (!t.own) return;
+    if (!t.own && !t.bot) return;
     if (t.signal.aborted) throw stopped(t.signal);
     const wanted: [string, string | undefined][] = [['model', t.model], ['thought_level', t.effort], ['mode', t.mode && modeValue(t.mode)]];
     let timer: NodeJS.Timeout | undefined;
@@ -742,7 +794,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         holdLive(live, true);
         let over!: () => void;
         const ended = new Promise<void>((resolve) => (over = resolve));
-        const turn = (live.turn = { over, ended, progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map() });
+        const turn = (live.turn = { over, ended, progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map(), calls: new Map() });
         try {
           await configure(live, t);
           t.about?.(live.about);

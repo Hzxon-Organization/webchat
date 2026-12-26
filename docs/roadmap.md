@@ -8,6 +8,19 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Ready
 
+### R-134: Pick what a bot can use on its page
+
+Status: Ready.
+
+Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
+still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
+
+Scope: one short page to make a bot and to change it, with "Can use": a folder, picked from the
+connected ones, and web search. It shows them only for an agent with `AGENT_LEVEL.botTools`, since an
+older one drops the pick without a word, and says why a computer that is no Mac offers none.
+
+Done when an owner gives a bot a folder on the page, and the bot answers from a file in it.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
@@ -116,6 +129,17 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 (D-193), without a run or a question waiting for it. Today `askClone` needs one.
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
+
+### R-135: Give bots tools on Linux and Windows
+
+Status: Idea.
+
+Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
+to put around the harness's program (D-290).
+
+Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out. On Windows
+Antigravity runs no bot at all until somebody checks there that its hook refuses a tool.
 
 ## Known issues
 
