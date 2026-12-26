@@ -650,8 +650,8 @@ with an empty fingerprint, and the page checks in again at once, up to 10 rounds
 `GET /api/bootstrap` reads the fingerprint first, so the next check-in shows a change during the load.
 Two chats can commit out of the order of their ids, so an answer repeats the last 15 seconds before
 the cursor. New and repeated messages take turns, each nearest to the cursor first. A late one stands
-just below it, in a half of the answer, 250 messages or 1 MiB, that new ones cannot take. The new ones
-are read chat by chat: one `ORDER BY id LIMIT` reads every chat for a person whose chats are quiet.
+just below it, among the first of its half, so new ones cannot crowd it out. The new ones are read
+chat by chat: one `ORDER BY id LIMIT` reads every chat for a person whose chats are quiet.
 Cost: catching up after a long sleep takes several full check-ins in a row.
 
 ### D-049: Only messages new to the user alert
