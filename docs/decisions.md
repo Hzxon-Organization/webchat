@@ -4745,6 +4745,22 @@ click. A restored database can cost each chat one more key.
 Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
 someone whose add failed; or keeping the record after a sign-out, with a group's members in it.
 
+### D-376: The card of a Hermes or Antigravity call shows what the call sends
+
+Status: Accepted 2026-12-26 in #874, for K-375. It adds to D-120, D-135 and D-283.
+
+When an ACP agent asks for its owner's permission, the card shows the command, with the machine when
+Hermes names one, or the call's title and its whole input. It does the latter also for a command
+with a field that can change how it runs, such as its folder. An MCP tool shows its server, its name
+and its arguments, as Codex's card does. A line break inside a value is indented on both, so it
+never looks like the next field. An edit shows each file's full path and not the new text, as for
+Claude Code and Codex. "Allow for this run" covers exactly that text. When the agent sends no input,
+or not all of it, as Hermes does for a scheduled job, the card says so. That card, and one whose
+input Hermes shortened or masked, allows one call and no later one (`Ask.once`). A call too long for
+the card gets a no, as any action does. Why: the owner decides on what the card shows. Cost: a tool
+call with more than about 1,500 characters of input gets a no, and its owner sees no card for it.
+Instead of: an input cut to fit, or the new text of an edit, which is often too long.
+
 ### D-378: An agent repeats its list of folder projects every 40 messages
 
 Status: Accepted 2026-12-26 in #867. Fixes K-359. It adds to D-185, D-267 and D-368.

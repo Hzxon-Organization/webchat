@@ -11,7 +11,7 @@ import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers, noForm, replyOf, SOCKET_FOLDER } from './answer.ts';
 import { strings } from './drafts.ts';
 import { writeState } from './pluginFiles.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
@@ -51,8 +51,16 @@ interface ToolCall {
   rawInput?: Record<string, unknown>;
 }
 
+const recordOf = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined);
+
+// Antigravity dispatches lazy MCP tools via `call_mcp_tool` with kind `execute` and ServerName/ToolName in rawInput.
+function lazyOf({ name, rawInput }: ToolCall) {
+  const { ServerName: server, ToolName: tool, Arguments: input } = recordOf(rawInput) ?? {};
+  return name === 'call_mcp_tool' && typeof server === 'string' && typeof tool === 'string' ? { server, tool, input } : undefined;
+}
+
 function actionOf(call: ToolCall, cwd: string): Action {
-  const input = call.rawInput && typeof call.rawInput === 'object' && !Array.isArray(call.rawInput) ? call.rawInput : {};
+  const input = recordOf(call.rawInput) ?? {};
   const locations = Array.isArray(call.locations) ? call.locations : [];
   const content = Array.isArray(call.content) ? call.content : [];
   const named = [input.path, input.file_path, input.filePath, ...(Array.isArray(input.paths) ? input.paths : [])];
@@ -62,13 +70,40 @@ function actionOf(call: ToolCall, cwd: string): Action {
     ...named,
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);
   const fromShell = typeof input.command === 'string' ? shellPaths(input.command, cwd) : [];
-  // Antigravity dispatches lazy MCP tools via `call_mcp_tool` with kind `execute` and ServerName/ToolName in rawInput.
-  const mcp = call.name === 'call_mcp_tool' && typeof input.ServerName === 'string' && typeof input.ToolName === 'string' ? `mcp__${input.ServerName}__${input.ToolName}` : undefined;
+  const lazy = lazyOf(call);
   return {
-    tool: mcp ?? (typeof call.name === 'string' ? call.name : typeof call.title === 'string' ? call.title : undefined),
-    kind: mcp ? 'other' : (call.kind ?? 'other'),
+    tool: lazy ? `mcp__${lazy.server}__${lazy.tool}` : (typeof call.name === 'string' ? call.name : typeof call.title === 'string' ? call.title : undefined),
+    kind: lazy ? 'other' : (call.kind ?? 'other'),
     paths: [...raw.map((p) => path.resolve(cwd, p)), ...fromShell],
   };
+}
+
+const UNSENT = 'WebChat cannot show what this call sends. An allow holds for this call alone.';
+// Hermes 1.0.6 masks secrets and shortens a tool's input itself, in the text it sends as the command.
+const PARTIAL = /\*\*\*|\[REDACTED|(?:\.\.\. \[arguments truncated\]|… \(\d+ chars\))$/;
+// What Hermes sends as the command for a job, a plugin's rule, a protected file, the desktop or a spend limit. It leaves out some or all of the input.
+// Only its description names a machine, as `[machine: …]`. A command that starts like that only looks like it.
+const WORDED = /^(?:<|\W*machine\s*:|computer_use: |MCP tool '.*' on server )/i;
+// Fields that change nothing of what a command does. Antigravity 1.6.1 also sends `BypassSandbox`, and older ones `Cwd`, which do.
+const USUAL = ['command', 'CommandLine', 'description', 'toolSummary', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds'];
+
+function cardOf(call: ToolCall, { tool = '', kind, paths }: Action): Pick<Ask, 'detail' | 'once'> {
+  const input = recordOf(call.rawInput);
+  // Hermes names a command `command`, and Antigravity `CommandLine`.
+  const [command, second] = kind === 'execute' ? [input?.command, input?.CommandLine].filter((c): c is string => typeof c === 'string' && !!c) : [];
+  if (command && !second && Object.keys(input!).every((key) => USUAL.includes(key))) {
+    const about = typeof input!.description === 'string' ? input!.description : '';
+    if (WORDED.test(command)) return { detail: [command, about, UNSENT].filter(Boolean).join('\n'), once: true };
+    // Hermes names another machine only here.
+    const machine = /^\[machine: .*?\]/.exec(about)?.[0];
+    return { detail: [machine, command].filter(Boolean).join('\n'), ...(PARTIAL.test(command) && { once: true }) };
+  }
+  const lazy = lazyOf(call);
+  const title = lazy ? `MCP server ${lazy.server}: ${lazy.tool}` : typeof call.title === 'string' && call.title ? call.title : tool;
+  const files = ['edit', 'delete', 'move'].includes(kind) ? [...new Set(paths)] : [];
+  const given = lazy ? recordOf(lazy.input) : input;
+  const sent = kind === 'edit' && files.length ? '' : given && inputLines(given);
+  return { detail: [title, ...files.filter((file) => !title.endsWith(` ${file}`)), sent ?? UNSENT].filter(Boolean).join('\n'), ...(sent === undefined && { once: true }) };
 }
 
 type Choice = { title: string };
@@ -346,10 +381,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         let denyMessage = '';
         if (verdict.ask && turn.ask) {
           askedOwner = true;
-          const cmd = call.rawInput && typeof call.rawInput === 'object' && typeof call.rawInput.command === 'string' && call.rawInput.command ? call.rawInput.command : undefined;
-          const title = typeof call.title === 'string' && call.title ? call.title : undefined;
-          const detail = cmd ?? title ?? action.paths.join('\n');
-          const reply = await Promise.race([turn.ask({ ...action, detail }).catch(turn.fail!), turn.ended]);
+          const reply = await Promise.race([turn.ask({ ...action, ...cardOf(call, action) }).catch(turn.fail!), turn.ended]);
           if (!reply) return cancelled;
           allow = reply.allow;
           if (!reply.allow) denyMessage = reply.message;

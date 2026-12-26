@@ -170,6 +170,22 @@ describe('questions to the owner', () => {
     assert.equal(questions().length, 8, 'a session nobody holds loses them');
   });
 
+  test('an action the card cannot show whole asks each time, also after an allow for this run (K-375)', async () => {
+    const t = turn();
+    const unseen: Ask = { ...shell('send'), once: true };
+    for (let n = 1; n <= 2; n++) {
+      const asked = t.ask(unseen);
+      await answer(await open(asked), 'run');
+      assert.deepEqual(await asked, { allow: true });
+      assert.equal(questions().length, n);
+    }
+    assert.deepEqual(settled(), ['allowed', 'allowed']);
+    const whole = t.ask(shell('send'));
+    await answer(await open(whole), 'run');
+    void t.ask(unseen);
+    assert.equal(questions().length, 4, 'nor does an allow for the same words cover it');
+  });
+
   test('a question of the agent carries its choices, and an allow counts only with an answer to each, never as a grant (D-268)', async () => {
     const choices = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
     const drink: Ask = { tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: choices }, { header: 'With', question: 'With what?', options: choices, multi: true }] };
