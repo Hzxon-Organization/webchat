@@ -2313,16 +2313,17 @@ on the device starts with nobody verified. Another device of the same user has i
 
 ### D-161: Codex runs the owner's own setup and lists its models
 
-Status: Accepted 2026-11-22 in #307.
+Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own.
 
 Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
-own-setup turn runs a bare `codex app-server` in the connected folder, so the owner's config,
-hooks, MCP servers and environment load. Its `thread/start` names only the folder and the model
-picked; the owner's config sets the sandbox and when Codex asks. Plan first sets the `read-only`
-sandbox; Asks before it acts and Accepts edits leave it to their config. The models are what
-Codex's own `model/list` shows, minus hidden ones, read once each time the agent looks for
-harnesses, so a new release's model needs no change here. Why: the New chat greyed the switch to
-the owner's own setup and offered only Codex's default model.
+own-setup turn runs `codex app-server` in the connected folder, so the owner's config, hooks, MCP
+servers and environment load. It adds only the hook that counts a patch (D-391), and `thread/start`
+names the folder, the model picked and that hook's hash; the owner's config sets the sandbox and
+when Codex asks. Plan first sets the `read-only` sandbox; Asks before it acts and Accepts edits
+leave it to their config. The models are what Codex's own `model/list` shows, minus hidden ones,
+read once each time the agent looks for harnesses, so a new release's model needs no change here.
+Why: the New chat greyed the switch to the owner's own setup and offered only Codex's default
+model.
 
 Cost: each look for harnesses starts a short-lived app-server. Codex lists no terminal sessions,
 so Sessions from your terminal finds none for it.
@@ -4841,6 +4842,23 @@ or lies behind a link, as in D-385. Only the session's own folder may lie behind
 unknown field refuses nothing, or a Codex update could stop every command. Why: the owner decides on
 what the card shows. Cost: a longer card, and a new field that widens a yes shows only once this
 names it. Instead of: the model's reason, which can change with each call and ask again.
+
+### D-391: The card of a Codex patch says what it does to each file, and where it moves one
+
+Status: Accepted 2026-12-26 in #884. Fixes K-405. It adds to D-120, D-376, D-385 and D-389.
+
+Codex's request names no file, so the card is built from the patch's own item. A patch that only
+edits still shows its paths alone. Any other shows a line for each file: `Edit`, `New file`,
+`Replace`, `Delete`, or `Edit and move` with both paths, and whether that replaces a file there.
+"Allow for this run" covers exactly that text. The new text stays out, as in D-376. A hook of
+WebChat's own counts the changes in the whole patch just before Codex asks. Another number than the
+card's, or none, gets a no and a line. So does an unknown kind, a move onto the same file, a path
+behind a link other than the session's own folder, a name that fits no line and a long list. A card
+that is no longer true after the yes gets a no. Nothing counts while Codex knows another machine or
+runs under WebChat's own rules, which turn hooks off, so there each patch that asks gets a no. Why:
+the owner decides on what the card shows. Cost: the same once hooks are off or a Codex update
+changes them, and a no for an edit through a link or a rename of letter case only. Instead of:
+Codex's raw items or session file, which do not always hold the whole patch.
 
 ### D-392: A Claude Code command's card says when it asks to leave the sandbox, and a `cd` holds for one command
 

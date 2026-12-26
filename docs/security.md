@@ -186,7 +186,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   read or change any of your files, run any command and use your tools, such as your `gh` login or
   your email, and get what it finds into the agent's branch. Your own permission rules decide what
   it asks you. Its card shows the command, or the tool and its input, but for an edit only the file
-  and not the new text (D-376). For a command of Codex it also says that a yes may run it outside
+  and not the new text (D-376). For a patch of Codex it says when a file is new, replaced, deleted
+  or moved, and where to (D-391). For a command of Codex it also says that a yes may run it outside
   Codex's sandbox, and in which folder when that is not the session's (D-389). For a command of
   Claude Code it says when Claude Code asks to run it outside its sandbox, and a `cd` holds only for
   the command it is in (D-392). When Codex wants wider access for a turn, the card names each path

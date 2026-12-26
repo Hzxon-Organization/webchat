@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { acpHarness } from '../agent/acp.ts';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
-import { codexHarness } from '../agent/codex.ts';
+import { codexHarness, COUNT_PATCH } from '../agent/codex.ts';
 import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
@@ -208,7 +208,7 @@ test('says what Claude Code runs from its start to its result, and when it think
   }
 });
 
-test("lists Codex's models, runs the one picked, and runs the owner's own setup with none of WebChat's arguments (D-157, R-072)", async () => {
+test("lists Codex's models, runs the one picked, and runs the owner's own setup with nothing of WebChat's but the hook that counts a patch (D-157, R-072, D-391)", async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-own-')));
   const program = path.join(dir, 'codex');
   const log = path.join(dir, 'codex.log');
@@ -236,8 +236,8 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     assert.equal(restricted!.params!.model, 'gpt-5.5-mini');
     assert.equal(restricted!.params!.sandbox, 'workspace-write');
     assert.ok(restricted!.args!.includes('features.hooks=false'));
-    assert.deepEqual(own!.args, ['app-server'], 'their config, hooks, MCP servers and environment load');
-    assert.deepEqual(own!.params, { cwd: dir, model: 'gpt-5.5-codex' }, 'their config sets the sandbox and when to ask');
+    assert.deepEqual(own!.args!.map((arg) => arg.split('=')[0]), ['app-server', '-c', 'hooks.PermissionRequest'], 'their config, hooks, MCP servers and environment load');
+    assert.deepEqual(own!.params, { cwd: dir, model: 'gpt-5.5-codex', config: { 'hooks.state': { count: { trusted_hash: 'sha256:1' } } } }, 'their config sets the sandbox and when to ask, and no hook of theirs becomes trusted');
     assert.equal(plan!.params!.sandbox, 'read-only', 'Plan first only reads');
   } finally {
     restore();
@@ -872,8 +872,8 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
   const requests = [
     { method: 'item/commandExecution/requestApproval', params: { itemId: 'i1', command: '/bin/zsh -lc \'curl https://example.com\'', cwd: dir } },
-    { method: 'item/fileChange/requestApproval', params: { itemId: 'i2', reason: null, grantRoot: null }, changes: [{ path: 'src/a.ts', kind: 'update', diff: '' }] },
-    { method: 'item/fileChange/requestApproval', params: { itemId: 'i3', grantRoot: '/' }, changes: [{ path: 'b.ts', kind: 'add', diff: '' }] },
+    { method: 'item/fileChange/requestApproval', params: { itemId: 'i2', reason: null, grantRoot: null }, changes: [{ path: 'src/a.ts', kind: { type: 'update', move_path: null }, diff: '' }] },
+    { method: 'item/fileChange/requestApproval', params: { itemId: 'i3', grantRoot: '/' }, changes: [{ path: 'b.ts', kind: { type: 'add' }, diff: '' }] },
     { method: 'item/tool/call', params: { itemId: 'i4' } },
   ];
   const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_ASK: JSON.stringify(requests), CODEX_HOME: path.join(dir, 'none') });
@@ -1014,18 +1014,37 @@ test("Codex's own questions reach the owner, and their answers Codex; one that w
   }
 });
 
-// As Codex 0.180.0 sends them.
-const commandOf = (cwd: string, params: object = {}) => ({ method: 'item/commandExecution/requestApproval', params: { kind: 'command', itemId: 'c1', startedAtMs: 1, environmentId: 'local', reason: 'May I run the tests?', command: "/bin/zsh -lc 'npm test'", cwd, commandActions: [], proposedExecpolicyAmendment: ['npm', 'test'], availableDecisions: ['accept', 'cancel'], ...params } });
-const TYPED = 'Send input to an existing terminal. This terminal was launched outside the sandbox.';
-
-test("the card of a Codex command says in which folder it runs and that it may leave the sandbox, and Allow for this run covers only what the card says (K-401)", async () => {
-  const { dir, cwd, run, close } = await askingCodex();
+function recordingPermits() {
   const cards: string[] = [];
   const lines: string[] = [];
   const permits = grantingPermits((text, permit) => {
     if (permit?.kind === 'question') cards.push(permit.detail);
     else if (!permit) lines.push(text);
   });
+  return { cards, lines, permits };
+}
+const cannotShow = (said: string) => `Your agent asked something WebChat cannot show, so it goes on without your answer:\n\n${said}`;
+
+/** `judged` gets what Codex asks, and `asked` what the rulebook leaves to the owner. */
+async function underRules({ dir, cwd, harness }: Awaited<ReturnType<typeof askingCodex>>, requests: object[], ask: NonNullable<Turn['ask']> = async () => ({ allow: true })) {
+  const [asked, judged]: [Ask[], Ask[]] = [[], []];
+  const bench = new LocalBench([{ ...harness, turn: (t) => harness.turn({ ...t, ask: async (a) => (judged.push(a), t.ask!(a)) }) }], undefined, path.join(dir, 'data'));
+  await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () =>
+    bench.turn(
+      { harness: 'Codex', cwd, session: 's-1', resume: false, message: 'Go', schema: { type: 'object' }, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false } },
+      { signal: new AbortController().signal, permit: () => ({ ask: async (a) => (asked.push(a), ask(a)), quiet: new Quiet(), done: () => undefined }) },
+    ),
+  );
+  return { asked, judged };
+}
+
+// As Codex 0.180.0 sends them.
+const commandOf = (cwd: string, params: object = {}) => ({ method: 'item/commandExecution/requestApproval', params: { kind: 'command', itemId: 'c1', startedAtMs: 1, environmentId: 'local', reason: 'May I run the tests?', command: "/bin/zsh -lc 'npm test'", cwd, commandActions: [], proposedExecpolicyAmendment: ['npm', 'test'], availableDecisions: ['accept', 'cancel'], ...params } });
+const TYPED = 'Send input to an existing terminal. This terminal was launched outside the sandbox.';
+
+test("the card of a Codex command says in which folder it runs and that it may leave the sandbox, and Allow for this run covers only what the card says (K-401)", async () => {
+  const { dir, cwd, run, close } = await askingCodex();
+  const { cards, lines, permits } = recordingPermits();
   const { ask } = permits.forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } });
   const site = path.join(cwd, 'packages', 'site');
   const [link, work, home] = ['site', 'work', 'home'].map((name) => path.join(name === 'work' ? cwd : dir, name)) as [string, string, string];
@@ -1068,7 +1087,7 @@ test("the card of a Codex command says in which folder it runs and that it may l
       ...[link, work, path.join(work, 'packages'), path.join(cwd, 'gone'), ...odd].map((folder): [object, string] => [commandOf(folder, { reason: null }), "/bin/zsh -lc 'npm test'"]),
     ];
     assert.deepEqual(await run(refused.map(([request]) => request), ask), refused.map(() => ({ decision: 'decline' })), 'even after an allow for this run of the same command');
-    assert.deepEqual([cards, lines], [[], refused.map(([, said]) => `Your agent asked something WebChat cannot show, so it goes on without your answer:\n\n${said}`)]);
+    assert.deepEqual([cards, lines], [[], refused.map(([, said]) => cannotShow(said))]);
   } finally {
     await close();
   }
@@ -1095,27 +1114,138 @@ test("a yes to a Codex command holds for the folder its card named, and a no, a 
 });
 
 test("under WebChat's own rules the rulebook judges a Codex command and never the words its card adds (K-401, D-121)", async () => {
-  const { dir, cwd, harness, heard, close } = await askingCodex();
+  const codex = await askingCodex();
+  const { dir, cwd, heard, close } = codex;
   const other = path.join(dir, 'other');
-  const [asked, judged]: [Ask[], Ask[]] = [[], []];
   try {
     await fs.mkdir(path.join(cwd, 'site'), { recursive: true });
     await fs.mkdir(other);
     const script = (text: string) => ({ command: `/bin/zsh -lc '${text}'` });
     const requests = [commandOf(cwd), commandOf(other), commandOf(path.join(cwd, 'site'), script('cat ../notes.txt')), commandOf(cwd, script('cat ../notes.txt')), commandOf(cwd, script(`cat ${other}/a`))];
-    const bench = new LocalBench([{ ...harness, turn: (t) => harness.turn({ ...t, ask: async (a) => (judged.push(a), t.ask!(a)) }) }], undefined, path.join(dir, 'data'));
-    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () =>
-      bench.turn(
-        { harness: 'Codex', cwd, session: 's-1', resume: false, message: 'Go', schema: { type: 'object' }, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false } },
-        { signal: new AbortController().signal, permit: () => ({ ask: async (a) => (asked.push(a), { allow: true }), quiet: new Quiet(), done: () => undefined }) },
-      ),
-    );
+    const { asked, judged } = await underRules(codex, requests);
     assert.deepEqual(judged.map((a) => a.paths), [[], [], [path.join(cwd, 'notes.txt')], [path.join(dir, 'notes.txt')], [path.join(other, 'a')]], "only the command's own paths, from the folder it runs in");
     assert.deepEqual(asked.map((a) => a.detail.split('\n')[0]), ['Codex may run this outside its sandbox:', `Codex may run this outside its sandbox, in the folder "${other}":`, `Codex may run this outside its sandbox, in the folder "${path.join(cwd, 'site')}":`]);
     assert.deepEqual((await heard()).map((d) => (d as { decision: string }).decision), ['accept', 'accept', 'accept', 'decline', 'decline'], OUTSIDE);
   } finally {
     await close();
   }
+});
+
+const editOf = (file: string, to: string | null = null) => ({ path: file, kind: { type: 'update', move_path: to }, diff: '@@ -1 +1 @@\n-one\n+two\n' });
+const addOf = (file: string) => ({ path: file, kind: { type: 'add' }, diff: 'one\n' });
+/** The stand-in says that the patch holds as many changes as it names, unless `holds` says another number, or null for none. */
+const patchOf = (...changes: object[]) => ({ method: 'item/fileChange/requestApproval', params: { itemId: 'f1', startedAtMs: 1, reason: null, grantRoot: null }, changes });
+
+test('the card of a Codex patch says what it does to each file and where it moves one, and Allow for this run covers only what the card says (K-405)', async () => {
+  const { dir, cwd, run, close } = await askingCodex();
+  const { cards, lines, permits } = recordingPermits();
+  const { ask } = permits.forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } });
+  const at = (name: string) => path.join(cwd, name);
+  const [notes, sum, moved] = [at('notes.txt'), at('sum.js'), at('docs/notes.txt')];
+  const remove = { path: sum, kind: { type: 'delete' }, diff: 'one\n' };
+  try {
+    for (const file of [notes, sum]) await fs.writeFile(file, 'one\n');
+    const shown: [object[], string][] = [
+      [[editOf(notes)], notes],
+      [[editOf('notes.txt'), editOf(sum)], `${notes}\n${sum}`],
+      [[addOf(at('docs/plans/week.md'))], `New file: "${at('docs/plans/week.md')}"`],
+      [[addOf(notes)], `Replace: "${notes}"`],
+      [[remove], `Delete: "${sum}"`],
+      [[editOf(notes, moved)], `Edit and move: "${notes}" to "${moved}"`],
+      [[editOf(notes, at('old/notes.txt'))], `Edit and move: "${notes}" to "${at('old/notes.txt')}"`],
+      [[editOf(notes, sum)], `Edit and move: "${notes}" to "${sum}", which replaces the file there`],
+      [[editOf(at('a.txt')), addOf(at('b.txt')), remove, editOf(notes, moved)], `Edit: "${at('a.txt')}"\nNew file: "${at('b.txt')}"\nDelete: "${sum}"\nEdit and move: "${notes}" to "${moved}"`],
+    ];
+    const asked = shown.flatMap(([changes]) => [patchOf(...changes), { ...patchOf(...changes.map((c) => ({ ...c, diff: 'two\n' }))), again: ':retry' }]);
+    assert.deepEqual(await run(asked, ask), asked.map(() => ({ decision: 'accept' })));
+    assert.deepEqual(cards.splice(0), shown.map(([, card]) => card), 'each asks once, whatever the new text, and an allow for one covers no other');
+
+    const [home, inner] = [path.join(dir, 'home'), at('inner')];
+    await fs.symlink(cwd, home);
+    const linked = permits.forTurn({ session: 's-2', chat: 7, thread: { to: 'root' } });
+    assert.deepEqual(await run([patchOf(editOf('notes.txt', 'docs/notes.txt'))], linked.ask, { own: true, session: 's-2', cwd: home }), [{ decision: 'accept' }]);
+    assert.deepEqual(cards.splice(0), [`Edit and move: "${home}/notes.txt" to "${home}/docs/notes.txt"`], "the session's own folder may be a link");
+    assert.deepEqual(lines, []);
+
+    await fs.symlink(cwd, inner);
+    await fs.symlink(notes, at('same.txt'));
+    const refused: [object, string][] = [
+      ...['inner/notes.txt', 'same.txt', 'line\nbreak.txt', 'two  spaces.txt', 'turned\u202e.txt', 'a "quote".txt'].map((name): [object, string] => [editOf(at(name)), at(name)]),
+      [editOf(notes, at('inner/docs/notes.txt')), `Edit and move: "${notes}" to "${at('inner/docs/notes.txt')}"`],
+      [editOf(notes, notes), `update: "${notes}" to "${notes}", which replaces the file there`],
+      [{ ...editOf(notes), kind: { type: 'copy', move_path: moved } }, `copy: "${notes}" to "${moved}"`],
+      [{ ...addOf(moved), kind: { type: 'add', move_path: notes } }, `add: "${moved}" to "${notes}", which replaces the file there`],
+    ];
+    const many = Array.from({ length: 40 }, (_, i) => at(`a-file-with-a-long-name-${i}.txt`));
+    const partly = [2, 0, null].map((holds) => ({ ...patchOf(editOf(notes)), holds }));
+    const no = [...refused.map(([change]) => patchOf(change)), patchOf(...many.map((file) => editOf(file))), ...partly];
+    assert.deepEqual(await run(no, ask), no.map(() => ({ decision: 'decline' })));
+    assert.deepEqual([cards, lines], [[], [...refused.map(([, said]) => said), many.join('\n'), ...partly.map(() => notes)].map((said) => cannotShow(said).slice(0, LIMITS.messageLength))]);
+
+    await fs.rm(notes);
+    await fs.symlink(sum, notes);
+    assert.deepEqual([await run([patchOf(editOf(notes))], ask), cards, lines.at(-1)], [[{ decision: 'decline' }], [], cannotShow(notes)], 'a path behind a link gets a no each time');
+  } finally {
+    await close();
+  }
+});
+
+test('a yes to a Codex patch holds only while its card is true, and a bot and a page that cannot show it change nothing (K-405)', async () => {
+  const { cwd, run, asking, close } = await askingCodex();
+  const [docs, other] = [path.join(cwd, 'docs'), path.join(cwd, 'other')];
+  const no = { decision: 'decline' };
+  const move = patchOf(editOf('notes.txt', 'docs/plans/notes.txt'));
+  const after = (work: () => Promise<unknown>) => async () => (await work(), { allow: true as const });
+  try {
+    for (const made of [docs, other]) await fs.mkdir(made);
+    assert.deepEqual(await run([move, move], asking({ allow: true }, { allow: false, message: 'No.' }).ask), [{ decision: 'accept' }, no]);
+    assert.deepEqual(await run([patchOf(addOf('new.txt'))], after(() => fs.writeFile(path.join(cwd, 'new.txt'), 'mine\n'))), [no], 'a file stands there by the time of the yes');
+    assert.deepEqual(await run([move], after(async () => (await fs.rmdir(docs), await fs.symlink(other, docs)))), [no], 'the nearest folder is a link by the time of the yes');
+    assert.deepEqual([await run([move]), await run([move], undefined, { bot: {} })], [[no], [no]]);
+  } finally {
+    await close();
+  }
+});
+
+test("under WebChat's own rules, where nothing counts a Codex patch, one that asks gets a no and a line, or the rulebook's no (K-405, D-121)", async () => {
+  const codex = await askingCodex();
+  const { dir, cwd, heard, close } = codex;
+  const { cards, lines, permits } = recordingPermits();
+  const [notes, moved] = [path.join(cwd, 'notes.txt'), path.join(cwd, 'docs', 'notes.txt')];
+  try {
+    const { judged } = await underRules(codex, [patchOf(editOf('notes.txt')), patchOf(editOf('notes.txt', 'docs/notes.txt')), patchOf(editOf('notes.txt', '../notes.txt'))], permits.forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } }).ask);
+    assert.deepEqual(judged.map((a) => a.paths), [[notes], [notes, moved], [notes, path.join(dir, 'notes.txt')]]);
+    assert.deepEqual([cards, lines], [[], [notes, `Edit and move: "${notes}" to "${moved}"`].map(cannotShow)]);
+    assert.deepEqual(await heard(), judged.map(() => ({ decision: 'decline' })));
+  } finally {
+    await close();
+  }
+});
+
+test('a patch that asks gets a no and a line while Codex knows another machine (K-405)', async () => {
+  const { dir, cwd, run, close } = await askingCodex();
+  const { cards, lines, permits } = recordingPermits();
+  const { ask } = permits.forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } });
+  const edit = (session: string) => run([patchOf(editOf('notes.txt'))], ask, { own: true, session });
+  try {
+    assert.deepEqual(await withEnv({ CODEX_EXEC_SERVER_URL: 'ws://box.example:1' }, () => edit('s-1')), [{ decision: 'decline' }]);
+    await fs.mkdir(path.join(dir, 'none'));
+    await fs.writeFile(path.join(dir, 'none', 'environments.toml'), '');
+    assert.deepEqual(await edit('s-2'), [{ decision: 'decline' }]);
+    const said = cannotShow(path.join(cwd, 'notes.txt'));
+    assert.deepEqual([cards, lines], [[], [said, said]]);
+  } finally {
+    await close();
+  }
+});
+
+test('the count of a Codex patch never misses a change, whatever the line looks like (K-405)', async () => {
+  const count = (patch: string) => JSON.parse(execFileSync('/bin/sh', ['-c', COUNT_PATCH], { input: JSON.stringify({ cwd: '/home/ada/été', tool_name: 'apply_patch', tool_input: { command: patch } }), encoding: 'utf8' })) as object;
+  const says = (n: number) => ({ systemMessage: String(n) });
+  const lines = ['*** Add File: a.txt', '+*** a line of a list', '\t*** Update File: b.txt', '\u3000\u0085*** Move to: "c".txt', '*** Delete File: d.txt', 'e\\'];
+  for (const end of ['\n', '\r\n', '']) assert.deepEqual(count(['*** Begin Patch', ...lines, '*** End Patch'].join(end)), says(3));
+  assert.deepEqual(count('*** Begin Patch\n*** Environment ID: box\n*** Delete File: d.txt\n*** End Patch'), says(2), 'a line before the changes counts too');
+  assert.deepEqual([count('*** Add File: a.txt\n+*** Add File: b.txt'), count(`*** Add File: a.txt\n${'+été ***\n'.repeat(200_000)}*** Delete File: b.txt`)], [says(2), says(2)]);
 });
 
 test('the card of wider access for Codex shows all that a yes gives, and a yes gives only that, for the turn; what the card cannot show gets a no (K-187)', async () => {

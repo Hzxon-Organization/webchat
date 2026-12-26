@@ -115,7 +115,7 @@ export class Permits {
       const { questions, plan, unshown, once } = action;
       if (!unshown && !fitsCard(action)) return { allow: false, message: NO.long };
       const key = [action.tool, action.kind, plan ?? action.detail, action.auto].join('\n');
-      if (!once && this.grants.get(session)?.has(key)) return { allow: true };
+      if (!once && !unshown && this.grants.get(session)?.has(key)) return { allow: true };
       const total = (this.asked.get(session) ?? 0) + 1;
       if (open >= OPEN || total > PER_RUN) return { allow: false, message: NO.many };
       this.asked.set(session, total);

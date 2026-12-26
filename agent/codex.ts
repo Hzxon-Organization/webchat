@@ -131,20 +131,46 @@ async function listModels(program: string, servers: string[]) {
   }
 }
 
+/** A request that an older Codex may not know. */
+const askCodex = <T>(peer: Peer, method: string, params: object) =>
+  peer.request<T>(method, params).catch((error: unknown) => {
+    if (!(error instanceof RpcError)) throw error;
+  });
+
+interface Hook {
+  key: string;
+  enabled: boolean;
+  source: string;
+  command?: string | null;
+  currentHash: string;
+}
+
+const OPERATION = '[*] (Add File|Delete File|Update File|Environment ID):';
+// Codex 0.180.0 runs a hook in the session's shell, which is PowerShell on Windows.
+export const COUNT_PATCH =
+  process.platform === 'win32'
+    ? `@{systemMessage=[string][regex]::Matches([string]::Join(' ',@($input)),'${OPERATION}').Count}|ConvertTo-Json -Compress`
+    : `LC_ALL=C /usr/bin/awk '{ n += gsub(/${OPERATION}/, "") } END { printf "{\\"systemMessage\\":\\"%d\\"}", n }'`;
+// Codex 0.180.0 runs this hook just before it asks, with the whole patch as it will write it.
+const PATCH_HOOK = `hooks.PermissionRequest=[{matcher="apply_patch",hooks=[{type="command",command=${JSON.stringify(COUNT_PATCH)}}]}]`;
+
+/** Codex runs a hook only once its hash is trusted. */
+async function trustCount(peer: Peer, cwd: string) {
+  const listed = await askCodex<{ data: { hooks: Hook[] }[] }>(peer, 'hooks/list', { cwds: [cwd] });
+  const ours = (listed?.data ?? []).flatMap((e) => e.hooks).filter((h) => h.source === 'sessionFlags' && h.command === COUNT_PATCH);
+  return { 'hooks.state': Object.fromEntries(ours.map((h) => [h.key, { trusted_hash: h.currentHash }])) };
+}
+
 async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolean): Promise<SessionAboutDTO> {
-  const ask = <T>(method: string, params: object) =>
-    peer.request<T>(method, params).catch((error: unknown) => {
-      if (!(error instanceof RpcError)) throw error;
-    });
   const [skills, hooks, mcp] = await Promise.all([
-    ask<{ data: { skills: { enabled: boolean }[] }[] }>('skills/list', { cwds: [cwd] }),
-    own ? ask<{ data: { hooks: { enabled: boolean }[] }[] }>('hooks/list', { threadId }) : { data: [] },
-    ask<{ data: { name: string; runtimeStatus: string | null }[] }>('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }),
+    askCodex<{ data: { skills: { enabled: boolean }[] }[] }>(peer, 'skills/list', { cwds: [cwd] }),
+    own ? askCodex<{ data: { hooks: Hook[] }[] }>(peer, 'hooks/list', { threadId }) : { data: [] },
+    askCodex<{ data: { name: string; runtimeStatus: string | null }[] }>(peer, 'mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' }),
   ]);
   const enabled = (lists?: { enabled: boolean }[][]) => lists && lists.flat().filter((x) => x.enabled).length;
   return {
     ...(skills && { skills: enabled(skills.data.map((e) => e.skills)) }),
-    ...(hooks && { hooks: enabled(hooks.data.map((e) => e.hooks)) }),
+    ...(hooks && { hooks: enabled(hooks.data.map((e) => e.hooks.filter((h) => h.source !== 'sessionFlags'))) }),
     ...(mcp && { mcp: mcp.data.filter((s) => s.runtimeStatus !== 'disabled').map((s) => s.name) }),
   };
 }
@@ -277,8 +303,13 @@ const ACCESS_FIELDS = ['threadId', 'turnId', 'itemId', 'environmentId', 'started
 // U+2800 looks like a space, though it is not one.
 const oneLine = (text: string) => text.replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]+/gu, ' ');
 
+const fitsLine = (file: string) => oneLine(file) === file && !file.includes('"');
+
 // Codex 0.180.0 opens the target of a link. macOS keeps /tmp, /var and /etc as links into /private.
-const isPlain = (file: string) => existsSync(file) && [file, `/private${file}`].includes(real(file)) && oneLine(file) === file && !file.includes('"');
+const isPlain = (file: string) => existsSync(file) && [file, `/private${file}`].includes(real(file)) && fitsLine(file);
+
+/** The session's own folder may be a link, and what it holds may not. */
+const fromReal = (home: string, file: string) => (file.startsWith(home + path.sep) ? real(home) + file.slice(home.length) : file);
 
 // macOS shows each folder a second time under /System/Volumes/Data, which `real` keeps.
 const idOf = (file: string) => {
@@ -304,7 +335,7 @@ function commandAsk({ kind = 'command', command, cwd, reason, environmentId, net
   const folder = cwd ? path.resolve(cwd) : '';
   const own = [home, real(home)].includes(folder);
   // Codex 0.180.0 looks the folder up again when it starts the command, and a link may lead elsewhere by then.
-  const plain = own || isPlain(folder.startsWith(home + path.sep) ? real(home) + folder.slice(home.length) : folder);
+  const plain = own || isPlain(fromReal(home, folder));
   const typed = kind === 'writeStdin';
   const ask = { tool: 'shell', kind: 'execute' as const, paths: shellPaths(command ?? '', folder || home) };
   // Codex leaves the command out of a request for a network address.
@@ -316,6 +347,30 @@ function commandAsk({ kind = 'command', command, cwd, reason, environmentId, net
   return { ...ask, detail: `Codex may run this outside its sandbox${own ? '' : `, in the folder "${real(folder)}"`}:\n${command}` };
 }
 
+/** `holds`: how many operations the whole patch has, if its hook said so. */
+function patchAsk(changes: Omit<Change, 'diff'>[], holds: number | undefined, home: string): Ask {
+  const files = changes.map(({ path: named, kind: { type, move_path: target } }) => {
+    const file = path.resolve(home, named);
+    const to = target ? path.resolve(home, target) : '';
+    const stays = existsSync(to) && idOf(to) === idOf(file);
+    // Codex 0.180.0 overwrites a file that stands where it adds or moves one.
+    const words: Record<string, string> = stays ? {} : to ? { update: 'Edit and move' } : { add: existsSync(file) ? 'Replace' : 'New file', delete: 'Delete', update: 'Edit' };
+    return { file, to, type, does: words[type] };
+  });
+  const onlyEdits = files.every(({ does }) => does === 'Edit');
+  const lines = files.map(({ file, to, type, does = type }) => {
+    if (onlyEdits) return file;
+    if (!to) return `${does}: "${file}"`;
+    return `${does}: "${file}" to "${to}"${existsSync(to) ? ', which replaces the file there' : ''}`;
+  });
+  const paths = files.flatMap(({ file, to }) => (to ? [file, to] : [file]));
+  // On Windows `relative` takes a name in another letter case as the same.
+  const direct = paths.map((file) => fromReal(home, file)).every((file) => [file, `/private${file}`].some((same) => !path.relative(same, real(file))));
+  const detail = lines.join('\n');
+  const shown = holds === changes.length && files.every(({ does }) => does) && direct && paths.every(fitsLine) && fitsCard({ detail });
+  return { tool: 'apply_patch', kind: 'edit', paths, detail, ...(!shown && { unshown: true }) };
+}
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -325,8 +380,10 @@ interface Live {
   session: string;
   key: string;
   thread: string;
-  /** The files a file change names, by item id: its approval request does not. */
-  changes: Map<string, string[]>;
+  /** What a file change does, by item id: its approval request does not say. */
+  changes: Map<string, Omit<Change, 'diff'>[]>;
+  /** How many operations the whole patch has, by the same id. */
+  holds: Map<string, number>;
   /** Codex may write no folder without a grant. */
   readOnly?: boolean;
   /** `given`: the paths that got wider access in this turn. */
@@ -355,6 +412,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
 
   async function open(t: Turn, key: string): Promise<Live> {
     const servers = mcpServerNames(await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''));
+    // Codex 0.180.0 knows other machines from this file or these variables.
+    const alone = !existsSync(path.join(home, 'environments.toml')) && !Object.keys(process.env).some((name) => name.startsWith('CODEX_EXEC_SERVER_'));
     const folder = t.bot?.folder && (await publishFolder(path.join(dataDir, 'laptop', 'approve'), t.bot.folder));
     const botCommand = async (bot: NonNullable<Turn['bot']>) => walled(program, await botArgs(program, servers, t.cwd, bot, folder), botWall(home, t.cwd));
     const [command, args] = t.bot
@@ -362,10 +421,10 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
           await folder?.close();
           throw error;
         })
-      : [program, t.own ? ['app-server'] : codexArgs(servers)];
+      : [program, t.own ? ['app-server', ...(alone ? ['-c', PATCH_HOOK] : [])] : codexArgs(servers)];
     const child = spawn(command, args, { cwd: t.cwd, env: { ...process.env, WEBCHAT_SESSION: t.session, ...(t.bot && { TMPDIR: t.cwd }), ...(folder && { [BOT_TOKEN]: folder.token }) }, stdio: ['pipe', 'pipe', 'inherit'] });
     keep(child);
-    const live = { child, folder, session: t.session, key, changes: new Map() } as Live;
+    const live = { child, folder, session: t.session, key, changes: new Map(), holds: new Map() } as Live;
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
@@ -376,7 +435,9 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         return approval(live, method, params);
       },
       notified: (method, params) => {
-        if (method === 'item/started' && params.item?.type === 'fileChange') live.changes.set(params.item.id, (params.item.changes ?? []).map((c: { path: string }) => c.path));
+        if (method === 'item/started' && params.item?.type === 'fileChange') live.changes.set(params.item.id, (params.item.changes ?? []).map((c: Change) => ({ path: c.path, kind: c.kind })));
+        // The hook's name ends with the item's id, and with `:retry` for a second question.
+        if (method === 'hook/completed' && params.run?.source === 'sessionFlags') live.holds.set(params.run.id.replace(/^.*config\.toml:|:retry$/g, ''), Number(params.run.entries[0]?.text));
         live.turn?.note(method, params);
       },
     });
@@ -396,7 +457,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         cwd: t.cwd,
         ...(t.model && { model: t.model }),
         ...(t.bot ? { approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true } : t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
-        ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
+        config: { ...(t.also?.length && { sandbox_workspace_write: { writable_roots: t.also } }), ...(t.own && (await trustCount(live.peer, t.cwd))) },
       };
       const stored = t.resume ? threads[t.session] : undefined;
       const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
@@ -496,13 +557,13 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const decline = { decision: 'decline' };
     if (!turn?.ask) return decline;
     const command = method === 'item/commandExecution/requestApproval';
-    const files = (live.changes.get(params.itemId ?? '') ?? []).map((p) => path.resolve(turn.cwd, p));
-    if (!command && (params.grantRoot || !files.length)) return decline;
-    const ask: Ask = command ? commandAsk(params, turn.cwd) : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
+    const changes = live.changes.get(params.itemId ?? '') ?? [];
+    if (!command && (params.grantRoot || !changes.length)) return decline;
+    const look = () => (command ? commandAsk(params, turn.cwd) : patchAsk(changes, live.holds.get(params.itemId ?? ''), turn.cwd));
+    const ask = look();
     const reply = await askOwner(live, turn, ask);
-    // The folder may have become a link by the time of the yes.
-    const same = !command || commandAsk(params, turn.cwd).detail === ask.detail;
-    return { decision: reply.allow && same ? 'accept' : 'decline' };
+    // A folder may have become a link by the time of the yes, and a file may stand where there was none.
+    return { decision: reply.allow && isDeepStrictEqual(look(), ask) ? 'accept' : 'decline' };
   }
 
   function converse(live: Live, t: Turn) {
