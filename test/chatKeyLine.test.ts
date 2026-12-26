@@ -46,3 +46,12 @@ describe("A chat's newest key, in client/src/components/ChatView.tsx (K-173)", (
     assert.doesNotMatch(shown([message(1, 'k2')]), /Make a new key/);
   });
 });
+
+describe('A message that was not sent, in client/src/components/ChatView.tsx (K-335)', () => {
+  test("another person's message with the same client id does not show it", () => {
+    store.set((s: object) => ({ ...s, pending: { c1: 'failed' } }));
+    const mine = { ...message(-5, 'k2'), senderId: ME, clientId: 'c1' };
+    const parts = shown([message(1, 'k2'), mine]).split('Not sent. Try again');
+    assert.deepEqual([parts.length, /Text 1.*Text -5/s.test(parts[0]!)], [2, true]);
+  });
+});
