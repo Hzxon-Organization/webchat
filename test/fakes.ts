@@ -230,7 +230,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     thread = message.params.threadId ?? thread;
     readOnly = message.params.sandbox === 'read-only';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
-    send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex' } });
+    send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: { type: env('FAKE_CODEX_SANDBOX') } }) } });
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
   else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true }], warnings: [], errors: [] }] } });
   else if (message.method === 'mcpServerStatus/list') send({ id: message.id, result: { data: [{ name: 'github', runtimeStatus: message.params.threadId && args.includes('mcp_servers.github.enabled=false') ? 'disabled' : 'connected' }], nextCursor: null } });
@@ -265,8 +265,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     void (async () => {
     for (const request of env('FAKE_CODEX_ASK') ? JSON.parse(env('FAKE_CODEX_ASK')) : []) {
       if (request.method === 'item/fileChange/requestApproval') send({ method: 'item/started', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id: request.params.itemId, changes: request.changes } } });
-      const decision = await ask(request.method, { threadId: thread, turnId: turn, ...request.params });
-      log({ asked: request.method, decision });
+      const answered = ask(request.method, { threadId: thread, turnId: turn, ...request.params }).then((decision) => log({ asked: request.method, decision }));
+      // The client takes requests in order, so its answer to the second says that the one left open has reached its owner.
+      await (request.left ? ask('left/open') : answered);
     }
     send({ method: 'item/completed', params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id: 'm1', phase: 'final_answer', text: said } } });
     send({ method: 'turn/completed', params: { threadId: thread, turn: { id: turn, status: env('FAKE_CODEX_FAIL') ? 'failed' : 'completed', ...(env('FAKE_CODEX_FAIL') && { error: { message: env('FAKE_CODEX_FAIL') } }) } } });

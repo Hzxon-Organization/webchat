@@ -143,20 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-187: Codex's own questions and wider access are refused, once Codex turns them on
-
-Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
-off and under development: `default_mode_request_user_input` and `request_permissions_tool`.
-
-Why: `approval()` in `agent/codex.ts` answers two of Codex's requests with an error, and the owner
-sees nothing: `item/tool/requestUserInput`, Codex's own questions with choices, and
-`item/permissions/requestApproval`, wider access for the turn.
-
-Scope: look at `codex features list` after a Codex update. Once one is on, show it through `Permits`,
-the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
-
-Done when a real Codex asks each of them, and the owner's answer reaches it.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

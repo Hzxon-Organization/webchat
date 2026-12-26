@@ -1,18 +1,18 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
-import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
+import type { AgentQuestion, SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
 import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
 import { Peer, RpcError } from './rpc.ts';
-import { shellPaths } from './rulebook.ts';
+import { real, shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
 import { named, walled } from './wall.ts';
 
@@ -255,6 +255,41 @@ interface Elicitation {
 const YES_NO = [{ const: true, title: 'Yes' }, { const: false, title: 'No' }];
 const choicesOf = (f: Field) => (f.type === 'boolean' ? YES_NO : (f.oneOf ?? f.enum?.map((value, i) => ({ const: value, title: f.enumNames?.[i] ?? value })) ?? []));
 
+interface OwnQuestion extends Omit<AgentQuestion, 'options'> {
+  id: string;
+  isOther: boolean;
+  isSecret: boolean;
+  options: AgentQuestion['options'] | null;
+}
+
+interface Access {
+  threadId: string;
+  environmentId: string | null;
+  reason: string | null;
+  permissions: {
+    network: { enabled: boolean | null } | null;
+    fileSystem: { read: string[] | null; write: string[] | null; entries?: { path: { type: string; path?: string }; access: string }[] } | null;
+  };
+}
+
+const ACCESS_FIELDS = ['threadId', 'turnId', 'itemId', 'environmentId', 'startedAtMs', 'cwd', 'reason', 'permissions'];
+
+// U+2800 looks like a space, though it is not one.
+const oneLine = (text: string) => text.replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]+/gu, ' ');
+
+// Codex 0.180.0 opens the target of a link. macOS keeps /tmp, /var and /etc as links into /private.
+const isPlain = (file: string) => existsSync(file) && [file, `/private${file}`].includes(real(file)) && oneLine(file) === file && !file.includes('"');
+
+// macOS shows each folder a second time under /System/Volumes/Data, which `real` keeps.
+const idOf = (file: string) => {
+  const at = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return at && `${at.dev}:${at.ino}`;
+};
+const inside = (file: string, dir: string): boolean => idOf(file) === idOf(dir) || (path.dirname(file) !== file && inside(path.dirname(file), dir));
+
+// On macOS, a program of Codex 0.180.0 may write these two while the setup limits reading, and Codex still calls it read-only.
+const SCRATCH = process.platform === 'darwin' ? ['/tmp', '/var/tmp'] : [];
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -266,13 +301,19 @@ interface Live {
   thread: string;
   /** The files a file change names, by item id: its approval request does not. */
   changes: Map<string, string[]>;
-  turn?: { id?: string; cwd: string; ask?: Turn['ask']; note: (method: string, params: any) => void; fail: (error: Error) => void };
+  /** Codex may write no folder without a grant. */
+  readOnly?: boolean;
+  /** `given`: the paths that got wider access in this turn. */
+  turn?: { id?: string; cwd: string; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; given: string[]; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
 }
 
 export function codexHarness(program: string, dataDir: string, startMs = 60_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
+  const grants = path.join(dataDir, 'codex-writes.json');
+  // A program that got write access may outlive its Codex and this agent, but not the restart of the computer.
+  const writes = (): { dir: string; at: number }[] => (existsSync(grants) ? (JSON.parse(readFileSync(grants, 'utf8')) as { dir: string; at: number }[]) : []).filter((w) => w.at > Date.now() - os.uptime() * 1000);
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
   const opening = new Map<AbortController, string>();
@@ -302,7 +343,12 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
-      handle: (method, params) => (method === 'mcpServer/elicitation/request' ? question(live, params) : approval(live, method, params)),
+      handle: (method, params) => {
+        if (method === 'mcpServer/elicitation/request') return question(live, params);
+        if (method === 'item/tool/requestUserInput') return ownQuestion(live, params);
+        if (method === 'item/permissions/requestApproval') return access(live, params);
+        return approval(live, method, params);
+      },
       notified: (method, params) => {
         if (method === 'item/started' && params.item?.type === 'fileChange') live.changes.set(params.item.id, (params.item.changes ?? []).map((c: { path: string }) => c.path));
         live.turn?.note(method, params);
@@ -337,6 +383,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
             return start();
           });
       live.thread = opened.thread.id;
+      live.readOnly = opened.sandbox?.type === 'readOnly';
       const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
       const lists = t.about && (await codexAbout(live.peer, live.thread, t.cwd, !!t.own));
       if (stop.aborted) return;
@@ -355,11 +402,10 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     return live;
   }
 
-  const askOwner = (turn: NonNullable<Live['turn']>, ask: Ask) =>
-    turn.ask!(ask).catch((error: unknown) => {
-      turn.fail(error as Error);
-      return { allow: false as const };
-    });
+  const askOwner = async (live: Live, turn: NonNullable<Live['turn']>, ask: Ask) => {
+    const reply = await turn.ask!(ask).catch((error: unknown) => turn.fail(error as Error));
+    return reply?.allow && live.turn === turn ? reply : { allow: false as const };
+  };
 
   async function question(live: Live, params: Elicitation, note = ''): Promise<object> {
     const { turn } = live;
@@ -370,15 +416,56 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const questions = readQuestions(fields.map((f) => ({ header, question: [note, message, f.name].filter(Boolean).join('\n'), options: f.choices.map((c) => ({ label: c.title, description: '' })) })));
     const detail = questions ? questionText(questions) : [`${header}: ${message}`, url, inputLines(_meta?.tool_params ?? {}), ...fields.map((f) => `- ${f.name}`)].filter(Boolean).join('\n');
     const fit = (questions || (mode === 'form' && !fields.length)) && fitsCard({ detail, questions });
-    const reply = await askOwner(turn, { tool: `mcp__${serverName}`, kind: 'other', paths: [], detail, ...(fit ? questions && { questions } : { unshown: true }) });
+    const reply = await askOwner(live, turn, { tool: `mcp__${serverName}`, kind: 'other', paths: [], detail, ...(fit ? questions && { questions } : { unshown: true }) });
     if (!reply.allow) return { action: 'decline' };
     const picked = fields.map((f, i) => f.choices.find((c) => c.title === reply.answers![i]));
     if (picked.includes(undefined)) return question(live, params, 'The server takes only one of these choices.');
     return { action: 'accept', content: Object.fromEntries(fields.map((f, i) => [f.id, picked[i]!.const])) };
   }
 
+  async function ownQuestion(live: Live, { questions: given }: { questions: OwnQuestion[] }) {
+    const none = { answers: {} };
+    const { turn } = live;
+    if (!turn?.ask || !turn.own) return none;
+    const detail = questionText(given.map((q) => ({ ...q, options: q.options ?? [] })));
+    // Codex 0.180.0 sets `isOther` on each question of its model. Its own approval of an MCP tool lacks it, names no input and offers to allow the tool for good.
+    const questions = given.every((q) => q.isOther && q.isSecret === false) ? readQuestions(given) : undefined;
+    const reply = await askOwner(live, turn, { tool: 'request_user_input', kind: 'other', paths: [], detail, ...(questions && fitsCard({ detail, questions }) ? { questions } : { unshown: true }) });
+    return reply.allow ? { answers: Object.fromEntries(given.map((q, i) => [q.id, { answers: [reply.answers![i]] }])) } : none;
+  }
+
+  async function access(live: Live, params: Access) {
+    const none = { permissions: {}, scope: 'turn' };
+    const { turn } = live;
+    if (!turn?.ask || !turn.own || turn.mode === 'plan') return none;
+    const { threadId, environmentId, reason, permissions } = params;
+    const { network, fileSystem } = permissions;
+    const pathsTo = (mode: string) => (fileSystem?.entries ?? []).flatMap((e) => (e.access === mode && e.path.path ? [e.path.path] : []));
+    const entries = (files: string[], mode: string) => files.map((file) => ({ path: { type: 'path', path: file }, access: mode }));
+    const [read, write, on] = [pathsTo('read'), pathsTo('write'), network?.enabled === true];
+    const known = isDeepStrictEqual(permissions, {
+      network: network && { enabled: on },
+      fileSystem: fileSystem && { read: read.length ? read : null, write: write.length ? write : null, entries: [...entries(read, 'read'), ...entries(write, 'write')] },
+    });
+    // The network of Codex 0.180.0 holds local sockets, and on macOS the service of the keychain.
+    const lines = known ? [...read.map((file) => `- Read: "${file}"`), ...write.map((file) => `- Read and change: "${file}"`), ...(on ? ["- Network: on. It also lets Codex reach services on this computer, such as Docker, and passwords in a Mac's keychain."] : [])] : [inputLines(permissions)];
+    const detail = ['Wider access for all that Codex does in this turn. An allow holds for this request alone. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [`Reason: ${oneLine(reason)}`] : [])].join('\n');
+    // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
+    const fixed = () =>
+      [...read, ...write].every(isPlain) &&
+      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
+      !write.some((dir) => [...read, ...write, ...turn.given].some((file) => inside(path.dirname(file), dir)));
+    // With a folder it may write, Codex 0.180.0 takes more from a yes than the request names. A subagent has a turn of its own, which can outlast this one.
+    const whole = known && live.readOnly && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();
+    const reply = await askOwner(live, turn, { tool: 'request_permissions', kind: 'other', paths: [], detail, ...(whole ? { once: true } : { unshown: true }) });
+    if (!whole || !reply.allow || !fixed()) return none;
+    if (write.length) writeFileSync(grants, JSON.stringify([...writes(), ...write.map((dir) => ({ dir, at: Date.now() }))]));
+    turn.given.push(...read, ...write);
+    return { permissions, scope: 'turn' };
+  }
+
   async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
-    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error('WebChat answers only the approval of a command or a file change, and what an MCP server asks.');
+    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error(`WebChat does not answer ${method}.`);
     const turn = live.turn;
     const decline = { decision: 'decline' };
     if (!turn?.ask) return decline;
@@ -388,7 +475,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const ask: Ask = command
       ? { tool: 'shell', kind: 'execute', paths: shellPaths(params.command ?? '', turn.cwd), detail: params.command ?? '' }
       : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
-    const reply = await askOwner(turn, ask);
+    const reply = await askOwner(live, turn, ask);
     return { decision: reply.allow ? 'accept' : 'decline' };
   }
 
@@ -426,6 +513,9 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       const turn: NonNullable<Live['turn']> = (live.turn = {
         cwd: t.cwd,
         ask: t.ask,
+        own: t.own,
+        mode: t.mode,
+        given: [],
         fail: finish,
         note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();

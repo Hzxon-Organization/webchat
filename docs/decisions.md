@@ -4210,8 +4210,8 @@ card. Words of the owner's own fit no choice, so the card comes again and says s
 gets a no and a line in the session: a typed field, several picks, a longer list, a link, or a text
 past the limit. Why: a server or tool that asked heard a no, and the owner saw nothing. An allow
 holds for one call, though Codex offers a session or for good (D-120). Cost: the card wants an
-answer to each field, also an optional one, and shows no default. Codex's other two kinds still get
-an error (K-187). Instead of: a card with text fields and links, which waits until a real server
+answer to each field, also an optional one, and shows no default. Codex's other two kinds
+are D-385's. Instead of: a card with text fields and links, which waits until a real server
 needs it.
 
 ### D-284: The push keys live in the settings, and a notification opens only WebChat or GitHub
@@ -4793,6 +4793,23 @@ messages, a new device waits for the whole chat, until 15 seconds after the agen
 sends such an agent nothing anyway. Instead of: a pointer to the list in every message, which the
 owner's page would have to sign too; or a kind or a stored list the server can tell apart, which
 shows it when the folders change.
+
+### D-385: The owner answers Codex's own questions and gives it wider access for one turn
+
+Status: Accepted 2026-12-26 in #878. Fixes K-187. It adds to D-120, D-268 and D-283.
+
+A question of Codex's shows as D-268's card, only in own setup, and waits for the owner, without its
+terminal's two-minute limit. One that wants a secret, or that no card can hold, gets a line in the
+session and no answer. So does Codex's own approval of an MCP tool when it comes as a question: it
+names no input and offers to allow the tool for good. The card of wider access names each path,
+whether Codex may change it, and the network, which opens local services and a Mac's keychain too. A
+yes gives exactly that, for the turn, and the next request asks again. An unknown field, a pattern,
+a link, a missing path, a subagent's request, or a path that a program could turn into a link gets a
+no and a line. So does every request where Codex may write any folder, since a yes there gives more
+than a card can say. A bot, a restricted or a plan-only turn gets no card. Cost: in a folder that
+Codex trusts, its usual setup, no request gets a yes. A program that turn starts keeps the access
+until it ends, so a folder it may write counts as writable until the computer restarts.
+Instead of: `scope: session`, or a card that shows only the part we know.
 
 ### D-386: A Codex patch that failed halfway shows the files that hold it
 
