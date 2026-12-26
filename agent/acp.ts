@@ -340,10 +340,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           const cmd = call.rawInput && typeof call.rawInput === 'object' && typeof call.rawInput.command === 'string' && call.rawInput.command ? call.rawInput.command : undefined;
           const title = typeof call.title === 'string' && call.title ? call.title : undefined;
           const detail = cmd ?? title ?? action.paths.join('\n');
-          const reply = await turn.ask({ ...action, detail }).catch((error: unknown) => {
-            turn.fail?.(error as Error);
-            return { allow: false as const, message: '' };
-          });
+          const reply = await Promise.race([turn.ask({ ...action, detail }).catch(turn.fail!), turn.ended]);
+          if (!reply) return cancelled;
           allow = reply.allow;
           if (!reply.allow) denyMessage = reply.message;
         }
