@@ -33,8 +33,8 @@ export default function connectTests(w: World) {
     assert.equal(await starting, true);
     await w.alice.sync();
     await w.carol.sync();
-    const carols = (await w.carol.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.carol, [w.carol.id, agent.id]) })).id;
-    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+    const carols = (await w.carol.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.carol, [w.carol.id, agent.id], 'direct') })).id;
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
     const group = (await w.alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Connect', memberIds: [agent.id], key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).channel.id;
     await w.alice.sync();
     await w.carol.sync();
@@ -159,7 +159,7 @@ export default function connectTests(w: World) {
     assert.equal(await starting, true);
     (plugin as unknown as { setup: { choice: SetupChoice } }).setup.choice.own = ['Fake'];
     await w.alice.sync();
-    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
     await w.alice.sync();
     await plugin.client!.sync();
     const fromAgent = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id);

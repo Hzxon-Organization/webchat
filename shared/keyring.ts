@@ -1,4 +1,4 @@
-import { importChatKey, keyFingerprint, linkChatKey, openChatKeyBytes, openKeyLink, type Identity, type WrappedKey } from './e2ee.js';
+import { chatKeyId, importChatKey, keyFingerprint, linkChatKey, openChatKeyBytes, openKeyLink, sameMark, type Identity, type WrappedKey } from './e2ee.js';
 import type { ConversationDTO, ProjectDTO, PublicKeysDTO, UserDTO } from './types.js';
 
 export type KeyLookup = (userId: number) => PublicKeysDTO | null;
@@ -55,6 +55,13 @@ function linksTo({ keyId, keyLinks }: KeyedConversation, earlier: string) {
   return chain;
 }
 
+export async function openOwnCopy(self: { id: number; identity: Identity }, { id, type, keyId, myKey, members }: Pick<KeyedConversation, 'id' | 'type' | 'keyId' | 'myKey' | 'members'>, dh: string) {
+  const { raw, namesChat } = await openChatKeyBytes(myKey!, self, { id: myKey!.wrappedBy, dh }, keyId!, id);
+  const expected = await chatKeyId(raw, type, members.map((m) => m.userId));
+  if (keyId !== expected && sameMark(keyId!, expected)) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+  return { raw, namesChat, oldDirect: type === 'direct' && keyId !== expected };
+}
+
 async function openLinks(key: CryptoKey, conversationId: number, chain: KeyedConversation['keyLinks']) {
   for (const link of chain) key = await openKeyLink(key, link.keyId, conversationId, link, link.previousKeyId);
   return key;
@@ -88,6 +95,8 @@ export class Keyring {
   private readonly made = new Map<number, LastKey & { after?: string }>();
   private readonly chats = new Map<number, Promise<string>>();
   private readonly teams = new Set<number>();
+  private readonly oldDirect = new Set<string>();
+  takesOldDirect = false;
 
   constructor(
     readonly self: { id: number; identity: Identity; owner?: number | null },
@@ -104,6 +113,7 @@ export class Keyring {
         const ids = c.members.map((m) => m.userId);
         const team = projects.find((p) => p.id === c.projectId)?.memberIds;
         const fits =
+          ['direct', 'group', 'channel'].includes(c.type) &&
           [c.id, ...ids].every(Number.isInteger) &&
           (c.type === 'channel'
             ? Number.isInteger(c.projectId) && ids.every((id) => team?.includes(id))
@@ -167,12 +177,17 @@ export class Keyring {
     return !!this.replaced[id]?.includes(keyId!);
   }
 
-  private async openCopy({ id, keyId, myKey }: KeyedConversation, keysOf: KeyLookup) {
-    const { wrappedBy } = myKey!;
+  hasOldKey({ id, keyId }: KeyedConversation) {
+    return this.oldDirect.has(`${id}:${keyId}`);
+  }
+
+  private async openCopy(conversation: KeyedConversation, keysOf: KeyLookup) {
+    const { wrappedBy } = conversation.myKey!;
     const wrapperKeys = keysOf(wrappedBy);
     if (!wrapperKeys) throw new EncryptionUnavailableError(NOT_FROM_A_MEMBER);
     if (!(await this.pinned(wrappedBy, wrapperKeys))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
-    const { raw, namesChat } = await openChatKeyBytes(myKey!, this.self, { id: wrappedBy, dh: wrapperKeys.dh }, keyId!, id);
+    const { raw, namesChat, oldDirect } = await openOwnCopy(this.self, conversation, wrapperKeys.dh);
+    if (oldDirect) this.oldDirect.add(`${conversation.id}:${conversation.keyId}`);
     return { key: await importChatKey(raw), namesChat };
   }
 
@@ -188,9 +203,9 @@ export class Keyring {
     if (!conversation.keyId || !conversation.myKey || this.wasReplaced(conversation)) return null;
     if (conversation.refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     const { key, namesChat } = await this.openCopy(conversation, keysOf);
-    const follows = await this.follows(conversation, key, namesChat);
     const listed = makerListed(conversation);
-    if (conversation.type === 'direct' && !(follows && listed)) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+    const follows = (listed || conversation.type !== 'direct') && (await this.follows(conversation, key, namesChat));
+    if (conversation.type === 'direct' && !follows) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     if (!follows) throw new StrayKeyError(MEMBERS_CHANGED);
     if (!namesChat) throw new OldKeyCopyError();
     if (!listed) throw new OldKeyCopyError(MEMBERS_CHANGED);
@@ -209,6 +224,7 @@ export class Keyring {
     const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
     if (last?.keyId !== keyId) {
+      if (this.hasOldKey(conversation) && !this.takesOldDirect) throw new OldKeyCopyError();
       if (await this.taken.set(id, await markOf(key, keyId!, id), taken)) return this.follows(conversation, key, namesChat);
       if (last) this.addReplaced(id, [last.keyId]);
     }
@@ -227,6 +243,7 @@ export class Keyring {
         await this.taken.set(id, { makers: members.map((m) => m.userId) });
       }
     } catch (error) {
+      if (this.hasOldKey(conversation)) this.ready.add(copy);
       return error;
     }
   }

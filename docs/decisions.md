@@ -4316,10 +4316,11 @@ an earlier key, and sends only while the key's maker is listed. With any other k
 and a group or a channel shows D-285's list and button. Before a page makes a chat's key, it claims
 the id for all tabs in one step, or stops if there is a record. That id then takes only this key.
 The record opens nothing and outlasts a sign-out. Why: only the links show that a key's maker held
-the last one, and older pages and agents go on. Cost: a device trusts the first key it sees. Where
-links were lost, as in a restored database, each member's device asks for a click, and a direct chat
-stays refused; a first key from someone added later takes a click too. A new database behind the same
-address needs the site's data cleared. Instead of: refusing groups too, which no click could end.
+the last one, and older pages and agents go on. Cost: a device trusts the first key it sees, as far
+as its id allows (D-346). Where links were lost, as in a restored database, each member's device
+asks for a click, and a direct chat stays refused; a first key from someone added later takes a
+click too. A new database behind the same address needs the site's data cleared. Instead of:
+refusing groups too, which no click could end.
 
 ### D-306: Password checks are limited per network and per name
 
@@ -4414,9 +4415,10 @@ key, and opens only the chat with the id it reserved, or a direct chat with the 
 team's #general is recorded with the teams the page has seen, and joins only another one. The record
 outlasts a sign-out, and the owner agreed that it holds a direct chat's two account ids. Why: the
 server never changes these, and they decide who gets a chat's key. Cost: a device trusts what it
-sees first. In a database restored from before a chat was made, its id can go to another chat, which
-this device then refuses until the site's data is cleared. Instead of: D-277's ids alone, which name
-no team and no people; or a signed record, which older pages would not write.
+sees first, as far as the key's id allows (D-346). In a database restored from before a chat was
+made, its id can go to another chat, which this device then refuses until the site's data is
+cleared. Instead of: D-277's ids alone, which name no team and no people; or a signed record, which
+older pages would not write.
 
 ### D-317: A packaged desktop app ignores the switches that open a debugger
 
@@ -4532,6 +4534,21 @@ the server does not guess. Postgres's own client refuses an unknown or empty one
 address with such a value needs an edit.
 Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
 value as `verify-full`, whose failed check would not name the typo.
+
+### D-346: A chat key's id names the kind of chat it is for
+
+Status: Accepted 2026-12-26 in #841. Fixes K-315. It adds to D-111, D-112, D-303 and D-312.
+
+`chatKeyId` makes a new key's id from the key: 8 characters from it alone, then 14 with the chat's
+kind and, for a direct chat, its two people. The first 8 mark such an id, and `openOwnCopy` refuses
+its key in a chat of another kind or pair. `admit` refuses a kind it does not know. Groups and
+channels keep an old random id until their next key. A page sends nothing under one in a direct
+chat: it makes a new key first, and at once in a chat with the user's agent. An agent makes none and
+goes on with the one it took; with no records yet, it takes what its chats have, once. The new key
+links the old one only when the other person made it or, by the copy this account made for them,
+held it too. Why: copies, links and messages bind the id, so older versions open everything. Cost:
+one more key per old direct chat, whose pushes show no text on a device until a page there has it,
+and messages wait while the server cannot store it. Instead of: a new copy format.
 
 ### D-347: A sign-out lasts until the server has heard it
 
