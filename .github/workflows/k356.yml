@@ -11,12 +11,12 @@ jobs:
   loaded:
     if: github.head_ref == 'claude/k356-tests-by-clock'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        part: [client, measure, bots-20, bots-60]
+        part: [client, bots-memory, bots-postgres, bots-main]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,42 +28,40 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Start Postgres, as on a laptop
-        if: startsWith(matrix.part, 'bots')
+        if: matrix.part == 'bots-postgres'
         run: |
           docker run -d --name postgres -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:18
           timeout 60 sh -c 'until docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
-      - name: The two client tests as they are
+      - name: The two client tests, fifty times each
         if: matrix.part == 'client'
         run: |
           nproc
-          for hogs in 0 20; do
-            HOGS=$hogs .github/k356/repeat.sh 26 chatText 'styles 32K characters'
-            HOGS=$hogs .github/k356/repeat.sh 26 richText 'a photo on screen'
-          done
-          sed -i "s/^    await wait(100);/    const began = performance.now(); while (!page.all().some((el) => (file === first.file ? el.localName === 'img' : el.data))) await wait(2); console.log('shown after', Math.round(performance.now() - began), 'ms');/" test/richText.test.ts
-          git diff --stat
-          for hogs in 0 20 60; do HOGS=$hogs .github/k356/repeat.sh 15 richText 'a photo on screen'; done
-      - name: The new measure, on the splitter now and before its guard
-        if: matrix.part == 'measure'
+          HOGS=20 .github/k356/repeat.sh 50 chatText 'styles 32K characters'
+          HOGS=20 .github/k356/repeat.sh 50 richText 'a photo on screen'
+          HOGS=60 .github/k356/repeat.sh 20 chatText 'styles 32K characters'
+          HOGS=60 .github/k356/repeat.sh 20 richText 'a photo on screen'
+      - name: The same tests with each check taken out, which must fail every time
+        if: matrix.part == 'client'
         run: |
-          git show b5abc037^:client/src/chatText.ts > .github/k356/old.ts
-          sed "/style === 'bold' && at + 5 > boldEnd/d" client/src/chatText.ts > .github/k356/nobold.ts
-          here=$PWD
-          for hogs in 0 20 60; do
-            loops=; for _ in $(seq $hogs); do (while :; do :; done) & loops="$loops $!"; done
-            echo "== $hogs busy loops"
-            node --import tsx .github/k356/measure.ts $here/client/src/chatText.ts $here/.github/k356/nobold.ts $here/.github/k356/old.ts
-            uptime
-            [ -z "$loops" ] || kill $loops
-          done
-      - name: The bot test with its limit of 15 seconds, and with one that only a hang meets
-        if: startsWith(matrix.part, 'bots')
-        env:
-          PART: ${{ matrix.part }}
-          WEBCHAT_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+          broken() { echo "== $1"; git diff --stat | head -1; for hogs in 0 20; do HOGS=$hogs .github/k356/repeat.sh "$2" "$3" "$4"; done; git checkout -q -- client; }
+          sed -i "/style === 'bold' && at + 5 > boldEnd/d" client/src/chatText.ts
+          broken 'the splitter without its guard' 10 chatText 'styles 32K characters'
+          git show b5abc037^:client/src/chatText.ts > client/src/chatText.ts
+          broken 'the splitter from before the guard' 10 chatText 'styles 32K characters'
+          sed -i 's/  }, \[openedName(file)\]);/  }, [file.id]);/' client/src/components/ChatView.tsx
+          broken 'a photo is opened once for each id' 5 richText 'a photo on screen'
+          sed -i 's/JSON.stringify(\[file.id, file.key, file.hash, file.name, file.type\])/JSON.stringify([file.id, file.name, file.type])/' client/src/files.ts
+          broken 'the cache forgets the key and the hash' 5 richText 'a photo on screen'
+      - name: The bot test, fifty times, in memory
+        if: matrix.part == 'bots-memory'
+        run: HOGS=20 .github/k356/repeat.sh 50 bots 'a bot looks cards up'
+      - name: The bot test, fifty times, on Postgres
+        if: matrix.part == 'bots-postgres'
+        run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres HOGS=20 .github/k356/repeat.sh 50 bots 'a bot looks cards up'
+      - name: The bot test in memory beside 60 loops, then the one of main beside 20
+        if: matrix.part == 'bots-main'
         run: |
-          export HOGS=${PART#bots-}
-          HOGS=0 GITHUB_ACTIONS= .github/k356/repeat.sh 3 bots 'a bot looks cards up'
-          GITHUB_ACTIONS= .github/k356/repeat.sh 8 bots 'a bot looks cards up'
-          LIMIT=300000 GITHUB_ACTIONS= .github/k356/repeat.sh 8 bots 'a bot looks cards up|a bot reads only the folder'
-          LIMIT=300000 .github/k356/repeat.sh 4 bots 'a bot looks cards up|a bot reads only the folder'
+          HOGS=0 .github/k356/repeat.sh 3 bots 'a bot looks cards up'
+          HOGS=60 .github/k356/repeat.sh 6 bots 'a bot looks cards up'
+          git show fb721590:test/bots.test.ts > test/bots.test.ts
+          HOGS=20 .github/k356/repeat.sh 8 bots 'a bot looks cards up'
