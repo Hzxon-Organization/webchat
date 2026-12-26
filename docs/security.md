@@ -187,10 +187,12 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   your email, and get what it finds into the agent's branch. Your own permission rules decide what
   it asks you. Its card shows the command, or the tool and its input, but for an edit only the file
   and not the new text (D-376). For a command of Codex it also says that a yes may run it outside
-  Codex's sandbox, and in which folder when that is not the session's (D-389). When Codex wants
-  wider access for a turn, the card names each path and the network, and a program that turn starts
-  keeps the access until it ends. With the network, Codex can also reach services on your computer,
-  such as Docker, and passwords in a Mac's keychain (D-385).
+  Codex's sandbox, and in which folder when that is not the session's (D-389). For a command of
+  Claude Code it says when Claude Code asks to run it outside its sandbox, and a `cd` holds only for
+  the command it is in (D-392). When Codex wants wider access for a turn, the card names each path
+  and the network, and a program that turn starts keeps the access until it ends. With the network,
+  Codex can also reach services on your computer, such as Docker, and passwords in a Mac's keychain
+  (D-385).
 - **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
 - **Antigravity runs without its sandbox, as in your terminal.** A repository's
   `.agents/mcp_config.json` runs a command as you, and WebChat runs a turn in a folder that has one.
