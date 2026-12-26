@@ -396,7 +396,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
-    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
+    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
     async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
