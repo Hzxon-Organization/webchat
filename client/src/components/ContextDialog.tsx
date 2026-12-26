@@ -32,6 +32,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const agents = ownAgents(users, me?.id);
   const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages }, projectId, project?.ownerId ?? 0), [users, me, conversations, messages, projectId, project?.ownerId]);
 
+  useEffect(() => setItems(null), [project?.ownerId]);
   useEffect(() => {
     if (!doc) return setItems([]);
     let live = true;

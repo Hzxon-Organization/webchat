@@ -4652,10 +4652,10 @@ author signed it, `SKILL.md` first. A changed skill marks each file as new, chan
 unchanged against the approved version. Files show as plain text, with characters that draw nothing
 or turn the reading direction as their code. A file that is not text or is over 256 KB says so.
 Approve and Reject stand only there. Approve waits for the files, and both check under the section's
-lock that the window's version is still the newest. Why: the owner decides on what the team's agents
-load. Cost: approving takes one more click, nobody has to open each fold, and without the approved
-version's upload, which any member can delete, every file shows whole. Instead of: files that unfold
-in the row, which leaves them little width on a phone.
+lock that the newest and the approved version are still the window's. Why: the owner decides on what
+the team's agents load. Cost: approving takes one more click, nobody has to open each fold, and
+without the approved version's upload, which any member can delete, every file shows whole. Instead
+of: files that unfold in the row, which leaves them little width on a phone.
 
 ### D-365: A page gives the next key by itself only to people who hold the last one
 

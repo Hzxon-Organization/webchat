@@ -430,7 +430,7 @@ describe("The owner reads a teammate's skill before approving it, in client/src/
       await tab.hears(async () => (await entry())?.newest.bundle.id === bundle.id);
       return bundle.id;
     };
-    return { tab, project, entry, bosVersion };
+    return { tab, project, library, entry, bosVersion };
   }
 
   async function reviewing(tab: Tab, project: number) {
@@ -453,7 +453,7 @@ describe("The owner reads a teammate's skill before approving it, in client/src/
       });
     };
     const said = () => root.all().filter((el) => (el as { role?: string }).role === 'alert').map(words).join();
-    return { ...dialog, review, read, said };
+    return { ...dialog, words, folds, review, read, said };
   }
 
   test('a new skill opens with SKILL.md first and each file as plain text, and only then can it be approved', async () => {
@@ -465,12 +465,14 @@ describe("The owner reads a teammate's skill before approving it, in client/src/
       'photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
       'run\u200b.sh': 'echo one',
     });
-    const { root, button, review, read, close } = await reviewing(tab, project);
+    const { root, button, words, folds, review, read, close } = await reviewing(tab, project);
     await tab.hears(() => button('Review'));
     assert.equal(button('Approve'), undefined, 'the row itself approves nothing');
     await review();
     assert.equal(button('Approve').disabled, true, 'its files are not open yet');
     const NOT_SHOWN = 'Not shown: this file is not text, or it is too long. Approve only if you trust it.';
+    await until(() => folds().length > 0);
+    assert.deepEqual(folds().map((fold) => words(fold).includes(NOT_SHOWN)), [false, false, true, true, false], 'it says so before anyone opens the file');
     assert.deepEqual(await read(), [
       ['SKILL.md81 B', '[U+FEFF]note[U+200B], [U+202E]back[U+2069], tag[U+E0041], bell[U+0007], a[U+000D]b\r\nemoji \u26a0\ufe0f \u{1f469}\u200d\u{1f4bb} 1\ufe0f\u20e3\tend'],
       ['a.md60 B', '**bold** [link](https://x.test) <img src=x onerror=alert(1)>'],
@@ -525,6 +527,46 @@ describe("The owner reads a teammate's skill before approving it, in client/src/
     assert.equal((await read())[0]![1], V1['SKILL.md']);
     button('Approve').click();
     await tab.hears(async () => (await entry())?.approved?.bundle.id === id);
+    close();
+  });
+
+  test('a review from before an approval in another tab does not undo it', async () => {
+    const { tab, project, library, entry, bosVersion } = await withTeam();
+    await tab.addEntry(project, picked(V1));
+    const id = await bosVersion(V2);
+    const { button, review, said, close } = await reviewing(tab, project);
+    await review();
+    await tab.approve(library(), await entry());
+    button('Reject').click();
+    await until(said);
+    assert.equal(said(), 'This skill changed while you read it. Close this and review it again.');
+    assert.equal((await entry())!.approved?.bundle.id, id);
+    close();
+  });
+
+  test('when the team changes hands, no skill is reviewed until the list is read again for the new owner', async (t) => {
+    const { tab, project, bosVersion } = await withTeam();
+    await bosVersion(V1);
+    const { button, close } = await reviewing(tab, project);
+    const givenTo = async (owner: number) => {
+      await app.sql.query('UPDATE webchat.projects SET created_by = $2 WHERE id = $1', [project, owner]);
+      await tab.hears(() => tab.store.get().projects[project].ownerId === owner);
+    };
+    await tab.hears(() => button('Review'));
+    await givenTo(bo.id);
+    await until(() => !button('Review'));
+    let answer: () => void = noop;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const ask = globalThis.fetch;
+    let asked = false;
+    t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]).endsWith('/words')) await ((asked = true), held);
+      return ask(...args);
+    });
+    await givenTo(tab.store.get().me.id);
+    await until(() => asked && !button('Review'));
+    answer();
+    await until(() => button('Review'));
     close();
   });
 

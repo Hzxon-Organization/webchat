@@ -100,7 +100,8 @@ export async function filesToReview({ newest, approved }: LibraryItem): Promise<
       const same = data && was && data.length === was.length && data.every((byte, i) => byte === was[i]);
       const state = old && (!was ? 'New' : !data ? 'Removed' : same ? 'Unchanged' : 'Changed');
       const shown = (data ?? was)!;
-      return { path, size: shown.length, text: textOf(shown), ...(state === 'Changed' && { before: textOf(was!) }), state, isOpen: !same && (room -= shown.length) >= 0 };
+      const text = textOf(shown);
+      return { path, size: shown.length, text, ...(state === 'Changed' && { before: textOf(was!) }), state, isOpen: !same && (text === null || (room -= shown.length) >= 0) };
     });
 }
 
@@ -108,7 +109,7 @@ async function decide(doc: ChatDoc, read: LibraryItem, entry: ContextEntry | nul
   await api.lockSection(doc.id, read.id);
   try {
     const now = (await loadLibrary(doc)).find((item) => item.id === read.id);
-    if (now?.newest.bundle.id !== read.newest.bundle.id) throw new Error('This skill changed while you read it. Close this and review it again.');
+    if (now?.newest.bundle.id !== read.newest.bundle.id || now.approved?.bundle.id !== read.approved?.bundle.id) throw new Error('This skill changed while you read it. Close this and review it again.');
     await save(doc, read.id, entry, dropped, saveSection);
   } finally {
     await api.unlockSection(doc.id, read.id);
