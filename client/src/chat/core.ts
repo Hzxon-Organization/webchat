@@ -1,7 +1,7 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
 import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed } from '../api';
+import { announceAccountChange, api, ApiError, dropTabUser, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabUserGone } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
@@ -408,6 +408,7 @@ window.webchatDesktop?.onLeave?.(async () => {
 
 function warnWhileSending(): () => void {
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (tabUserGone()) return;
     event.preventDefault();
     // For older browsers, such as Chrome before 119.
     event.returnValue = true;
@@ -1034,7 +1035,6 @@ export async function react(message: ChatMessage, emoji: string) {
 
 function teardown() {
   running = false;
-  setTabUser(null);
   clearTimeout(timer);
   begin = null;
   unsavedStart = null;
@@ -1059,6 +1059,7 @@ function teardown() {
 }
 
 async function endSession() {
+  dropTabUser();
   teardown();
   await keyring.forget();
   onSignedOut();
