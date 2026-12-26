@@ -640,16 +640,16 @@ there.
 
 ### D-048: A check-in says when it left messages behind
 
-Status: Accepted 2026-11-01 after a review of main.
+Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265).
 
 A check-in returns at most 500 messages, those after the cursor first, and its queries each see
-their own moment. A message could therefore be counted in the fingerprint it returned without being
-in the answer: one past the 500th, or one that committed while the answer was being built. Then
-every later check-in would answer "unchanged" without it. So the server compares the newest message
-id with the answer's cursor. When messages are missing, it answers `more: true` with an empty
-fingerprint, and the page checks in again at once, up to 10 rounds in a row. `GET /api/bootstrap`
-reads the fingerprint before anything else, so a change during the load makes the first check-in
-answer "changed".
+their own moment. The fingerprint it returned could therefore count a message that was not in the
+answer, and every later check-in would answer "unchanged" without it. The server looks for two
+cases: a newest message id past the answer's cursor, and a message that committed since the
+fingerprint it read before the messages. The second has a lower id than the cursor when two chats
+commit out of the order of their ids. In both it answers `more: true` with an empty fingerprint, and
+the page checks in again at once, up to 10 rounds in a row. `GET /api/bootstrap` reads the
+fingerprint before anything else, so a change during the load makes the first check-in "changed".
 
 Cost: catching up after a long sleep takes several full check-ins in a row.
 

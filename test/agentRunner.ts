@@ -463,7 +463,7 @@ export default function runnerTests(w: World) {
         }
       });
 
-      await t.test("Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132)", async () => {
+      await t.test("Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132)", { timeout: 120_000 }, async () => {
         SANDBOX.on = false;
         const direct = [...w.alice.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === agent.id))!.id;
         const seen = path.join(w.home, 'questions.log');

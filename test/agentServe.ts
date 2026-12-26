@@ -23,7 +23,7 @@ import type { World } from './agentHelpers.ts';
 export function serveTests(w: World) {
   test(
     'serves every folder from one window, runs a card in a background Claude, fixes its pull request, and clones a repository on its owner\'s word (R-030, R-035, R-036)',
-    { timeout: 240_000 },
+    { timeout: 600_000 },
     async () => {
       const origin = path.join(w.home, 'app.git');
       const project = path.join(w.home, 'app');

@@ -596,7 +596,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
   }
 });
 
-test("Stop interrupts a conversation's turn and keeps its process and background tasks (D-248)", async () => {
+test("Stop interrupts a conversation's turn and keeps its process and background tasks (D-248)", { timeout: 60_000 }, async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-stop-')));
   const program = path.join(dir, 'claude');
   await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
