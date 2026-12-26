@@ -15,6 +15,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
   256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
   the kind. A message the server altered or a member forged shows as "could not be decrypted".
+- **A file opens only as its author signed it.** Beside its key, a message, a question to your agent
+  and a team's context hold the SHA-256 of the file's bytes, inside what the author signs. Your
+  browser and your agent refuse a file that differs. Files from before this check have no hash. In a
+  message or a question they open until 31 January 2027, and in a team's context never (D-354).
 - **Replies and reactions are inside the envelope.** The server sees neither the quote nor the emoji.
 - **Adding someone** means a member's browser wraps each chat key for them. The server checks that
   every key is there.

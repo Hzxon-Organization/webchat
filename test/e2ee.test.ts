@@ -35,6 +35,7 @@ import {
   TamperedMessageError,
   toBase64Url,
   unpadContent,
+  UNHASHED_FILES_UNTIL,
   unwrapChatKey,
   wrapChatKey,
   WrongPasswordError,
@@ -253,6 +254,7 @@ describe('end-to-end encryption', () => {
     const file = {
       id: 'a'.repeat(22),
       key: 'k'.repeat(43),
+      hash: 'h'.repeat(43),
       name: 'poster.png',
       type: 'image/png',
       size: 120_000,
@@ -271,18 +273,28 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await open({ ...file, preview: 'https://evil.example/track.png' }), withoutPreview, 'a preview is only an inline image');
     assert.equal(await open({ ...file, type: 'text/html' }), undefined, 'a type off the list');
     assert.equal(await open({ ...file, key: 'short' }), undefined);
+    for (const hash of ['short', '', null, 7]) assert.equal(await open({ ...file, hash }), undefined, 'a malformed hash is no missing one');
+    const { hash: _hash, ...unhashed } = file;
+    assert.deepEqual(await open(unhashed), unhashed, 'a file from before D-354');
     assert.equal(await open({ ...file, size: -1 }), undefined);
   });
 
-  test('a file opens only with its own key, unchanged', async () => {
+  test('a file opens only with its own key and hash, unchanged', async (t) => {
     const plain = new TextEncoder().encode('%PDF-1.7 draft');
     const sealed = await encryptFile(plain);
     assert.equal(sealed.data.length, plain.length + 28, 'an IV and a tag, no padding');
-    assert.deepEqual(await decryptFile(sealed.key, sealed.data), plain);
+    assert.deepEqual(await decryptFile(sealed, sealed.data), plain);
     const flipped = sealed.data.slice();
     flipped[20]! ^= 1;
-    await assert.rejects(decryptFile(sealed.key, flipped), TamperedMessageError);
-    await assert.rejects(decryptFile((await encryptFile(plain)).key, sealed.data), TamperedMessageError);
+    await assert.rejects(decryptFile(sealed, flipped), TamperedMessageError);
+    await assert.rejects(decryptFile({ ...sealed, key: (await encryptFile(plain)).key }, sealed.data), TamperedMessageError);
+    const { hash } = await encryptFile(new TextEncoder().encode('%PDF-1.7 other'));
+    t.mock.timers.enable({ apis: ['Date'], now: UNHASHED_FILES_UNTIL - 1 });
+    for (const wrong of [hash, sealed.hash.slice(1), '']) await assert.rejects(decryptFile({ key: sealed.key, hash: wrong }, sealed.data), TamperedMessageError);
+    assert.deepEqual(await decryptFile({ key: sealed.key }, sealed.data), plain, 'a file from before D-354');
+    t.mock.timers.setTime(UNHASHED_FILES_UNTIL);
+    await assert.rejects(decryptFile({ key: sealed.key }, sealed.data), TamperedMessageError);
+    assert.deepEqual(await decryptFile(sealed, sealed.data), plain);
   });
 
   test("a received file must be on the list, and its first bytes must match the type its name claims", () => {

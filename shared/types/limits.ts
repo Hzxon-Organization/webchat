@@ -54,6 +54,7 @@ export const LIMITS = {
   fileBytes: 10 * 1024 * 1024,
   photoPixels: 1600,
   fileNameLength: 200,
+  photoNameLength: 170,
   previewLength: 600,
   fileDays: 7,
   contextBytes: 15 * 1024 * 1024,

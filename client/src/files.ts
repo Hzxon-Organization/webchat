@@ -46,14 +46,14 @@ export async function prepareFile(picked: File): Promise<Attachment> {
   const blob = await toBlob(draw(image, width, height));
   const preview = previewOf(image);
   image.close();
-  const name = `${picked.name.replace(/\.[^.]*$/, '').slice(0, LIMITS.fileNameLength - 4)}.jpg`;
+  const name = `${picked.name.replace(/\.[^.]*$/, '').slice(0, LIMITS.photoNameLength - 4)}.jpg`;
   return { blob, file: { id: '', key: '', name, type: 'image/jpeg', size: blob.size, width, height, preview } };
 }
 
 export class RefusedFileError extends Error {}
 
 const opened = new Map<string, Promise<string>>();
-const openedName = (file: FileDTO) => JSON.stringify([file.id, file.key, file.name, file.type]);
+export const openedName = (file: FileDTO) => JSON.stringify([file.id, file.key, file.hash, file.name, file.type]);
 
 export function openFile(file: FileDTO): Promise<string> {
   const name = openedName(file);
@@ -63,7 +63,7 @@ export function openFile(file: FileDTO): Promise<string> {
       const { url: address } = await api.fileAddress(file.id);
       const res = await fetch(address);
       if (!res.ok) throw new Error('The file could not be downloaded.');
-      const plain = await decryptFile(file.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = await decryptFile(file, new Uint8Array(await res.arrayBuffer()));
       if (fileTypeOf(file.name, plain) !== file.type) throw new RefusedFileError('This file was refused: its contents do not match its name.');
       return URL.createObjectURL(new Blob([plain], { type: file.type }));
     })();
