@@ -175,6 +175,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-191: The database holds the token of a Bark phone only encrypted, under a secret that setup makes in `/etc/webchat.env`, so a leaked dump alone no longer alerts the phone. The tokens a server already has are encrypted when it first starts with the secret (D-309) | #799 |
 | K-192: `webchat.meta` holds neither the invite code nor the key that signs file addresses once setup has moved them to `/etc/webchat.env`, so a leaked dump alone no longer lets anyone sign up or download a file's ciphertext. Both keep their values (D-311) | #802 |
+| K-193: The test of Antigravity's question waits for the line that closes the question. The agent sends that line beside the turn's own last line, and the test looked for both once when the turn ended | #851 |
 | K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
 | K-196: A push subscription, a Bark link or phone, a GitHub event, a GitHub App grant, a place in the landing line, a doc lock and a check-in leave nothing for an account deleted meanwhile, whichever commits first. GitHub is asked to revoke a sign-in refused for that (D-088). A sign-in that commits just before the deletion is K-233 | #795 |
 | K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
@@ -221,6 +222,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-323: A page serves one account. What it began ends with the sign-out, the next sign-in starts on a fresh page, and a device saves drafts and unsent messages only for the account it holds (D-350) | #842 |
 | K-325: A page shows and saves a doc, a card of a board and a team's context only in the chat they belong to, which the device remembers (D-351) | #840 |
 | K-327: A member's tick on a team's skill names the owner whose approval it takes, and counts only while that person owns the team. After a handover the member ticks the skill again (D-198) | #843 |
+| K-328: "Add a folder or skill" opens a folder picker again, so a folder, a skill and a newer version of one can be added (D-263) | #844 |
 | K-329: A team's new docs go to the channel it began with, and only a doc there counts as its board or its context. The page and the agent remember that channel (D-353) | #846 |
 | K-331: A file in a message, a question to an agent or a team's context opens only when its bytes match the SHA-256 that its author signed. With no hash it opens until 31 January 2027 in a message or a question, and never in a team's context (D-354) | #847 |
 | K-335: A message that the server stored counts as sent once a check-in or the chat's history brings it, also when its send ended in an error. Only a message of the same account counts (D-051) | #849 |

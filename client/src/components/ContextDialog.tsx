@@ -113,7 +113,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
           {formatSize(used)} of {LIMITS.contextBytes / 1024 / 1024} MB
         </span>
         <input ref={filesInput} type="file" multiple hidden onChange={(e) => picked(e, false)} />
-        <input ref={folderInput} type="file" hidden {...{ webkitdirectory: '' }} onChange={(e) => picked(e, true)} />
+        <input ref={folderInput} type="file" hidden {...{ webkitdirectory: true }} onChange={(e) => picked(e, true)} />
       </div>
       {error && <Banner status="error" title={error} onDismiss={() => setError('')} />}
       {items === null ? (

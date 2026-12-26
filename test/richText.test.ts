@@ -5,7 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { encryptFile } from '../shared/e2ee.ts';
-import './fakeBrowser.ts';
+import { FakeElement } from './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const preact = 'preact';
@@ -20,50 +20,6 @@ const { useFollow } = await import(`${client}/ui/JumpToNewest.tsx`);
 const { SessionSteps } = await import(`${client}/components/SessionSteps.tsx`);
 const { FileBubble } = await import(`${client}/components/ChatView.tsx`);
 await import(`${client}/preact.ts`);
-
-class FakeElement {
-  childNodes: FakeElement[] = [];
-  scrollTop = 0;
-  parentNode: FakeElement | null = null;
-  innerHTML = '';
-  data = '';
-  style = {};
-  constructor(readonly localName: string) {}
-  get firstChild() {
-    return this.childNodes[0] ?? null;
-  }
-  get nextSibling(): FakeElement | null {
-    return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null;
-  }
-  insertBefore(child: FakeElement, next: FakeElement | null) {
-    child.remove();
-    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
-    child.parentNode = this;
-  }
-  removeChild(child: FakeElement) {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-  }
-  remove() {
-    this.parentNode?.removeChild(this);
-  }
-  setAttribute(name: string, value: string) {
-    Object.assign(this, { [name]: value });
-  }
-  removeAttribute() {}
-  addEventListener() {}
-  removeEventListener() {}
-  get scrollHeight() {
-    return this.all().filter((el) => el.innerHTML).length;
-  }
-  all(): FakeElement[] {
-    return this.childNodes.flatMap((child) => [child, ...child.all()]);
-  }
-}
-Object.assign((globalThis as unknown as { document: object }).document, {
-  createElementNS: (_: string, name: string) => new FakeElement(name),
-  createTextNode: (data: string) => Object.assign(new FakeElement('#text'), { data }),
-});
 
 const fill = (part: string, length: number) => part.repeat(Math.ceil(length / part.length)).slice(0, length);
 
