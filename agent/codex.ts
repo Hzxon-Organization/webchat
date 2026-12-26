@@ -448,7 +448,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       fileSystem: fileSystem && { read: read.length ? read : null, write: write.length ? write : null, entries: [...entries(read, 'read'), ...entries(write, 'write')] },
     });
     const lines = known ? [...read.map((file) => `- Read: "${file}"`), ...write.map((file) => `- Read and change: "${file}"`), ...(on ? ['- Network: on'] : [])] : [inputLines(permissions)];
-    const detail = ['Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [`Reason: ${oneLine(reason)}`] : [])].join('\n');
+    const detail = ['Wider access for all that Codex does in this turn. An allow holds for this request alone. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [`Reason: ${oneLine(reason)}`] : [])].join('\n');
     // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
     const fixed = () =>
       [...read, ...write].every(isPlain) &&

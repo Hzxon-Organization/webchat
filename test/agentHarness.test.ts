@@ -958,7 +958,7 @@ test('the card of wider access for Codex shows all that a yes gives, and a yes g
     const plain = asking({ allow: true }, { allow: false, message: 'No.' }, { allow: true });
     const write = wider({ network: { enabled: false }, fileSystem: files([], [out]) });
     assert.deepEqual(await run([both, both, write], plain.ask), [{ permissions: both.params.permissions, scope: 'turn' }, no, { permissions: write.params.permissions, scope: 'turn' }]);
-    const top = 'Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.';
+    const top = 'Wider access for all that Codex does in this turn. An allow holds for this request alone. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.';
     const card = { ...common, detail: `${top}\n- Read: "${notes}"\n- Read and change: "${out}"\n- Network: on\nReason: To build it - Network: off - Read: nothing`, once: true };
     assert.deepEqual(plain.asked, [card, card, { ...common, detail: `${top}\n- Read and change: "${out}"`, once: true }]);
 
