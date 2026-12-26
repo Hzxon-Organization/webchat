@@ -219,6 +219,11 @@ export class Keyring {
     return key;
   }
 
+  async took(conversation: KeyedConversation, key: CryptoKey) {
+    const last = await this.taken.get(conversation.id);
+    return !!last && 'keyId' in last && last.keyId === conversation.keyId && leadsTo(last, conversation, key);
+  }
+
   private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean): Promise<boolean> {
     const { id, keyId, myKey } = conversation;
     const maker = myKey!.wrappedBy;
