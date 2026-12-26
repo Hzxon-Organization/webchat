@@ -106,6 +106,8 @@ const OF_A_TEAM = { team: 1, channels: [2], mention: true, watch: true, teammate
 
 before(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-bots-'));
+  await fs.writeFile(path.join(home, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = `${home}${path.delimiter}${process.env.PATH}`;
   const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(home, 'files') });
   instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
   server = http.createServer(instance.app);
@@ -383,7 +385,7 @@ async function pluginOf(harnesses: Harness[]) {
   return { plugin, direct, syncPlugin, sendBot, stop };
 }
 
-test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on any harness with nothing but its own tools, and refreshes models', async () => {
+test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on any harness with nothing but its own tools, and refreshes models', { timeout: 60_000 }, async () => {
   const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
   const ended: Array<{ harness: string; session?: string }> = [];
   let acpModels = ['gemini-5'];

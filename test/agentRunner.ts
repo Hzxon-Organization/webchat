@@ -284,14 +284,25 @@ export default function runnerTests(w: World) {
         const said = await ask('Claude Code', env, extra);
         await waitFor('the turn Claude Code started on its own', async () => {
           said.push(...(await heard()));
-          return /(Fix line 2|without an answer|already answered)\.$/.test(said.at(-1)![1]!);
+          const [kind, text] = said.at(-1)!;
+          return kind !== 'text' && /(Fix line 2|without an answer|secret|required|this time)\.$/.test(text!);
         });
         return said;
       };
       const [started, ...rest] = await later();
       assert.deepEqual([started, rest.map(([, text]) => text).join('')], [['answer', 'Started.'], long], 'a turn Claude Code starts on its own, after the answer even when it ends at once');
       assert.deepEqual(await later({ ...own, FAKE_CLAUDE_MISFIT: '1' }), [['answer', 'Started.'], ['failed', 'Claude stopped without an answer.']], 'a form that was always wrong, in a turn of its own');
-      assert.deepEqual(await later(own, { agent: agent.id }), [['group', 'Started.'], ['group', 'I already answered.']]);
+      const secret = 'ENOENT: /Users/owner/.webchat/secret.';
+      const laterFailures: Array<[string, Record<string, string>, string, string]> = [
+        ['an error', { FAKE_CLAUDE_LATER: 'fail', FAKE_CLAUDE_SAYS: JSON.stringify([secret]) }, 'failed', secret],
+        ['no form', { FAKE_CLAUDE_SAYS: JSON.stringify([secret]) }, 'answer', secret],
+        ['a wrong form', { FAKE_CLAUDE_LATER: '{"answer":"It adds."}' }, 'failed', 'Claude’s answer did not fit: the answer.reply: required.'],
+      ];
+      for (const [name, env, kind, why] of laterFailures) {
+        assert.deepEqual(await later({ ...own, ...env }), [['answer', 'Started.'], [kind, why]], `${name} in a turn of its own: its owner reads why`);
+        assert.deepEqual(await later({ ...own, ...env }, { agent: agent.id }), [['group', 'Started.'], ['text', `I could not answer your mention. ${why}`], ['group', 'I could not answer this time.']], `${name} in a turn of its own: a group reads no more than after a failed mention, and the owner reads why in their direct chat (K-170)`);
+      }
+      assert.deepEqual(await later({ ...own, FAKE_CLAUDE_LATER: '{"reply":"Fix line 2."}' }, { agent: agent.id }), [['group', 'Started.'], ['group', 'Fix line 2.']], 'a group still reads the answer of such a turn');
 
       const root = await tell({}, { kind: 'prompt', harness: 'Codex', sentAt: Date.now() });
       await heard();
@@ -454,7 +465,7 @@ export default function runnerTests(w: World) {
         }
       });
 
-      await t.test("Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132)", async () => {
+      await t.test("Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132)", { timeout: 120_000 }, async () => {
         SANDBOX.on = false;
         const direct = [...w.alice.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === agent.id))!.id;
         const seen = path.join(w.home, 'questions.log');

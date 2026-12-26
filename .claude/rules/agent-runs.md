@@ -49,6 +49,7 @@ docs/decisions.md that explains it.
 - A turn fails after 2 hours with no output, paused while a question waits for the owner; the board stops waiting on an unanswered request after 30 minutes (D-097, D-100).
 - The agent works only in a folder a `connected` mark names; only the owner's signed clone, signed connect approval, and a pick from the desktop app on the agent's stdin write a mark (D-101, D-177).
 - A workspace's mark lives under `workspaces/<id>/`. Only a repository's `repos/` mark serves card runs, pulls and clones, and the check-in never names a workspace: its list goes to the owner sealed (D-185).
+- `scanSpaces` sends the list of workspaces again once 40 messages came after it in its owner's chat, so that the newest page holds it. `AgentClient.sync` counts only ids above the cursor, since a check-in also brings the last 15 seconds again, and `scanning` lets one scan at a time send: an older list that lands last would undo a change (D-378).
 - A folder picked in the pane or the desktop app is always a workspace; only a clone, a checkout picked through **Use my folder…**, or a connect request that names a repository writes a `repos/` mark (D-185, D-108).
 - Screens and agent answers call a workspace a project; code and sealed fields keep `workspace` (D-188).
 - Only the owner's signed `project` writes a workspace's `project.json`, and only for workspaces already connected and in no other project; it writes no mark (D-193).

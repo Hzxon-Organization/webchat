@@ -17,7 +17,7 @@ import { openDb, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
 import { connectPostgres, type Sql } from '../server/sql.ts';
-import { LIMITS, type EnvelopeDTO, type PushPayload, type UserDTO } from '../shared/types.ts';
+import { LIMITS, type EnvelopeDTO, type MessageDTO, type PushPayload, type SyncResponse, type UserDTO } from '../shared/types.ts';
 import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -238,7 +238,7 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('an account deleted while a request that names it runs (K-142, K-179, K-196, K-233)', () => {
+describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
@@ -556,6 +556,45 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
       refused: 404,
     },
   ];
+
+  test('a message that commits while a check-in answers with a later one of another chat comes with the next check-in (K-265)', async (t) => {
+    const [me, other] = [await someone(), await someone()];
+    const newChat = async () => {
+      const key = await firstKey(me, other);
+      assert.equal((await call('POST', '/conversations/group', me.cookie, { title: 'Lab', memberIds: [other.id], key })).status, 201);
+      return () => call<MessageDTO>('POST', `/conversations/${key.conversationId}/messages`, me.cookie, { clientId: random(16), envelope: sealed(key.keyId) });
+    };
+    const [sendFirst, sendLater] = [await newChat(), await newChat()];
+
+    const { query, transaction } = app.sql;
+    const commit = gate();
+    const held: Sql['transaction'] = (work) =>
+      transaction(async (tx) => {
+        const result = await work(tx);
+        await commit.wait();
+        return result;
+      });
+    t.mock.method(app.sql, 'transaction', held, { times: 1 });
+    const sending = sendFirst();
+    await commit.reached;
+    const { data: later } = await sendLater();
+    t.mock.method(app.sql, 'query', (async (text, params, planName) => {
+      const rows = await query(text, params, planName);
+      if (text.includes('msg.created_at >')) await (commit.open(), sending);
+      return rows;
+    }) as Sql['query']);
+
+    let seen = { cursor: 0, stamp: '' };
+    const checkIn = async () => {
+      const { data } = await call<SyncResponse>('POST', '/sync', other.cookie, { ...seen, attentive: true, tabId: 'tab' });
+      seen = data;
+      return data.changed ? data.messages.map((m) => m.id) : [];
+    };
+    assert.deepEqual(await checkIn(), [later.id]);
+    const { data: first } = await sending;
+    assert.ok(first.id < later.id, 'the message took its id first and committed last');
+    assert.ok((await checkIn()).includes(first.id));
+  });
 
   test('an agent is removed while its own message is on the way (K-197)', async (t) => {
     const owner = await someone();

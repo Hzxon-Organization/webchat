@@ -70,6 +70,7 @@ export interface AccountFile {
   had?: Record<string, number[]>;
   trusted?: Record<number, number>;
   cursor: number;
+  sinceList?: Record<number, number>;
   owner: number | null;
   pairing?: string;
   picked?: string[];
@@ -283,6 +284,10 @@ export class AgentClient {
     return this.file.running ?? [];
   }
 
+  get sinceList() {
+    return (this.file.sinceList ??= {});
+  }
+
   async saveRunning(running: TakenRequest[]) {
     this.file.running = running;
     await this.save();
@@ -320,6 +325,7 @@ export class AgentClient {
       this.file.cursor = answer.cursor;
       this.stamp = answer.stamp;
       if (!answer.changed) break;
+      for (const m of answer.messages) if (m.id > body.cursor && m.kind !== 'events' && m.conversationId in this.sinceList) this.sinceList[m.conversationId]!++;
       const conversations = await this.keys.admit(answer.conversations, answer.projects);
       dirty = (await this.keys.checkPins(answer.users, this.file.pins)).pinned || dirty;
       this.users = new Map(answer.users.map((u) => [u.id, u]));

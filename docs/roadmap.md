@@ -143,21 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-170: A failed turn Claude Code starts on its own can show its last words to a group
-
-Status: Idea. Found on 2026-12-24 by reading the code, while building R-129 (#714). Fix it before `GROUPS.on` turns on.
-
-Why: when the owner's mention in a group fails, the group reads only "I could not answer this time."
-A turn that Claude Code starts on its own after that mention (D-248) has no such rule. When it
-fails, `laterOf` in `agent/claude.ts` passes up to 500 characters of its last words, and
-`Conversations.later` posts them in the conversation's chat, a group too. They can name folders or
-errors of the owner's laptop. Nobody meets this while `GROUPS.on` is false.
-
-Scope: the failure text of such a turn, outside the owner's direct chat.
-
-Done when a test shows that it tells a group no more than a failed mention does, and that the
-owner's direct chat still gets the reason.
-
 ### K-187: Codex's own questions and wider access are refused, once Codex turns them on
 
 Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
@@ -172,42 +157,47 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-265: Four agent tests can run past their time limits on a busy laptop
+### K-355: Past 500 messages in 15 seconds a check-in can lose one that committed late
 
-Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
-job passed on the same code. Not investigated.
+Status: Idea. Found on 2026-12-26 while K-265 was fixed (#858).
 
-Why: with other sessions beside it, at a load average of 20 to 30 on eight cores, the run was cut off in
-four tests. No test failed an assertion:
+Why: a check-in also returns the messages of the last 15 seconds that are not past its cursor, since two
+chats can commit out of the order of their ids. `messagesSince` in `server/db/messages.ts` returns at most
+500 messages, the oldest first. So the late message, which is among the newest, falls off the end, and
+nobody gets it later. On Postgres, with one message sent to each of eight chats at the same time, again and
+again, the check-ins lost one for good in 21 of 893 rounds. Each lost one stood past place 500 of those 15
+seconds. With the earlier rounds moved out of the 15 seconds, 1,111 rounds lost none. It takes more than 33
+messages a second in one person's chats.
+
+Scope: the order or the limit of that part of the answer.
+
+Done when a test with more than 500 messages in the last 15 seconds and one that commits late gets that one,
+and a check-in still answers with at most 500.
+
+### K-356: Three more tests can fail on a busy machine
+
+Status: Idea. Found on 2026-12-26 in the runs for K-265 (#858).
+
+Why: each fails by its clock, not by what it checks. On GitHub's 4-core runner with 20 busy loops, the
+first two failed 26 of 26 times, and each also failed beside the whole suite at a load of 26 to 74:
 
 ```
-✖ serves every folder from one window, ... (R-030, R-035, R-036) (240009.262666ms)
-✖ a turn that changes a harness's models or thinking levels sends its owner one fresh setup state, ... (D-199) (30027.128709ms)
-✖ Stop interrupts a conversation's turn and keeps its process and background tasks (D-248) (15724.369ms)
-✖ Plugin sets AGENT_LEVEL.bots with any usable harness, ... (15014.823708ms)
+✖ styles 32K characters of stars or dollars in a few milliseconds
+  AssertionError: **a… took 67.99 ms
+✖ a photo on screen is checked again when its message changes (D-354)
+  AssertionError: Expected values to be strictly deep-equal
+✖ a bot looks cards up on the board its owner picked, ... (15043.708625ms)
 ```
 
-On their own just after, at a load of 10 to 20, they passed in 124, 2.4, 7.1 and 5.5 seconds. So a busy
-machine can fail a run at random, as in K-219. Whether each one hangs or is only slow is not known.
+- `test/chatText.test.ts` allows 50 ms for each text.
+- `test/richText.test.ts` waits 100 ms for the photo, then looks once.
+- The third, in `test/bots.test.ts`, takes 4 seconds alone and has only the run's 15. It met them once on
+  the laptop at a load of 25. At background priority it took 6.8 to 8.5 seconds and passed, so it is slow.
 
-Scope: find which of the four hang and which are slow, then fix the cause or the limit.
+Scope: these three tests. The first guards against a regex that takes far longer than its text, so it needs
+a measure that a busy machine does not change.
 
-Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
-suite runs beside them.
-
-### K-359: On a new device a folder project is offered only once the whole chat is there
-
-Status: Idea. Found on 2026-12-26 while measuring K-161 (#859), in Chrome with 10,000 messages.
-
-Why: an agent sends its list of folder projects only when the list changes, so in a long chat it
-sits far back. The form of the Coding agents pane finds it only when a new device has loaded that
-far: after 1.4 seconds against a local server, and after 14 at 100 ms and 10 Mbit/s. Until then the
-form offers no folder project.
-
-Scope: repeat the list near the chat's end, as D-368 does for bots. Sessions make a chat long too,
-so count every message in it, not only the bots' notes.
-
-Done when the form offers a folder project within the first two requests, however long the chat is.
+Done when the three pass 50 times in a row beside 20 busy loops on GitHub's 4-core runner.
 
 ### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
 

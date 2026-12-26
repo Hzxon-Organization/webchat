@@ -645,6 +645,7 @@ describe("A team's docs, boards and context stay in its first channel, in shared
       const keyBefore = await newChatKey(mallory, everyone);
       const { first, project } = await newTeam(tab);
       await bo.sync();
+      await until(async () => JSON.parse(await fs.readFile(path.join(home, 'bob.json'), 'utf8')).generals?.[project]);
       const key = place === 'below' ? keyBefore : await newChatKey(mallory, everyone);
       await list(project, key);
       await mallory.sync();
