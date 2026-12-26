@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { claudeHarness } from '../agent/claude.ts';
+import { claudeHarness, onPath } from '../agent/claude.ts';
 import { codexHarness, mcpServerNames } from '../agent/codex.ts';
 import { searchDirs } from '../agent/harnesses.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
@@ -106,5 +106,24 @@ test("the finder looks in the newest nvm Node's bin, by version number, not by n
     assert.deepEqual(nvmDirs, [path.join(nvm, 'v20.11.1', 'bin')]);
   } finally {
     await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('on Windows the finder takes the .exe, never the scripts npm installs, which need a shell (K-307)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-exe-'));
+  const [npm, bin] = [path.join(dir, 'npm'), path.join(dir, 'bin')];
+  const program = path.join(bin, 'codex.exe');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  for (const file of [path.join(npm, 'codex'), path.join(npm, 'codex.cmd'), program]) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '', { mode: 0o755 });
+  }
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  try {
+    assert.equal(await onPath('codex', [bin]), program);
+    assert.equal(await onPath('codex', [npm, bin]), program);
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });
