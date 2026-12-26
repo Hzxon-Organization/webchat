@@ -240,6 +240,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-347: A message you send stays on your page as you wrote it, and an agent keeps its own the same way. From the server's answer they take only its id and its time (D-016) | #855 |
 | K-349: The test of an agent put to sleep waits for the line that says so. The agent falls asleep first and sends that line right after, and the test looked for it once, as soon as the agent was asleep | #854 |
 | K-351: A team's owner reads the files of a waiting skill, and what changed since the approved version, in the window where they approve it. An approval takes exactly the version in that window (D-364) | #860 |
+| K-359: On a new device the form of the Coding agents pane offers a folder project after the chat's first two requests, however long the chat is, since the agent repeats its list every 40 messages (D-378). With 10,000 messages at 100 ms and 10 Mbit/s that takes 0.7 seconds, not 10. A laptop that is paired again now also tells its new chat | #867 |
 | K-361: A group's or a channel's key ends once someone who had it is no longer in the chat. Each page and agent decides that itself, writes nothing more under it, and the chat gets its next key as after a leave (D-369) | #866 |
 | K-381: A turn whose Codex exits while it starts fails with the exit's reason, wherever the start was. Before, one that exited while the start read the session's details left its turn running for up to 2 hours (D-275) | #870 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |

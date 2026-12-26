@@ -226,20 +226,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-359: On a new device a folder project is offered only once the whole chat is there
-
-Status: Idea. Found on 2026-12-26 while measuring K-161 (#859), in Chrome with 10,000 messages.
-
-Why: an agent sends its list of folder projects only when the list changes, so in a long chat it
-sits far back. The form of the Coding agents pane finds it only when a new device has loaded that
-far: after 1.4 seconds against a local server, and after 14 at 100 ms and 10 Mbit/s. Until then the
-form offers no folder project.
-
-Scope: repeat the list near the chat's end, as D-368 does for bots. Sessions make a chat long too,
-so count every message in it, not only the bots' notes.
-
-Done when the form offers a folder project within the first two requests, however long the chat is.
-
 ### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
 
 Status: Idea. Seen on 2026-12-26 while fixing K-184 (#864), with the real Codex 0.180.0 and a

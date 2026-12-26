@@ -4723,7 +4723,7 @@ draft or session is left out. Each repeat also holds the ids of all the bots in 
 list on the page would turn with every part that arrives. Why: with 10,000 bot messages at 100 ms
 and 10 Mbit/s, a new device showed the bots after 15 seconds, and now after 0.6. Cost: at most 12
 more notes per 100, and none from an older agent. Many sessions between the notes push them further
-back. The oldest session and draft, and folder projects (K-359), still come after 15 seconds.
+back. The oldest session and draft still come after 15 seconds. Folder projects have D-378.
 Instead of: loading only recent days, which hides old drafts (D-267); all the notes at once, which
 can reach the limit of 30 messages in 10 seconds; or one note of a new kind, which older pages drop.
 
@@ -4743,3 +4743,19 @@ the server or from their messages. A list that arrives late can make the next le
 click. A restored database can cost each chat one more key.
 Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
 someone whose add failed; or keeping the record after a sign-out, with a group's members in it.
+
+### D-378: An agent repeats its list of folder projects every 40 messages
+
+Status: Accepted 2026-12-26 in #867. Fixes K-359. It adds to D-185, D-267 and D-368.
+
+Once 40 messages came after its sealed list in its owner's direct chat, an agent sends the list
+again, so the newest page, 50 messages, holds it. A new device then needs one request for it, or two
+when a message arrives during the first. The agent counts what its check-ins bring, its owner's
+messages and its own, but no `events`, which history skips, and saves the count beside the cursor.
+With no count, after an update or a new pairing, it sends the list once. Why: with 10,000 messages
+at 100 ms and 10 Mbit/s, the form offered a folder after 10 seconds, and now after 0.7. Cost: one
+more note per 40. An agent that is away repeats nothing: once its owner wrote about 200 more
+messages, a new device waits for the whole chat, until 15 seconds after the agent is back. The form
+sends such an agent nothing anyway. Instead of: a pointer to the list in every message, which the
+owner's page would have to sign too; or a kind or a stored list the server can tell apart, which
+shows it when the folders change.
