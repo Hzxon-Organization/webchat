@@ -186,7 +186,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).
-- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes (D-198).
+- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes. A note counts only while its `approver` owns the team, and the prompt signs that person as its `approver` too: never fill in one that is missing (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).

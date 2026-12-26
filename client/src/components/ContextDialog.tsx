@@ -28,7 +28,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const agents = ownAgents(users, me?.id);
-  const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages }, projectId), [users, me, conversations, messages, projectId]);
+  const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages }, projectId, project?.ownerId ?? 0), [users, me, conversations, messages, projectId, project?.ownerId]);
 
   useEffect(() => {
     if (!doc) return setItems([]);
@@ -37,7 +37,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
     return () => {
       live = false;
     };
-  }, [doc?.id, doc?.version]);
+  }, [doc?.id, doc?.version, project?.ownerId]);
 
   if (!me || !project) return null;
   const owner = project.ownerId === me.id;

@@ -8,12 +8,17 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
+import { LocalBench } from '../agent/bench.ts';
 import { AgentClient } from '../agent/client.ts';
+import type { Harness } from '../agent/harness.ts';
+import { Plugin } from '../agent/plugin.ts';
+import { freeLock } from '../agent/pluginFiles.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { cardText } from '../shared/board.ts';
-import { textHash } from '../shared/e2ee.ts';
-import type { DocRevisionDTO } from '../shared/types.ts';
+import type { ContextEntry, LibraryItem } from '../shared/context.ts';
+import { newPairingCode, textHash } from '../shared/e2ee.ts';
+import type { DocRevisionDTO, ProjectDTO } from '../shared/types.ts';
 import { createTestApp } from './database.ts';
 
 registerHooks({
@@ -58,11 +63,11 @@ let opened = 0;
 
 async function openTab() {
   const name = ++opened;
-  const [core, members, docs, context, board, account, { generalOf, store }] = await Promise.all(
-    ['chat/core', 'chat/members', 'docs', 'context', 'board', 'e2ee/account', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  const [core, members, agent, agents, docs, context, board, account, { generalOf, store }] = await Promise.all(
+    ['chat/core', 'chat/members', 'chat/agent', 'agents', 'docs', 'context', 'board', 'e2ee/account', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const tab = {
-    ...core, ...members, ...docs, ...context, ...board, account, store,
+    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, store,
     launch: async () => assert.deepEqual(await core.startChat(noop), { status: 'ready' }),
     doc: (id: string) => store.get().docs[id],
     general: (projectId: number): number => generalOf(store.get(), projectId).id,
@@ -103,12 +108,12 @@ let other = 0;
 
 before(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-docs-'));
-  const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
+  const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', FILES_DIR: path.join(home, 'files') });
   app = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
   server = http.createServer(app.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const signUp = (name: string) => AgentClient.signUp(path.join(home, `${name}.json`), { server: base, username: name, password: PASSWORD, kdfIterations: 1000 }, name, 'friends-only');
+  const signUp = (name: string) => AgentClient.signUp(path.join(home, `${name}.json`), { server: base, username: name, password: PASSWORD }, name, 'friends-only');
   [bo, mallory] = await Promise.all([signUp('bob'), signUp('mallory')]) as [AgentClient, AgentClient];
   const tab = await openTab();
   await tab.account.register({ username: 'alice', displayName: 'Alice', password: PASSWORD, inviteCode: 'friends-only' });
@@ -123,16 +128,23 @@ after(async () => {
   await app.close();
   await fs.rm(home, { recursive: true, force: true });
 });
-beforeEach(async () => {
+async function newDevice() {
   for (const tab of tabs.splice(0)) await tab.sessionExpired();
   for (const map of [rows, local, cookies]) map.clear();
-  await app.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'docs:%'");
+}
+beforeEach(async () => {
+  await newDevice();
+  await app.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'docs:%' OR key LIKE 'send:%'");
 });
 
-async function signedIn() {
+async function pageOf(name: string) {
   const tab = await openTab();
-  await tab.account.signIn('alice', PASSWORD);
+  await tab.account.signIn(name, PASSWORD);
   await tab.launch();
+  return tab;
+}
+async function signedIn() {
+  const tab = await pageOf('alice');
   await tab.hears(() => tab.store.get().projects[other]);
   return tab;
 }
@@ -337,5 +349,197 @@ describe('Everyday writing in docs goes on', () => {
       await tab.restoreSection(tab.doc(id), card, card.text);
       assert.deepEqual((await tab.boardCards(tab.doc(id))).map((c: { title: string }) => c.title), ['First', 'Slides']);
     }
+  });
+});
+
+describe("A team's skill loads only as approved by the owner it was ticked under", () => {
+  const turns: Array<{ skill?: string; files: string[] }> = [];
+  const [BY_BO, BY_MALLORY] = ['Written by Bo', 'Written by Mallory'];
+  const files = ['rubric.md'];
+  let reportTeam = 0;
+  let plugin: Plugin;
+  let docId = '';
+  let section = '';
+  let byBo: ContextEntry;
+  let byMallory: ContextEntry;
+
+  const fake: Harness = {
+    name: 'Fake',
+    asks: false,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own'], team: true }),
+    found: async () => ({ path: '/bin/fake' }),
+    apply: async () => undefined,
+    async turn({ context }) {
+      const skill = context?.team && (await fs.readFile(path.join(context.team, 'skills', 'report', 'SKILL.md'), 'utf8'));
+      turns.push({ ...(skill && { skill }), files: context?.files ? await fs.readdir(context.files) : [] });
+      return { reply: 'Done.' };
+    },
+  };
+
+  const libraryIn = (tab: Tab) => tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, reportTeam);
+  const itemIn = async (tab: Tab): Promise<LibraryItem> => (await tab.loadLibrary(libraryIn(tab))).find((i: LibraryItem) => i.newest.skill);
+  const skillFolder = (text: string) => [{ path: 'report/SKILL.md', file: new File([text], 'SKILL.md') }];
+
+  async function opens(name: string) {
+    const tab = await pageOf(name);
+    await tab.hears(() => libraryIn(tab));
+    for (const chat of tab.agentChats(tab.store.get())) await tab.loadRest(chat.id);
+    return tab;
+  }
+  const saves = async (who: AgentClient, { approved: _, ...entry }: ContextEntry, approved?: true) => {
+    await who.sync();
+    await who.editSection(who.docs.find((d) => d.id === docId)!, section, () => ({ text: entry.name, entry: { ...entry, ...(approved && { approved }) } }));
+  };
+  const handOver = (from: AgentClient, to: AgentClient) => from.request('PUT', `/projects/${reportTeam}/owner`, { userId: to.id });
+  const shows = async (tab: Tab, owner: AgentClient, approved: ContextEntry | undefined, ticked: boolean) => {
+    await tab.hears(() => tab.store.get().projects[reportTeam].ownerId === owner.id);
+    assert.deepEqual([(await itemIn(tab)).approved?.bundle.id, tab.tickedSkills(tab.store.get(), reportTeam, owner.id)], [approved?.bundle.id, ticked ? [section] : []]);
+  };
+  const sent = (tab: Tab) => tab.hears(() => Object.keys(tab.store.get().pending).length === 0);
+  const tick = async (tab: Tab, on = true) => (await tab.noteUse(plugin.client!.id, reportTeam, section, on, 'Use the skill report'), sent(tab));
+  const ask = async (tab: Tab): Promise<string> => {
+    const chat = await tab.askAgent(plugin.client!.id, reportTeam, undefined, 'Write the report');
+    await sent(tab);
+    return chat;
+  };
+  const directChat = (tab: Tab): number => tab.agentChats(tab.store.get())[0].id;
+  const goOn = (tab: Tab, chat: string) => tab.tellAgent(directChat(tab), chat, 'reply', 'Go on');
+  const loads = async (skill?: string) => {
+    const before = turns.length;
+    await until(async () => {
+      for (const message of await plugin.client!.sync()) await plugin.handle(message);
+      return turns.length > before;
+    });
+    assert.deepEqual(turns.slice(before), [{ ...(skill && { skill }), files }]);
+  };
+
+  before(async () => {
+    const bosPage = await pageOf('bob');
+    const people = await app.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username IN ('alice', 'mallory')");
+    await bosPage.hears(() => people.every(({ id }) => bosPage.store.get().users[id]));
+    const general = await bosPage.createProject('Report', people.map(({ id }) => id));
+    reportTeam = bosPage.store.get().conversations[general].projectId;
+    await bosPage.addEntry(reportTeam, [{ path: files[0], file: new File(['Be brief.'], files[0]!) }]);
+    await bosPage.addEntry(reportTeam, skillFolder(BY_BO));
+    await newDevice();
+
+    const mallorysPage = await opens('mallory');
+    const item = await itemIn(mallorysPage);
+    await mallorysPage.addEntry(reportTeam, skillFolder(BY_MALLORY), item);
+    [docId, section, byBo, byMallory] = [libraryIn(mallorysPage).id, item.id, item.newest, (await itemIn(mallorysPage)).newest];
+    await newDevice();
+
+    const tab = await opens('alice');
+    const code = newPairingCode();
+    const dataDir = path.join(home, 'agent');
+    plugin = new Plugin({ code: `${base}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench([fake], undefined, dataDir) });
+    const starting = plugin.start();
+    let pairing: Awaited<ReturnType<Tab['pairingKeys']>>;
+    await until(async () => (pairing = await tab.pairingKeys(code)));
+    await tab.connectAgent(code, pairing.keys, 'Laptop', [reportTeam]);
+    assert.equal(await starting, true);
+  });
+  after(() => freeLock(path.join(home, 'agent', 'watch.lock')));
+  beforeEach(async () => {
+    await app.sql.query('UPDATE webchat.projects SET created_by = $1 WHERE id = $2', [bo.id, reportTeam]);
+    await saves(bo, byBo, true);
+  });
+
+  test('once it is ticked and until it is unticked, also on a second device', async () => {
+    const tab = await opens('alice');
+    await shows(tab, bo, byBo, false);
+    await ask(tab);
+    await loads();
+    await tick(tab);
+    await shows(tab, bo, byBo, true);
+    await ask(tab);
+    await loads(BY_BO);
+    await newDevice();
+
+    const phone = await opens('alice');
+    await shows(phone, bo, byBo, true);
+    await ask(phone);
+    await loads(BY_BO);
+    await tick(phone, false);
+    await shows(phone, bo, byBo, false);
+    await ask(phone);
+    await loads();
+  });
+
+  test("in the newer version once the owner approves it, while a teammate's change waits", async () => {
+    const tab = await opens('alice');
+    await tick(tab);
+    for (const approved of [undefined, true] as const) {
+      await saves(mallory, byMallory, approved);
+      await shows(tab, bo, byBo, true);
+      await ask(tab);
+      await loads(BY_BO);
+    }
+    await saves(bo, byMallory, true);
+    await shows(tab, bo, byMallory, true);
+    await ask(tab);
+    await loads(BY_MALLORY);
+  });
+
+  test('not under a new owner until it is ticked again, and as before once the first owner is back', async () => {
+    const tab = await opens('alice');
+    await tick(tab);
+    const chat = await ask(tab);
+    await loads(BY_BO);
+    const last = await ask(tab);
+    await handOver(bo, mallory);
+    await loads();
+    await saves(mallory, byMallory, true);
+    await shows(tab, mallory, byMallory, false);
+    for (const started of [chat, last]) {
+      await goOn(tab, started);
+      await loads();
+    }
+    await ask(tab);
+    await loads();
+
+    await handOver(mallory, bo);
+    await saves(bo, byBo, true);
+    await shows(tab, bo, byBo, true);
+    for (const started of [chat, last]) {
+      await goOn(tab, started);
+      await loads(BY_BO);
+    }
+    await ask(tab);
+    await loads(BY_BO);
+
+    await handOver(bo, mallory);
+    await saves(mallory, byMallory, true);
+    await shows(tab, mallory, byMallory, false);
+    await tick(tab);
+    await shows(tab, mallory, byMallory, true);
+    await ask(tab);
+    await loads(BY_MALLORY);
+    await goOn(tab, chat);
+    await loads();
+  });
+
+  test('not for a tick or a question that names no approver, as from an older page', async () => {
+    const tab = await opens('alice');
+    await tick(tab);
+    await tab.sendContent(directChat(tab), { text: 'Write it', prompt: { kind: 'prompt', sentAt: Date.now(), project: reportTeam, skills: [section] } }, false);
+    await loads();
+    await tab.sendContent(directChat(tab), { text: 'Use the skill report', use: { team: reportTeam, skill: section, on: true } }, false);
+    await sent(tab);
+    await shows(tab, bo, byBo, false);
+    await ask(tab);
+    await loads();
+  });
+
+  test('not for a question that names no approver when its team names no owner', async (t) => {
+    const { client, teamContext } = plugin as unknown as { client: AgentClient; teamContext(conversation: object, loads: true): Promise<{ dirs: { team?: string } }> };
+    const team: Partial<ProjectDTO> = client.projects.find((p) => p.id === reportTeam)!;
+    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
+    const loaded = async (approver?: number) => !!(await teamContext.call(plugin, { project: reportTeam, skills: [section], approver, session: crypto.randomUUID() }, true)).dirs.team;
+    team.ownerId = bo.id;
+    assert.deepEqual([await loaded(bo.id), await loaded()], [true, false]);
+    delete team.ownerId;
+    assert.deepEqual([await loaded(bo.id), await loaded()], [false, false]);
   });
 });

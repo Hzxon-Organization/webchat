@@ -38,9 +38,10 @@ export async function askAgent(agentId: number, project: number | undefined, rep
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
   const files = await uploadAll(conversationId, attachments);
-  const skills = project ? tickedSkills(store.get(), project) : [];
+  const approver = project && store.get().projects[project]?.ownerId;
+  const skills = approver ? tickedSkills(store.get(), project, approver) : [];
   const code = sessionCodes(store.get())?.next(project, workspace);
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills, approver }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
   return clientId;
 }
 
@@ -113,7 +114,8 @@ export async function noteLink(agentId: number, workspace: string, team: number,
 }
 
 export async function noteUse(agentId: number, team: number, skill: string, on: boolean, text: string) {
-  await sendContent(await startDirectChat(agentId), { text, use: { team, skill, on } }, false);
+  const approver = store.get().projects[team]?.ownerId;
+  await sendContent(await startDirectChat(agentId), { text, use: { team, skill, on, approver } }, false);
 }
 
 export async function tellBots(agentId: number, order: BotCommand, text: string) {
