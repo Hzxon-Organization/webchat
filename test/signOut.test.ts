@@ -586,4 +586,111 @@ describe('A page serves one account (K-323)', () => {
     await locked.signOut();
     assert.deepEqual([await locked.signIn('bob'), locked.store.get().me.username, opened], ['ready', 'bob', loaded + 2]);
   });
+
+  describe('A message sent while the page starts (K-318)', () => {
+    const TOAST = 'A message you wrote was not sent.';
+    const kept = () => onDevice().filter((key) => key.startsWith('unsent:')).length;
+    const shows = (tab: Tab, chat: number) => {
+      const { messages, pending, toasts } = tab.store.get();
+      return [messages[chat].map((m: { clientId: string; text: string }) => [m.text, pending[m.clientId]]), toasts.map((toast: { body: string }) => toast.body)];
+    };
+
+    async function starting(t: TestContext) {
+      const { apart } = await together();
+      const { reached, on } = holdAnswer(t, 'GET', '/bootstrap');
+      const tab = await launchAnother();
+      await reached;
+      const [chat] = Object.keys(tab.store.get().conversations).map(Number) as [number];
+      return { tab, chat, apart, go: () => (on(), started(tab, apart)) };
+    }
+
+    const started = async (tab: Tab, apart: number) => {
+      const loadsAfterUnsent = () => tab.store.get().historyComplete[apart];
+      await until(loadsAfterUnsent);
+      await quiet();
+    };
+
+    async function reload(apart: number) {
+      for (const { name } of (await navigator.locks.query()).held!) if (name!.startsWith('webchat-tab:')) await navigator.locks.request(name!, { steal: true }, noop);
+      const tab = await launchAnother();
+      await started(tab, apart);
+      return tab;
+    }
+
+    for (const when of ['before', 'after'] as const) {
+      test(`one that fails ${when} the page looks for unsent messages is still there after a reload, and a retry sends it`, async (t) => {
+        const { tab, chat, apart, go } = await starting(t);
+        const { reached, on } = holdAnswer(t, 'POST', '/messages', Response.json({ error: 'Try again.' }, { status: 503 }));
+        const send = tab.sendMessage(chat, 'Meet at five', false);
+        await reached;
+        if (when === 'after') {
+          await go();
+          assert.deepEqual([shows(tab, chat), kept()], [[[['Meet at five', 'sending']], []], 1]);
+        }
+        on();
+        await send;
+        if (when === 'before') await go();
+        assert.deepEqual([shows(tab, chat), kept()], [[[['Meet at five', 'failed']], ['Try again.']], 1]);
+
+        const next = await reload(apart);
+        assert.deepEqual([shows(next, chat), kept()], [[[['Meet at five', 'failed']], [TOAST]], 1]);
+        next.retryMessage(next.store.get().messages[chat][0]);
+        await until(() => kept() === 0);
+        assert.deepEqual([shows(next, chat)[0], await authors('messages')], [[['Meet at five', undefined]], ['alice']]);
+      });
+    }
+
+    test('one that is still on its way then arrives, shows once and leaves the device', async (t) => {
+      const { tab, chat, apart, go } = await starting(t);
+      const { reached, on } = holdAnswer(t, 'POST', '/messages');
+      const send = tab.sendMessage(chat, 'Meet at five', false);
+      await reached;
+      await go();
+      on();
+      await send;
+      await quiet();
+      assert.deepEqual([shows(tab, chat), kept(), await authors('messages')], [[[['Meet at five', undefined]], []], 0, ['alice']]);
+      assert.deepEqual(shows(await reload(apart), chat), [[['Meet at five', undefined]], []]);
+    });
+
+    test('one that the server stored although the page saw an error does not come back', async (t) => {
+      const { tab, chat, apart, go } = await starting(t);
+      const { fetch } = globalThis;
+      t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+        const answer = await fetch(...args);
+        if (args[1]?.method === 'POST' && String(args[0]).endsWith('/messages')) throw new TypeError('Failed to fetch');
+        return answer;
+      });
+      await tab.sendMessage(chat, 'Meet at five', false);
+      assert.deepEqual([shows(tab, chat), kept(), await authors('messages')], [[[['Meet at five', 'failed']], []], 1, ['alice']]);
+      await go();
+      assert.deepEqual([shows(tab, chat), kept()], [[[['Meet at five', undefined]], []], 0]);
+      assert.deepEqual(shows(await reload(apart), chat), [[['Meet at five', undefined]], []]);
+    });
+
+    test('one that a second tab holds stays with that tab until it closes', async (t) => {
+      const { tab, chat, apart, go } = await starting(t);
+      cut = (path) => (path.endsWith('/messages') ? 'gone' : undefined);
+      await tab.sendMessage(chat, 'Meet at five', false);
+      await go();
+      const second = await launchAnother();
+      await started(second, apart);
+      assert.deepEqual([shows(tab, chat), shows(second, chat), kept()], [[[['Meet at five', 'failed']], []], [[], []], 1]);
+      assert.deepEqual(shows(await reload(apart), chat), [[['Meet at five', 'failed']], [TOAST]]);
+    });
+
+    test('one that the person removes meanwhile does not come back', async (t) => {
+      const { tab, chat, go } = await starting(t);
+      const history = holdAnswer(t, 'GET', '/messages');
+      cut = (path) => (path.endsWith('/messages') ? 'gone' : undefined);
+      await tab.sendMessage(chat, 'Meet at five', false);
+      cut = noop;
+      const start = go();
+      await history.reached;
+      tab.discardMessage(tab.store.get().messages[chat][0]);
+      history.on();
+      await start;
+      assert.deepEqual([shows(tab, chat), kept()], [[[], []], 0]);
+    });
+  });
 });

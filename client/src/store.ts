@@ -504,9 +504,7 @@ export function rememberedProject() {
 
 export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
 
-export function generalOf(state: State, projectId: number): ChatConversation | undefined {
-  return channelsOf(state, projectId).sort((a, b) => a.id - b.id)[0];
-}
+export const generalOf = (state: State, projectId: number) => channelsOf(state, projectId).find((c) => c.general);
 
 export function reloadPath(state: State): string {
   if (state.githubOpen !== null) return `/?github=open&project=${state.githubOpen}`;

@@ -18,8 +18,9 @@ import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { cardText } from '../shared/board.ts';
 import type { ContextEntry, LibraryItem } from '../shared/context.ts';
-import { newPairingCode, textHash } from '../shared/e2ee.ts';
-import type { DocRevisionDTO, ProjectDTO } from '../shared/types.ts';
+import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
+import type { DocRevisionDTO, FirstChatKeyInput, ProjectDTO } from '../shared/types.ts';
+import { newChatKey } from './agentHelpers.ts';
 import { createTestApp } from './database.ts';
 
 registerHooks({
@@ -64,11 +65,11 @@ let opened = 0;
 
 async function openTab() {
   const name = ++opened;
-  const [core, members, agent, agents, docs, context, board, account, { generalOf, store }] = await Promise.all(
-    ['chat/core', 'chat/members', 'chat/agent', 'agents', 'docs', 'context', 'board', 'e2ee/account', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  const [core, members, agent, agents, docs, context, board, account, { keyring }, { channelsOf, generalOf, store }] = await Promise.all(
+    ['chat/core', 'chat/members', 'chat/agent', 'agents', 'docs', 'context', 'board', 'e2ee/account', 'e2ee/keyring', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const tab = {
-    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, store,
+    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, keyring, channelsOf, store,
     launch: async () => assert.deepEqual(await core.startChat(noop), { status: 'ready' }),
     doc: (id: string) => store.get().docs[id],
     general: (projectId: number): number => generalOf(store.get(), projectId).id,
@@ -144,9 +145,9 @@ async function pageOf(name: string) {
   await tab.launch();
   return tab;
 }
-async function signedIn() {
-  const tab = await pageOf('alice');
-  await tab.hears(() => tab.store.get().projects[other]);
+async function signedIn(name = 'alice', project = other) {
+  const tab = await pageOf(name);
+  await tab.hears(() => tab.store.get().projects[project]);
   return tab;
 }
 
@@ -176,6 +177,10 @@ const BOARDS = [['roadmap', 'R'], ['decisions', 'D']] as const;
 const draftOf = (kind: 'R' | 'D', title: string) => ({ kind, title, body: 'Why: it is due.', verdict: 'clear' as const, checked: 'Read.' });
 const addCard = (tab: Tab, id: string, draft: ReturnType<typeof draftOf>) =>
   tab.addCard(tab.doc(id), tab.newSectionId(), draft.kind, (card: string) => cardText(card, draft.title, tab.NEW_STATUS[draft.kind], tab.withChecked(draft.title, draft.body, draft)));
+
+const ENTRY = { name: 'Rules', bundle: { id: 'f'.repeat(22), key: 'k'.repeat(43), size: 1 }, files: [{ path: 'rules.md', size: 1 }] };
+const createLibrary = (tab: Tab, project: number) =>
+  tab.createMarked(project, 'Context', { context: true }, (docs: Record<string, unknown>) => tab.libraryDoc(docs, tab.store.get().conversations, project));
 
 const showsNothing = async (tab: Tab, id: string) => {
   await tab.hears(() => tab.doc(id));
@@ -235,15 +240,14 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
 
     test(`its name, and an entry of the team's context${how}`, async () => {
       const { tab, id } = await withDoc();
-      const library = await tab.createMarked(team, 'Context', { context: true }, (docs: Record<string, unknown>) => tab.libraryDoc(docs, tab.store.get().conversations, team));
+      const library = await createLibrary(tab, team);
       await tab.hears(() => tab.doc(library.id));
-      const entry = { name: 'Rules', bundle: { id: 'f'.repeat(32), key: 'k'.repeat(43), size: 1 }, files: [{ path: 'rules.md', size: 1 }] };
       for (const doc of [id, library.id]) {
         await listUnder(other, tab, doc);
         await sign(doc);
       }
       await refuses(id, () => tab.replaceSection(tab.doc(id), 'title', { text: SECRET }));
-      await refuses(library.id, () => tab.approve(tab.doc(library.id), { id: tab.newSectionId(), newest: entry }));
+      await refuses(library.id, () => tab.approve(tab.doc(library.id), { id: tab.newSectionId(), newest: ENTRY }));
       await tab.deleteDoc(library.id);
     });
 
@@ -360,8 +364,7 @@ describe("The buttons of a team's Context, in client/src/components/ContextDialo
 
   test('a folder arrives as a skill with its paths, one of the same name replaces it, and files arrive as files', async () => {
     const tab = await signedIn();
-    const general = await tab.createProject('Slides', []);
-    const { projectId } = tab.store.get().conversations[general];
+    const { project: projectId } = await newTeam(tab);
     const preact = 'preact';
     const { render: draw } = await import(preact);
     const { ContextDialog } = await import(`../client/src/components/ContextDialog.tsx?tab=${opened}`);
@@ -390,8 +393,208 @@ describe("The buttons of a team's Context, in client/src/components/ContextDialo
     await tab.hears(() => root.all().some((el) => el.data === 'Version 1'));
     onDisk = folder('Version 2');
     assert.deepEqual(await added('Add a folder or skill'), [skill('Version 2')]);
+    await bo.sync();
+    const [{ approved }] = (await bo.library(projectId, tab.store.get().me.id)) as [LibraryItem];
+    const opens = (await bo.entryFiles(approved!)).map((f) => [f.path, Buffer.from(f.data).toString()]);
+    assert.deepEqual(opens, [['SKILL.md', await onDisk[0]!.text()], ['ref/rubric.md', 'Be brief.']], 'a member opens it, which takes the hash that its author signed');
     assert.deepEqual(await added('Add files'), [skill('Version 2'), file('brief.md'), file('plan.md')]);
     draw(null, root);
+  });
+});
+
+const chatOf = async (docId: string) => (await app.sql.query<{ conversation_id: number }>('SELECT conversation_id FROM webchat.docs WHERE id = $1', [docId]))[0]!.conversation_id;
+
+async function writeAll(tab: Tab, project: number) {
+  const ids: string[] = [await tab.createDoc(project, 'Demo day', [SECRET])];
+  for (const [column, kind] of BOARDS) {
+    const { id } = await tab.createBoard(project, column);
+    await addCard(tab, id, draftOf(kind, SECRET));
+    ids.push(id);
+  }
+  const library = await createLibrary(tab, project);
+  await tab.approve(library, { id: tab.newSectionId(), newest: ENTRY });
+  return [...ids, library.id];
+}
+
+async function newTeam(tab: Tab, memberIds = [bo.id]) {
+  const first: number = await tab.createProject('New team', memberIds);
+  return { first, project: tab.store.get().conversations[first].projectId as number };
+}
+
+// Nothing signs a team's list of people or of channels.
+async function list(project: number, { conversationId, keyId, wrappedKeys }: FirstChatKeyInput) {
+  const now = Date.now();
+  await app.sql.transaction(async (tx) => {
+    await tx.query('INSERT INTO webchat.project_members (project_id, user_id, added_by, joined_at) VALUES ($1, $2, $2, $3)', [project, mallory.id, now]);
+    await tx.query(
+      "INSERT INTO webchat.conversations (id, type, title, project_id, created_at, updated_at, key_id) OVERRIDING SYSTEM VALUE VALUES ($1, 'channel', 'plans', $2, 1, 1, $3)",
+      [conversationId, project, keyId],
+    );
+    for (const { userId, iv, data } of wrappedKeys) {
+      await tx.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [conversationId, userId, now]);
+      await tx.query('INSERT INTO webchat.conversation_keys (conversation_id, user_id, wrapped_by, iv, wrapped) VALUES ($1, $2, $3, $4, $5)', [conversationId, userId, mallory.id, iv, data]);
+    }
+  });
+}
+
+describe("A team's docs, boards and context stay in its first channel, in shared/keyring.ts", () => {
+  for (const place of ['below', 'above']) {
+    test(`with a channel listed later, whose id is ${place} it, and docs in that one`, async () => {
+      const tab = await signedIn();
+      const everyone = [tab.store.get().me.id, bo.id, mallory.id];
+      await mallory.sync();
+      const keyBefore = await newChatKey(mallory, everyone);
+      const { first, project } = await newTeam(tab);
+      await bo.sync();
+      const key = place === 'below' ? keyBefore : await newChatKey(mallory, everyone);
+      await list(project, key);
+      await mallory.sync();
+      const theirs = await Promise.all(
+        [{ board: 'roadmap' }, { board: 'decisions' }, { context: true }].map(async (mark) => {
+          const doc = { id: newKeyId(), conversationId: key.conversationId };
+          await mallory.request('POST', '/docs', { ...doc, revisions: [{ section: 'title', envelope: await mallory.sealDoc(doc, 'title', { text: 'Notes', ...mark } as never) }] });
+          return doc.id;
+        }),
+      );
+      await tab.hears(() => theirs.every((id) => tab.doc(id)));
+
+      const reloaded = async () => {
+        const page = await openTab();
+        await page.launch();
+        await page.hears(() => theirs.every((id) => page.doc(id)));
+        return page;
+      };
+      const signedInAgain = async () => {
+        await tab.signOut();
+        return signedIn('alice', project);
+      };
+      for (const open of [async () => tab, reloaded, signedInAgain]) {
+        const page = await open();
+        const ids = await writeAll(page, project);
+        assert.deepEqual([await Promise.all(ids.map(chatOf)), page.general(project)], [ids.map(() => first), first]);
+        assert.deepEqual(await Promise.all(ids.map((id) => readBy(mallory, id))), [[], [], [], []]);
+        assert.equal((await readBy(bo, ids[0]!)).at(-1), SECRET);
+        for (const agent of [bo, await AgentClient.load(path.join(home, 'bob.json'))]) {
+          await agent.sync();
+          const { roadmap, decisions } = await agent.boardDocs(project);
+          const context = await agent.library(project, everyone[0]!);
+          assert.deepEqual([roadmap?.id, decisions?.id, context[0]?.newest.name], [ids[1], ids[2], 'Rules'], 'an agent finds them too');
+        }
+        assert.deepEqual(theirs.map((id) => [page.doc(id).name, page.doc(id).board, page.doc(id).context]), theirs.map(() => ['Notes', undefined, undefined]), 'they show as docs');
+        await app.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'docs:%'");
+      }
+    });
+  }
+
+  test('also while a list leaves it out', async () => {
+    const tab = await signedIn();
+    await mallory.sync();
+    const key = await newChatKey(mallory, [tab.store.get().me.id, bo.id, mallory.id]);
+    const { first, project } = await newTeam(tab);
+    await list(project, key);
+    const seat = [first, tab.store.get().me.id];
+    await app.sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', seat);
+    await tab.hears(() => tab.store.get().conversations[key.conversationId] && !tab.store.get().conversations[first]);
+    await assert.rejects(tab.createDoc(project, 'Demo day', [SECRET]), /Team not found/);
+    await app.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 1)', seat);
+    await tab.hears(() => tab.store.get().conversations[first]);
+    assert.equal(await chatOf(await tab.createDoc(project, 'Demo day', [SECRET])), first);
+  });
+
+  test('only the sealed title of a doc marks it as a board or as the context', async () => {
+    const { tab, id } = await withDoc();
+    const general = tab.store.get().conversations[tab.general(team)];
+    for (const chat of [general, { ...general, general: false }]) {
+      const [doc] = await tab.openDocs([{ ...tab.doc(id), board: 'roadmap', context: true }], [chat], tab.currentLookup());
+      assert.deepEqual([doc.name, doc.board, doc.context], ['Demo day', undefined, undefined]);
+    }
+  });
+
+  test('an agent finds only the docs of the team it is asked about', async () => {
+    const tab = await signedIn();
+    const board = await tab.createBoard(team, 'roadmap');
+    await bo.sync();
+    const { project } = await newTeam(tab);
+    const nameTeam = (id: number, title: string) => app.sql.query('UPDATE webchat.conversations SET project_id = $1, title = $2, last_event_id = last_event_id + 1 WHERE id = $3', [id, title, tab.general(team)]);
+    await nameTeam(project, 'elsewhere');
+    await bo.sync();
+    await nameTeam(team, 'general');
+    await bo.sync();
+    assert.deepEqual([await bo.boardDocs(project), await bo.library(project, bo.id)], [{}, []]);
+    assert.equal((await bo.boardDocs(team)).roadmap?.id, board.id);
+  });
+
+  test('the first list of a team names it once, for all tabs and later lists', async () => {
+    const tab = await signedIn();
+    const second = await openTab();
+    await second.launch();
+    const { conversations, projects } = tab.store.get();
+    let project = 900;
+    const named = async (page: Tab, ...ids: number[]) =>
+      (await page.keyring.noteMembers(ids.map((id) => ({ ...conversations[tab.general(team)], id, projectId: project })), [{ ...projects[team], id: project }], () => null)).filter((c: { general: boolean }) => c.general).map((c: { id: number }) => c.id);
+    for (const [one, two] of [[tab, second], [second, tab]] as const) {
+      project++;
+      const [longer, shorter] = await Promise.all([named(one, 949, 950, 951), named(two, 950, 951)]);
+      const [first] = longer;
+      assert.ok(first === 949 || first === 950);
+      assert.deepEqual([longer, shorter], [[first], first === 950 ? [950] : []], 'at the same moment');
+      for (const page of [one, two]) assert.deepEqual(await named(page, 948, 949, 950, 951), [first], 'in a later list');
+    }
+  });
+});
+
+describe('Everyday docs, boards and context go to #general', () => {
+  test('in a team with several channels, one of them reserved before and made after another, and on a new device', async () => {
+    const tab = await signedIn();
+    const { first, project } = await newTeam(tab);
+    await bo.sync();
+    const key = await newChatKey(bo, [tab.store.get().me.id, bo.id]);
+    const slides = await tab.createChannel(project, 'slides');
+    await bo.request('POST', `/projects/${project}/channels`, { name: 'design', key });
+    await tab.hears(() => tab.store.get().conversations[key.conversationId]);
+    assert.ok(first < key.conversationId && key.conversationId < slides);
+    const ids = await writeAll(tab, project);
+    rows.clear();
+    const fresh = await signedIn('alice', project);
+    await fresh.hears(() => ids.every((id) => fresh.doc(id)));
+    assert.deepEqual(await writeAll(fresh, project).then((all) => all.slice(1)), ids.slice(1), 'the boards and the context are found again');
+    assert.deepEqual(await Promise.all(ids.map(chatOf)), ids.map(() => first));
+    assert.deepEqual(fresh.channelsOf(fresh.store.get(), project).map((c: { refused: boolean }) => c.refused), [false, false, false]);
+  });
+
+  test('for someone who joins later, leaves and joins again, and for the next account in the same browser', async () => {
+    const guest = await openTab();
+    await guest.account.register({ username: 'carol', displayName: 'Carol', password: PASSWORD, inviteCode: 'friends-only' });
+    await guest.launch();
+    const carol: number = guest.store.get().me.id;
+    await guest.signOut();
+    const owner = await signedIn();
+    const { first, project } = await newTeam(owner);
+    const keyAll = async (page: Tab) => {
+      for (const chat of page.channelsOf(page.store.get(), project)) await page.makeNewKey(chat.id);
+    };
+    await owner.createChannel(project, 'slides');
+    await owner.hears(() => owner.store.get().users[carol]);
+    await owner.addProjectMembers(project, [carol]);
+    await owner.signOut();
+
+    const joined = await signedIn('carol', project);
+    const [doc] = await writeAll(joined, project);
+    await joined.leaveProject(project);
+    await joined.hears(() => !joined.store.get().projects[project]);
+    await joined.signOut();
+    const again = await signedIn('alice', project);
+    await keyAll(again);
+    await again.addProjectMembers(project, [carol]);
+    await again.signOut();
+
+    const back = await signedIn('carol', project);
+    const ids = [doc!, ...(await writeAll(back, project))];
+    assert.deepEqual(await Promise.all(ids.map(chatOf)), ids.map(() => first));
+    await back.deleteAccount();
+    const next = await signedIn('alice', project);
+    await keyAll(next);
+    assert.equal(await chatOf(await next.createDoc(project, 'Demo day', [SECRET])), first);
   });
 });
 

@@ -206,6 +206,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-283: A group, a channel or a team that someone makes opens only under the id the page made its key for, a whole number. A new team's first chat joins only a team the page did not know when it made the key (D-312) | #823 |
 | K-285: `PGSSLNEGOTIATION` in the environment does not change or stop the connection to Postgres. `direct` stopped the server, and so did a value that node-postgres does not know, with a message that blamed the password (D-279) | #833 |
 | K-287: The open tabs of an account share what the device knows about keys: the keys each person had first, the codes the user checked, the keys that chats replaced and who is in each group. A save adds to that, and a check in one tab ends the warning in the others (D-332) | #832 |
+| K-288: The open tabs of an account share which docs the user read and which urgent alerts they dismissed. The newest version read counts, and a tab saves nothing once its account signed out (D-357) | #850 |
 | K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | K-291: On Linux the desktop app and its agent keep no folder of the AppImage's mount in their environment, and no PATH the agent saves holds one (D-334) | #828 |
 | K-293: Land decides from GitHub's word on every check, so one past the first 50 that failed or still runs counts too, and a pull request's details say how many checks they leave out | #827 |
@@ -215,11 +216,14 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-313: The agent of a packaged desktop app opens no debugger while it runs, and the desktop job checks that on the app it built (D-317) | #837 |
 | K-315: A new chat key's id names the kind of chat the key is for and, in a direct chat, its two people. Pages and agents refuse it in a chat of another kind or pair, and an older direct chat gets a new key (D-346) | #841 |
 | K-317: A sign-out clears the device at once and lasts until the server has heard it. A session that ends saves no chat key afterwards, and a browser without an account shows no push (D-347) | #839 |
+| K-318: A message sent while the page starts stays on the device until the server has it, so it is there after a reload when it fails. One removed meanwhile stays removed (D-051) | #845 |
 | K-319: The `webchat-agent` program of a release opens no debugger while it runs, and CI checks that on the program it built (D-155) | #838 |
 | K-323: A page serves one account. What it began ends with the sign-out, the next sign-in starts on a fresh page, and a device saves drafts and unsent messages only for the account it holds (D-350) | #842 |
 | K-325: A page shows and saves a doc, a card of a board and a team's context only in the chat they belong to, which the device remembers (D-351) | #840 |
 | K-327: A member's tick on a team's skill names the owner whose approval it takes, and counts only while that person owns the team. After a handover the member ticks the skill again (D-198) | #843 |
 | K-328: "Add a folder or skill" opens a folder picker again, so a folder, a skill and a newer version of one can be added (D-263) | #844 |
+| K-329: A team's new docs go to the channel it began with, and only a doc there counts as its board or its context. The page and the agent remember that channel (D-353) | #846 |
+| K-331: A file in a message, a question to an agent or a team's context opens only when its bytes match the SHA-256 that its author signed. With no hash it opens until 31 January 2027 in a message or a question, and never in a team's context (D-354) | #847 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

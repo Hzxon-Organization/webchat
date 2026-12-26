@@ -14,7 +14,7 @@ import {
   type IdentitySecrets,
 } from '../shared/e2ee.ts';
 import { OldKeyCopyError, StrayKeyError, Keyring as SharedKeyring, type Taken, type TakenStore } from '../shared/keyring.ts';
-import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
+import type { ConversationDTO, MessageDTO, ProjectDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
 import { failing, rows } from './fakeDisk.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
 
@@ -257,7 +257,7 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
 });
 
 describe('The key checks in shared/keyring.ts, which the page and the agent share (K-40)', () => {
-  const noChats = { getChat: async () => undefined, setChat: async () => undefined };
+  const noChats = { getChat: async () => undefined, setChat: async () => undefined, general: async (_team: number, first: number) => first };
   const ringOf = async (self: SharedKeyring['self'], taken: TakenStore) => {
     const made = new SharedKeyring(self, {}, () => {}, taken);
     await made.checkPins([user(OTHER, other.publicKeys)], {});
@@ -288,6 +288,12 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
     const iv = new Uint8Array(12);
     const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await importChatKey(olderRaw), new Uint8Array([7]));
     assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, sealed)), new Uint8Array([7]));
+  });
+
+  test("keeps a team's first channel when the device saves nothing", async () => {
+    const team = { id: 10, memberIds: [ME, OTHER] } as ProjectDTO;
+    const first = async (...ids: number[]) => (await ring.admit(ids.map((id) => ({ ...chat, id, type: 'channel', projectId: 10 })), [team])).filter((c) => c.general).map((c) => c.id);
+    assert.deepEqual([await first(21, 20), await first(22), await first(19, 20, 21)], [[20], [], [20]]);
   });
 
   test('never hands out a replaced key as current, even when the server names it so', () => {

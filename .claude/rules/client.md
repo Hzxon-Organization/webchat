@@ -142,6 +142,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
 - Drafts and unsent messages live in IndexedDB, are saved only through `writeAs` in `keystore`, are removed at sign-out, and a retry keeps the client id (D-051, D-350).
+- The open tabs share `docs-seen` and `dismissed`: change them only through `keystore.changeShared`, by what this tab adds, never by the whole list it holds (D-357).
 - The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267). A chat with people keeps only its newest page there, and the server's page replaces it (D-273).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).
 - A 2xx with an unparseable body is a failed request in `request` (D-056).

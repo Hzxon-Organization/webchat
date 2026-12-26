@@ -74,6 +74,7 @@ export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
   refused?: boolean;
   keyByHand?: boolean;
+  general?: boolean;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -94,6 +95,7 @@ const takenBy = (userId: number): TakenStore => ({
   set: (conversationId, taken, judged) => keystore.setTaken(userId, conversationId, taken, judged).catch(() => undefined),
   getChat: (conversationId) => keystore.getChat(userId, conversationId),
   setChat: (conversationId, chat, judged) => keystore.setChat(userId, conversationId, chat, judged).catch(() => undefined),
+  general: async (projectId, first) => (await keystore.getGeneral(userId, projectId)) ?? (await keystore.setGeneral(userId, projectId, first).catch(() => undefined)) ?? first,
 });
 const saveReplacedBy = (userId: number) => (conversationId: number, keyIds: string[]) =>
   void keystore.changeShared('replaced', userId, (kept) => ({ ...kept, [conversationId]: [...new Set([...(kept[conversationId] ?? []), ...keyIds])] })).catch(() => undefined);

@@ -8,7 +8,7 @@ import { firstEmoji } from '../chatText';
 import { sendsOnKey, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
-import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
+import { downloadFile, formatSize, isExpired, openedName, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
@@ -651,7 +651,7 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
     return () => {
       current = false;
     };
-  }, [file.id]);
+  }, [openedName(file)]);
   const about = (
     <span className="file-about">
       <span className="file-name">{file.name}</span>

@@ -88,8 +88,9 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
     list
       .filter((d) => byId.has(d.conversationId))
       .map(async (d) => {
-        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
-        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo, ...(title?.context && { context: true as const }) };
+        const chat = byId.get(d.conversationId)!;
+        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, chat, keysOf));
+        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: chat.general ? title?.board : undefined, repo: title?.repo, context: (chat.general && title?.context) || undefined };
       }),
   );
 }
@@ -216,9 +217,9 @@ export function shouldAlert(message: ChatMessage, conversation: ChatConversation
   return message.id > alertFloor && message.id > readUpTo;
 }
 
-async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: number) {
-  const dismissed = new Set(await keystore.getDismissed().catch(() => undefined));
-  keystore.setDismissed(urgent.map((m) => m.id).filter((id) => dismissed.has(id))).catch(() => undefined);
+async function alertMissedUrgent({ urgent, cursor: upTo }: BootstrapDTO, keysOf: KeyLookup, run: number) {
+  const current = (ids: number[]) => ids.filter((id) => id > upTo || urgent.some((m) => m.id === id));
+  const dismissed = new Set(await keystore.changeShared('dismissed', meId, current).catch(() => undefined));
   const { conversations } = store.get();
   const missed = await Promise.all(
     urgent
@@ -231,10 +232,7 @@ async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: n
 
 export function dismissUrgent(message: ChatMessage) {
   actions.clearUrgent(message.conversationId, message.id);
-  keystore
-    .getDismissed()
-    .then((ids = []) => keystore.setDismissed([...ids, message.id]))
-    .catch(() => undefined);
+  keystore.changeShared('dismissed', meId, (ids) => [...ids, message.id]).catch(() => undefined);
 }
 
 async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
@@ -282,7 +280,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const marks = await marksOf(data.users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
-  const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
+  const docsSeen = (await keystore.getShared('docs-seen').catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
@@ -309,7 +307,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
       stamp = left ? '' : first.stamp;
       actions.setMe(first.me);
       saveStart();
-      if (!left) void alertMissedUrgent(first.urgent, currentLookup(), run);
+      if (!left) void alertMissedUrgent(first, currentLookup(), run);
       resolve();
     };
   });
@@ -434,6 +432,7 @@ async function openTabs(): Promise<Set<string>> {
 }
 
 async function restoreUnsent(run: number) {
+  const sentHere = new Set(unsent.keys());
   const [entries, open] = await Promise.all([keystore.getUnsent().catch((): StoredUnsent[] => []), openTabs()]);
   const byChat = new Map<number, StoredUnsent[]>();
   for (const entry of entries) {
@@ -448,8 +447,8 @@ async function restoreUnsent(run: number) {
     await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
-    const settled = new Set(store.get().messages[conversationId]?.map((m) => m.clientId));
-    const left = list.filter((entry) => !settled.has(entry.clientId));
+    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 ? [m.clientId] : [])));
+    const left = list.filter((entry) => !settled.has(entry.clientId) && !sentHere.has(entry.clientId));
     for (const entry of list) if (settled.has(entry.clientId)) keystore.deleteUnsent(entry.clientId).catch(() => undefined);
     for (const entry of left) {
       rememberUnsent({ ...entry, tabId });
@@ -969,7 +968,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   try {
     const message = await sendInOrder(conversationId, async () => {
       if (!blob) return send();
-      if (!content.file!.id) await uploadFile(entry, blob);
+      if (!content.file!.hash) await uploadFile(entry, blob);
       try {
         return await send();
       } catch (error) {
@@ -992,8 +991,8 @@ export async function sendContent(conversationId: number, content: MessageConten
 }
 
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  const { id, key } = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
-  entry.content.file = { ...entry.content.file!, id, key };
+  const sealed = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
+  entry.content.file = { ...entry.content.file!, ...sealed };
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
@@ -1002,7 +1001,7 @@ export async function uploadSealed(conversationId: number, plain: Uint8Array<Arr
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
-  return { id, key: sealed.key };
+  return { id, key: sealed.key, hash: sealed.hash };
 }
 
 export const uploadAll = (conversationId: number, attachments: Attachment[]) =>

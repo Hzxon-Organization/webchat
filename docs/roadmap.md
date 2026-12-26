@@ -404,19 +404,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-288: With two tabs open, a doc you read can show as updated again
-
-Status: Idea. Found on 2026-12-26 while fixing K-287 in #832, with the page's code in two tabs.
-
-Why: each tab keeps its own list of the docs you read and saves it whole, in `markSeen` of
-`client/src/docs.ts`. One doc was read in each of two open tabs, and the device then held only the
-second. After a reload the first shows its dot again. `dismissUrgent` in `client/src/chat/core.ts`
-saves the dismissed alerts the same way, and two at the same moment kept only one.
-
-Scope: change both lists in one transaction in `client/src/e2ee/keystore.ts`, as D-332 does for keys.
-
-Done when a test with two tabs keeps both docs and both alerts.
-
 ### K-307: On Windows the agent finds no harness that is an `.exe`
 
 Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
@@ -432,19 +419,22 @@ needs a shell and is a question of its own.
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
 
-### K-318: A message that fails to send while the page starts is gone after a reload
+### K-335: A message the server stored can show "Not sent" until the page reloads
 
-Status: Idea. Found on 2026-12-26 while fixing K-317, with the page's code against a local server.
+Status: Idea. Found on 2026-12-26 while fixing K-318, with the page's code against a local server.
 
-Why: a message sent in the first moments of a page, which then failed, showed "Not sent" but was no
-longer on the device, so a reload lost it, against D-051. The same message sent once the page had
-started stayed. `restoreUnsent` in `client/src/chat/core.ts` drops an unsent message when the chat
-already shows its client id, and there it was the page's own "Not sent" message that showed it.
+Why: a message was sent while the page started. The server stored it, but the page got an error
+instead of the answer, and only then did the server answer the page's first load. The message then
+stood in the chat under the id the server gave it, still marked "Not sent". The first load's cursor
+was already past it, so no check-in brought it, and only a check-in (`applySync` in
+`client/src/store.ts`) clears that mark. The chat's history, which did bring it, does not. A reload
+shows it as sent, and "Try again" stores no second copy (D-061).
 
-Scope: count in `restoreUnsent` only messages that the server stored.
+Scope: clear the mark also when the chat's history brings the message, and when the error comes after
+that.
 
-Done when a test sends while the page starts, lets the send fail, and finds the message after a
-reload.
+Done when a test stores a message before the first load's answer, fails its send, and finds it
+without "Not sent" once the page has started.
 
 ## Open questions
 
