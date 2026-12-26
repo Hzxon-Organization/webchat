@@ -157,37 +157,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-195: The agent suite once failed while it removed its own folder
-
-Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
-same files passed that job in the pull request's own run, and the queue's second run passed. Not
-investigated.
-
-Why: the `build` job runs the agent tests again in Electron. Every test that ran passed, and the
-suite still failed, because the `after` hook in `test/agentSuite.ts` could not remove the folder the
-suite made:
-
-```
-ℹ tests 316
-ℹ pass 315
-ℹ fail 0
-ℹ skipped 1
-
-test at test/agentSuite.ts:1:856
-✖ agent client (R-027) (93022.207273ms)
-  [Error: ENOTEMPTY: directory not empty, rmdir '/tmp/webchat-agent-JG8xDu/plugin'] { errno: -39, code: 'ENOTEMPTY', syscall: 'rmdir', path: '/tmp/webchat-agent-JG8xDu/plugin' }
-```
-
-`fs.rm` reports this when a file appears in a folder while it empties it, so something probably
-still wrote under `plugin`. If a test leaves work running, the suite fails runs at random, as K-183,
-K-189 and K-193 do, and this one dropped a pull request from the merge queue. If the agent is at
-fault, it writes to its folder after it was told to stop.
-
-Scope: find what wrote there, then fix that one.
-
-Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
-Electron while the rest of the tests run beside it.
-
 ### K-355: Past 500 messages in 15 seconds a check-in can lose one that committed late
 
 Status: Idea. Found on 2026-12-26 while K-265 was fixed (#858).
