@@ -187,6 +187,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 
   const before = store.get();
   if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since, marks)) return false;
+  settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
   for (const c of conversations) {
@@ -198,7 +199,6 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
   const pullRuns = ['done', 'merged', 'closed', 'reverted'];
   if (fresh.some((m) => m.id > alertFloor && pullRuns.includes(m.run?.kind ?? ''))) void refreshGithub(true);
-  for (const message of messages) if (message.senderId === meId && message.clientId) forgetUnsent(message.clientId);
 
   const open = before.activeId === null ? undefined : before.conversations[before.activeId];
   if (open && !byId.has(open.id)) {
@@ -450,7 +450,7 @@ async function restoreUnsent(run: number) {
     await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
-    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 ? [m.clientId] : [])));
+    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 && m.senderId === meId ? [m.clientId] : [])));
     const left = list.filter((entry) => !settled.has(entry.clientId) && !sentHere.has(entry.clientId));
     for (const entry of list) if (settled.has(entry.clientId)) keystore.deleteUnsent(entry.clientId).catch(() => undefined);
     for (const entry of left) {
@@ -662,6 +662,7 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    settle(page);
     if (complete || page.some(isShown)) return;
   }
 }
@@ -696,7 +697,10 @@ async function pageRest(id: number, run: number) {
     const oldest = rows[0]!.id;
     if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
       const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
-      if (listed()) actions.setHistory(id, older, true);
+      if (listed()) {
+        actions.setHistory(id, older, true);
+        settle(older);
+      }
       after = newestSaved;
     } else {
       await save(0, []);
@@ -946,6 +950,14 @@ function forgetUnsent(clientId: string) {
   if (unsent.size === 0) dropTabLock();
 }
 
+function settle(stored: ChatMessage[]) {
+  for (const { senderId, clientId } of stored) {
+    if (senderId !== meId || !clientId || !unsent.has(clientId)) continue;
+    actions.setPending(clientId, null);
+    forgetUnsent(clientId);
+  }
+}
+
 // Held only while needed: some browsers keep a page that holds a lock out of the back/forward cache.
 function holdTabLock() {
   if (releaseTabLock || !navigator.locks) return;
@@ -986,6 +998,7 @@ export async function sendContent(conversationId: number, content: MessageConten
     forgetUnsent(clientId);
     schedule(2500);
   } catch (error) {
+    if (!unsent.has(clientId)) return;
     actions.setPending(clientId, 'failed');
     if (error instanceof EncryptionUnavailableError || (error instanceof ApiError && error.status >= 400)) {
       actions.addToast({ conversationId, title: 'Message not sent', body: error.message });

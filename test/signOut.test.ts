@@ -13,6 +13,7 @@ import { BroadcastChannel } from 'node:worker_threads';
 import * as React from 'react';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
+import { LIMITS } from '../shared/types.ts';
 import { createTestApp } from './database.ts';
 import { holdNextSeal } from './holdNextSeal.ts';
 
@@ -407,7 +408,7 @@ describe('A page serves one account (K-323)', () => {
       return reactions[chat] ? [...texts, 'a reaction'] : texts;
     });
 
-  function holdAnswer(t: TestContext, method: string, ending: string, answer?: Response) {
+  function holdAnswer(t: TestContext, method: string, ending: string, answer?: Response, askLate = false) {
     const { fetch } = globalThis;
     let go!: () => void;
     let reach!: () => void;
@@ -417,10 +418,10 @@ describe('A page serves one account (K-323)', () => {
     t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
       if (!holding || args[1]?.method !== method || !new URL(String(args[0]), base).pathname.endsWith(ending)) return fetch(...args);
       holding = false;
-      const got = answer ?? (await fetch(...args));
+      const got = answer ?? (askLate ? undefined : await fetch(...args));
       reach();
       await held;
-      return got;
+      return got ?? fetch(...args);
     });
     return { reached, on: go };
   }
@@ -595,9 +596,21 @@ describe('A page serves one account (K-323)', () => {
       return [messages[chat].map((m: { clientId: string; text: string }) => [m.text, pending[m.clientId]]), toasts.map((toast: { body: string }) => toast.body)];
     };
 
-    async function starting(t: TestContext) {
+    const SENT = [[['Meet at five', undefined]], []];
+    const NOT_SENT = [[['Meet at five', 'failed']], []];
+
+    function loseAnswers(t: TestContext) {
+      const { fetch } = globalThis;
+      return t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+        const answer = await fetch(...args);
+        if (args[1]?.method === 'POST' && String(args[0]).endsWith('/messages')) throw new TypeError('Failed to fetch');
+        return answer;
+      });
+    }
+
+    async function starting(t: TestContext, askLate = false) {
       const { apart } = await together();
-      const { reached, on } = holdAnswer(t, 'GET', '/bootstrap');
+      const { reached, on } = holdAnswer(t, 'GET', '/bootstrap', undefined, askLate);
       const tab = await launchAnother();
       await reached;
       const [chat] = Object.keys(tab.store.get().conversations).map(Number) as [number];
@@ -655,17 +668,100 @@ describe('A page serves one account (K-323)', () => {
 
     test('one that the server stored although the page saw an error does not come back', async (t) => {
       const { tab, chat, apart, go } = await starting(t);
-      const { fetch } = globalThis;
-      t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
-        const answer = await fetch(...args);
-        if (args[1]?.method === 'POST' && String(args[0]).endsWith('/messages')) throw new TypeError('Failed to fetch');
-        return answer;
-      });
+      loseAnswers(t);
       await tab.sendMessage(chat, 'Meet at five', false);
       assert.deepEqual([shows(tab, chat), kept(), await authors('messages')], [[[['Meet at five', 'failed']], []], 1, ['alice']]);
       await go();
       assert.deepEqual([shows(tab, chat), kept()], [[[['Meet at five', undefined]], []], 0]);
       assert.deepEqual(shows(await reload(apart), chat), [[['Meet at five', undefined]], []]);
+    });
+
+    describe('One that the server stored counts as sent, whatever the page heard (K-335)', () => {
+      for (const when of ['before', 'after'] as const) {
+        test(`when the server answers the first load after it, and the error comes ${when} the chat's history`, async (t) => {
+          const { tab, chat, apart, go } = await starting(t, true);
+          const { reached, on } = holdAnswer(t, 'POST', '/messages');
+          loseAnswers(t);
+          const send = tab.sendMessage(chat, 'Meet at five', false);
+          await reached;
+          if (when === 'after') await go();
+          on();
+          await send;
+          if (when === 'before') {
+            assert.deepEqual([shows(tab, chat), kept()], [NOT_SENT, 1]);
+            await go();
+          }
+          assert.deepEqual([shows(tab, chat), kept(), await authors('messages')], [SENT, 0, ['alice']]);
+          assert.deepEqual(shows(await reload(apart), chat), SENT);
+        });
+      }
+
+      test('when a check-in brings it before the error', async (t) => {
+        const { alice, chat } = await together();
+        const { reached, on } = holdAnswer(t, 'POST', '/messages');
+        loseAnswers(t);
+        const send = alice.sendMessage(chat, 'Meet at five', false);
+        await reached;
+        await alice.syncNow();
+        on();
+        await send;
+        assert.deepEqual([shows(alice, chat), kept()], [SENT, 0]);
+      });
+
+      test('when an older page of the chat brings it', async (t) => {
+        const { tab, chat, apart, go } = await starting(t);
+        await go();
+        const { reached } = holdAnswer(t, 'POST', '/messages');
+        void tab.sendMessage(chat, 'Meet at five', false);
+        await reached;
+        await app.sql.query(
+          `INSERT INTO webchat.messages (conversation_id, sender_id, kind, body, envelope, urgent, client_id, created_at)
+           SELECT conversation_id, sender_id, kind, body, envelope, urgent, 'copy-' || n, created_at FROM webchat.messages, generate_series(1, $1) n`,
+          [LIMITS.pageSize],
+        );
+        const next = await reload(apart);
+        const mark = () => {
+          const { messages, pending } = next.store.get();
+          return messages[chat].filter((m: { text: string }) => m.text === 'Meet at five').map((m: { id: number; clientId: string }) => [m.id > 0, pending[m.clientId]]);
+        };
+        assert.deepEqual([mark(), kept()], [[[false, 'failed']], 1]);
+        await next.loadOlder(chat);
+        await quiet();
+        assert.deepEqual([mark(), kept()], [[[true, undefined]], 0]);
+      });
+
+      for (const answered of [true, false]) {
+        test(`when a retry of it ${answered ? 'is answered' : 'fails too'}, and the server keeps one copy`, async (t) => {
+          const { tab, chat, go } = await starting(t, true);
+          const lost = loseAnswers(t);
+          await tab.sendMessage(chat, 'Meet at five', false);
+          lost.mock.restore();
+          const { reached, on } = holdAnswer(t, 'POST', '/messages');
+          if (!answered) loseAnswers(t);
+          tab.retryMessage(tab.store.get().messages[chat][0]);
+          await reached;
+          await go();
+          on();
+          await quiet();
+          assert.deepEqual([shows(tab, chat), kept(), await authors('messages')], [SENT, 0, ['alice']]);
+        });
+      }
+
+      test("but not one that it never got, when another person's message has the same client id", async () => {
+        const { alice, chat, apart } = await together();
+        cut = (path) => (path.endsWith('/messages') ? 'gone' : undefined);
+        await alice.sendMessage(chat, 'Meet at five', false);
+        cut = noop;
+        const { clientId } = alice.store.get().messages[chat][0];
+        await elsewhere('bob', (bob) => bob.sendContent(chat, { text: 'From bob' }, false, clientId));
+        const mine = (tab: Tab) => {
+          const { me, messages, pending } = tab.store.get();
+          return messages[chat].map((m: { senderId: number; text: string }) => [m.text, m.senderId === me.id && pending[clientId]]);
+        };
+        await alice.syncNow();
+        assert.deepEqual([mine(alice), kept()], [[['From bob', false], ['Meet at five', 'failed']], 1]);
+        assert.deepEqual([mine(await reload(apart)), kept()], [[['From bob', false], ['Meet at five', 'failed']], 1]);
+      });
     });
 
     test('one that a second tab holds stays with that tab until it closes', async (t) => {

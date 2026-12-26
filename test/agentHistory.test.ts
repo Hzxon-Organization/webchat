@@ -98,12 +98,15 @@ const myOwnOldKey = { wrappedBy: ME, ...(await oldKeyCopy(raw, { id: ME, identit
 const copyForAgent = (held = raw) => wrapChatKey(held, self, { id: AGENT, dh: agentSecrets.publicKeys.dh }, 'k1', CHAT);
 
 const START = Date.UTC(2026, 0, 1);
-async function message(id: number, clientId = `c${id}`, createdAt = START + id * 60_000, keyId = DIRECT): Promise<MessageDTO> {
-  const meta = { conversationId: CHAT, senderId: AGENT, urgent: false, clientId };
-  return { ...meta, id, kind: 'message', body: '', createdAt, envelope: await encryptMessage(chatKey, keyId, agent.signPrivate, meta, `Secret ${id}`) };
+async function message(id: number, clientId = `c${id}`, createdAt = START + id * 60_000, keyId = DIRECT, by = { id: AGENT, identity: agent }): Promise<MessageDTO> {
+  const meta = { conversationId: CHAT, senderId: by.id, urgent: false, clientId };
+  return { ...meta, id, kind: 'message', body: '', createdAt, envelope: await encryptMessage(chatKey, keyId, by.identity.signPrivate, meta, `Secret ${id}`) };
 }
 const messages = (from: number, to: number) => Promise.all(Array.from({ length: to - from + 1 }, (_, i) => message(from + i)));
 const written = await messages(1, 1200);
+
+const mine = (id: number) => message(id, undefined, undefined, undefined, self);
+const unsent = (id: number) => ({ userId: ME, tabId: 'closed', conversationId: CHAT, clientId: `c${id}`, urgent: false, createdAt: START, content: { text: `Secret ${id}` } });
 
 const person = (id: number, keys: unknown, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys, agentOwner, deleted: false });
 const chat = (id: number, other: number, fields = {}) => ({
@@ -376,6 +379,20 @@ describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)
     assert.deepEqual(await saved(), ids(1, 1190));
   });
 
+  test('a message that a closed tab left as unsent counts as sent once its row comes from the device (K-335)', async () => {
+    server = [...written.slice(0, 9), await mine(10), ...written.slice(10, 900)];
+    await openTab();
+    await keystore.setUnsent(unsent(10));
+    const marks: unknown[] = [];
+    const stop = store.subscribe(() => marks.push(store.get().pending.c10));
+    await openTab();
+    stop();
+    assert.ok(marks.includes('failed'));
+    assert.deepEqual(pages, ['']);
+    assert.deepEqual([shown(), store.get().pending], [texts(server), {}]);
+    await until(() => !disk.has('unsent:c10'));
+  });
+
   test('a second loadRest while a load runs does not start another one', async () => {
     await openTab();
     server = written.slice(0, 1200);
@@ -609,8 +626,8 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
   });
 
   test('a message that did arrive is not called unsent because the saved page lacks it', async () => {
-    await keystore.setUnsent({ userId: ME, tabId: 'closed', conversationId: CHAT, clientId: 'c102', urgent: false, createdAt: START, content: { text: 'Secret 102' } });
-    [server, changes] = [written.slice(0, 102), at(102)];
+    await keystore.setUnsent(unsent(102));
+    [server, changes] = [[...written.slice(0, 101), await mine(102)], at(102)];
     const { opened, open } = gate();
     hold = opened;
     await startChat(noop);
