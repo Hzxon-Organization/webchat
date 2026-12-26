@@ -254,6 +254,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-381: A turn whose Codex exits while it starts fails with the exit's reason, wherever the start was. Before, one that exited while the start read the session's details left its turn running for up to 2 hours (D-275) | #870 |
 | K-385: The test of a channel listed later no longer fails at random. The test was at fault: it started a second agent from the account file before the first had finished writing it. Now it waits until the file holds the team | #871 |
 | K-389: A check-in brings a message that commits late however long ago it was sent, also to a device that slept or a hidden tab. Before, one that came over 15 seconds later lost it. A long sleep repeats no old message (D-048) | #876 |
+| K-401: The card of a Codex command says that it may run outside Codex's sandbox, and in which folder when that is not the session's. Allow for this run covers exactly what the card says. Text typed into a running program asks each time, and a request that the card cannot show gets a no and a line (D-389) | #880 |
 | K-403: Two copies of the K-172 test on one computer no longer end each other's programs. The test was at fault: each copy ended every process of the session name `s-ends`. Now each run ends a session name of its own | #879 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
