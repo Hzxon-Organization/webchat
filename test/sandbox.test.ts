@@ -182,7 +182,7 @@ test('Codex starts a bot with each of its own features off, in a read-only sandb
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(root, 'codex-home') });
   const harness = codexHarness(program, path.join(root, 'data'));
   const run = (bot: Turn['bot'], items: object[] = []) =>
-    withEnv({ FAKE_CODEX_MORE: JSON.stringify(items.map((item) => ({ method: 'item/completed', params: { item } }))) }, () =>
+    withEnv({ FAKE_CODEX_MORE: JSON.stringify(items.map(({ threadId, ...item }: { threadId?: string }) => ({ method: 'item/completed', params: { threadId, item } }))) }, () =>
       harness.turn({ cwd: work, session: 'bot', resume: false, message: 'Hi', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, bot, signal: new AbortController().signal }),
     );
   try {
@@ -194,6 +194,7 @@ test('Codex starts a bot with each of its own features off, in a read-only sandb
     assert.deepEqual([params.sandbox, params.approvalPolicy, params.ephemeral], ['read-only', 'never', true]);
     for (const [item, why] of [
       [{ type: 'commandExecution', command: 'touch x', status: 'completed' }, /not given: touch x\./],
+      [{ type: 'commandExecution', command: 'touch y', status: 'completed', threadId: 'child' }, /not given: touch y\./],
       [{ type: 'fileChange', status: 'completed', changes: [] }, /not given: apply_patch\./],
       [{ type: 'mcpToolCall', server: 'github', tool: 'push' }, /not given: push \(github\)\./],
       [{ type: 'webSearch', query: 'x' }, /not given: web search\./],

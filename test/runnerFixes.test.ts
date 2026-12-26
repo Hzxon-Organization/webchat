@@ -71,7 +71,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   else if (method === 'thread/start') send({ id, result: { thread: { id: 'thread-1' } } });
   else if (method === 'turn/start') {
     send({ id, result: { turn: { id: 'turn-1' } } });
-    for (const item of JSON.parse(process.env.FAKE_CODEX_MESSAGES)) send({ method: 'item/completed', params: { item: { type: 'agentMessage', ...item } } });
+    for (const { threadId = 'thread-1', ...item } of JSON.parse(process.env.FAKE_CODEX_MESSAGES)) send({ method: 'item/completed', params: { threadId, item: { type: 'agentMessage', ...item } } });
     send({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } });
   }
 }
@@ -90,6 +90,7 @@ test("Codex: a turn's answer is its last message, or the one Codex marks final",
   try {
     assert.deepEqual(await ask('s-1', [{ text: 'I will read sum.js first.' }, { text: '{"reply":"It adds."}' }]), { reply: 'It adds.' }, 'with no phase, the last');
     assert.deepEqual(await ask('s-2', [{ phase: 'commentary', text: 'Reading.' }, { phase: 'final_answer', text: '{"reply":"Marked."}' }, { text: 'Done.' }]), { reply: 'Marked.' }, 'the final one, whatever comes after it');
+    assert.deepEqual(await ask('s-3', [{ text: '{"reply":"Its own."}' }, { threadId: 'child', phase: 'final_answer', text: 'The subagent is done.' }]), { reply: 'Its own.' }, "never a subagent's");
   } finally {
     delete process.env.FAKE_CODEX_MESSAGES;
     await harness.end?.();
