@@ -283,7 +283,7 @@ export default function runTests(w: World) {
       const stored = Buffer.concat(await Promise.all((await fs.readdir(path.join(w.home, 'files'))).map((f) => fs.readFile(path.join(w.home, 'files', f)))));
       assert.ok(!stored.includes(png.subarray(8, 24)), 'the store holds ciphertext');
       const rows = JSON.stringify([await w.instance.sql.query('SELECT * FROM webchat.files'), await w.instance.sql.query('SELECT * FROM webchat.messages WHERE id = $1', [photos[0]!.id])]);
-      for (const secret of ['image.png', sent!.key, 'desktop', 'IHDR']) assert.ok(!rows.includes(secret), secret);
+      for (const secret of ['image.png', sent!.key, 'desktop', '\\rIHDR', png.toString('base64', 0, 24)]) assert.ok(!rows.includes(secret), secret);
     } finally {
       runner.close();
       room.close();
