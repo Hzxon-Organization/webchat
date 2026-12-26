@@ -319,29 +319,6 @@ get no new key from a page by itself for an account the server added, when the s
 a member or another account it added, in one update or two, and that a real leave still ends with a
 key for exactly those who stay.
 
-### K-265: Four agent tests can run past their time limits on a busy laptop
-
-Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
-job passed on the same code. Not investigated.
-
-Why: with other sessions beside it, at a load average of 20 to 30 on eight cores, the run was cut off in
-four tests. No test failed an assertion:
-
-```
-✖ serves every folder from one window, ... (R-030, R-035, R-036) (240009.262666ms)
-✖ a turn that changes a harness's models or thinking levels sends its owner one fresh setup state, ... (D-199) (30027.128709ms)
-✖ Stop interrupts a conversation's turn and keeps its process and background tasks (D-248) (15724.369ms)
-✖ Plugin sets AGENT_LEVEL.bots with any usable harness, ... (15014.823708ms)
-```
-
-On their own just after, at a load of 10 to 20, they passed in 124, 2.4, 7.1 and 5.5 seconds. So a busy
-machine can fail a run at random, as in K-219. Whether each one hangs or is only slow is not known.
-
-Scope: find which of the four hang and which are slow, then fix the cause or the limit.
-
-Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
-suite runs beside them.
-
 ### K-307: On Windows the agent finds no harness that is an `.exe`
 
 Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.

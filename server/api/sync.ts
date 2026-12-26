@@ -66,7 +66,8 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
       db.docsFor(me.id),
     ]);
     const newCursor = messages.reduce((max, m) => Math.max(max, m.id), cursor);
-    const more = (await db.latestMessageId(me.id)) > newCursor;
+    const messagesPart = (fingerprint: string) => fingerprint.split('.')[0];
+    const more = messagesPart(newStamp) !== messagesPart(stamp) || (await db.latestMessageId(me.id)) > newCursor;
     const now = Date.now();
     const body: SyncResponse = {
       changed: true,

@@ -105,6 +105,8 @@ const OF_A_TEAM = { team: 1, channels: [2], mention: true, watch: true, teammate
 
 before(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-bots-'));
+  await fs.writeFile(path.join(home, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = `${home}${path.delimiter}${process.env.PATH}`;
   const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(home, 'files') });
   instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
   server = http.createServer(instance.app);
