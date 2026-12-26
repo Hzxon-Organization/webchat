@@ -9,12 +9,16 @@ import { claudeHarness } from '../agent/claude.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
+import { freeLock } from '../agent/pluginFiles.ts';
 import { Room } from '../agent/room.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { newPairingCode, type MessageContent } from '../shared/e2ee.ts';
-import { type AskDTO, type CreateProjectResponse, type SetupChoice } from '../shared/types.ts';
+import { LIMITS, type AskDTO, type CreateProjectResponse, type MessageDTO, type SetupChoice } from '../shared/types.ts';
 import { sh, git, connect, newChatKey, approve, waitFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
+
+const clientAgents = '../client/src/agents.ts';
+const { workspacesOf } = await import(clientAgents);
 
 export default function connectTests(w: World) {
   test('connects a folder only on its owner\'s signed approval, within 10 minutes and once (D-153)', { timeout: 60_000 }, async () => {
@@ -227,5 +231,80 @@ export default function connectTests(w: World) {
     await w.alice.send(direct, { text: 'Approve it', ask: { kind: 'connect', step: 'approve', to: request.clientId!, sentAt: Date.now(), folder: ask.folder } });
     await handle();
     assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [notes, first, second].sort());
+  });
+
+  test('the newest page of a chat holds the folders, whoever made the chat long, and the first two requests do while the agent sleeps (K-359)', { timeout: 60_000 }, async () => {
+    const dataDir = path.join(w.home, 'long', 'laptop');
+    const options = { harnesses: [], cloneRoot: path.join(w.home, 'WebChat'), dataDir };
+    const pair = async () => {
+      const code = newPairingCode();
+      const plugin = new Plugin({ ...options, code: `${w.baseUrl}#${code}` });
+      const [agent] = await Promise.all([approve(w.alice, code, 'Long'), plugin.start()]);
+      await w.alice.sync();
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
+      await w.alice.sync();
+      await plugin.client!.sync();
+      return { plugin, agent, direct };
+    };
+    let { plugin, agent, direct } = await pair();
+    const notes = path.join(w.home, 'long-notes');
+    await fs.mkdir(notes);
+    await plugin.connectPicked(notes);
+
+    let lists = 0;
+    const look = async () => {
+      for (const m of await plugin.client!.sync()) await plugin.handle(m);
+      await Promise.all([plugin.scan(), plugin.scan()]);
+      const heard = (await w.alice.sync()).filter((m) => m.content?.workspaces);
+      assert.ok(heard.every((m) => m.kind === 'sync'), 'a list alerts nobody');
+      lists += heard.length;
+    };
+    const write = async (from: AgentClient, count: number, { kind = 'message', asleep = false }: { kind?: 'message' | 'sync' | 'events'; asleep?: boolean } = {}) => {
+      for (let left = count; left > 0; left -= 25) {
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        await Promise.all(Array.from({ length: Math.min(left, 25) }, () => from.send(direct, { text: 'A line' }, { kind })));
+        if (asleep) continue;
+        await look();
+        assert.deepEqual(await offered(), [notes]);
+      }
+    };
+    const offered = async (requests = 1) => {
+      const page = (query: string) => w.alice.request<MessageDTO[]>('GET', `/conversations/${direct}/messages?${query}`);
+      const newest = await page('');
+      const rows = [...(requests > 1 ? await page(`before=${newest[0]!.id}&long=1`) : []), ...newest];
+      const messages = await Promise.all(rows.map(async (m) => ({ ...m, ...(await w.alice.open(m)).content })));
+      const { users, id, conversations } = w.alice;
+      return workspacesOf({ users: Object.fromEntries(users), me: { id }, conversations: Object.fromEntries(conversations), messages: { [direct]: messages } }, [agent]).map((s: { folder: string }) => s.folder);
+    };
+
+    await look();
+    assert.equal(lists, 1, 'a list near the end is not sent again');
+    await write(w.alice, 100);
+    assert.equal(lists, 3, 'one more for each 50 messages, also when two looks run at once');
+    await write(plugin.client!, 100, { kind: 'sync' });
+    assert.equal(lists, 5, 'its own messages count too');
+    assert.equal(w.alice.conversations.get(direct)!.unread, 0);
+    lists = 0;
+    await write(plugin.client!, 50, { kind: 'events' });
+    assert.equal(lists, 0, 'no page of the chat holds the steps of a session');
+
+    await write(w.alice, 38);
+    freeLock(path.join(dataDir, 'watch.lock'));
+    plugin = new Plugin({ ...options, code: '' });
+    assert.equal(await plugin.start(), true);
+    await look();
+    assert.equal(lists, 0, 'a restart sends no list that is near the end');
+    await write(w.alice, LIMITS.longPageSize, { asleep: true });
+    assert.deepEqual(await offered(2), [notes], 'its owner wrote 200 messages while it slept');
+    await write(w.alice, LIMITS.pageSize, { asleep: true });
+    assert.deepEqual(await offered(2), []);
+    await look();
+    assert.deepEqual(await offered(), [notes], 'it woke');
+
+    freeLock(path.join(dataDir, 'watch.lock'));
+    ({ plugin, agent, direct } = await pair());
+    lists = 0;
+    await look();
+    assert.equal(lists, 1, 'a laptop that is paired again tells its new chat');
   });
 }
