@@ -318,9 +318,12 @@ export class Bots {
     await this.client.send(chat, { text, bot: note }, { kind: note.kind === 'said' ? 'message' : 'sync' });
     const { bots } = this.state;
     const told = (this.state.told = (this.state.told ?? 0) + 1);
-    const turn = told / Math.floor(REPEAT_WITHIN / bots.length);
-    const bot = Number.isInteger(turn) && bots[turn % bots.length];
-    if (bot) await (this.repeating = this.client.send(chat, { text: `Saved ${bot.name}.`, bot: { kind: 'saved', bot, all: bots.map((b) => b.id) } }, { kind: 'sync' }).catch(() => undefined));
+    const every = Math.floor(REPEAT_WITHIN / bots.length);
+    const bot = told % every ? undefined : bots[(told / every) % bots.length];
+    if (!bot) return;
+    const all = bots.map((b) => b.id);
+    this.repeating = this.client.send(chat, { text: `Saved ${bot.name}.`, bot: { kind: 'saved', bot, all } }, { kind: 'sync' }).catch(() => undefined);
+    await this.repeating;
   }
 
   private async keep() {

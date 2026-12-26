@@ -4686,8 +4686,7 @@ name every bot, and the Bots page opens before the rest has arrived. The rest st
 draft or session is left out. Each repeat also holds the ids of all the bots in their order, or the
 list on the page would turn with every part that arrives. Why: with 10,000 bot messages at 100 ms
 and 10 Mbit/s, a new device showed the bots after 15 seconds, and now after 0.6. Cost: at most 12
-more notes per 100, and none from an older agent. Many coding sessions between the notes push them
-a page or two further back. The oldest session and draft still take the 15 seconds, since 10 MB
-come first. Instead of: loading only recent days, which hides old drafts (D-267); all the notes at
-once, which can reach the limit of 30 messages in 10 seconds; or drawing a bot from what it wrote,
-which lacks its settings.
+more notes per 100, and none from an older agent. Many sessions between the notes push them further
+back. The oldest session and draft, and folder projects (K-359), still come after 15 seconds.
+Instead of: loading only recent days, which hides old drafts (D-267); all the notes at once, which
+can reach the limit of 30 messages in 10 seconds; or one note of a new kind, which older pages drop.
