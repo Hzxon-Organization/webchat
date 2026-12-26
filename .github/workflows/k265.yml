@@ -42,6 +42,10 @@ jobs:
           for i in $(seq 40); do node --test --import tsx --import ./test/wholeReport.ts test/chatText.test.ts test/richText.test.ts > k265.log 2>&1 && echo "$i pass" || { echo "$i FAIL"; sed -n '/failing tests/,$p' k265.log | cut -c1-200 | head -40; }; done
           uptime
           kill $(jobs -p)
+      - name: Two bot tests with limits so long that only a hang meets them
+        if: matrix.client
+        run: |
+          for hogs in 20 60; do GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres PLAIN=1 LIMIT=300000 TIMES=3 HOGS=$hogs .github/k265/run.sh 240 cards plugin; uptime; done
       - name: Count the messages that check-ins lose
         if: ${{ !matrix.client }}
         run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres node --import tsx .github/k265/lost.ts 60

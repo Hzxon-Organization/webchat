@@ -31,12 +31,13 @@ while [ $SECONDS -lt "$seconds" ] && [ $round -lt "${TIMES:-999999}" ]; do
       serve) file=agent.serve only='serves every folder' ;;
       r132) file=agent only="runs a card with Codex through the socket to a draft|Antigravity's question waits" ;;
       agent) file=agent only='.' ;;
+      cards) file=bots only='a bot looks cards up' ;;
     esac
     : > "$TRACE_FILE"
     began=$SECONDS
     node --test --test-timeout="${LIMIT:-15000}" --test-force-exit --import tsx --import ./test/wholeReport.ts $([ -z "$PLAIN" ] && echo --import ./.github/k265/trace.mjs) --test-name-pattern "$only" "test/$file.test.ts" > "$out/run.log" 2>&1
     code=$?
-    times=$(sed '/failing tests/,$d' "$out/run.log" | grep -oE "(✔|✖) (Stop interrupts|Plugin sets|a turn that changes|serves every|Antigravity's question|an image sent|agent client).*" | sed -E 's/^(.) (.{12}).*\(([0-9]+)[0-9.]*ms\).*$/\1 \2 \3 ms/' | paste -sd, -)
+    times=$(sed '/failing tests/,$d' "$out/run.log" | grep -oE "(✔|✖) (Stop interrupts|Plugin sets|a turn that changes|serves every|Antigravity's question|an image sent|a bot looks|agent client).*" | sed -E 's/^(.) (.{12}).*\(([0-9]+)[0-9.]*ms\).*$/\1 \2 \3 ms/' | paste -sd, -)
     said=pass; [ $code = 0 ] || { said=FAIL; bad=$((bad + 1)); }
     echo "$round $target $said at ${SECONDS}s, the file $((SECONDS - began))s: $times"
     if [ $said = FAIL ]; then sed -n '/failing tests/,$p' "$out/run.log" | grep -v 'webchat-usage' | grep -E -A14 '✖ ' | cut -c1-220 | head -40; fi
