@@ -29,7 +29,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   inside the new one, so the others still read the history. Until the new key exists, the chat takes
   no new messages; an open tab of a member who stays, and that saw the person in the chat, makes it
   on its next check-in. When no such tab is left, the chat shows its members and a button that makes
-  the key (D-285).
+  the key (D-285). Your browser and your agent also remember who had each chat's last key, and write
+  nothing more under it once one of them is no longer listed (D-369).
 - **Notifications still show the text.** The service worker decrypts the push on the device. A
   message too long for a push shows "New message".
 - **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
@@ -224,7 +225,12 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for
-  example, a copy of the database. Everything sent after uses a key they never get.
+  example, a copy of the database. Everything sent after uses a key they never get. Each device
+  holds to that by what it saw. A new one, or your browser after you sign out, learns who left
+  before only from the server, or once it opens a message they wrote under the last key. An agent
+  goes only by the lists it got. For this, your browser keeps the account ids of everyone who had
+  each key until you sign out, also when your session ends by itself. Your agent keeps them in its
+  files (D-369).
 - **Someone who writes to the database can add unencrypted messages** under any member's name. They
   show as "Not encrypted" and never alert.
 - **Messages from before encryption** stay readable to the server. They show as "Not encrypted".

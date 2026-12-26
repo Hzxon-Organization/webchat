@@ -17,11 +17,12 @@ export interface TakenStore {
   getChat(conversationId: number): Promise<string | undefined>;
   setChat(conversationId: number, chat: string, judged?: string): Promise<string | void>;
   general(projectId: number, first: number): Promise<number>;
+  had(chatKey: string, userIds: number[]): Promise<number[]>;
 }
 
 export type ChatIdentity = Pick<ConversationDTO, 'id' | 'type' | 'projectId'> & { members: Array<{ userId: number }> };
 
-export type KeyedConversation = Pick<ConversationDTO, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyLinks'> & { refused?: boolean };
+export type KeyedConversation = Pick<ConversationDTO, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyLinks' | 'needsNewKey'> & { refused?: boolean };
 
 export class EncryptionUnavailableError extends Error {}
 
@@ -32,6 +33,14 @@ export class OldKeyCopyError extends EncryptionUnavailableError {
 }
 
 export class StrayKeyError extends OldKeyCopyError {}
+
+export class LeftKeyError extends OldKeyCopyError {
+  constructor(readonly left: number[]) {
+    super("Someone who had this chat's key is no longer in it. It needs a new one from the web page first.");
+  }
+}
+
+const ASKED = 0;
 
 export const WRAPPER_CHANGED = "The security code of whoever shared this chat's key changed. Check it first.";
 export const MEMBERS_CHANGED = "The server changed this chat's members.";
@@ -214,9 +223,17 @@ export class Keyring {
     if (conversation.type === 'direct' && !follows) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     if (!follows) throw new StrayKeyError(MEMBERS_CHANGED);
     if (!namesChat) throw new OldKeyCopyError();
+    await this.checkLeft(conversation);
     if (!listed) throw new OldKeyCopyError(MEMBERS_CHANGED);
     await this.cached(conversation, conversation.keyId, async () => key);
     return key;
+  }
+
+  private async checkLeft({ id, keyId, members, needsNewKey }: KeyedConversation) {
+    const ids = members.map((m) => m.userId);
+    const had = await this.taken.had(`${id}:${keyId}`, needsNewKey ? [...ids, ASKED] : ids);
+    const left = had.filter((userId) => userId === ASKED || !ids.includes(userId));
+    if (left.length) throw new LeftKeyError(left.filter((userId) => userId !== ASKED));
   }
 
   async took(conversation: KeyedConversation, key: CryptoKey) {
@@ -245,10 +262,12 @@ export class Keyring {
 
   async take(conversation: KeyedConversation, keysOf: KeyLookup): Promise<unknown> {
     const { id, keyId, myKey, members, refused } = conversation;
-    const copy = `${id}:${keyId}:${myKey?.data}`;
-    if (refused || (this.ready.has(copy) && makerListed(conversation))) return;
+    const copy = `${id}:${keyId}:${myKey?.wrappedBy}:${myKey?.data}`;
+    if (refused) return;
     try {
-      if (keyId) {
+      if (this.ready.has(copy) && makerListed(conversation)) {
+        await this.checkLeft(conversation);
+      } else if (keyId) {
         if (await this.sealingKey(conversation, keysOf)) this.ready.add(copy);
       } else if (!(await this.taken.get(id))) {
         await this.taken.set(id, { makers: members.map((m) => m.userId) });
