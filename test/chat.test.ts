@@ -977,7 +977,8 @@ describe('chat server', () => {
     assert.deepEqual([payload.title, payload.tag], ['URGENT from Alice', `urgent-${newest.data.id}`], 'the newest one, as first pushed');
     const [second] = await ring();
     assert.ok(first!.headers['topic'] && first!.headers['topic'] === second!.headers['topic'], 'an offline phone keeps only the newest ring');
-    assert.ok(!String(first!.headers['topic']).includes(String(newest.data.id)), 'the topic names no message');
+    const hash = crypto.createHash('sha256').update(payload.tag + alarm.json.keys.p256dh).digest('base64url');
+    assert.equal(first!.headers['topic'], hash.slice(0, 22), "a hash with the device's key, which the push service does not have, so it names no message");
 
     await bob.sync(true, alarm.json.endpoint);
     assert.deepEqual(await ring(), [], 'while Bob looks at the app, the page rings instead');

@@ -855,14 +855,14 @@ const sealAndSend = (
   conversationId: number,
   meta: { urgent: boolean; clientId: string; kind: NonNullable<SendMessageInput['kind']> },
   content: MessageContent,
-): Promise<MessageDTO> =>
+) =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
     const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
     const state = store.get();
     if (state.conversations[conversationId]?.members.some((m) => state.users[m.userId]?.agentOwner === meId)) window.webchatDesktop?.deliver?.(message).catch(() => undefined);
-    return message;
+    return { id: message.id, createdAt: message.createdAt, envelope };
   });
 
 export const quoteOf = (message: ChatMessage): QuotedMessage => ({
