@@ -119,22 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-153: An empty `claude.json` stops the agent at every start
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
-killed left `runner/laptop/claude.json` empty. From then on the agent quit at each start with
-"Unexpected end of JSON input", and the app's second try ended the same way.
-
-Why: `writeSettings` in `agent/claude.ts` writes the plugin's settings file in place, so a kill or a
-power cut during the write leaves it empty or cut short. `sandboxProblem` takes a missing file as
-`{}`, but one that does not parse throws, and nothing catches that at start. The owner sees an agent
-that never comes online, and nothing says why.
-
-Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exists for this. Decide
-what a settings file that does not parse means for the sandbox check: write it anew, or say so.
-
-Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
-
 ### K-169: A run that paused by itself reminds its owner as if they had stopped it
 
 Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).

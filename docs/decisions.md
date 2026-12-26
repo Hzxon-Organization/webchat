@@ -1711,7 +1711,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1719,9 +1719,10 @@ folders, network for packages only, no MCP servers but WebChat's approval endpoi
 the run's browser (D-122). The owner's own setup gets none of this (D-157); a card run always does.
 The owner answers its questions from WebChat, signed (D-120). `sandboxProblem` is a warning. It
 replaces D-145 and drops D-143. A command needs no owner when its adapter's `sandboxed()` says the
-shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing,
-which also names a managed `allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP keep
-asking; an ACP agent (D-135) gets the rulebook only in permission answers.
+shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing.
+It also names a managed `allowUnsandboxedCommands` or `excludedCommands`, and a settings file that
+does not parse, since nobody can tell what that one asks for. Codex and ACP keep asking; an ACP
+agent (D-135) gets the rulebook only in permission answers.
 
 Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
 Approvals cover only what a harness asks about.
@@ -2927,7 +2928,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -4658,6 +4659,20 @@ one from after the server's answer. The lists that devices held before this go o
 what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
 after an older database is restored, a doc shows none until it passes the version last read.
 Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-364: A team's owner approves a skill in the window that shows its files
+
+Status: Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
+
+A waiting skill's row has one button, Review. Its window shows every file of that version, as its
+author signed it, `SKILL.md` first. A changed skill marks each file as new, changed, removed or
+unchanged against the approved version. Files show as plain text, with characters that draw nothing
+or turn the reading direction as their code. A file that is not text or is over 256 KB says so.
+Approve and Reject stand only there. Approve waits for the files, and both check under the section's
+lock that the newest and the approved version are still the window's. Why: the owner decides on what
+the team's agents load. Cost: approving takes one more click, nobody has to open each fold, and
+without the approved version's upload, which any member can delete, every file shows whole. Instead
+of: files that unfold in the row, which leaves them little width on a phone.
 
 ### D-365: A page gives the next key by itself only to people who hold the last one
 

@@ -38,6 +38,7 @@ docs/decisions.md that explains it.
 - The finder looks only in absolute folders; a relative one would be a place the model writes (D-097).
 - A restricted turn of Claude Code always runs `claude -p --input-format stream-json --restricted` with the plugin's `--settings`, rewritten before each process: a plain `-p` loads the repository's hooks and `.mcp.json` (D-097).
 - That settings file keeps `sandbox.failIfUnavailable`, `permissions.blockReadsOutsideWorkingDirectories` and a `deny` per credential variable, or the shell may run unsandboxed, read the keychain or inherit tokens (D-097).
+- Write that settings file only through `writeState`: a kill during a write in place leaves half of it. `sandboxProblem` counts a file that does not parse as no sandbox (D-121).
 - Never set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` there: it makes every sandboxed command ask (D-097).
 - Text a teammate wrote reaches the harness's turn only on its stdin, never in its arguments, which `ps` shows (D-097).
 - A harness adapter (`agent/harness.ts`) owns the turn, its warning and its setup; `plugin.ts` never names a harness (R-043).
