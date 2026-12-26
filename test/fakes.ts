@@ -214,6 +214,9 @@ const ask = (method, params) => new Promise((resolve) => {
 let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
 let turns = 0;
 let readOnly = false;
+// The hook that WebChat gives it counts a patch only once the thread trusts it, as in Codex 0.180.0.
+const command = JSON.parse(/command=("(?:[^"\\\\]|\\\\.)*")/.exec(args.find((a) => a.startsWith('hooks.PermissionRequest=')))?.[1] ?? 'null');
+let counts = false;
 for await (const text of readline.createInterface({ input: process.stdin })) {
   const message = JSON.parse(text);
   if (message.method === undefined) {
@@ -229,10 +232,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     thread = message.params.threadId ?? thread;
     readOnly = message.params.sandbox === 'read-only';
+    counts = message.params.config?.['hooks.state']?.count?.trusted_hash === 'sha256:1';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
     send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: { type: env('FAKE_CODEX_SANDBOX') } }) } });
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
-  else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true }], warnings: [], errors: [] }] } });
+  else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true, source: 'user' }, ...(command ? [{ key: 'count', enabled: true, source: 'sessionFlags', command, currentHash: 'sha256:1' }] : [])], warnings: [], errors: [] }] } });
   else if (message.method === 'mcpServerStatus/list') send({ id: message.id, result: { data: [{ name: 'github', runtimeStatus: message.params.threadId && args.includes('mcp_servers.github.enabled=false') ? 'disabled' : 'connected' }], nextCursor: null } });
   else if (message.method === 'turn/start') {
     const turn = 'turn-' + ++turns;
@@ -264,7 +268,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     // Not awaited: the client's answer is the next line, which this loop must go on to read.
     void (async () => {
     for (const request of env('FAKE_CODEX_ASK') ? JSON.parse(env('FAKE_CODEX_ASK')) : []) {
-      if (request.method === 'item/fileChange/requestApproval') send({ method: 'item/started', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id: request.params.itemId, changes: request.changes } } });
+      if (request.method === 'item/fileChange/requestApproval') {
+        const { params: { itemId: id }, changes, holds = changes.length, again = '' } = request;
+        send({ method: 'item/started', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id, changes } } });
+        if (counts && holds !== null) send({ method: 'hook/completed', params: { threadId: thread, turnId: turn, run: { id: 'permission-request:0:/<session-flags>/config.toml:' + id + again, source: 'sessionFlags', status: 'completed', entries: [{ kind: 'warning', text: String(holds) }] } } });
+      }
       const answered = ask(request.method, { threadId: thread, turnId: turn, ...request.params }).then((decision) => log({ asked: request.method, decision }));
       // The client takes requests in order, so its answer to the second says that the one left open has reached its owner.
       await (request.left ? ask('left/open') : answered);

@@ -788,7 +788,7 @@ export function serveTests(w: World) {
           const codexOwnBefore = (await codexStarts()).length;
           await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Codex' }, 'What does sum.js do?');
           const [codexOwn] = (await codexStarts()).slice(codexOwnBefore);
-          assert.deepEqual([codexOwn?.args, codexOwn?.cwd], [['app-server'], await fs.realpath(project)], 'Codex runs as her terminal runs it, in her folder');
+          assert.deepEqual([codexOwn?.args?.map((arg) => arg.split('=')[0]), codexOwn?.cwd], [['app-server', '-c', 'hooks.PermissionRequest'], await fs.realpath(project)], 'Codex runs as her terminal runs it, in her folder, with only the hook that counts a patch');
           await tell({ kind: 'reply', to: stepped, sentAt: Date.now() }, 'And then?');
           assert.match((await w.alice.sync()).findLast((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /started in WebChat’s sandbox, which no longer runs\. Start a new chat/);
         } finally {
