@@ -8,11 +8,12 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AgentClient } from '../agent/client.ts';
+import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { repoHome } from '../agent/keep.ts';
+import { Permits } from '../agent/permits.ts';
 import { checkHash } from '../shared/board.ts';
-import { chatKeyId, newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from '../shared/e2ee.ts';
-import type { DocDTO, FirstChatKeyInput, PairingDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
+import { chatKeyId, newChatKeyBytes, newKeyId, pairingId, pairingProof, permitHash, wrapChatKey } from '../shared/e2ee.ts';
+import type { DocDTO, FirstChatKeyInput, PairingDTO, PermitDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
 import { fakeRoom, testLayout } from './fakeRoom.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import type { WebChatApp } from '../server/app.ts';
@@ -118,6 +119,25 @@ export function askQuestion(...questions: Array<[question: string, options: stri
     ];
   });
   return { mode: 'form', message: `The agent has ${questions.length > 1 ? `${questions.length} questions` : 'a question'}.`, requestedSchema: { type: 'object', properties: Object.fromEntries(fields) } };
+}
+
+/** Permits whose owner answers each card with Allow for this run. */
+export function grantingPermits(sent: (text: string, permit?: PermitDTO) => void) {
+  let open: Extract<PermitDTO, { kind: 'question' }>;
+  const client = {
+    send: async (_chat: number, { text, permit }: { text: string; permit?: PermitDTO }) => {
+      if (permit?.kind === 'question') open = permit;
+      sent(text, permit);
+      return { clientId: 'card' };
+    },
+    remember: () => true,
+  } as unknown as AgentClient;
+  const permits: Permits = new Permits(client, () => true, async () => {
+    if (!permits.waiting('chat:root')) return;
+    const permit: PermitDTO = { kind: 'answer', to: 'card', decision: 'run', seen: await permitHash(open), sentAt: Date.now() };
+    await permits.answer({ conversationId: 7, content: { text: '', permit } } as OpenedMessage);
+  });
+  return permits;
 }
 
 export const PASSWORD = 'correct horse battery';

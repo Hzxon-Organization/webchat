@@ -290,6 +290,32 @@ const inside = (file: string, dir: string): boolean => idOf(file) === idOf(dir) 
 // On macOS, a program of Codex 0.180.0 may write these two while the setup limits reading, and Codex still calls it read-only.
 const SCRATCH = process.platform === 'darwin' ? ['/tmp', '/var/tmp'] : [];
 
+interface CommandRequest {
+  kind?: string;
+  command?: string | null;
+  cwd?: string | null;
+  reason?: string | null;
+  environmentId?: string | null;
+  networkApprovalContext?: object | null;
+  additionalPermissions?: object | null;
+}
+
+function commandAsk({ kind = 'command', command, cwd, reason, environmentId, networkApprovalContext, additionalPermissions }: CommandRequest, home: string): Ask {
+  const folder = cwd ? path.resolve(cwd) : '';
+  const own = [home, real(home)].includes(folder);
+  // Codex 0.180.0 looks the folder up again when it starts the command, and a link may lead elsewhere by then.
+  const plain = own || isPlain(folder.startsWith(home + path.sep) ? real(home) + folder.slice(home.length) : folder);
+  const typed = kind === 'writeStdin';
+  const ask = { tool: 'shell', kind: 'execute' as const, paths: shellPaths(command ?? '', folder || home) };
+  // Codex leaves the command out of a request for a network address.
+  const shown = command && plain && (typed || kind === 'command') && (environmentId ?? 'local') === 'local' && !networkApprovalContext && !additionalPermissions;
+  if (!shown) return { ...ask, detail: [command, reason && oneLine(reason)].filter(Boolean).join('\n'), unshown: true };
+  // Codex 0.180.0 writes this reason itself. A command's is the model's.
+  if (typed) return { ...ask, detail: `Codex types this into a program it started before, which may run outside its sandbox. An allow holds for this input alone:\n${command}${reason ? `\nReason: ${oneLine(reason)}` : ''}`, once: true };
+  // Codex 0.180.0 also asks before an `rm -f` that stays in its sandbox, and does not say which of the two a request is.
+  return { ...ask, detail: `Codex may run this outside its sandbox${own ? '' : `, in the folder "${real(folder)}"`}:\n${command}` };
+}
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -464,7 +490,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     return { permissions, scope: 'turn' };
   }
 
-  async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
+  async function approval(live: Live, method: string, params: CommandRequest & { itemId?: string; grantRoot?: string | null }) {
     if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error(`WebChat does not answer ${method}.`);
     const turn = live.turn;
     const decline = { decision: 'decline' };
@@ -472,11 +498,11 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const command = method === 'item/commandExecution/requestApproval';
     const files = (live.changes.get(params.itemId ?? '') ?? []).map((p) => path.resolve(turn.cwd, p));
     if (!command && (params.grantRoot || !files.length)) return decline;
-    const ask: Ask = command
-      ? { tool: 'shell', kind: 'execute', paths: shellPaths(params.command ?? '', turn.cwd), detail: params.command ?? '' }
-      : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
+    const ask: Ask = command ? commandAsk(params, turn.cwd) : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
     const reply = await askOwner(live, turn, ask);
-    return { decision: reply.allow ? 'accept' : 'decline' };
+    // The folder may have become a link by the time of the yes.
+    const same = !command || commandAsk(params, turn.cwd).detail === ask.detail;
+    return { decision: reply.allow && same ? 'accept' : 'decline' };
   }
 
   function converse(live: Live, t: Turn) {
