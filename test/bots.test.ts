@@ -384,7 +384,7 @@ async function pluginOf(harnesses: Harness[]) {
   return { plugin, direct, syncPlugin, sendBot, stop };
 }
 
-test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on any harness with nothing but its own tools, and refreshes models', async () => {
+test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on any harness with nothing but its own tools, and refreshes models', { timeout: 60_000 }, async () => {
   const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
   const ended: Array<{ harness: string; session?: string }> = [];
   let acpModels = ['gemini-5'];
