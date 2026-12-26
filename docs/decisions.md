@@ -4611,3 +4611,16 @@ before a team was made, a new team can get its id. A device that knew the first 
 docs there, finds no board and opens no chat when the team is picked, until the site's data is
 cleared or the agent is paired again. Instead of: refusing a team's channels as in D-312, which
 would stop adding and removing people.
+
+### D-357: The open tabs of an account share what the user read and dismissed
+
+Status: Accepted 2026-12-26 in #850. Fixes K-288. It adds to D-332 and D-350.
+
+The versions of the docs the user read, the last message read of each bot, and the dismissed urgent
+alerts are one list each for all tabs. A tab adds only its own news, in one transaction with what is
+there, and only while the device holds the keys of its account. Of two versions of a doc, the newer
+one counts. A tab that starts drops a dismissed alert once the server no longer lists it, but keeps
+one from after the server's answer. The lists that devices held before this go on as they are. Why:
+what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
+after an older database is restored, a doc shows none until it passes the version last read.
+Instead of: a message to the other tabs, which only takes a dot away sooner.
