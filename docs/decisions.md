@@ -1711,7 +1711,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1719,9 +1719,10 @@ folders, network for packages only, no MCP servers but WebChat's approval endpoi
 the run's browser (D-122). The owner's own setup gets none of this (D-157); a card run always does.
 The owner answers its questions from WebChat, signed (D-120). `sandboxProblem` is a warning. It
 replaces D-145 and drops D-143. A command needs no owner when its adapter's `sandboxed()` says the
-shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing,
-which also names a managed `allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP keep
-asking; an ACP agent (D-135) gets the rulebook only in permission answers.
+shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing.
+It also names a managed `allowUnsandboxedCommands` or `excludedCommands`, and a settings file that
+does not parse, since nobody can tell what that one asks for. Codex and ACP keep asking; an ACP
+agent (D-135) gets the rulebook only in permission answers.
 
 Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
 Approvals cover only what a harness asks about.
@@ -1935,7 +1936,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1947,6 +1948,8 @@ A run pauses by itself when its form is still wrong after the reminders: none, o
 last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
+After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
+saved before #862 does not say which it was, so it keeps the words of a stop.
 During a turn whose signed request says `events`, the agent sends the session's steps as sealed
 `events` messages to the request's client id, as for a question (R-072). A run from an older page,
 or one kept without the client id, sends one sentence as a `progress` report instead, at most every
@@ -2927,7 +2930,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -3944,19 +3947,17 @@ Cost: a member who has not connected GitHub hears of no pull request, and the Pu
 shows a teammate's change only at its next poll. Instead of: cards without a push, which still
 count as unread and fill the channel.
 
-### D-265: A bot is a persona the owner's agent runs, and it only talks
+### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #779: no bot runs on Hermes.
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
-that declares the `bot` knob: a `talk` one runs talk-only (D-169), and any other with `own: true`,
-`mode: 'plan'` and no permit in an empty scratch folder. Hermes does not declare it: its sessions
-list no plan mode, and it runs commands unasked. A bot gets its owner's chat with it, fenced, and
-may read one board (D-287). Its answer is a reply and a talk to start with another of the owner's
-bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot reads.
-Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads its own read-only
-setup. Instead of: bots on the server, or limiting bots to Claude Code.
+that declares the `bot` knob, in the sandbox of D-290. A bot gets its owner's chat with it, fenced,
+and may read one board (D-287). Its answer is a reply and a talk to start with another of the
+owner's bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot
+reads. Cost: bots stop while the computer sleeps. Instead of: bots on the server, or limiting bots
+to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
@@ -4294,6 +4295,23 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-290: A bot runs in a sandbox, with only the tools its owner picked
+
+Status: Accepted 2026-12-25 in #785. It changes D-265.
+
+A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
+through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
+folder that holds its own keys. Each adapter runs a bot's turn (`Turn.bot`) with its harness's tools
+off and none of the owner's setup, and ends it once it sees another tool. An `@` before a word reaches
+a bot as `＠`, since Hermes opens what `@url:` names in a prompt without a tool call. Codex cannot hide
+its patch tool, so its read-only sandbox refuses the write. On macOS the program also runs behind a
+wall (`agent/wall.ts`): of the owner's files it reads only its own settings and sign-in, and it writes
+only in WebChat's folder. Why: a bot works unwatched, a page or a card can steer it, and a tool that
+is off is only a vendor's promise. Cost: a bot runs no command and writes no file; one with tools
+needs a Mac; the network and the keychain stay open, since a sign-in the program cannot store would
+sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
 
 ### D-302: The texts of a page share what they may draw
 
@@ -4658,6 +4676,20 @@ one from after the server's answer. The lists that devices held before this go o
 what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
 after an older database is restored, a doc shows none until it passes the version last read.
 Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-364: A team's owner approves a skill in the window that shows its files
+
+Status: Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
+
+A waiting skill's row has one button, Review. Its window shows every file of that version, as its
+author signed it, `SKILL.md` first. A changed skill marks each file as new, changed, removed or
+unchanged against the approved version. Files show as plain text, with characters that draw nothing
+or turn the reading direction as their code. A file that is not text or is over 256 KB says so.
+Approve and Reject stand only there. Approve waits for the files, and both check under the section's
+lock that the newest and the approved version are still the window's. Why: the owner decides on what
+the team's agents load. Cost: approving takes one more click, nobody has to open each fold, and
+without the approved version's upload, which any member can delete, every file shows whole. Instead
+of: files that unfold in the row, which leaves them little width on a phone.
 
 ### D-365: A page gives the next key by itself only to people who hold the last one
 

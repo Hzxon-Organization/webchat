@@ -52,6 +52,13 @@ export async function prepareFile(picked: File): Promise<Attachment> {
 
 export class RefusedFileError extends Error {}
 
+export async function fileBytes(file: Pick<FileDTO, 'id' | 'key' | 'hash'>) {
+  const { url } = await api.fileAddress(file.id);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('The file could not be downloaded.');
+  return decryptFile(file, new Uint8Array(await res.arrayBuffer()));
+}
+
 const opened = new Map<string, Promise<string>>();
 export const openedName = (file: FileDTO) => JSON.stringify([file.id, file.key, file.hash, file.name, file.type]);
 
@@ -60,10 +67,7 @@ export function openFile(file: FileDTO): Promise<string> {
   let url = opened.get(name);
   if (!url) {
     url = (async () => {
-      const { url: address } = await api.fileAddress(file.id);
-      const res = await fetch(address);
-      if (!res.ok) throw new Error('The file could not be downloaded.');
-      const plain = await decryptFile(file, new Uint8Array(await res.arrayBuffer()));
+      const plain = await fileBytes(file);
       if (fileTypeOf(file.name, plain) !== file.type) throw new RefusedFileError('This file was refused: its contents do not match its name.');
       return URL.createObjectURL(new Blob([plain], { type: file.type }));
     })();

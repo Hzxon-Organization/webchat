@@ -8,6 +8,19 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Ready
 
+### R-134: Pick what a bot can use on its page
+
+Status: Ready.
+
+Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
+still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
+
+Scope: one short page to make a bot and to change it, with "Can use": a folder, picked from the
+connected ones, and web search. It shows them only for an agent with `AGENT_LEVEL.botTools`, since an
+older one drops the pick without a word, and says why a computer that is no Mac offers none.
+
+Done when an owner gives a bot a folder on the page, and the bot answers from a file in it.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
@@ -117,23 +130,18 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-135: Give bots tools on Linux and Windows
+
+Status: Idea.
+
+Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
+to put around the harness's program (D-290).
+
+Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out. On Windows
+Antigravity runs no bot at all until somebody checks there that its hook refuses a tool.
+
 ## Known issues
-
-### K-153: An empty `claude.json` stops the agent at every start
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
-killed left `runner/laptop/claude.json` empty. From then on the agent quit at each start with
-"Unexpected end of JSON input", and the app's second try ended the same way.
-
-Why: `writeSettings` in `agent/claude.ts` writes the plugin's settings file in place, so a kill or a
-power cut during the write leaves it empty or cut short. `sandboxProblem` takes a missing file as
-`{}`, but one that does not parse throws, and nothing catches that at start. The owner sees an agent
-that never comes online, and nothing says why.
-
-Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exists for this. Decide
-what a settings file that does not parse means for the sandbox check: write it anew, or say so.
-
-Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
 
 ### K-161: A busy bot makes its agent's chat long, and the page loads all of it
 
@@ -148,20 +156,6 @@ last days, and older ones when someone scrolls, with a `saved` note per bot repe
 find.
 
 Done when both panes open in under a second with 10,000 bot messages in the chat.
-
-### K-169: A run that paused by itself reminds its owner as if they had stopped it
-
-Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).
-
-Why: since K-166 a card run also pauses by itself, when its form is still wrong after two reminders.
-`pause` in `agent/plugin.ts` marks both kinds `stopped: true`. So after a day `pollPulls` says "I am
-still stopped on K-7" for either, and the owner may look for a Stop they never pressed. The first
-message is right: it says why the run paused.
-
-Scope: that reminder, in its report and its note.
-
-Done when a test shows that a run that paused by itself says so after a day, and that one the owner
-stopped keeps its words.
 
 ### K-170: A failed turn Claude Code starts on its own can show its last words to a group
 

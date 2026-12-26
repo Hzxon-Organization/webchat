@@ -18,6 +18,9 @@ export interface BotDTO extends BotCardDTO {
   model?: string;
   effort?: string;
   board?: number;
+  /** The folder it may read: a connected repository or workspace. */
+  folder?: string;
+  web?: true;
   bots?: true;
   asleep?: true;
 }

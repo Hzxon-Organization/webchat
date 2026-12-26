@@ -8,12 +8,14 @@ import { promisify } from 'node:util';
 import { isRepoName, LIMITS, SKILL_NAME, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import { Lab } from './browser.ts';
 import { skillDescription } from '../shared/context.ts';
+import { openFolder } from './folder.ts';
 import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { folderTaken } from './pluginFiles.ts';
-import { judge, OUTSIDE, real } from './rulebook.ts';
+import { judge, OUTSIDE, real, within } from './rulebook.ts';
 import { endLeft, type Quiet } from './runner.ts';
+import { WALLED } from './wall.ts';
 
 const exec = promisify(execFile);
 
@@ -90,6 +92,7 @@ export interface TurnJob {
   setup: SetupChoice;
   own?: boolean;
   talk?: boolean;
+  bot?: { folder?: string; web?: boolean };
   model?: string;
   effort?: string;
   mode?: PermissionMode;
@@ -331,14 +334,21 @@ export class LocalBench implements Bench {
     });
   }
 
-  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, bot, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
     const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, reminders, reminded, text, later };
-    if (talk) {
-      if (!harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
-      const answer = await harness.turn({ cwd, session, resume, message, schema, schemas, model, effort, signal, setup: {}, talk });
+    if (talk || bot) {
+      if (talk && !harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
+      if (bot && !harness.offers().knobs.includes('bot')) throw new Error(`${name} cannot run a bot.`);
+      if ((bot?.folder || bot?.web) && !WALLED) throw new Error('A bot can use tools only on a Mac for now, since only there can I keep it to them. Turn its tools off, and it can talk here.');
+      const [keys, folder] = [real(path.dirname(this.dataDir)), bot?.folder && real(bot.folder)];
+      if (folder && (within(keys, folder) || within(folder, keys))) throw new Error('A bot cannot read a folder that holds my own keys, such as your whole home folder. Pick another folder for it.');
+      const tools = bot && { ...(bot.folder && { folder: openFolder(bot.folder, secretDirs(this.dataDir)) }), ...(bot.web && { web: true }) };
+      // Hermes 1.1.1 opens what `@url:` or `@file:` in a prompt names, with no tool call. It leaves a full-width ＠ alone.
+      const heard = bot ? message.replace(/(?<![a-z\d])@/gi, '\uff20') : message;
+      const answer = await harness.turn({ cwd, session, resume, message: heard, schema, schemas, model, effort, signal, setup: {}, ...(tools ? { bot: tools } : { talk }) });
       return { answer, applied: { claudeMd: false, skills: [], noAttribution: false } };
     }
     if (own) {
