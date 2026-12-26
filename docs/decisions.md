@@ -4627,3 +4627,16 @@ opens the file: one that is behind accepts a missing hash for longer, one that i
 early, and a file with a hash opens on any day. Cost: about 6 ms for 10 MB, and a new photo's name
 ends at 170 characters, so its push keeps its envelope (D-017). Instead of: accepting a missing hash
 forever, since nothing signs a message's time, so no reader can tell which files are old.
+
+### D-357: The open tabs of an account share what the user read and dismissed
+
+Status: Accepted 2026-12-26 in #850. Fixes K-288. It adds to D-332 and D-350.
+
+The versions of the docs the user read, the last message read of each bot, and the dismissed urgent
+alerts are one list each for all tabs. A tab adds only its own news, in one transaction with what is
+there, and only while the device holds the keys of its account. Of two versions of a doc, the newer
+one counts. A tab that starts drops a dismissed alert once the server no longer lists it, but keeps
+one from after the server's answer. The lists that devices held before this go on as they are. Why:
+what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
+after an older database is restored, a doc shows none until it passes the version last read.
+Instead of: a message to the other tabs, which only takes a dot away sooner.

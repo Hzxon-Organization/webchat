@@ -237,10 +237,10 @@ export async function deleteDoc(docId: string) {
 
 export function markSeen(doc: Pick<ChatDoc, 'id' | 'version'>) {
   const seen = store.get().docsSeen;
-  if (seen[doc.id] === doc.version) return;
-  const next = { ...seen, [doc.id]: doc.version };
-  actions.setDocsSeen(next);
-  keystore.setDocsSeen(next).catch(() => undefined);
+  if ((seen[doc.id] ?? 0) >= doc.version) return;
+  const add = (kept: Record<string, number>) => ({ ...kept, [doc.id]: Math.max(kept[doc.id] ?? 0, doc.version) });
+  actions.setDocsSeen(add(seen));
+  keystore.changeShared('docs-seen', store.get().me?.id, add).catch(() => undefined);
 }
 
 export const wordCount = (texts: string[]) => texts.reduce((n, t) => n + (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0), 0);
