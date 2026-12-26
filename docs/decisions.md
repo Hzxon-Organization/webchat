@@ -4746,6 +4746,22 @@ click. A restored database can cost each chat one more key.
 Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
 someone whose add failed; or keeping the record after a sign-out, with a group's members in it.
 
+### D-372: A browser takes a new agent as yours only once you say so
+
+Status: Accepted 2026-12-26 in #877. Fixes K-367. It adds to D-018, D-133, D-236 and D-332.
+
+Which accounts are your agents is only the server's word, so each browser keeps their ids itself. It
+trusts the first list it sees, as D-018 does for keys, so nobody pairs an agent again. After that,
+only pairing in the browser, with an account it did not know, or its button "It is my agent" adds
+one, so every other browser that already has a record asks once. Until then the account stays a
+person: the page sends it nothing by itself, and its chat stays as it was. Remove takes an agent out,
+and so does a list that shows it as removed. The tabs share the record, and it outlasts a sign-out.
+Why: your agent gets your questions, files and card runs. Cost: that one click, and a new browser
+believes its first list. The page saves none of a chat that waits, or a later start would take its
+newest page for the whole history (D-267).
+Instead of: pairing every agent again; or a signed note from the browser that paired it, which the
+agents of today do not have.
+
 ### D-376: The card of a Hermes or Antigravity call shows what the call sends
 
 Status: Accepted 2026-12-26 in #874, for K-375. It adds to D-120, D-135 and D-283.

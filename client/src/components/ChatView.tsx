@@ -18,6 +18,7 @@ import { ImageLightbox } from '../ui/ImageLightbox';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
+import { ConfirmAgent } from './ConfirmAgent';
 import { chatText, dayLabel, formatTime, presenceText, startOfDay } from './format';
 import styles from './ChatView.module.css';
 import {
@@ -201,6 +202,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           }
         />
       )}
+      {otherId !== undefined && users[otherId]?.unconfirmed && <ConfirmAgent user={users[otherId]} />}
       {conversation.keyByHand && (
         <Banner
           status="warning"

@@ -78,6 +78,10 @@ export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   general?: boolean;
 }
 
+export interface ChatUser extends UserDTO {
+  unconfirmed?: true;
+}
+
 export interface ChatDoc extends DocDTO {
   name: string;
   board?: DocContent['board'];
@@ -182,6 +186,14 @@ function noteHad(chatKey: string, ids: number[]) {
   return known.had[chatKey]!;
 }
 
+async function changeAgents(change: (ids?: number[]) => number[]): Promise<number[]> {
+  const { id } = keys!.self;
+  const all = await learn('taken:agents');
+  const before = all[id];
+  all[id] = change(before);
+  return Object.assign(all, await keystore.changeShared('taken:agents', id, (kept) => ({ ...kept, [id]: change(kept[id] ?? before) })).catch(() => undefined))[id]!;
+}
+
 async function saveKeysOf(user: UserDTO, name: 'pins' | 'verified') {
   if (!user.keys) return;
   const me = keys?.self.id;
@@ -231,6 +243,25 @@ export const keyring = {
     for (const user of users) if (await ring.pinned(user.id, user.keys)) directory[user.id] = user.keys!;
     await keystore.setDirectory(ring.self.id, directory).catch(() => undefined);
     return changed;
+  },
+
+  async checkOwners(users: ChatUser[]): Promise<ChatUser[]> {
+    const { id } = keys!.self;
+    const claimed = new Set(users.filter((u) => u.agentOwner === id || u.unconfirmed).map((u) => u.id));
+    const listed = new Map(users.map((u) => [u.id, claimed.has(u.id) && !u.deleted]));
+    const stillMine = (ids = [...listed.keys()].filter((agent) => listed.get(agent))) => ids.filter((agent) => listed.get(agent) !== false);
+    const kept = (await learn('taken:agents'))[id];
+    const agents = kept?.every((agent) => listed.get(agent) !== false) ? kept : await changeAgents(stillMine);
+    return users.map(({ unconfirmed: _, ...u }) => (!claimed.has(u.id) ? u : agents.includes(u.id) ? { ...u, agentOwner: id } : { ...u, agentOwner: null, unconfirmed: true }));
+  },
+
+  keepAgent: (id: number) => changeAgents((ids = []) => [...ids, id]),
+
+  dropAgent: (id: number) => changeAgents((ids = []) => ids.filter((agent) => agent !== id)),
+
+  async isNew(user: UserDTO) {
+    const pin = (await learn('pins'))[user.id];
+    return user.id !== keys!.self.id && (!pin || pin === (await keyFingerprint(user.keys!)));
   },
 
   trust: (user: UserDTO) => saveKeysOf(user, 'pins'),

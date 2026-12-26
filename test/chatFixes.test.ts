@@ -496,6 +496,7 @@ describe('Session steps on the page, in client/src/chat/core.ts', () => {
 
   test('the agent a pairing replaced goes only once the new one checked in (D-236)', async () => {
     const [ME, OLD, NEW] = [1, 2, 3];
+    await keyring.adopt(ME, await createIdentity());
     const world = { me: person(ME), projects: [], conversations: [], docs: [], docsSeen: {} };
     actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), person(NEW, ME)] });
     const asked: string[] = [];
