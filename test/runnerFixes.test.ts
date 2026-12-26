@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { claudeHarness } from '../agent/claude.ts';
+import { claudeHarness, onPath } from '../agent/claude.ts';
 import { codexHarness, mcpServerNames } from '../agent/codex.ts';
 import { searchDirs } from '../agent/harnesses.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
@@ -71,7 +71,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   else if (method === 'thread/start') send({ id, result: { thread: { id: 'thread-1' } } });
   else if (method === 'turn/start') {
     send({ id, result: { turn: { id: 'turn-1' } } });
-    for (const item of JSON.parse(process.env.FAKE_CODEX_MESSAGES)) send({ method: 'item/completed', params: { item: { type: 'agentMessage', ...item } } });
+    for (const { threadId = 'thread-1', ...item } of JSON.parse(process.env.FAKE_CODEX_MESSAGES)) send({ method: 'item/completed', params: { threadId, item: { type: 'agentMessage', ...item } } });
     send({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } });
   }
 }
@@ -90,6 +90,7 @@ test("Codex: a turn's answer is its last message, or the one Codex marks final",
   try {
     assert.deepEqual(await ask('s-1', [{ text: 'I will read sum.js first.' }, { text: '{"reply":"It adds."}' }]), { reply: 'It adds.' }, 'with no phase, the last');
     assert.deepEqual(await ask('s-2', [{ phase: 'commentary', text: 'Reading.' }, { phase: 'final_answer', text: '{"reply":"Marked."}' }, { text: 'Done.' }]), { reply: 'Marked.' }, 'the final one, whatever comes after it');
+    assert.deepEqual(await ask('s-3', [{ text: '{"reply":"Its own."}' }, { threadId: 'child', phase: 'final_answer', text: 'The subagent is done.' }]), { reply: 'Its own.' }, "never a subagent's");
   } finally {
     delete process.env.FAKE_CODEX_MESSAGES;
     await harness.end?.();
@@ -106,5 +107,24 @@ test("the finder looks in the newest nvm Node's bin, by version number, not by n
     assert.deepEqual(nvmDirs, [path.join(nvm, 'v20.11.1', 'bin')]);
   } finally {
     await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('on Windows the finder takes the .exe, never the scripts npm installs, which need a shell (K-307)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-exe-'));
+  const [npm, bin] = [path.join(dir, 'npm'), path.join(dir, 'bin')];
+  const program = path.join(bin, 'codex.exe');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  for (const file of [path.join(npm, 'codex'), path.join(npm, 'codex.cmd'), program]) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '', { mode: 0o755 });
+  }
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  try {
+    assert.equal(await onPath('codex', [bin]), program);
+    assert.equal(await onPath('codex', [npm, bin]), program);
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });

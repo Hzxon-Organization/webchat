@@ -4086,18 +4086,19 @@ swapping. Postgres also runs queries side by side, as production does, which sho
 one message twice. Cost: a test can pass on a laptop and fail in CI. Instead of: Postgres in CI too,
 which would leave most queries never run on PGlite.
 
-### D-275: A Codex start ends on Stop and after 60 seconds
+### D-275: A Codex start ends on Stop, with its session and after 60 seconds
 
-Status: Accepted 2026-12-25 in #731, for K-163.
+Status: Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174.
 
-`open()` in `agent/codex.ts` races all a start waits for against the turn's signal and a 60 s
-deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or `thread/resume`, and the lists for
-the session's details. Either one ends the process and fails the turn, a Stop as a cancelled run,
-and the deadline with "Codex did not start within 60 seconds. Check that "codex" starts in your
-terminal." A start that ended tells no details and stores no thread. Why: with a Codex that never
-answered its start, the turn ran for good and Stop did nothing. Cost: a Codex that needs more than
-60 s to start now fails where it answered late. Instead of: a deadline on each request, which a new
-request could miss; Stop alone, which leaves a turn nobody watches running for good.
+`open()` in `agent/codex.ts` races all a start waits for against the turn's signal, the end of its
+session and a 60 s deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or
+`thread/resume`, and the lists for the session's details. Each one ends the process and fails the
+turn, a Stop and a session's end as a cancelled run, and the deadline with "Codex did not start
+within 60 seconds. Check that "codex" starts in your terminal." A start that ended tells no details
+and stores no thread. Why: with a Codex that never answered its start, the turn ran for good and
+Stop did nothing, and a slow one answered in a session that had ended. Cost: a Codex that needs more
+than 60 s to start now fails where it answered late. Instead of: a deadline on each request, which a
+new request could miss; Stop alone, which leaves a turn nobody watches running for good.
 
 ### D-276: The files folder holds only what a row names
 
@@ -4224,10 +4225,10 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805 and #857. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805, #857 and #866. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
-When the server asks for a new key, one of them is gone and the device has proof of everyone listed
+When a chat needs a new key (D-369), one of them is gone and the device has proof of everyone listed
 (D-365), the page makes it (D-044). Any other key of a group or a channel comes from a member's
 click: also when it has no key, when its key does not follow the last (D-303) and when its copy
 names no chat. Until then it shows its members and a button. A send makes a direct chat's key, for
@@ -4707,3 +4708,35 @@ last key, and anyone on a new device, after a sign-out or in a chat from before 
 made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
 which the server also decides; proof from a team's other channels, whose keys someone removed may
 hold; or signed changes of members, which older chats lack.
+
+### D-368: An agent repeats what it saved about each bot
+
+Status: Accepted 2026-12-26 in #859. Fixes K-161. It adds to D-133, D-265 and D-267.
+
+Within every 100 notes about its bots, an agent sends each bot's `saved` note again, one at a time.
+A new device loads the chat from its newest message back, so its first two requests, 250 messages,
+name every bot, and the Bots page opens before the rest has arrived. The rest still loads, so no
+draft or session is left out. Each repeat also holds the ids of all the bots in their order, or the
+list on the page would turn with every part that arrives. Why: with 10,000 bot messages at 100 ms
+and 10 Mbit/s, a new device showed the bots after 15 seconds, and now after 0.6. Cost: at most 12
+more notes per 100, and none from an older agent. Many sessions between the notes push them further
+back. The oldest session and draft, and folder projects (K-359), still come after 15 seconds.
+Instead of: loading only recent days, which hides old drafts (D-267); all the notes at once, which
+can reach the limit of 30 messages in 10 seconds; or one note of a new kind, which older pages drop.
+
+### D-369: A key ends once someone who had it is no longer listed
+
+Status: Accepted 2026-12-26 in #866. Fixes K-361. It adds to D-044, D-112, D-285, D-303 and D-365.
+
+For each chat key, a device keeps who had it: everyone a list showed with it and, on the page, also
+who wrote a message under it and everyone the page made it for. Once one of them is no longer
+listed, or the server asked for the next key, nothing more is sealed under it. The chat then needs
+a new key as after a leave (D-044): the page makes it by itself or shows the button (D-285), and an
+agent waits. The server reads a chat's key and its members in one statement, so a list never pairs
+a new key with someone removed before it. The record outlasts a session that the server ends, not a
+sign-out; a key due then waits for a click. Why: that people who left read nothing new is each
+device's to hold. Cost: a new device, or a page after a sign-out, learns who left before only from
+the server or from their messages. A list that arrives late can make the next leave wait for a
+click. A restored database can cost each chat one more key.
+Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
+someone whose add failed; or keeping the record after a sign-out, with a group's members in it.

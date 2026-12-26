@@ -197,7 +197,7 @@ async function openTab() {
 }
 async function reset() {
   [withAgent, failAt, failing, hold, changes, arriving, keysPut, posted, storesKeys, answerStart, copyOfOther] = [true, Infinity, [], null, {}, [], [], [], false, answered, await copyForAgent()];
-  for (const key of [...disk.keys()].filter((k) => /^(group-members|pins|replaced|taken:)/.test(k))) disk.delete(key);
+  for (const key of [...disk.keys()].filter((k) => /^(group-members|had|pins|replaced|taken:)/.test(k))) disk.delete(key);
   await keyring.adopt(ME, mySecrets);
 }
 const until = async (done: () => unknown) => {
@@ -749,7 +749,10 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     return decryptMessage(await openKeyLink(key, put.keyId, CHAT, put.link, put.link!.previousKeyId), agentSecrets.publicKeys.sign, meta, written[0]!.envelope!);
   }
 
-  beforeEach(reset);
+  beforeEach(async () => {
+    await reset();
+    server = [];
+  });
   afterEach(() => sessionExpired());
 
   for (const [kind, name, members] of [
@@ -1515,6 +1518,108 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       assert.deepEqual([listed().keyByHand, keyedFor()], [false, [[ME, AGENT]]]);
     });
 
+    for (const [how, reopen] of [['while the page was open', false], ['while it was closed', true]] as const) {
+      test(`a ${kind} needs a new key once someone who had the last one is no longer listed, seen ${how} (K-361)`, async () => {
+        storesKeys = true;
+        const lastMessage = await writes(ann, first);
+        changes = withAll({ lastMessage });
+        await openTab();
+        assert.equal(await says('Before', first), 'Before');
+        const without = scene(kind, [ME, AGENT], { lastMessage });
+        if (reopen) {
+          changes = without;
+          disk.delete('start');
+          await openTab();
+        } else await arrive(without);
+        assert.equal(await says('After', first), null);
+        assert.deepEqual([await says('Later', await myNextKey()), listed().keyByHand, keyedFor()], ['Later', false, [[ME, AGENT]]]);
+        assert.equal(await readsThrough(ann), 'Secret 1');
+      });
+    }
+
+    test(`a ${kind} new to this device needs a new key once it opens what someone no longer listed wrote under the last one (K-361)`, async () => {
+      storesKeys = true;
+      changes = scene(kind, [ME, AGENT]);
+      server = [await writes(mallory, first)];
+      await openTab();
+      await openConversation(CHAT);
+      assert.deepEqual(shown().map((m) => m.text), ['Hello']);
+      assert.equal(await says('After', first), null);
+      assert.deepEqual([await says('Later', await myNextKey()), keyedFor()], ['Later', [[ME, AGENT]]]);
+    });
+
+    test(`that new key of a ${kind} waits for a click while this device has no proof of someone who stays, and is made once (K-361)`, async () => {
+      storesKeys = true;
+      const four = [...everyone, BO];
+      changes = scene(kind, four, {}, four);
+      await openTab();
+      await arrive(withAll({}));
+      assert.equal(await says('After', first), null);
+      assert.match(store.get().toasts.at(-1).body, /needs a new key first/);
+      assert.deepEqual([listed().keyByHand, listed().unproven, keysPut], [true, [MALLORY], []]);
+      await makeNewKey(CHAT);
+      const made = await myNextKey();
+      await arrive(withAll({ ...made.fields, unread: 1 }));
+      assert.deepEqual([await says('Later', made), listed().keyByHand, keyedFor()], ['Later', false, [everyone]]);
+    });
+
+    test(`a ${kind} needs one more key when someone this device made the last one for is not listed with it (K-361)`, async (t) => {
+      storesKeys = true;
+      const lastMessage = await writes(ann, first);
+      changes = withAll({ lastMessage });
+      await openTab();
+      answerKeyPuts(t, () => void (changes = scene(kind, [ME, AGENT], { lastMessage })));
+      await makeNewKey(CHAT);
+      const made = await myNextKey();
+      assert.equal(await says('After', made), null);
+      assert.deepEqual([await says('Later', await myNextKey()), listed().keyByHand, keyedFor()], ['Later', false, [everyone, [ME, AGENT]]]);
+    });
+
+    test(`of two devices that make that new key of a ${kind} at once, the second takes the key of the first (K-361)`, async (t) => {
+      const lastMessage = await writes(ann, first);
+      changes = withAll({ lastMessage });
+      await openTab();
+      const theirs = await after(first, ann, 'k2');
+      serve(t, {
+        [`/api/conversations/${CHAT}/key`]: (body) => {
+          keysPut.push(body as unknown as RotatedKeyInput);
+          changes = scene(kind, [ME, AGENT], { ...theirs.fields, lastMessage });
+          return Response.json({ error: 'Stale.', code: 'stale_key' }, { status: 409 });
+        },
+      });
+      changes = scene(kind, [ME, AGENT], { lastMessage });
+      void syncNow();
+      await until(() => listed().keyId === 'k2');
+      assert.deepEqual([await says('Later', theirs), listed().keyByHand, keyedFor()], ['Later', false, [[ME, AGENT]]]);
+    });
+
+    for (const [who, asked] of [['everyone', [ME, AGENT]], ['the others', [ME]]] as const) test(`a ${kind} waits for a new key the server asked ${who} for until there is one (K-361)`, async () => {
+      changes = scene(kind, [...asked], { needsNewKey: true });
+      await openTab();
+      for (const members of [[ME, AGENT], [ME, AGENT, 0]]) {
+        await arrive(scene(kind, members, {}, members));
+        assert.deepEqual([await says('After', first), listed().keyByHand, keysPut], [null, true, []]);
+      }
+      const next = await after(first, ann, 'k2');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.deepEqual([await says('Later', next), listed().keyByHand], ['Later', false]);
+    });
+
+    test(`a ${kind} keeps its key while people join, also someone who left before (K-361)`, async () => {
+      storesKeys = true;
+      const lastMessage = await writes(ann, first);
+      changes = scene(kind, [ME, AGENT], { lastMessage });
+      await openTab();
+      await arrive(withAll({ lastMessage }));
+      assert.equal(await says('Welcome', first), 'Welcome');
+      changes = scene(kind, [ME, AGENT], { lastMessage, needsNewKey: true });
+      void syncNow();
+      await until(() => listed().myKey.wrappedBy === ME);
+      const made = await myNextKey();
+      await arrive(withAll({ ...made.fields, lastMessage }));
+      assert.deepEqual([await says('Welcome back', made), listed().keyByHand, keyedFor()], ['Welcome back', false, [[ME, AGENT]]]);
+    });
+
     test(`a ${kind} can go on from any key once someone here makes a new one (K-229)`, async () => {
       storesKeys = true;
       changes = scene(kind, [ME, AGENT]);
@@ -2114,6 +2219,7 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
   });
 
   test('a list that loads again makes no next key by itself for keys that are not the pinned ones (K-255)', async (t) => {
+    server = [await writes(ann, first)];
     const read = await overlap(t, scene('group', everyone, mine), scene('group', [ME, AGENT], { ...mine, needsNewKey: true }), () => removeGroupMember(CHAT, MALLORY));
     const failed = await ensureChatKey(CHAT).then(() => null, (err: Error) => err.message);
     assert.deepEqual(await read(), { pinned: 1, changed: 0 }, 'only the request the server refused held a copy');

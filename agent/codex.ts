@@ -225,6 +225,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
   const file = path.join(dataDir, 'codex-threads.json');
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
+  const opening = new Map<AbortController, string>();
   let models: string[] | undefined;
   let efforts: Record<string, string[]> | undefined;
 
@@ -379,19 +380,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
           const at = Date.now();
+          const own = params.threadId === live.thread;
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
-          if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          if (method === 'item/completed' && params.item?.type === 'fileChange' && params.item.status === 'completed') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
           const stray = t.bot && method === 'item/completed' && params.item && strayTool(params.item, t.bot.web);
           if (stray) return finish(strayed('Codex', stray));
           if (method === 'item/started' && params.item) begun(params.item, at);
-          if (method === 'item/completed' && params.item) ended(params.item, at, params.threadId === live.thread);
-          if (method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
+          if (method === 'item/completed' && params.item) ended(params.item, at, own);
+          if (own && method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
             if (params.itemId !== writing.item) writing = { item: String(params.itemId), text: '' };
             writing.text += params.delta;
             t.text(writing.text.trimStart().startsWith('{') ? partialReply(writing.text) : writing.text);
           }
-          if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
-          if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
+          if (own && method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
+          if (own && method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
             text = params.item.text ?? '';
             final = params.item.phase === 'final_answer';
           }
@@ -476,10 +478,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         live = undefined;
       }
       if (live) clearTimeout(live.timer);
-      else lives.set(t.session, (live = await open(t, key)));
+      else {
+        const ended = new AbortController();
+        t = { ...t, signal: AbortSignal.any([t.signal, ended.signal]) };
+        opening.set(ended, t.session);
+        try {
+          lives.set(t.session, (live = await open(t, key)));
+        } finally {
+          opening.delete(ended);
+        }
+      }
       return converse(live, t);
     },
     async end(session) {
+      for (const [ended, id] of opening) if (!session || id === session) ended.abort();
       await Promise.all([...lives].filter(([id]) => !session || id === session).map(([, live]) => close(live)));
     },
   };
