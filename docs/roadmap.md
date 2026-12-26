@@ -446,22 +446,6 @@ Scope: count in `restoreUnsent` only messages that the server stored.
 Done when a test sends while the page starts, lets the send fail, and finds the message after a
 reload.
 
-### K-328: "Add a folder or skill" picks one file, so no skill can be added
-
-Status: Idea. Found on 2026-12-26 in headless Chrome on the built page. The button in a team's
-Context opens a file picker that takes a single file and no folder. The hidden input has no
-`webkitdirectory` attribute in the page, and its property is false.
-
-Why: `ContextDialog` sets `webkitdirectory: ''`. Preact sets a prop that the element has as a
-property, and the empty text makes this one false. #446 tested the button under React, which #661
-replaced. A file picked there goes in as a plain file, so nobody can add a folder or a skill, or a
-newer version of one.
-
-Scope: set it to `true`, and look for other attributes that are set to empty text.
-
-Done when the button picks a folder in Chrome, Safari and Firefox, and a test checks the input that
-the page draws.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

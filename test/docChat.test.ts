@@ -1,4 +1,4 @@
-import { local } from './fakeBrowser.ts';
+import { FakeElement, local } from './fakeBrowser.ts';
 import { rows } from './fakeDisk.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
+import * as React from 'react';
 import { LocalBench } from '../agent/bench.ts';
 import { AgentClient } from '../agent/client.ts';
 import type { Harness } from '../agent/harness.ts';
@@ -32,7 +33,7 @@ registerHooks({
 const noop = () => undefined;
 Object.assign((globalThis as unknown as { document: object }).document, { getElementById: () => null });
 Object.assign(navigator, { sendBeacon: () => true });
-Object.assign(globalThis, { location: { search: '', pathname: '/', reload: noop } });
+Object.assign(globalThis, { React, location: { search: '', pathname: '/', reload: noop } });
 
 const PASSWORD = 'correct horse battery';
 const REFUSED = "Error: The server changed this chat's members.";
@@ -349,6 +350,48 @@ describe('Everyday writing in docs goes on', () => {
       await tab.restoreSection(tab.doc(id), card, card.text);
       assert.deepEqual((await tab.boardCards(tab.doc(id))).map((c: { title: string }) => c.title), ['First', 'Slides']);
     }
+  });
+});
+
+describe("The buttons of a team's Context, in client/src/components/ContextDialog.tsx (K-328)", () => {
+  const from = (webkitRelativePath: string, text: string) => Object.assign(new File([text], path.basename(webkitRelativePath)), { webkitRelativePath });
+  const folder = (text: string) => [from('report/SKILL.md', `---\ndescription: ${text}\n---\n`), from('report/ref/rubric.md', 'Be brief.'), from('report/.DS_Store', '')];
+  const [brief, plan] = [new File(['Due on Friday.'], 'brief.md'), new File(['Slides first.'], 'plan.md')];
+
+  test('a folder arrives as a skill with its paths, one of the same name replaces it, and files arrive as files', async () => {
+    const tab = await signedIn();
+    const general = await tab.createProject('Slides', []);
+    const { projectId } = tab.store.get().conversations[general];
+    const preact = 'preact';
+    const { render: draw } = await import(preact);
+    const { ContextDialog } = await import(`../client/src/components/ContextDialog.tsx?tab=${opened}`);
+    const root = new FakeElement('main');
+    draw(React.createElement(ContextDialog, { projectId, onClose: noop }), root);
+    let onDisk = folder('Version 1');
+    for (const input of root.all().filter((el) => el.localName === 'input') as Array<FakeElement & { multiple?: boolean }>) {
+      input.addEventListener('click', () => {
+        Object.assign(input, { files: input.webkitdirectory ? onDisk : input.multiple ? [brief, plan] : [new File(['Version 1'], 'SKILL.md')] });
+        input.dispatchEvent(new Event('change'));
+      });
+    }
+    const button = (label: string) => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === label) as FakeElement & { disabled: boolean };
+    const added = async (label: string) => {
+      await until(() => !button(label).disabled);
+      button(label).click();
+      await new Promise(setImmediate);
+      await until(() => !button(label).disabled);
+      const library = await tab.loadLibrary(tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, projectId));
+      return library.map(({ newest: { name, skill, description, files } }: LibraryItem) => ({ name, skill, description, files: files.map((f) => f.path) }));
+    };
+    const skill = (description: string) => ({ name: 'report', skill: true, description, files: ['SKILL.md', 'ref/rubric.md'] });
+    const file = (name: string) => ({ name, skill: undefined, description: undefined, files: [name] });
+
+    assert.deepEqual(await added('Add a folder or skill'), [skill('Version 1')]);
+    await tab.hears(() => root.all().some((el) => el.data === 'Version 1'));
+    onDisk = folder('Version 2');
+    assert.deepEqual(await added('Add a folder or skill'), [skill('Version 2')]);
+    assert.deepEqual(await added('Add files'), [skill('Version 2'), file('brief.md'), file('plan.md')]);
+    draw(null, root);
   });
 });
 
