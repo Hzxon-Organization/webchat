@@ -473,7 +473,9 @@ export default function runnerTests(w: World) {
             turns.push(checkIn());
             await Promise.all(turns);
           });
-          const said = (await heard()).map(({ content }) => [content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]).sort();
+          const lines: Awaited<ReturnType<typeof heard>> = [];
+          await waitFor('the line that closes the question', async () => (lines.push(...(await heard())), lines.some((m) => m.content!.permit?.kind === 'settled')));
+          const said = lines.map(({ content }) => [content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]).sort();
           return { said, told: (await fs.readFile(seen, 'utf8').catch(() => 'null')).trim() };
         };
         const ask = () => ({ text: 'Order a drink.', prompt: { kind: 'prompt' as const, harness: 'Antigravity', asks: true as const, sentAt: Date.now() } });
