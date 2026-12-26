@@ -113,6 +113,7 @@ paths:
   - "test/quote.test.ts"
   - "test/richText.test.ts"
   - "test/route.test.ts"
+  - "test/signOut.test.ts"
 ---
 # The page
 
@@ -120,6 +121,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and the board have their own files; a file that holds the code of several areas is named in each of their files.
 
 - Every API request names the account its tab shows in `x-webchat-user`; on `409 account_changed` the tab reloads (D-008).
+- A page serves one account. `endSession` calls `dropTabUser`, and from then on `request` names nobody and drops late answers. `begin` in `App.tsx` reloads the page before the next account starts: never start one in a page that held another (D-350).
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
 - A click on a notification opens only an address in `OPENABLE` of `client/src/sw.ts`, since whoever can push chooses the address (D-284).
@@ -140,13 +142,17 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature, so `keyring.open` clears the mark on every message it did not check (D-049, D-023, D-078).
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
-- Drafts and unsent messages live in IndexedDB, are removed at sign-out, and a retry keeps the client id (D-051).
+- Drafts and unsent messages live in IndexedDB, are saved only through `writeAs` in `keystore`, are removed at sign-out, and a retry keeps the client id (D-051, D-350).
+- An unsent message counts as sent only through its send's own answer or `settle` in `chat/core.ts`, which a check-in and each page of history call. Only this account's messages count: another member's can carry the same client id (D-051).
+- From the server's answer to a send, take only `id` and `createdAt`, by name, as `sealAndSend` does: nothing signs that answer. The page keeps the rest as it sealed it. `deliver` hands the answer on as it came, since the agent there opens and checks it (D-016).
+- The open tabs share `docs-seen` and `dismissed`: change them only through `keystore.changeShared`, by what this tab adds, never by the whole list it holds (D-357).
 - The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267). A chat with people keeps only its newest page there, and the server's page replaces it (D-273).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).
 - A 2xx with an unparseable body is a failed request in `request` (D-056).
 - A chat's sends go through `keyedQueue`; a failed send does not block the ones behind it (D-075).
 - A 401 on a check-in or first load ends the browser's push subscription (D-072).
 - Signing out and ending a session read the push subscription only through `subscriptionHere` in `push.ts`: a sign-out never waits for a service worker, and no missing or failing push stops it (D-072).
+- Only `finishSignOut` tells the server about a sign-out, in one request that outlives the page. `signOut` writes the note of it before it clears the device. While the note stands, a launch loads no account, and whatever starts a session waits for `finishSignOut` first, or the late answer would end that session (D-347).
 - Every change the page makes to its chats or projects must go through the counted store actions, or a late check-in answer undoes it (D-069).
 - `request` aborts when the answer has not started after 60 seconds (D-077).
 - An id that is text goes into an address in `api.ts` through `encodeURIComponent`: one from a sealed message can hold `../`, which `fetch` resolves into another request (K-144).
@@ -156,6 +162,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A row of a chat is the memoized `MessageRow`: pass it plain values or objects the store keeps, never one built in the render, or every message draws again. A check-in keeps equal objects through `keepEqual` (D-259).
 - `.chat > .messages` keeps `contain: strict`, or each key typed lays out every message (D-259).
 - Load a chat's first page through `loadFirst`, never `loadOlder`, so a click joins the load the pointer already started (D-259).
+- Open rows that the page fetched only through `openAll`: the chat's key may have been replaced since the request (D-346).
 - History paging goes from the oldest row fetched, not the oldest message shown, and continues while pages hold only reactions (D-030).
 - Alerts on iPhones without Web Push go through the Bark app; `client/src/ios.ts` spots iOS before 16.4 (D-054).
 - Bark link state is not in the sync fingerprint: fetch it once at load on iOS before 16.4, and have the bell dialog write each answer to the store (D-054, D-004).
@@ -172,7 +179,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - `main.tsx` sends the first check-in and opens the key database as the page's code starts, and `api.bootstrap` hands that answer to its first ask only. That ask stays where the page mounts, in `startChat`: asked later, it would read an old answer (D-230).
 - `App.tsx`, `main.tsx` and the sign-in and unlock forms reach `./chat` and what it imports only through `loadChatCode`: one static import puts 19 kB back in every first visit (D-260).
 - The build turns the entry's style sheet into a preload, and `main.tsx` turns it on before it draws; it stays a `<link>`, which later chunks look for before they load it again (D-260).
-- The page runs on Preact under React's names; `preact.ts` gives it React's `autoFocus` and effect timing. An event does not bubble out of a portal. For a moved caret listen to `selectionchange`, not `onSelect`; limit a field with `maxLength`, not by cutting its text in `onChange`; write `spellCheck="false"`. `test/panes.test.ts` checks these three (D-263).
+- The page runs on Preact under React's names; `preact.ts` gives it React's `autoFocus` and effect timing. An event does not bubble out of a portal. For a moved caret listen to `selectionchange`, not `onSelect`; limit a field with `maxLength`, not by cutting its text in `onChange`; write `spellCheck="false"`; give a true/false attribute that the types lack `true`, never empty text, which turns it off. `test/panes.test.ts` checks these four (D-263).
 - Code that loads at first use goes through `lazily`, never React's `lazy` or `Suspense`: React holds back what replaces a fallback for 300 ms, loaded or not. `test/panes.test.ts` checks it (D-225).
 - `start` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A click starts it only when the last start never settled or the browser interrupted it, never each time, or typing would keep it running. A touch unlocks it at `touchend`, never at `pointerdown` or `touchstart`. Create a tone only once `resume()` has settled, and let one sound wait at most: tones on a locked context all play at the first click (D-226).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
@@ -185,7 +192,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).
-- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes (D-198).
+- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes. A note counts only while its `approver` owns the team, and the prompt signs that person as its `approver` too: never fill in one that is missing (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).

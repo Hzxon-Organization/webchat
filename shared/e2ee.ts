@@ -16,12 +16,14 @@ import {
   type BoardSyncDTO,
   type CardNoteDTO,
   type CardDraftDTO,
+  type ConversationType,
   type EnvelopeDTO,
   FILE_ID,
   FILE_KEY,
   FILE_TYPE_LIST,
   type FileDTO,
   type HarnessState,
+  isFileHash,
   type LiveDTO,
   type MessageDTO,
   type MessageKind,
@@ -202,6 +204,15 @@ const importDhPublic = (key: string) => subtle().importKey('raw', fromBase64Url(
 export const newKeyId = () => toBase64Url(randomBytes(16));
 export const newChatKeyBytes = () => randomBytes(32);
 
+export async function chatKeyId(raw: Uint8Array<ArrayBuffer>, type: ConversationType, memberIds: number[]) {
+  const hash = (part: string) => sha('SHA-256', concat(utf8(`webchat/chat-key-id/v1|${part}|raw:${raw.length}|`), raw));
+  const people = type === 'direct' ? `low:${Math.min(...memberIds)}|high:${Math.max(...memberIds)}|` : '';
+  const [mark, chat] = await Promise.all([hash('mark'), hash(`${people}type:${type}`)]);
+  return toBase64Url(concat(mark.subarray(0, 6), chat.subarray(0, 10)));
+}
+
+export const sameMark = (keyId: string, other: string) => keyId.slice(0, 8) === other.slice(0, 8);
+
 export const importChatKey = (raw: Uint8Array<ArrayBuffer>) =>
   subtle().importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
@@ -330,7 +341,7 @@ export interface MessageContent {
   added?: { to: string; draft: string; card: string };
   dismissed?: { to: string; undo?: true };
   link?: { workspace: string; team: number; on: boolean };
-  use?: { team: number; skill: string; on: boolean };
+  use?: { team: number; skill: string; on: boolean; approver?: number };
   forget?: { repo?: string; workspace?: string; sentAt: number };
   workspaces?: WorkspaceDTO[];
   project?: { workspace: string; name: string; also: string[]; sentAt: number };
@@ -525,7 +536,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -854,7 +865,8 @@ function readFile(raw: Record<string, unknown> | undefined): FileDTO | undefined
   const [id, key, name, type] = [raw?.id, raw?.key, short(raw?.name, LIMITS.fileNameLength), raw?.type];
   if (typeof id !== 'string' || !FILE_ID.test(id) || typeof key !== 'string' || !FILE_KEY.test(key) || !name) return;
   if (typeof type !== 'string' || !FILE_TYPE_LIST.includes(type) || !isSize(raw?.size) || raw.size > LIMITS.fileBytes) return;
-  const file: FileDTO = { id, key, name, type, size: raw.size };
+  if (!isFileHash(raw.hash)) return;
+  const file: FileDTO = { id, key, name, type, size: raw.size, ...(raw.hash && { hash: raw.hash }) };
   if (isSize(raw.width) && isSize(raw.height)) Object.assign(file, { width: raw.width, height: raw.height });
   const preview = short(raw.preview, LIMITS.previewLength);
   if (preview && PREVIEW.test(preview)) file.preview = preview;
@@ -941,7 +953,7 @@ function readContent(value: unknown): MessageContent {
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
     link?: { workspace?: unknown; team?: unknown; on?: unknown };
-    use?: { team?: unknown; skill?: unknown; on?: unknown };
+    use?: { team?: unknown; skill?: unknown; on?: unknown; approver?: unknown };
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     workspaces?: unknown;
     project?: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown };
@@ -986,7 +998,7 @@ function readContent(value: unknown): MessageContent {
   const link = raw.link;
   if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
   const use = raw.use;
-  if (isId(use?.team) && typeof use.skill === 'string' && SECTION_ID.test(use.skill) && typeof use.on === 'boolean') content.use = { team: use.team, skill: use.skill, on: use.on };
+  if (isId(use?.team) && typeof use.skill === 'string' && SECTION_ID.test(use.skill) && typeof use.on === 'boolean') content.use = { team: use.team, skill: use.skill, on: use.on, ...(isId(use.approver) && { approver: use.approver }) };
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
   else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
   if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);
@@ -1082,21 +1094,24 @@ async function unseal(chatKey: CryptoKey, signPublic: string, head: string, enve
 
 export const FILE_OVERHEAD = 28;
 
-export async function encryptFile(plain: Uint8Array<ArrayBuffer>): Promise<{ key: string; data: Uint8Array<ArrayBuffer> }> {
+export const UNHASHED_FILES_UNTIL = Date.UTC(2027, 0, 31);
+
+export async function encryptFile(plain: Uint8Array<ArrayBuffer>): Promise<{ key: string; hash: string; data: Uint8Array<ArrayBuffer> }> {
   const raw = randomBytes(32);
   const key = await subtle().importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const iv = randomBytes(12);
   const data = await subtle().encrypt({ name: 'AES-GCM', iv }, key, plain);
-  return { key: toBase64Url(raw), data: concat(iv, new Uint8Array(data)) };
+  return { key: toBase64Url(raw), hash: toBase64Url(await sha('SHA-256', plain)), data: concat(iv, new Uint8Array(data)) };
 }
 
-export async function decryptFile(key: string, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+export async function decryptFile({ key, hash }: { key: string; hash?: string }, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const cryptoKey = await subtle().importKey('raw', fromBase64Url(key), 'AES-GCM', false, ['decrypt']);
   try {
-    return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, cryptoKey, data.subarray(12)));
+    const plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, cryptoKey, data.subarray(12)));
+    if (hash === undefined ? Date.now() < UNHASHED_FILES_UNTIL : hash === toBase64Url(await sha('SHA-256', plain))) return plain;
   } catch {
-    throw new TamperedMessageError('file decryption failed');
   }
+  throw new TamperedMessageError('file decryption failed');
 }
 
 

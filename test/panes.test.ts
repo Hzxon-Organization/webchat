@@ -33,7 +33,7 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { MergeBox, ReviewBox } = await import(pullDetails);
+const { Checks, MergeBox, ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
@@ -294,6 +294,7 @@ describe('Preact in place of React (D-263)', () => {
       assert.doesNotMatch(code, /\bonSelect=/, `${file}: select fires for a selection only, so a moved caret needs selectionchange`);
       assert.doesNotMatch(code, /spellCheck=\{false\}/, `${file}: false removes the attribute, so write spellCheck="false"`);
       assert.doesNotMatch(code, /onChange=\{\((\w+)\) => \w+\(\1\.slice\(/, `${file}: a field keeps what its handler cut, so limit it with maxLength`);
+      assert.doesNotMatch(code, /\{\.\.\.\{[^}]*: ''/, `${file}: Preact sets a true/false attribute as a property, and empty text turns it off, so write true`);
     }
   });
 });
@@ -416,6 +417,7 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
     conflicts: false,
     review: null,
     checks: [],
+    checksTotal: 0,
     rollup: null,
     reviews: [],
     requested: [],
@@ -445,6 +447,18 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
     assert.equal(line({ rollup: null }), passed, 'no checks at all');
     assert.match(line({ rollup: 'failure', mergeable: false })!, /^Checks or reviews still hold it/);
     assert.match(box({ rollup: 'failure' }), /<button type="button" class="btn btn-primary sm">Squash and merge</);
+  });
+
+  test('the details say how many checks they leave out (K-293)', () => {
+    const says = (listed: number, checksTotal: number) => {
+      const checks = Array.from({ length: listed }, (_, i) => ({ name: `check ${i + 1}`, state: 'success', url: null }));
+      const html = renderToStaticMarkup(React.createElement(Checks, { details: { ...details, checks, checksTotal } }));
+      return /<p[^>]*>(.*?)<\/p>/.exec(html)?.[1]?.replace(/<[^>]*>/g, '');
+    };
+    assert.equal(says(50, 60), '10 more checks are on GitHub.');
+    assert.equal(says(50, 51), '1 more check is on GitHub.');
+    assert.equal(says(50, 50), undefined);
+    assert.equal(says(0, 0), 'No checks on the newest commit.');
   });
 
   test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {

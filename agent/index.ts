@@ -1,3 +1,5 @@
+import type { SpawnOptions } from 'node:child_process';
+import { subscribe } from 'node:diagnostics_channel';
 import { realpathSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -56,6 +58,10 @@ async function main([command, ...args]: string[]) {
       for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
       return startAgent({ home, socket: await serveOn() });
     case 'desktop': {
+      // Electron has no console, so Windows opens a window for a console program that inherits a stream of it.
+      subscribe('tracing:child_process.spawn:start', (start) => {
+        (start as { options: SpawnOptions }).options.windowsHide = true;
+      });
       for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
       const code = process.env.WEBCHAT_PAIRING ?? '';
       delete process.env.WEBCHAT_PAIRING;

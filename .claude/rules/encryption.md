@@ -7,7 +7,10 @@ paths:
   - "test/e2ee.test.ts"
   - "test/account.test.ts"
   - "test/keyring.test.ts"
+  - "test/twoTabs.test.ts"
+  - "test/fakeDisk.ts"
   - "test/oldKeyCopy.ts"
+  - "test/holdNextSeal.ts"
   - "test/sw.test.ts"
   - "server/notify.ts"
   - "server/api/conversations.ts"
@@ -20,6 +23,8 @@ paths:
   - "client/src/e2ee/unseal.worker.ts"
   - "test/unseal.test.ts"
   - "shared/types/files.ts"
+  - "test/files.test.ts"
+  - "test/sendAnswer.test.ts"
 ---
 # End-to-end encryption
 
@@ -31,6 +36,7 @@ docs/decisions.md that explains it.
 - The password never leaves the browser. Never answer with the code `upgrade_required`: a page from before #801 sends the password when it reads that (D-014, D-019).
 - The server stores the login key only as a scrypt hash and the private keys only sealed with the backup key (D-014).
 - Device keys are non-exportable IndexedDB keys (D-014).
+- Save an opened chat key and the public keys only through `writeAs` in `keystore`, with the id of the account they were opened for: that work can end after its session did (D-347).
 - A page accepts a wrapped chat key only when the wrapper is a chat member; the server checks a new key is wrapped exactly once per member (D-015).
 - The server refuses bad values and never corrects a signed field (D-016).
 - Add a new signed header field only for new kinds, so old messages still verify (D-016).
@@ -39,28 +45,36 @@ docs/decisions.md that explains it.
 - A question's push shows the generic line, never the command (D-120).
 - A permit's `questions` and `answers` are sealed content too. A malformed list is dropped and the permit stays, so the page falls back to Allow and Deny (D-268).
 - The page checks a decrypted message again when the server sends it with any signed field or the signature changed (D-016).
+- `AgentClient.send` takes only `id` and `createdAt` from the server's answer and keeps the rest as it sealed it, as the page does in `sealAndSend` (D-016).
 - Push shows "New message" when too long, and "New encrypted message" when keys are missing or the signature fails; neither is urgent (D-017).
 - The service worker needs chat keys and everyone's public keys in IndexedDB (D-017).
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
 - Until checked, trust nothing signed or wrapped with the changed keys: do not open their new chat keys, show their messages unreadable (D-018).
 - Before a person's public key wraps a chat key, opens a copy or checks a signature, ask `Keyring.pinned` about that exact key. `keyWarnings` and `verified` are only for the screen: set them with the user records they judge, with no `await` between, and count the change after a user's check as an edit, or a late check-in answer brings the warning back (D-018, D-069).
-- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page saves them only through `keystore.changePins`: it adds to the pins on disk, also from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page also saves them from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- The open tabs share `pins`, `verified`, `replaced`, `group-members` and `holders`. Never keep one from an earlier list: `learn` it before you judge by it, and save only what is new through `keystore.changeShared`, where a pin already there wins. A `taken:` row goes with the record you judged by; when the store returns another tab's, judge again (D-332).
+- After the user checks a code, tell the other tabs through `checkedCodes`, or they go on warning (D-332).
 - A direct chat from before encryption takes its key from the first member who sends, a group or a channel from the first who clicks for it; the first key set wins (D-019, D-285).
 - The server refuses unencrypted messages; ones from the database show "Not encrypted:" and never alert (D-019).
 - On leave or removal, make a new chat key for everyone who stays, never for the leaver, and link the old key under it in `key_links` (D-044).
 - The server checks each new key under the project's or group's lock: it names the current key and is wrapped for exactly the people who stay (D-044).
-- Every chat list from the server passes `Keyring.admit` before a key is used, in the page's `noteMembers` and the agent's `sync`. It marks as `refused` a chat whose id, members' ids or, for a channel, team's id are not whole numbers, a direct chat that lists anyone but the user and one other or asks for a new key, a direct chat or a group that names a team, a channel that lists someone outside its team, and a chat whose kind, team or, for a direct chat, two people are not those this account first saw on this device. The mark stays on the conversation, so hand a key function the conversation a list gave, never one built from an id (D-277, D-312).
-- What a chat was is written once, by `isAsFirstSeen`: never for a refused chat, and never over an earlier record. It is a `taken:…:chat` row on the page, which `clearKeys` keeps through a sign-out, and `chats` in the agent's account file. `firstChatKey` writes it before it makes the key, and makes none when a list came first and says otherwise. Only a new team's first chat gets its team later, from the first list that makes it a channel of a team the page had not seen when it wrote the record (D-312).
+- Every chat list from the server passes `Keyring.admit` before a key is used, in the page's `noteMembers` and the agent's `sync`. It marks as `refused` a chat whose kind is none of the three (D-346), one whose id, members' ids or, for a channel, team's id are not whole numbers, a direct chat that lists anyone but the user and one other or asks for a new key, a direct chat or a group that names a team, a channel that lists someone outside its team, and a chat whose kind, team or, for a direct chat, two people are not those this account first saw on this device. The mark stays on the conversation, so hand a key function the conversation a list gave, never one built from an id (D-277, D-312).
+- What a chat was is written once, by `isAsFirstSeen`: never for a refused chat, and never over an earlier record. It is a `taken:…:chat` row on the page, which `clearKeys` keeps through a sign-out, and `chats` in the agent's account file. `firstChatKey` writes it through `claim` before it makes the key, and makes none when a list came first and says otherwise. Only a new team's first chat gets its team later, from the first list that makes it a channel of a team the page had not seen when it wrote the record (D-312).
+- A team's #general is kept once, by the first list that shows the team, and no later list or other tab changes it: a `taken:…:general` row on the page, `generals` in the agent's account file (D-353).
 - `noteMembers` learns nothing from a refused chat. It still refuses a direct chat whose id is in `group-members`, and `clearKeys` keeps those ids: a device from before D-312 has no other record that it was a group (D-277).
 - Make a chat key only through `keyring.createChatKey`, share one only through `shareChatKey`, and open one only through `Keyring.chatKey` and `keyFor`: all four refuse such a chat (D-277).
-- A page makes a group's or a channel's key by itself only when the server asks for one and `noteMembers` finds that someone it last saw is gone. With nobody gone, no key, a key that does not follow the last (D-303) or one whose copy names no chat, it is marked `keyByHand`, and only `makeNewKey`, the button's action, makes the key (D-285).
+- A page makes a group's or a channel's key by itself only when the server asks for one, and `noteMembers` finds that someone it last saw is gone and that `holders` has everyone listed (D-365). With nobody gone, someone unproven, no key, a key that does not follow the last (D-303) or one whose copy names no chat, it is marked `keyByHand`, and only `makeNewKey`, the button's action, makes the key (D-285).
+- `holders` keeps who holds a key, by chat and key id. Note someone only through `noteHolders`, and only on what the server cannot make: a message opened with the key this device took (`Keyring.took`), the maker of a copy that `sealingKey` just opened, or a copy this device wrapped. `group-members` and `myKey.wrappedBy` are only the server's word. A `false`, for someone who left while that key was the last, is final (D-365).
 - A chat with `needs_new_key` refuses messages; a losing key `PUT` gets `409 stale_key`; any member may replace a key without `needs_new_key` (D-044, D-112).
 - A page or agent never encrypts with a key a link says was replaced, and keeps those key ids per chat on the device, since the server can drop a link (D-044, K-43).
 - Every copy of a chat key names its chat (`webchat/chat-key/v2`), a new chat's by the id `POST /conversations/ids` reserves; opening falls back to v1 (D-111).
-- A chat's next key counts only when its links lead back to the last one this account took on this device, its maker was there while the chat had no key, this device made it for that chat, or, for an agent, its owner did. `Keyring.take` checks that for every chat list, in the page's `noteMembers` and the agent's `sync`, and `StrayKeyError` marks the chat `keyByHand` (D-303).
-- What that check remembers holds no key: `taken:` rows on the page, one per account and chat, which `clearKeys` keeps through a sign-out, and `taken` in the agent's account file. `firstChatKey` writes it before the server makes the chat, and makes none under an id that has one (D-303).
+- A new chat key's id comes only from `chatKeyId`, which names the key, the kind of chat and a direct chat's two people. Open the account's own copy only through `openOwnCopy`, which refuses the key in a chat of another kind or of two other people (D-346).
+- A direct chat's key with a random id is from before D-346. A page sends nothing under it: `ensureChatKey` makes a new one first and never gives out the old one. An agent, which makes no keys, goes on with the one it took and takes no other, except once when its account file has no `chats` yet (`takesOldDirect`). `rotateChatKey` links such a key only after it proves that the other person held it (D-346).
+- A chat's next key counts only when its links lead back to the last one this account took on this device, its maker was there while the chat had no key, this device made it for that chat and took no other since (D-332), or, for an agent, its owner did. `Keyring.take` checks that for every chat list, in the page's `noteMembers` and the agent's `sync`, and `StrayKeyError` marks the chat `keyByHand` (D-303).
+- What that check remembers holds no key: `taken:` rows on the page, one per account and chat, which `clearKeys` keeps through a sign-out, and `taken` in the agent's account file. Before `firstChatKey` makes a key, `claim` writes it in one transaction, with no maker, so that id takes only this key in every tab; under an id that has a row it makes none (D-303).
 - Seal only with `Keyring.sealingKey`, which returns the key of the copy it checked and wants its maker listed (D-303); a key whose copy names no chat only opens old messages, and a page replaces it before a send in a direct chat, by the button elsewhere; an agent waits (D-112, D-285).
 - The page and the agent take the chat-key checks, the key cache and the pins from `shared/keyring.ts`; never copy them into one side (K-40, D-085).
 - Content is padded to powers of two from 256 bytes inside the ciphertext; older unpadded content must still open (D-059).
 - The service worker never shows a reaction notification; it hands it to open pages, under the tag `reaction-` plus the chat id (D-070).
-- A file's key, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- A file's key, hash, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- Open an uploaded file only through `decryptFile`, with the whole record its author signed, never the key alone, and keep its hash in `openedName`, by which the page caches a file and `FileBubble` opens a photo again. A malformed hash never counts as a missing one, and a team's entry with no hash never loads (D-354).

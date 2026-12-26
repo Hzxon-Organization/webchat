@@ -4,7 +4,8 @@ import { before, describe, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import './fakeBrowser.ts';
+import { encryptFile } from '../shared/e2ee.ts';
+import { FakeElement } from './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const preact = 'preact';
@@ -17,51 +18,8 @@ const { Markdown } = await import(`${client}/components/Markdown.tsx`);
 const { DiffTable } = await import(`${client}/ui/DiffTable.tsx`);
 const { useFollow } = await import(`${client}/ui/JumpToNewest.tsx`);
 const { SessionSteps } = await import(`${client}/components/SessionSteps.tsx`);
+const { FileBubble } = await import(`${client}/components/ChatView.tsx`);
 await import(`${client}/preact.ts`);
-
-class FakeElement {
-  childNodes: FakeElement[] = [];
-  scrollTop = 0;
-  parentNode: FakeElement | null = null;
-  innerHTML = '';
-  data = '';
-  style = {};
-  constructor(readonly localName: string) {}
-  get firstChild() {
-    return this.childNodes[0] ?? null;
-  }
-  get nextSibling(): FakeElement | null {
-    return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null;
-  }
-  insertBefore(child: FakeElement, next: FakeElement | null) {
-    child.remove();
-    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
-    child.parentNode = this;
-  }
-  removeChild(child: FakeElement) {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-  }
-  remove() {
-    this.parentNode?.removeChild(this);
-  }
-  setAttribute(name: string, value: string) {
-    Object.assign(this, { [name]: value });
-  }
-  removeAttribute() {}
-  addEventListener() {}
-  removeEventListener() {}
-  get scrollHeight() {
-    return this.all().filter((el) => el.innerHTML).length;
-  }
-  all(): FakeElement[] {
-    return this.childNodes.flatMap((child) => [child, ...child.all()]);
-  }
-}
-Object.assign((globalThis as unknown as { document: object }).document, {
-  createElementNS: (_: string, name: string) => new FakeElement(name),
-  createTextNode: (data: string) => Object.assign(new FakeElement('#text'), { data }),
-});
 
 const fill = (part: string, length: number) => part.repeat(Math.ceil(length / part.length)).slice(0, length);
 
@@ -263,4 +221,21 @@ describe('which code gets colors (K-269)', () => {
     assert.equal(resolveLanguage(''), null);
     assert.equal(languageFromFile('src/README'), null);
   });
+});
+
+test('a photo on screen is checked again when its message changes (D-354)', async (t) => {
+  const sealed = async (text: string) => {
+    const { data, ...signed } = await encryptFile(new Uint8Array([0xff, 0xd8, 0xff, ...Buffer.from(text)]));
+    return { data, file: { id: 'f'.repeat(22), ...signed, name: 'board.jpg', type: 'image/jpeg', size: data.length } };
+  };
+  const [first, second] = [await sealed('one'), await sealed('two')];
+  t.mock.method(globalThis, 'fetch', async (address: string) => (address.startsWith('/api/') ? Response.json({ url: 'https://files.test/f' }) : new Response(first.data)));
+  const page = new FakeElement('div');
+  const shows = async (file: object) => {
+    draw(React.createElement(FileBubble, { file, sentAt: Date.now() }), page);
+    await wait(100);
+    return page.all().flatMap((el) => (el.localName === 'img' ? ['a photo'] : el.data || []));
+  };
+  assert.deepEqual(await shows(first.file), ['a photo']);
+  assert.deepEqual(await shows(second.file), ['The file could not be opened. Try again.']);
 });

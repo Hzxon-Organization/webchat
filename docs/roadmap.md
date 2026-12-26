@@ -119,28 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-151: On Windows the desktop app's agent is still a program with Node inside
-
-Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
-libuv's documentation, while the agent moved onto Electron's Node elsewhere (#568, D-224).
-
-Why: on macOS and Linux the app runs its agent on its own Electron as Node. On Windows that agent
-would have no console, so Windows would open a console window for each program it starts, such as
-git and the harnesses. So the Windows app still ships `webchat-agent.exe`, and its download did not
-shrink. The app also starts that program without `windowsHide`, so it may show a console window of
-its own today.
-
-Measured on GitHub's Windows runner on 2026-12-11 (#568): the agent's program is 101 MB of the
-app's 427 MB. Packed whole by 7-Zip at its highest level the app is 117 MB, and 93 MB without that
-program, where the installer is 141 MB. The installer packs each file alone, so that an update
-downloads only the files that changed (`differentialPackage`). Half of 0.35.4's installer is 75 MB,
-so Electron alone stays over half on Windows.
-
-Scope: on a Windows machine, see which windows the app's agent and the programs it starts open.
-Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
-
-Done when the Windows app ships no second Node and opens no console window.
-
 ### K-153: An empty `claude.json` stops the agent at every start
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
@@ -263,44 +241,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-193: The test of Antigravity's question once missed the line that Stop sends
-
-Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
-which changes only the version files. Main's CI passed on the same code at 80a14aa7, and a second run
-of the job passed. Not investigated.
-
-Why: "Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a
-skip and Stop each close it (R-132)" in `test/agentRunner.ts` expects two lines after Stop and got
-one:
-
-```
-✖ Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132) (851.052613ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-    {
-      said: [
-        [
-          'failed',
-          'I stopped, as you asked.'
-        ],
-  -     [
-  -       'stopped',
-  -       'Stopped.'
-  -     ]
-      ],
-      told: '{"action":"cancel"}'
-    }
-      at TestContext.<anonymous> (test/agentRunner.ts:487:18)
-```
-
-If the test is at fault, it fails runs at random, as K-183 and K-189 do, and this one held up a
-release. If the agent is at fault, a Stop during a question can leave its "Stopped." line unsent.
-
-Scope: find which one it is, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
-
 ### K-195: The agent suite once failed while it removed its own folder
 
 Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
@@ -332,59 +272,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-201: A leave that the server fakes still gets an added account the next key
-
-Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
-
-Why: a page makes a chat's next key by itself when someone it last saw there is gone, and only the
-server says who is gone. Someone who can write to the database adds an account to a group, or to a
-team and its channels, takes any member out and sets `needs_new_key`. The page then makes the key
-for everyone listed, with the older keys linked inside and no click, so the account reads the
-history. Known, from a test of the page's code: it works in a group and in a channel, in one update
-or in two, and the member taken out can be a second account the server added. The member list and
-the line of D-285 show it, once it is done. Only reasoned: a real leave does the same for an account
-the server added before it. Asking whenever the list holds someone new to this device would stop the
-one update, not the two, since the page takes the first for a real add.
-
-Scope: `noteMembers` in the page, and what a page can check about an add or a leave. The owner
-chooses first:
-
-- Keep D-285 as it is, and drop this entry with that reason.
-- Ask with the button of D-285 when the list holds someone this device has no proof of, such as a
-  message they signed under the chat's key. More real leaves then wait for a click.
-- Have the page of whoever adds, removes or leaves sign it, and count only signed changes. Real
-  leaves then need no click, but it is a new signed record, chats from before have none, and it must
-  cover a deleted account and the agents that leave with their owner.
-
-Done when the owner has chosen and, unless they keep D-285, a test shows that a group and a channel
-get no new key from a page by itself for an account the server added, when the server also takes out
-a member or another account it added, in one update or two, and that a real leave still ends with a
-key for exactly those who stay.
-
-### K-219: The test of an image sent mid-turn hangs at random beside other tests
-
-Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
-no agent file. CI's `test` job passed on the same commit. Not investigated.
-
-Why: "an image sent mid-turn reaches its owner from Claude Code and an ACP agent, ... (R-129)" in
-`test/agentRunner.ts` hit its time limit in both runs that had other test files beside it. Alone, or
-beside one other copy, it passed three times in about 3 seconds, so 15 seconds looks like a hang
-rather than a slow laptop:
-
-```
-✖ an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129) (15003.712709ms)
-  'test timed out after 15000ms'
-```
-
-What it left running then failed the next test, "Antigravity's question waits for its owner" (R-132),
-which found a note "📷 Sales" that is not its own. So this is not the failure of K-193. If the test is
-at fault, it fails runs at random. If the agent is at fault, a turn that sends an image can hang.
-
-Scope: find where it waits, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
-
 ### K-265: Four agent tests can run past their time limits on a busy laptop
 
 Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
@@ -408,39 +295,20 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
+### K-307: On Windows the agent finds no harness that is an `.exe`
 
-Status: Idea. Found on 2026-12-26 while fixing K-273 in #821.
+Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
 
-Why: `connectPostgres` in `server/sql.ts` makes a first `pg.Client`, only to read the host, and gives
-it no `ssl`. With `PGSSLNEGOTIATION=direct` set, node-postgres refuses that client with
-"sslnegotiation=direct requires SSL to be enabled". So the server does not start, not even with
-`sslmode=require` on a Postgres 18 that takes direct TLS. Its message says that it could not connect
-to `DATABASE_URL` (Error) and that the usual cause is a password to escape. D-325 refuses the same
-setting in the address by name. Nothing connects, so nothing is sent in plain text, and
-`deploy/setup.sh` does not set the variable.
+Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
+named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
+an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
+the same function.
 
-Scope: `connectPostgres` and its message in `server/app.ts`.
+Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
+needs a shell and is a question of its own.
 
-Done when a test shows that the server, with `PGSSLNEGOTIATION=direct` set, connects as D-279 says or
-stops with a message that names the variable.
-
-### K-293: Land merges a pull request whose failed check is past the first 50
-
-Status: Idea. Found on 2026-12-26 while fixing K-159 in #825.
-
-Why: `PULL_QUERY` in `server/github.ts` asks GitHub for the first 50 checks of a commit, and
-`server/land.ts` decides from that list. With a stand-in for GitHub, a pull request had 60 checks, of
-which GitHub required none, and number 58 had failed. Land merged it at its next look, though D-238
-says that failed checks take it out of the line. From the code, one that still runs past the 50 does
-not hold it either. The details list the same 50 and do not say that there are more. Large
-repositories have hundreds of checks on a commit.
-
-Scope: how Land reads the checks, and the list in `PullDetails.tsx`. `rollup` in the details already
-says how all of them stand.
-
-Done when a test shows that Land takes out a pull request whose 58th of 60 checks failed and waits
-for one whose 58th still runs, and the details say how many checks they leave out.
+Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
+job's Windows test can show without its empty `codex` file.
 
 ## Open questions
 
@@ -528,8 +396,8 @@ gives up its page, and the app then holds 91 to 96 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
-On Linux and Windows the downloads are 116 MB (D-327) and 141 MB, where half is 87 MB and 75 MB;
-K-151 holds what could still come off on Windows.
+On Linux and Windows the downloads are 116 MB (D-327) and 113 MB (D-342), where half is 87 MB and
+75 MB.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 

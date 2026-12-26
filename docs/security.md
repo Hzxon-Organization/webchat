@@ -14,7 +14,13 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Each chat has its own AES-256-GCM key**, wrapped for each member through ECDH.
 - **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
   256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
-  the kind. A message the server altered or a member forged shows as "could not be decrypted".
+  the kind. A message the server altered or a member forged shows as "could not be decrypted". A
+  message you send stays as your browser sealed it: from the server's answer it takes only the
+  message's number and time (D-016).
+- **A file opens only as its author signed it.** Beside its key, a message, a question to your agent
+  and a team's context hold the SHA-256 of the file's bytes, inside what the author signs. Your
+  browser and your agent refuse a file that differs. Files from before this check have no hash. In a
+  message or a question they open until 31 January 2027, and in a team's context never (D-354).
 - **Replies and reactions are inside the envelope.** The server sees neither the quote nor the emoji.
 - **Adding someone** means a member's browser wraps each chat key for them. The server checks that
   every key is there.
@@ -30,8 +36,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   both phones, nobody swapped keys. Each device remembers everyone's keys, also after you sign out,
   and warns if they change. Your browser and your agent compare a person's key with the remembered
   one each time they use it. Until you check the new code, that person's new messages show as
-  unreadable. It also remembers the two people of each direct chat, and refuses the chat if the
-  server lists anyone else (D-312).
+  unreadable. Your open tabs share what the device remembers, so a code you check in one counts in
+  all of them (D-332). It also remembers the two people of each direct chat, and refuses the chat if
+  the server lists anyone else (D-312). It remembers the team of each doc and board too, and shows
+  and saves them only there (D-351). Your page and your agent also remember the channel each team
+  began with. New docs go there, and only a doc there counts as the team's board or context (D-353).
 
 ## What it does not protect against
 
@@ -45,6 +54,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   not export it (D-267, D-273).
 - **Your chat list can show for a moment after your session ended elsewhere.** A launch shows the
   saved one until the server answers. With no network it stays, as an open page would (D-273).
+- **A sign-out ends the session only once the server hears it.** Your keys, drafts and chats leave the
+  device at once, and WebChat in that browser does not open your account again. With no network, it
+  tells the server every 10 seconds while a page is open, and when you next open it. Until then the
+  session stays open on the server. It holds none of your keys, and that browser shows none of your
+  notifications (D-347).
 - **A server that sends tampered app code.** The page runs the code the server sends. Encryption
   protects you from anyone who reads the database or the hosts, not from an operator who changes
   the app.
@@ -108,19 +122,20 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   members, and the New channel dialog names them, so check that list. After someone leaves, the new
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
-  Your device makes none while everyone it saw in the chat is still there: it shows who would get
-  the key, and a button (D-285). The button trusts that list, so check it before you click. If they
-  also take a member out, even an account they added before, your device makes the key, and the
-  added account reads the chat and its history (K-201). A line in the chat says that its key changed
-  and who your copy came from, but the member list is only what the server says. A group or a
+  Your device makes one by itself only when it saw someone leave and knows that everyone listed holds
+  the last key: they wrote under it, made your copy of it, or got it from your device (D-285, D-365).
+  Otherwise it shows who would get the key, whom it cannot confirm, and a button. The button trusts
+  that list, so check it before you click. A line in the chat says that its key changed and who your
+  copy came from, but the member list is only what the server says. A group or a
   channel that has no key, or one from before keys named their chat, shows the same list and button,
   and your device sends nothing there before someone makes a key it takes. Your device takes any
   chat's next key only when it follows the last one it took, or when someone it saw there while the
   chat had no key made it. It sends only while whoever made the key is still listed. For any other
   key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
-  the first key it sees in a chat, as on a new device. For this check it keeps, after you sign out
-  too, your account's id, each chat's id, the id of its last key and a mark that opens nothing, or
-  who was there while it had no key.
+  the first key it sees in a chat, as on a new device, when that key is for this kind of chat
+  (D-346). Under an id that your page reserved for a new chat, that is only the key your page makes.
+  For this check it keeps, after you sign out too, your account's id, each chat's id, the id of its
+  last key and a mark that opens nothing, or who was there while it had no key.
 - **The server says what a chat is.** Your device remembers what each chat was when it first saw it: a
   group, a channel of which team, or a direct chat of which two people. Your agent does the same. Both
   refuse a chat that the server later calls something else, a direct chat or a group that it puts in a
@@ -129,11 +144,19 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   give nobody its key, and you cannot add or remove people in a team with such a channel (D-277,
   D-312). A group, a channel or a team you make opens only under the id your page made its key for, and
   a new team's first chat sends nothing in a team that the server listed to your page before. A device
-  trusts what it sees first, so compare security codes on a new one. This record stays on the device
-  after you sign out: each chat's id, its kind, its team's id and, for a direct chat, the two account
-  ids. Until a new team shows in your list, its first chat's record holds the ids of the teams you
-  had. So someone who can read your browser profile sees which accounts you had a direct chat with, by
-  number and not by name.
+  trusts what it sees first, so compare security codes on a new one. A chat key also says what kind
+  of chat it is for and, for a direct chat, which two people, and no device takes it for a chat of
+  another kind or of two other people. It does not name a group's members or a channel's team. A key
+  from before D-346 says none of this. Your page gives a direct chat a new key before your next
+  message there, and a chat with your own agent at once. While the server takes no new key, your
+  page sends nothing there. Your agent makes no keys and goes on with the old one, so the server can
+  put this off for what your agent sends. For every message under an old key, a device goes by the
+  server's word and its own record. A group's or a channel's key says it from its next key on
+  (D-346). This record stays on the device after you sign out: each chat's id, its kind, its team's
+  id and, for a direct chat, the two account ids, and for each team the id of its first channel. A
+  device takes that channel from the first list it sees of the team (D-353). Until a new team shows
+  in your list, its first chat's record holds the ids of the teams you had. So someone who can read
+  your browser profile sees which accounts you had a direct chat with, by number and not by name.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act
@@ -179,10 +202,12 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   uploads stay until a member deletes them, even after their uploader's account is gone. A team
   holds at most 15 MB.
 - **A team's skills run on your laptop as you.** A skill your teammates added loads into your
-  agent's turns only in the version the team's owner approved, and only if you ticked it. Its
-  instructions and scripts then steer your agent with your setup and logins, as a card does. The
-  team's files reach every turn of a question in that team, marked as teammates' text, and can
-  steer it too.
+  agent's turns only in the version the team's owner approved, and only if you ticked it. Your tick
+  names that owner and counts only while they own the team, so after a handover you tick the skill
+  again. The server says who the owner is, so check the name in the team's Context when you tick
+  (D-198). A skill's instructions and scripts then steer your agent with your setup and logins, as a
+  card does. The team's files reach every turn of a question in that team, marked as teammates' text,
+  and can steer it too.
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for

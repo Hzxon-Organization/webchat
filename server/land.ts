@@ -44,8 +44,8 @@ export function createLand(db: Db, github: Github, config: Config) {
       return db.saveLand({ ...row, head: merged.sha, head_at: now, updated_at: now });
     }
     const failed = pull.checks.filter((c) => c.state === 'failure').map((c) => c.name);
-    if (failed.length) return leave(row, `Its checks failed on the newest ${row.base}: ${failed.join(', ')}.`);
-    if (pull.checks.some((c) => c.state === 'pending') || (pull.checks.length === 0 && now - row.head_at < NO_CHECKS_MS)) return;
+    if (pull.rollup === 'failure' || failed.length) return leave(row, `Its checks failed on the newest ${row.base}${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+    if (pull.rollup === 'pending' || pull.checks.some((c) => c.state === 'pending') || (pull.checks.length === 0 && now - row.head_at < NO_CHECKS_MS)) return;
     await github.mergePull(row.user_id, pull.id, { action: 'merge', method: row.method, head: row.head });
     await db.leaveLand(row.pull_id);
   }

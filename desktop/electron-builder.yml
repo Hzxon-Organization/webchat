@@ -14,7 +14,6 @@ extraResources:
     to: .
     filter:
       - webchat-agent.mjs
-      - webchat-agent.exe
 mac:
   # Ad-hoc signed, which Apple silicon requires to run at all; library validation would refuse
   # Electron's own frameworks under an ad-hoc signature.

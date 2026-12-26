@@ -38,8 +38,11 @@ interface SitePull {
   checks: 'pending' | 'done' | 'none';
   state: 'OPEN' | 'MERGED';
   fork?: boolean;
+  /** What GitHub says of its checks, instead of the one check that `checks` describes. */
+  rollup?: { state: string; contexts: object[] };
 }
 
+const run = (name: string, conclusion: string | null) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion, detailsUrl: null });
 const oidOf = (changes: string[]) => crypto.createHash('sha1').update(changes.join()).digest('hex');
 
 interface FakePull {
@@ -240,8 +243,11 @@ async function startFakeGithub() {
           if (!pull) return json(200, { data: { repository: { pullRequest: null } } });
           const head = oidOf(pull.changes);
           const fails = pull.changes.includes('a') && pull.changes.includes('b');
-          const rollup = pull.checks === 'pending' ? 'PENDING' : fails ? 'FAILURE' : 'SUCCESS';
-          const check = { __typename: 'CheckRun', name: 'test', status: pull.checks === 'pending' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: pull.checks === 'pending' ? null : fails ? 'FAILURE' : 'SUCCESS', detailsUrl: null };
+          const { state: rollup, contexts } = pull.rollup ?? {
+            state: pull.checks === 'pending' ? 'PENDING' : fails ? 'FAILURE' : 'SUCCESS',
+            contexts: [run('test', pull.checks === 'pending' ? null : fails ? 'FAILURE' : 'SUCCESS')],
+          };
+          const first = Number(/contexts\(first: (\d+)\)/.exec(query)![1]);
           return json(200, {
             data: {
               repository: {
@@ -251,7 +257,7 @@ async function startFakeGithub() {
                   ...{ mergeable: 'MERGEABLE', reviewDecision: null, mergeStateStatus: rollup === 'SUCCESS' ? 'CLEAN' : 'UNSTABLE', isMergeQueueEnabled: false, autoMergeRequest: null, author: { login: 'octo' } },
                   baseRef: { compare: { behindBy: state.site.main.filter((c) => !pull.changes.includes(c)).length, headTarget: { oid: head } } },
                   repository: { nameWithOwner: 'acme/site', squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false, autoMergeAllowed: false },
-                  commits: { nodes: [{ commit: { statusCheckRollup: pull.checks === 'none' ? null : { ...(query.includes('statusCheckRollup { state') && { state: rollup }), contexts: { nodes: [check] } } } }] },
+                  commits: { nodes: [{ commit: { statusCheckRollup: pull.checks === 'none' ? null : { ...(query.includes('statusCheckRollup { state') && { state: rollup }), contexts: { totalCount: contexts.length, nodes: contexts.slice(0, first) } } } }] },
                   ...{ latestReviews: { nodes: [] }, reviewRequests: { nodes: [] }, comments: { totalCount: 0, nodes: [] }, files: { totalCount: 0, nodes: [] } },
                 },
               },
@@ -1257,6 +1263,72 @@ describe('GitHub connector', () => {
     await instance.landPulls();
     assert.equal(await why(44), 'It comes from a fork and is behind main. Update its branch, then press Land again.');
     assert.deepEqual(site.main, merged);
+  });
+
+  describe('Land decides from every check of the commit (K-293)', () => {
+    let number = 50;
+    const send = async (rollup?: SitePull['rollup']) => {
+      const { site } = github.state;
+      const changes = [...site.main, `h${++number}`];
+      site.pulls.set(number, { id: `PR_${number}`, changes, checks: rollup ? 'done' : 'none', state: 'OPEN', rollup });
+      await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'github-merge:%'");
+      const { status } = (await request('POST', `/github/pulls/acme/site/${number}/land`, { body: { method: 'squash', head: oidOf(changes) } })).res;
+      assert.equal(status, 204);
+    };
+    const look = async (now?: number) => {
+      await instance.landPulls(now);
+      if (github.state.site.pulls.get(number)!.state === 'MERGED') return 'merged';
+      const { data } = await request<PullDetailsDTO>('GET', `/github/pulls/acme/site/${number}`);
+      if (data.line !== null) return 'waits';
+      return (await request<GithubDTO>('GET', '/github')).data.events.find((e) => e.kind === 'left_line' && e.number === number)?.detail;
+    };
+    const sixty = (conclusion: string | null) => ({ state: conclusion ?? 'PENDING', contexts: Array.from({ length: 60 }, (_, i) => run(`check ${i + 1}`, i === 57 ? conclusion : 'SUCCESS')) });
+
+    test('a failed 58th of 60 checks takes it out of the line', async () => {
+      await send(sixty('FAILURE'));
+      const { data } = await request<PullDetailsDTO>('GET', `/github/pulls/acme/site/${number}`);
+      assert.deepEqual([data.checks.length, data.checksTotal], [50, 60], 'the details know how many they leave out');
+      assert.equal(await look(), 'Its checks failed on the newest main.');
+    });
+
+    test('a running 58th of 60 checks holds it until it passes', async () => {
+      await send(sixty(null));
+      assert.equal(await look(), 'waits');
+      github.state.site.pulls.get(number)!.rollup = sixty('SUCCESS');
+      assert.equal(await look(), 'merged');
+    });
+
+    // Each state is what GitHub gives a commit with these checks, as measured on public repositories.
+    for (const [state, contexts, answer] of [
+      ['SUCCESS', [run('test', 'SUCCESS')], 'merged'],
+      ['SUCCESS', [run('test', 'SUCCESS'), run('docs', 'SKIPPED'), run('size', 'NEUTRAL')], 'merged'],
+      ['SUCCESS', [run('docs', 'SKIPPED')], 'merged'],
+      ['PENDING', [run('test', 'SUCCESS'), run('lint', null)], 'waits'],
+      ['PENDING', [run('test', 'SUCCESS'), { __typename: 'StatusContext', context: 'deploy', state: 'PENDING', targetUrl: null }], 'waits'],
+      ['FAILURE', [run('test', 'FAILURE'), run('lint', null), run('docs', 'CANCELLED')], 'Its checks failed on the newest main: test, docs.'],
+      ['FAILURE', [run('test', 'ACTION_REQUIRED')], 'Its checks failed on the newest main: test.'],
+      ['FAILURE', [run('test', 'SUCCESS'), { __typename: 'StatusContext', context: 'deploy', state: 'ERROR', targetUrl: null }], 'Its checks failed on the newest main: deploy.'],
+    ] as const) {
+      test(`${contexts.map((c) => ('name' in c ? (c.conclusion ?? 'running') : c.state).toLowerCase()).join(' + ')}: ${answer}`, async () => {
+        await send({ state, contexts: [...contexts] });
+        assert.equal(await look(), answer);
+        assert.equal((await request('DELETE', `/github/pulls/acme/site/${number}/land`)).status, 204);
+      });
+    }
+
+    test('a listed check that failed or runs counts, even if the rollup called it a success', async () => {
+      await send({ state: 'SUCCESS', contexts: [run('test', 'TIMED_OUT')] });
+      assert.equal(await look(), 'Its checks failed on the newest main: test.');
+      await send({ state: 'SUCCESS', contexts: [run('test', null)] });
+      assert.equal(await look(), 'waits');
+      assert.equal((await request('DELETE', `/github/pulls/acme/site/${number}/land`)).status, 204);
+    });
+
+    test('no checks at all hold it for two minutes', async () => {
+      await send();
+      assert.equal(await look(), 'waits');
+      assert.equal(await look(Date.now() + 3 * 60_000), 'merged');
+    });
   });
 
   test('disconnecting deletes the token and revokes the grant on GitHub', async () => {

@@ -90,23 +90,42 @@ test('sslmode=require encrypts, on loopback too, and checks nothing without a CA
   assert.deepEqual(await connect('127.0.0.1', '?sslmode=require'), { saw: ['TLS chat'], error: undefined });
 });
 
+for (const [query, loopback, elsewhere] of [
+  ['?sslmode=disable', 'plain', 'plain'],
+  ['?sslmode=allow', 'plain', 'TLS'],
+  ['?sslmode=prefer', 'plain', 'TLS'],
+  ['?sslmode=no-verify', 'plain', 'TLS'],
+  ['?sslmode=require&sslmode=require', 'TLS', 'TLS'],
+] as const) {
+  test(`${query} connects with ${loopback} on loopback and ${elsewhere} elsewhere`, async (t) => {
+    const connect = await tlsPostgres(t);
+    assert.deepEqual(await connect('127.0.0.1', query), { saw: [`${loopback} chat`], error: undefined });
+    assert.deepEqual(await connect('0.0.0.0', query), { saw: [`${elsewhere} chat`], error: undefined });
+  });
+}
+
 test('a URL without sslmode connects as before: plain on loopback, unverified elsewhere', async (t) => {
   const connect = await tlsPostgres(t);
   assert.deepEqual(await connect('127.0.0.1', ''), { saw: ['plain chat'], error: undefined });
   assert.deepEqual(await connect('0.0.0.0', ''), { saw: ['TLS chat'], error: undefined });
 });
 
-for (const mode of ['no-verify', 'require']) {
-  for (const [host, query] of [['0.0.0.0', '?sslmode=disable'], ['127.0.0.1', '']] as const) {
-    test(`PGSSLMODE=${mode} adds no TLS to a plain connection to ${host}${query}`, async (t) => {
+for (const [name, value] of [['PGSSLMODE', 'no-verify'], ['PGSSLMODE', 'require'], ['PGSSLNEGOTIATION', 'direct'], ['PGSSLNEGOTIATION', 'unknown']] as const) {
+  for (const [host, query, saw, error] of [
+    ['0.0.0.0', '?sslmode=disable', ['plain chat']],
+    ['127.0.0.1', '', ['plain chat']],
+    ['0.0.0.0', '?sslmode=require', ['TLS chat']],
+    ['0.0.0.0', '?sslmode=verify-full', [], 'DEPTH_ZERO_SELF_SIGNED_CERT'],
+  ] as const) {
+    test(`${name}=${value} does not change the connection to ${host}${query}`, async (t) => {
       const connect = await tlsPostgres(t);
-      const before = process.env.PGSSLMODE;
+      const before = process.env[name];
       t.after(() => {
-        if (before === undefined) delete process.env.PGSSLMODE;
-        else process.env.PGSSLMODE = before;
+        if (before === undefined) delete process.env[name];
+        else process.env[name] = before;
       });
-      process.env.PGSSLMODE = mode;
-      assert.deepEqual(await connect(host, query), { saw: ['plain chat'], error: undefined });
+      process.env[name] = value;
+      assert.deepEqual(await connect(host, query), { saw, error });
     });
   }
 }
@@ -232,6 +251,18 @@ for (const parameter of ['sslrootcert=/tulip', 'sslcert=/tulip', 'sslkey=/tulip'
       const error = await createApp(config).then(() => assert.fail('the app opened'), (failure: Error) => failure);
       assert.match(error.message, /sslmode=verify-full.*DATABASE_CA_CERT/);
       assert.doesNotMatch(inspect(error), /tulip/);
+      assert.equal(warned.callCount(), 0);
+    }
+  });
+}
+
+for (const query of ['sslmode=VERIFY-FULL', 'sslmode=verify_full', 'sslmode=', 'sslmode=disable&sslmode=verify-full']) {
+  test(`the server stops on ${query}, and lists the values that sslmode takes (D-344)`, async () => {
+    for (const host of ['127.0.0.1', '0.0.0.0']) {
+      warned.resetCalls();
+      const error = await createApp(loadConfig({ DATABASE_URL: `postgres://chat:tulip@${host}:1/webchat?${query}` })).then(() => assert.fail('the app opened'), (failure: Error) => failure);
+      assert.match(error.message, /sslmode in DATABASE_URL.* disable, allow, prefer, require, verify-ca, verify-full, no-verify\./);
+      assert.doesNotMatch(inspect(error), /tulip|VERIFY|verify_full/);
       assert.equal(warned.callCount(), 0);
     }
   });

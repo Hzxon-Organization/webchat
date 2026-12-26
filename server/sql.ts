@@ -22,6 +22,9 @@ export interface PostgresOptions {
 // The values of `ssl` that check no certificate in node-postgres, as the sslmode each one stands for.
 const UNCHECKED: Record<string, string> = { 0: 'disable', 'no-verify': 'require' };
 
+// The values of Postgres, and `no-verify` of node-postgres.
+const SSLMODES = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full', 'no-verify'];
+
 // node-postgres builds its own TLS settings from any of these and drops the `ssl` it is given.
 const REPLACES_TLS = ['sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation'];
 
@@ -32,13 +35,19 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
   if (REPLACES_TLS.some((name) => url.searchParams.has(name))) {
     throw new RefusedParameter(`WebChat takes none of ${REPLACES_TLS.join(', ')} in DATABASE_URL. Remove them. To check the server's certificate, set sslmode=verify-full there, and put the text of its CA certificate in DATABASE_CA_CERT when no public CA signed it.`);
   }
+  const sslmodes = url.searchParams.getAll('sslmode');
+  if (new Set(sslmodes).size > 1 || sslmodes.some((value) => !SSLMODES.includes(value))) {
+    throw new RefusedParameter(`WebChat cannot use the sslmode in DATABASE_URL. Give it once, in small letters, as one of ${SSLMODES.join(', ')}. verify-full checks the server's certificate.`);
+  }
   const ssl = url.searchParams.get('ssl');
   const sslmode = url.searchParams.get('sslmode') || (ssl ? UNCHECKED[ssl] ?? 'verify-full' : '');
   // node-postgres reads both from the URL and would override the ssl object below.
   url.searchParams.delete('sslmode');
   url.searchParams.delete('ssl');
+  // node-postgres reads PGSSLNEGOTIATION when `sslnegotiation` is undefined.
+  const target = { connectionString: url.toString(), sslnegotiation: 'postgres' } as const;
   // node-postgres connects to a `host` in the query instead of the one before it.
-  const { host } = new pg.Client({ connectionString: url.toString() });
+  const { host } = new pg.Client(target);
   const local = host.startsWith('/') || ['localhost', '127.0.0.1', '::1'].includes(host);
   const plain = local ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
   const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
@@ -46,7 +55,7 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
     console.warn('The connection to Postgres is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.');
   }
   const pool = new pg.Pool({
-    connectionString: url.toString(),
+    ...target,
     // node-postgres reads PGSSLMODE when `ssl` is undefined.
     // Node checks the certificate against the public CAs when `ca` is undefined.
     ssl: plain ? false : verified ? { ca: caCert } : { rejectUnauthorized: false },

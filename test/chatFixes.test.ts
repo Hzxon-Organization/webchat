@@ -8,6 +8,7 @@ const noop = () => undefined;
 const events = { addEventListener: noop, removeEventListener: noop };
 const realSetInterval = globalThis.setInterval;
 const rows = new Map<string, unknown>();
+const local: Record<string, string> = {};
 Object.assign(globalThis, {
   window: { ...events, matchMedia: () => ({ matches: false }) },
   document: { ...events, visibilityState: 'visible', hasFocus: () => true, getElementById: () => null },
@@ -26,6 +27,7 @@ Object.assign(globalThis, {
     },
   },
   IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
+  localStorage: { getItem: (key: string) => local[key] ?? null, setItem: (key: string, value: string) => void (local[key] = value), removeItem: (key: string) => void delete local[key] },
 });
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 registerHooks({
@@ -162,6 +164,7 @@ describe('Doc revisions on the page, in client/src/api.ts and client/src/chat/co
     const keyId = newKeyId();
     const key = await importChatKey(newChatKeyBytes());
     await keyring.remember(CHAT, keyId, key);
+    await keyring.chatOfDoc('X', CHAT);
     const general = { id: CHAT, keyId, myKey: { wrappedBy: ME }, members: [], keyLinks: [] };
     let id = 0;
     const revision = async (docId: string, section: string, text: string) => ({
@@ -199,7 +202,7 @@ describe('Files on the page, in client/src/files.ts', () => {
     const sealed = await encryptFile(plain);
     const id = 'f'.repeat(22);
     globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/f' }) : sealed.data);
-    const photo = { id, key: sealed.key, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
+    const photo = { id, key: sealed.key, hash: sealed.hash, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
     assert.match(await openFile(photo), /^blob:/);
     await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
@@ -210,7 +213,7 @@ describe('Files on the page, in client/src/files.ts', () => {
     const sealed = await encryptFile(program);
     const id = 'p'.repeat(22);
     globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/p' }) : sealed.data);
-    await assert.rejects(openFile({ id, key: sealed.key, name: 'report.pdf', type: 'application/pdf', size: program.length }), RefusedFileError);
+    await assert.rejects(openFile({ id, key: sealed.key, hash: sealed.hash, name: 'report.pdf', type: 'application/pdf', size: program.length }), RefusedFileError);
   });
 });
 
@@ -223,9 +226,12 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
     const memberIds = users.map((u) => u.id);
     await keyring.checkKeys(users);
-    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
-    await keyring.remember(CHAT, input.keyId, key);
-    const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: null };
+    const keyed = async (type: 'group' | 'channel', projectId: number | null) => {
+      const { input, key } = await keyring.createChatKey({ id: CHAT, type }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
+      await keyring.remember(CHAT, input.keyId, key);
+      return { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type, projectId };
+    };
+    const chat = await keyed('group', null);
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
     actions.reset();
     const show = (conversation: object) => actions.bootstrap({ me: users[0], users, projects: [project], conversations: [conversation], docs: [], docsSeen: {} });
@@ -238,7 +244,7 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
       return Response.json(String(url).includes('/projects/') ? project : chat);
     };
     await removeGroupMember(CHAT, BO);
-    show({ ...chat, type: 'channel', projectId: TEAM });
+    show(await keyed('channel', TEAM));
     await removeProjectMember(TEAM, BO);
     assert.deepEqual(sealedFor, [[ME, CARA], [ME, CARA]]);
   });
@@ -252,11 +258,13 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     const secrets = await createIdentity();
     await keyring.adopt(ME, secrets);
     const me = { ...person(ME), keys: secrets.publicKeys };
-    const { input, key } = await keyring.createChatKey({ id: chatId }, [{ id: ME, name: 'You', keys: me.keys }], new Set());
+    const bo = { ...person(BO), keys: (await createIdentity()).publicKeys };
+    await keyring.checkKeys([me, bo]);
+    const { input, key } = await keyring.createChatKey({ id: chatId, type: 'direct' }, [me, bo].map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
     await keyring.remember(chatId, input.keyId, key);
     const chat = chatWith(chatId, [ME, BO], { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } });
     actions.reset();
-    actions.bootstrap({ me, users: [me, person(BO)], projects: [], conversations: [chat], docs: [], docsSeen: {} });
+    actions.bootstrap({ me, users: [me, bo], projects: [], conversations: [chat], docs: [], docsSeen: {} });
     return (sent: Sent) => decryptContent(key, secrets.publicKeys.sign, { conversationId: chatId, senderId: ME, urgent: sent.urgent, clientId: sent.clientId }, sent.envelope);
   }
 
@@ -316,6 +324,21 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual((await open(sent[0]!)).replyTo, quote);
   });
 
+  test('a file that an earlier version uploaded but never sent goes up again, with its hash (D-354)', async () => {
+    const CHAT = 35;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'n'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) === 'https://files.test/up') return new Response(null);
+      sent.push(JSON.parse(String(init?.body)) as Sent);
+      return stored(CHAT, 1, sent[0]!);
+    };
+    await sendContent(CHAT, { text: '📷 Photo', file: { ...photo.file, id: 'f'.repeat(22), key: 'k'.repeat(43) } }, false, undefined, photo.blob);
+    const { id, hash } = (await open(sent[0]!)).file!;
+    assert.deepEqual([id, hash], ['n'.repeat(22), (await encryptFile(new Uint8Array(await photo.blob.arrayBuffer()))).hash]);
+  });
+
   test("an upload that ends after sign-out writes nothing of the file back on the device (D-051)", async () => {
     const CHAT = 32;
     await chatWithBo(CHAT);
@@ -341,14 +364,14 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
   let calls: string[] = [];
   afterEach(() => Reflect.deleteProperty(navigator, 'serviceWorker'));
 
-  async function signOutWith(pushManager: object | undefined, ready?: Promise<never>, unsubscribed = 204) {
+  async function signOutWith(pushManager: object | undefined, ready?: Promise<never>) {
     const registration = { pushManager };
     const serviceWorker = { register: async () => registration, getRegistration: async () => registration, ready: ready ?? registration };
     Object.assign(navigator, { sendBeacon: noop, serviceWorker });
     globalThis.fetch = async (url, init) => {
       if (String(url).startsWith('/api/bootstrap')) return Response.json({ me: person(1) });
       calls.push(`${url} ${init?.body ?? ''}`.trim());
-      return new Response(null, { status: String(url).endsWith('unsubscribe') ? unsubscribed : 204 });
+      return new Response(null, { status: 204 });
     };
     calls = [];
     rows.set('chat:1:k1', 'a key');
@@ -360,12 +383,12 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
   test('a browser without push signs out, and has no push to turn off', async () => {
     await signOutWith(undefined);
     await disablePushHere();
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 
   test("with push, the server drops this device's subscription while the session still lives", async () => {
     await signOutWith(subscribed);
-    assert.deepEqual(calls, [`/api/push/unsubscribe {"endpoint":"${endpoint}"}`, '/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', `/api/auth/logout {"endpoint":"${endpoint}"}`]);
   });
 
   test('push that refuses or fails holds nothing up', async () => {
@@ -373,16 +396,14 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
       throw new Error('Push is off.');
     };
     await signOutWith({ getSubscription: refuse });
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
     await signOutWith({ getSubscription: async () => refuse() });
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
-    await signOutWith(subscribed, undefined, 503);
-    assert.deepEqual(calls.slice(1), ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 
   test('a first service worker that is still installing holds nothing up', async () => {
     await signOutWith({ getSubscription: async () => null }, new Promise<never>(noop));
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 });
 

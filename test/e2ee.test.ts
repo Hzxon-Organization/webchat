@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import {
+  chatKeyId,
   createIdentity,
   decryptContent,
   decryptDoc,
@@ -30,9 +31,11 @@ import {
   sealIdentity,
   sealPicks,
   sealReplaces,
+  sameMark,
   TamperedMessageError,
   toBase64Url,
   unpadContent,
+  UNHASHED_FILES_UNTIL,
   unwrapChatKey,
   wrapChatKey,
   WrongPasswordError,
@@ -251,6 +254,7 @@ describe('end-to-end encryption', () => {
     const file = {
       id: 'a'.repeat(22),
       key: 'k'.repeat(43),
+      hash: 'h'.repeat(43),
       name: 'poster.png',
       type: 'image/png',
       size: 120_000,
@@ -269,18 +273,28 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await open({ ...file, preview: 'https://evil.example/track.png' }), withoutPreview, 'a preview is only an inline image');
     assert.equal(await open({ ...file, type: 'text/html' }), undefined, 'a type off the list');
     assert.equal(await open({ ...file, key: 'short' }), undefined);
+    for (const hash of ['short', '', null, 7]) assert.equal(await open({ ...file, hash }), undefined, 'a malformed hash is no missing one');
+    const { hash: _hash, ...unhashed } = file;
+    assert.deepEqual(await open(unhashed), unhashed, 'a file from before D-354');
     assert.equal(await open({ ...file, size: -1 }), undefined);
   });
 
-  test('a file opens only with its own key, unchanged', async () => {
+  test('a file opens only with its own key and hash, unchanged', async (t) => {
     const plain = new TextEncoder().encode('%PDF-1.7 draft');
     const sealed = await encryptFile(plain);
     assert.equal(sealed.data.length, plain.length + 28, 'an IV and a tag, no padding');
-    assert.deepEqual(await decryptFile(sealed.key, sealed.data), plain);
+    assert.deepEqual(await decryptFile(sealed, sealed.data), plain);
     const flipped = sealed.data.slice();
     flipped[20]! ^= 1;
-    await assert.rejects(decryptFile(sealed.key, flipped), TamperedMessageError);
-    await assert.rejects(decryptFile((await encryptFile(plain)).key, sealed.data), TamperedMessageError);
+    await assert.rejects(decryptFile(sealed, flipped), TamperedMessageError);
+    await assert.rejects(decryptFile({ ...sealed, key: (await encryptFile(plain)).key }, sealed.data), TamperedMessageError);
+    const { hash } = await encryptFile(new TextEncoder().encode('%PDF-1.7 other'));
+    t.mock.timers.enable({ apis: ['Date'], now: UNHASHED_FILES_UNTIL - 1 });
+    for (const wrong of [hash, sealed.hash.slice(1), '']) await assert.rejects(decryptFile({ key: sealed.key, hash: wrong }, sealed.data), TamperedMessageError);
+    assert.deepEqual(await decryptFile({ key: sealed.key }, sealed.data), plain, 'a file from before D-354');
+    t.mock.timers.setTime(UNHASHED_FILES_UNTIL);
+    await assert.rejects(decryptFile({ key: sealed.key }, sealed.data), TamperedMessageError);
+    assert.deepEqual(await decryptFile(sealed, sealed.data), plain);
   });
 
   test("a received file must be on the list, and its first bytes must match the type its name claims", () => {
@@ -676,6 +690,17 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, opened), { text: '### K-1: Bug', pos: 1, opened: true });
     const loose = await encryptDoc(key, keyId, alice.identity.signPrivate, meta, { text: '### K-1: Bug', opened: 'yes' } as unknown as DocContent);
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, loose), { text: '### K-1: Bug' });
+  });
+
+  test('a chat key id names the key, the kind of chat and the two people of a direct one, and shows which ids are for the same key (K-315)', async () => {
+    const raw = Uint8Array.from({ length: 32 }, (_, i) => i);
+    const id = await chatKeyId(raw, 'direct', [1, 2]);
+    const group = await chatKeyId(raw, 'group', [1, 2]);
+    assert.deepEqual([id, group], ['u-MHwz2jR7ZDm-NgcMXy8Q', 'u-MHwz2jAR6mH-BZN6384g']);
+    assert.deepEqual([await chatKeyId(raw, 'direct', [2, 1]), await chatKeyId(raw, 'group', [3, 4, 5])], [id, group]);
+    const others = await Promise.all([chatKeyId(raw, 'direct', [1, 3]), chatKeyId(raw, 'direct', [11, 2]), chatKeyId(raw, 'channel', [1, 2]), chatKeyId(newChatKeyBytes(), 'direct', [1, 2])]);
+    assert.equal(new Set([id, group, ...others]).size, 6);
+    assert.deepEqual([group, ...others].map((other) => [other.length, sameMark(other, id)]), [[22, true], [22, true], [22, true], [22, true], [22, false]]);
   });
 
   test('safety codes match on both sides and change when a key changes', async () => {

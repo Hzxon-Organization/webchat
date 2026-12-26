@@ -60,7 +60,7 @@ async function side(name: string): Promise<Side> {
   await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
   await owner.sync();
   await agent.sync();
-  const chat = [...agent.conversations.values()].find((c) => c.type === 'direct')?.id ?? (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) })).id;
+  const chat = [...agent.conversations.values()].find((c) => c.type === 'direct')?.id ?? (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') })).id;
   const made: Side = { owner, agent, chat, turns: [], say: () => ({ reply: 'Noted.' }), bots: undefined! };
   made.bots = botsOf(made);
   return made;
@@ -358,7 +358,7 @@ async function pluginOf(harnesses: Harness[]) {
   await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%' OR key LIKE 'pair:%'");
   await alice.owner.sync();
   await plugin.client!.sync();
-  const direct = (await alice.owner.request<{ id: number }>('POST', '/conversations/direct', { userId: plugin.client!.id, key: await newChatKey(alice.owner, [alice.owner.id, plugin.client!.id]) })).id;
+  const direct = (await alice.owner.request<{ id: number }>('POST', '/conversations/direct', { userId: plugin.client!.id, key: await newChatKey(alice.owner, [alice.owner.id, plugin.client!.id], 'direct') })).id;
   await alice.owner.sync();
   await plugin.client!.sync();
 
