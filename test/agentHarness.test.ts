@@ -833,17 +833,20 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
   }
 });
 
-async function askingCodex() {
+async function askingCodex(sandbox?: object) {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-asks-')));
-  const [program, log] = [path.join(dir, 'codex'), path.join(dir, 'codex.log')];
+  const cwd = path.join(dir, 'work');
+  // A bot's Codex can write only in its working folder.
+  const [program, log] = [path.join(dir, 'codex'), path.join(cwd, 'codex.log')];
+  await fs.mkdir(cwd);
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
-  const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'none') });
+  const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_SANDBOX: sandbox ? JSON.stringify(sandbox) : '', CODEX_HOME: path.join(dir, 'none') });
   const harness = codexHarness(program, dir);
   const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
   const heard = async () => (await logLines<{ asked?: string; decision?: unknown }>(log)).filter((e) => e.asked).map((e) => e.decision);
   const run = async (requests: object[], ask?: Turn['ask'], more: Partial<Turn> = { own: true }) => {
     await fs.rm(log, { force: true });
-    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask, ...more }));
+    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd, session: 's-1', resume: 'maybe', message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask, ...more }));
     return heard();
   };
   const asking = (...replies: Reply[]) => {
@@ -855,7 +858,7 @@ async function askingCodex() {
     await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
   };
-  return { dir, run, heard, asking, close };
+  return { dir, cwd, run, heard, asking, end: () => harness.end?.(), close };
 }
 
 test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
@@ -939,24 +942,26 @@ test("Codex's own questions reach the owner, and their answers Codex; one that w
 });
 
 test('the card of wider access for Codex shows all that a yes gives, and a yes gives only that, for the turn; what the card cannot show gets a no (K-187)', async () => {
-  const { dir, run, heard, asking, close } = await askingCodex();
-  // As Codex 0.180.0 sends it.
+  // As Codex 0.180.0 sends them. The test's folder is a temporary one, which Codex may write here only where a case says so.
+  const sandbox = { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true };
+  const { dir, cwd, run, heard, asking, end, close } = await askingCodex(sandbox);
   const entry = (access: string) => (file: string) => ({ path: { type: 'path', path: file }, access });
   const files = (read: string[], write: string[]) => ({ read: read.length ? read : null, write: write.length ? write : null, entries: [...read.map(entry('read')), ...write.map(entry('write'))] });
-  const wider = (permissions: object, more: object = {}) => ({ method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd: dir, reason: null, permissions: { network: null, fileSystem: null, ...permissions }, ...more } });
-  const [notes, out, link] = ['notes', 'out', 'link'].map((name) => path.join(dir, name)) as [string, string, string];
+  const wider = (permissions: object, more: object = {}) => ({ method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions: { network: null, fileSystem: null, ...permissions }, ...more } });
+  const [notes, out, link, sub, mine] = ['notes', 'out', 'link', 'notes/sub', 'work/mine'].map((name) => path.join(dir, name)) as [string, string, string, string, string];
   const no = { permissions: {}, scope: 'turn' };
   const common = { tool: 'request_permissions', kind: 'other', paths: [] };
   try {
-    await fs.mkdir(notes);
+    const named = [' two  spaces', ' no\u00a0break', ' blank\u3164', ' blank\u2800', ' line\nbreak', ' bell\u0007', ' turned\u202e', ' "quoted'].map((name) => notes + name);
+    for (const made of [sub, out, mine, ...named]) await fs.mkdir(made, { recursive: true });
     await fs.symlink(notes, link);
-    const both = wider({ network: { enabled: true }, fileSystem: files([notes], [out]) }, { reason: 'To build it\n- Network: off' });
+    const both = wider({ network: { enabled: true }, fileSystem: files([notes], [out]) }, { reason: `To build it\n- Network: off${' '.repeat(300)}- Read: nothing` });
     const plain = asking({ allow: true }, { allow: false, message: 'No.' }, { allow: true });
     const write = wider({ network: { enabled: false }, fileSystem: files([], [out]) });
     assert.deepEqual(await run([both, both, write], plain.ask), [{ permissions: both.params.permissions, scope: 'turn' }, no, { permissions: write.params.permissions, scope: 'turn' }]);
     const top = 'Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.';
-    const card = { ...common, detail: `${top}\n- Read: ${notes}\n- Read and change: ${out}\n- Network: on\nReason: To build it\n  - Network: off`, once: true };
-    assert.deepEqual(plain.asked, [card, card, { ...common, detail: `${top}\n- Read and change: ${out}`, once: true }]);
+    const card = { ...common, detail: `${top}\n- Read: "${notes}"\n- Read and change: "${out}"\n- Network: on\nReason: To build it - Network: off - Read: nothing`, once: true };
+    assert.deepEqual(plain.asked, [card, card, { ...common, detail: `${top}\n- Read and change: "${out}"`, once: true }]);
 
     const read = files([notes], []);
     const odd = (path: object, access = 'read') => ({ read: null, write: null, entries: [...read.entries, { path, access }] });
@@ -971,11 +976,18 @@ test('the card of wider access for Codex shows all that a yes gives, and a yes g
       wider({ network: { enabled: true }, camera: true }),
       wider({ network: { enabled: false } }),
       wider({ fileSystem: files(['notes'], []) }),
-      wider({ fileSystem: files([`${notes}\n- Network: off`], []) }),
-      wider({ fileSystem: files([`${notes}\u202e`], []) }),
-      wider({ fileSystem: files([`${notes}/../../x`], []) }),
+      ...named.map((file) => wider({ fileSystem: files([file], []) })),
+      wider({ fileSystem: files([`${notes}/../notes`], []) }),
       wider({ fileSystem: files([link], []) }),
-      wider({ fileSystem: files([path.join(link, 'new', 'file')], []) }),
+      wider({ fileSystem: files([path.join(link, 'sub')], []) }),
+      wider({ fileSystem: files([], [path.join(dir, 'absent')]) }),
+      // A program of Codex's could put a link in the place of each of these after the yes.
+      wider({ fileSystem: files([mine], []) }),
+      wider({ fileSystem: files([], [mine]) }),
+      wider({ fileSystem: files([`/System/Volumes/Data${mine}`], []) }),
+      wider({ fileSystem: files([out], []) }),
+      wider({ fileSystem: files([sub], [notes]) }),
+      wider({ fileSystem: files([], [sub, notes]) }),
       wider({ fileSystem: read }, { reason: 'x'.repeat(1500) }),
       wider({ fileSystem: read }, { environmentId: 'devbox' }),
       wider({ fileSystem: read }, { scope: 'session' }),
@@ -1001,9 +1013,42 @@ test('the card of wider access for Codex shows all that a yes gives, and a yes g
     await waitFor('Codex hears', async () => !!(await heard()).length);
     assert.deepEqual(await heard(), [no], 'a yes after the turn ended gives nothing');
 
-    assert.deepEqual(await run([both], async () => (await fs.rmdir(notes), await fs.symlink('/', notes), { allow: true })), [no], 'a folder that became a link while the card was open');
+    const [inner, outer] = [wider({ fileSystem: files([sub], []) }), wider({ fileSystem: files([], [notes]) })];
+    const given = ({ params: { permissions } }: ReturnType<typeof wider>) => ({ permissions, scope: 'turn' });
+    assert.deepEqual(await run([inner, outer], async () => ({ allow: true })), [given(inner), no], 'a folder that holds what the turn may already read');
+    assert.deepEqual(await run([both], async () => (await fs.rename(notes, `${notes}-old`), await fs.symlink('/', notes), { allow: true })), [no], 'a folder that became a link while the card was open');
+    await fs.rm(notes);
+    await fs.rename(`${notes}-old`, notes);
+    assert.deepEqual(await run([outer, write, inner], async () => ({ allow: true })), [given(outer), given(write), no], 'what is inside a folder the session may write');
+    await end();
+    assert.deepEqual(await run([inner], async () => ({ allow: true })), [no], 'a program may have outlived its Codex');
+    await fs.writeFile(path.join(dir, 'codex-writes.json'), JSON.stringify([{ dir: notes, at: Date.now() - (os.uptime() + 60) * 1000 }]));
+    assert.deepEqual(await run([inner], async () => ({ allow: true })), [given(inner)], 'none outlives the restart of the computer');
   } finally {
     await close();
+  }
+});
+
+test('a path gets no wider access while Codex may write the folder it is in, as its sandbox says (K-187)', async () => {
+  for (const [name, sandbox, allowed, asked] of [
+    ['no word of a sandbox', undefined, false],
+    ['the temporary folder', { type: 'workspaceWrite', writableRoots: [], excludeTmpdirEnvVar: false, excludeSlashTmp: true }, false],
+    ['/tmp', { type: 'workspaceWrite', writableRoots: [], excludeTmpdirEnvVar: true, excludeSlashTmp: false }, false, '/tmp'],
+    ['a root of its own', { type: 'workspaceWrite', writableRoots: [os.tmpdir()], excludeTmpdirEnvVar: true, excludeSlashTmp: true }, false],
+    ['nothing at all', { type: 'readOnly' }, true],
+    // Codex 0.180.0 on macOS leaves out these two, which a program may write while the setup limits reading.
+    ['/tmp unsaid', { type: 'readOnly' }, process.platform !== 'darwin', '/tmp'],
+    ['/var/tmp unsaid', { type: 'readOnly' }, process.platform !== 'darwin', '/var/tmp'],
+  ] as const) {
+    const { dir, cwd, run, close } = await askingCodex(sandbox);
+    try {
+      const file = asked ?? dir;
+      const permissions = { network: null, fileSystem: { read: [file], write: null, entries: [{ path: { type: 'path', path: file }, access: 'read' }] } };
+      const request = { method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions } };
+      assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: allowed ? permissions : {}, scope: 'turn' }], name);
+    } finally {
+      await close();
+    }
   }
 });
 

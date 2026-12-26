@@ -4787,10 +4787,12 @@ Codex's terminal gives up after two minutes. One that wants a secret, or that no
 no answer and a line in the session. So does Codex's own approval of an MCP tool when it comes as a
 question: it names no input and offers to allow the tool for good. The card of wider access names
 each path, whether Codex may change it, and the network. A yes gives exactly that, for the turn, and
-the next request asks again (`Ask.once`). A field we do not know, a pattern, a path through a link
-or a subagent's request gets a no and a line. A bot, a restricted turn and a plan-only turn get a no
-without a card. Why: the owner decides on what the card shows. Cost: a program Codex starts in that
-turn keeps the access until it ends, which the card says. A folder behind a link needs its real path.
+the next request asks again (`Ask.once`). A field we do not know, a pattern, a link, a missing path,
+a subagent's request, or a path inside a folder that Codex may write gets a no and a line: a program
+could put a link there after the yes, and Codex would follow it. A bot, a restricted turn and a
+plan-only turn get no card. Cost: a program Codex starts in that turn keeps the access until it ends,
+as the card says, so a folder granted for writing counts as writable until the computer restarts.
+`.git` in a writable project gets a no, and so does `/tmp` on macOS.
 Instead of: `scope: session`, or a card that shows only the part we know.
 
 ### D-386: A Codex patch that failed halfway shows the files that hold it

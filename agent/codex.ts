@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -274,8 +274,18 @@ interface Access {
 
 const ACCESS_FIELDS = ['threadId', 'turnId', 'itemId', 'environmentId', 'startedAtMs', 'cwd', 'reason', 'permissions'];
 
-// Codex 0.180.0 opens the target of a link for reading. macOS keeps /tmp, /var and /etc as links into /private.
-const isPlain = (file: string) => [file, `/private${file}`].includes(real(file)) && !/[\p{C}\p{Zl}\p{Zp}]/u.test(file);
+// U+2800 looks like a space, though it is not one.
+const oneLine = (text: string) => text.replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]+/gu, ' ');
+
+// Codex 0.180.0 opens the target of a link. macOS keeps /tmp, /var and /etc as links into /private.
+const isPlain = (file: string) => existsSync(file) && [file, `/private${file}`].includes(real(file)) && oneLine(file) === file && !file.includes('"');
+
+// macOS shows each folder a second time under /System/Volumes/Data, which `real` keeps.
+const idOf = (file: string) => {
+  const at = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return at && `${at.dev}:${at.ino}`;
+};
+const inside = (file: string, dir: string): boolean => idOf(file) === idOf(dir) || (path.dirname(file) !== file && inside(path.dirname(file), dir));
 
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
@@ -288,13 +298,19 @@ interface Live {
   thread: string;
   /** The files a file change names, by item id: its approval request does not. */
   changes: Map<string, string[]>;
-  turn?: { id?: string; cwd: string; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; note: (method: string, params: any) => void; fail: (error: Error) => void };
+  /** The folders that its programs may write without a grant. */
+  writable: string[];
+  /** `given`: the paths that got wider access in this turn. */
+  turn?: { id?: string; cwd: string; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; given: string[]; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
 }
 
 export function codexHarness(program: string, dataDir: string, startMs = 60_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
+  const grants = path.join(dataDir, 'codex-writes.json');
+  // A program that got write access may outlive its Codex and this agent, but not the restart of the computer.
+  const writes = (): { dir: string; at: number }[] => (existsSync(grants) ? (JSON.parse(readFileSync(grants, 'utf8')) as { dir: string; at: number }[]) : []).filter((w) => w.at > Date.now() - os.uptime() * 1000);
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
   const opening = new Map<AbortController, string>();
@@ -354,7 +370,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
-      const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
+      const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string; writableRoots?: string[]; excludeSlashTmp?: boolean; excludeTmpdirEnvVar?: boolean } }>(method, params);
       const start = () => request('thread/start', settings);
       // Codex keeps nothing of a thread before its first turn, and refuses to resume it.
       const opened = !stored
@@ -364,7 +380,11 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
             return start();
           });
       live.thread = opened.thread.id;
-      const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
+      const { type = '', writableRoots = [], excludeSlashTmp, excludeTmpdirEnvVar } = opened.sandbox ?? {};
+      // On macOS, Codex 0.180.0 leaves out these two, which a program may write while the setup limits reading.
+      live.writable = process.platform === 'darwin' ? ['/tmp', '/var/tmp'] : [];
+      if (type !== 'readOnly') live.writable.push(t.cwd, ...writableRoots, ...(excludeSlashTmp ? [] : ['/tmp']), ...(excludeTmpdirEnvVar ? [] : [os.tmpdir()]));
+      const mode = CODEX_MODES[type];
       const lists = t.about && (await codexAbout(live.peer, live.thread, t.cwd, !!t.own));
       if (stop.aborted) return;
       t.about?.({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...lists });
@@ -427,13 +447,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       network: network && { enabled: on },
       fileSystem: fileSystem && { read: read.length ? read : null, write: write.length ? write : null, entries: [...entries(read, 'read'), ...entries(write, 'write')] },
     });
-    const lines = known ? [...read.map((file) => `- Read: ${file}`), ...write.map((file) => `- Read and change: ${file}`), ...(on ? ['- Network: on'] : [])] : [inputLines(permissions)];
-    const detail = ['Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [inputLines({ Reason: reason })] : [])].join('\n');
-    const plain = () => [...read, ...write].every(isPlain);
+    const lines = known ? [...read.map((file) => `- Read: "${file}"`), ...write.map((file) => `- Read and change: "${file}"`), ...(on ? ['- Network: on'] : [])] : [inputLines(permissions)];
+    const detail = ['Wider access for all that Codex does in this turn. A program it starts keeps it until that program ends, even after the turn. A folder counts with all it holds.', ...lines, ...(reason ? [`Reason: ${oneLine(reason)}`] : [])].join('\n');
+    // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
+    const fixed = () =>
+      [...read, ...write].every(isPlain) &&
+      ![...live.writable, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
+      !write.some((dir) => [...read, ...write, ...turn.given].some((file) => inside(path.dirname(file), dir)));
     // A subagent has a turn of its own, which can outlast this one.
-    const whole = known && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && plain();
+    const whole = known && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();
     const reply = await askOwner(live, turn, { tool: 'request_permissions', kind: 'other', paths: [], detail, ...(whole ? { once: true } : { unshown: true }) });
-    return whole && reply.allow && plain() ? { permissions, scope: 'turn' } : none;
+    if (!whole || !reply.allow || !fixed()) return none;
+    if (write.length) writeFileSync(grants, JSON.stringify([...writes(), ...write.map((dir) => ({ dir, at: Date.now() }))]));
+    turn.given.push(...read, ...write);
+    return { permissions, scope: 'turn' };
   }
 
   async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
@@ -487,6 +514,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         ask: t.ask,
         own: t.own,
         mode: t.mode,
+        given: [],
         fail: finish,
         note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
