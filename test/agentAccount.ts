@@ -162,7 +162,7 @@ export default function accountTests(w: World) {
       const chat = kind === 'group' ? made.id : made.channel.id;
       const { sql } = w.instance;
       const list = async (id: number) => {
-        await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, id]);
+        await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 1)', [chat, id]);
         if (kind === 'channel') await sql.query('INSERT INTO webchat.project_members (project_id, user_id, added_by, joined_at) VALUES ($1, $2, $2, 0)', [made.project.id, id]);
       };
       const unlist = async (id: number) => {
@@ -230,6 +230,17 @@ export default function accountTests(w: World) {
       await newKeyFrom(w.carol, chat);
       await unlist(w.carol.id);
       assert.equal(await saysUnder(await newKeyFrom(owner, chat), await restarted(), chat, 'Two'), 'Two');
+    });
+
+    test(`the agent waits in a ${kind} for a new key once someone who had the last one is no longer listed, also after a restart (K-361)`, async () => {
+      const { owner, agent, chat, list, unlist, restarted } = await start(`vera.${kind}`);
+      await list(w.carol.id);
+      const last = await newKeyFrom(owner, chat);
+      assert.equal(await saysUnder(last, agent, chat, 'One'), 'One');
+      await unlist(w.carol.id);
+      assert.equal(await saysUnder(last, agent, chat, 'Two'), null);
+      assert.equal(await saysUnder(last, await restarted(), chat, 'Two'), null);
+      assert.equal(await saysUnder(await newKeyFrom(owner, chat), await restarted(), chat, 'Three'), 'Three');
     });
 
     test(`the agent sends nothing in a ${kind} the server calls something else, until it is itself again, also after a restart (K-247)`, async () => {

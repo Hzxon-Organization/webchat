@@ -136,8 +136,6 @@ test('on Windows the app, its agent, git, a harness and what that starts open no
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k151-'));
   const [bin, home] = [path.join(dir, 'bin'), path.join(dir, 'agent')];
   await fs.mkdir(bin);
-  // The agent looks for a file with no .exe (K-307), and Windows starts the codex.exe beside it.
-  await fs.writeFile(path.join(bin, 'codex'), '');
   await fs.writeFile(path.join(bin, 'codex.mjs'), FAKE_CODEX);
   await fs.writeFile(path.join(dir, 'codex.cs'), CODEX);
   await fs.writeFile(path.join(dir, 'watch.cs'), WATCH);

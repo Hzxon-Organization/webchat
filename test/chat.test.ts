@@ -1306,6 +1306,24 @@ describe('chat server', () => {
     assert.equal(await alice.read(history.data[0]!, keysOf(alice), chat), 'Lab report draft is up');
   });
 
+  test('a chat list never pairs a new key with the members from before it (K-361)', async () => {
+    const key = await alice.newChatKey([alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const { data: made } = await alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Removal', memberIds: [bob.id, carol.id], key });
+    alice.chatKeys.set(made.id, { keyId: key.keyId, key: await importChatKey(key.raw) });
+    const next = await alice.rotateChatKey(made, keysOf(alice), [alice, bob]);
+    const { query } = instance.sql;
+    instance.sql.query = async function <T>(this: unknown, text: string, params?: unknown[]) {
+      if (text.includes('c.needs_new_key, m.muted')) {
+        instance.sql.query = query;
+        assert.equal((await alice.request('DELETE', `/conversations/${made.id}/members/${carol.id}`, { key: next })).status, 200);
+      }
+      return query.call(instance.sql, text, params) as Promise<T[]>;
+    };
+    const seen = await viewOf(bob, made.id).finally(() => (instance.sql.query = query));
+    await alice.request('DELETE', `/conversations/${made.id}`);
+    assert.deepEqual([seen.keyId, memberIdsOf(seen)], [next.keyId, [alice.id, bob.id]]);
+  });
+
   test('a member gives a chat that nobody left a new key, as a page does for a key from before D-111 (K-65)', async () => {
     const path = `/conversations/${lab.id}/key`;
     const [bobView, aliceView] = [await viewOf(bob, lab.id), await viewOf(alice, lab.id)];

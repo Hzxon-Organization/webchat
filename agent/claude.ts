@@ -810,7 +810,7 @@ export const pathDirs = () => (process.env.PATH ?? '').split(path.delimiter).fil
 
 export async function onPath(name: string, dirs = pathDirs()) {
   for (const dir of dirs) {
-    const file = path.join(dir, name);
+    const file = path.join(dir, process.platform === 'win32' ? `${name}.exe` : name);
     if (await fs.access(file, constants.X_OK).then(() => true, () => false)) return file;
   }
   return '';

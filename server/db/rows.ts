@@ -66,6 +66,7 @@ export interface ConversationRow {
   my_wrapped_by: number | null;
   my_iv: string | null;
   my_wrapped: string | null;
+  members: MemberRow[];
 }
 
 export interface KeyLinkRow {

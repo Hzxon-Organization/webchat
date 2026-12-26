@@ -330,6 +330,39 @@ describe('What one tab learns about keys, the other tabs of the account hold too
     assert.equal(rows.has('holders'), false);
   });
 
+  test('who had a group’s key counts in every tab, also in the next session, until a sign-out (K-361)', async () => {
+    const k1 = keyFrom(BO, bo);
+    const [start, now] = [await group([k1], [ME, BO, CARA]), await group([k1], [ME, BO])];
+    const [first, second] = [await keyringTab(now), await keyringTab(now)];
+    assert.deepEqual([await seals(first, now), await seals(second, now)], [true, true]);
+    await first.noteMembers([start], [], keysOf);
+    for (const keyring of [first, second, await keyringTab()]) assert.equal(await seals(keyring, now), false);
+    await first.forget(false);
+    await first.adopt(ME, mine);
+    assert.equal(await seals(await keyringTab(), now), false);
+    await first.forget(true);
+    assert.equal(rows.has('had'), false);
+  });
+
+  test('who had a group’s key counts from a second tab too once the session ended in the first (K-361)', async () => {
+    const [k1, k2] = [keyFrom(BO, bo), keyFrom(BO, bo)];
+    const [first, second] = [await keyringTab(await group([k1], [ME, BO, CARA])), await keyringTab()];
+    await first.forget(false);
+    await second.noteMembers([await group([k1, k2], [ME, BO, CARA])], [], keysOf);
+    await first.adopt(ME, mine);
+    assert.equal(await seals(await keyringTab(), await group([k1, k2], [ME, BO])), false);
+  });
+
+  test('the first new key of a group in a new session waits for a click (K-361)', async () => {
+    const k1 = keyFrom(CARA, cara);
+    const [start, asked, now] = [await group([k1], [ME, BO, CARA]), await group([k1], [ME, BO], { needsNewKey: true }), await group([k1], [ME, CARA], { needsNewKey: true })];
+    const first = await keyringTab(start);
+    await first.noteMembers([asked], [], keysOf);
+    await first.forget(false);
+    await first.adopt(ME, mine);
+    assert.equal((await (await keyringTab()).noteMembers([now], [], keysOf))[0].keyByHand, true);
+  });
+
   for (const [where, count] of [['two tabs make', 2], ['one tab makes', 1]] as const) {
     for (const make of ['makeGroup', 'makeTeam'] as const) {
       test(`of two ${make === 'makeGroup' ? 'groups' : 'teams'} that ${where} at once under one id only the first gets a key (K-309)`, async (t) => {

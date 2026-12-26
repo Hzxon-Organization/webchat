@@ -4225,10 +4225,10 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805 and #857. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805, #857 and #866. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
-When the server asks for a new key, one of them is gone and the device has proof of everyone listed
+When a chat needs a new key (D-369), one of them is gone and the device has proof of everyone listed
 (D-365), the page makes it (D-044). Any other key of a group or a channel comes from a member's
 click: also when it has no key, when its key does not follow the last (D-303) and when its copy
 names no chat. Until then it shows its members and a button. A send makes a direct chat's key, for
@@ -4723,3 +4723,20 @@ more notes per 100, and none from an older agent. Many sessions between the note
 back. The oldest session and draft, and folder projects (K-359), still come after 15 seconds.
 Instead of: loading only recent days, which hides old drafts (D-267); all the notes at once, which
 can reach the limit of 30 messages in 10 seconds; or one note of a new kind, which older pages drop.
+
+### D-369: A key ends once someone who had it is no longer listed
+
+Status: Accepted 2026-12-26 in #866. Fixes K-361. It adds to D-044, D-112, D-285, D-303 and D-365.
+
+For each chat key, a device keeps who had it: everyone a list showed with it and, on the page, also
+who wrote a message under it and everyone the page made it for. Once one of them is no longer
+listed, or the server asked for the next key, nothing more is sealed under it. The chat then needs
+a new key as after a leave (D-044): the page makes it by itself or shows the button (D-285), and an
+agent waits. The server reads a chat's key and its members in one statement, so a list never pairs
+a new key with someone removed before it. The record outlasts a session that the server ends, not a
+sign-out; a key due then waits for a click. Why: that people who left read nothing new is each
+device's to hold. Cost: a new device, or a page after a sign-out, learns who left before only from
+the server or from their messages. A list that arrives late can make the next leave wait for a
+click. A restored database can cost each chat one more key.
+Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
+someone whose add failed; or keeping the record after a sign-out, with a group's members in it.
