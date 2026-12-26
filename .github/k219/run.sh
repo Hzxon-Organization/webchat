@@ -29,7 +29,7 @@ while [ $runs -lt "$1" ] && [ $SECONDS -lt "${2:-999999}" ]; do
   if [[ $line == *✔* ]]; then said=pass; else said=FAIL; bad=$((bad + 1)); cp "$TRACE_FILE" "$out/fail-$runs.trace"; cp "$out/run.log" "$out/fail-$runs.log"; fi
   echo "$runs $said at ${SECONDS}s, the file $((SECONDS - began))s, the test $(grep -oE '\([0-9.]+ms\)$' <<< "$line"), $other, turns $(node .github/k219/turns.mjs "$TRACE_FILE")"
   cat "$TRACE_FILE" >> "$out/all.txt"
-  if [ $said = FAIL ] && [ $bad -le 3 ]; then sed -n '/failing tests/,$p' "$out/run.log" | grep -v webchat-usage | head -40; fi
+  if [ $said = FAIL ] && [ $bad -le 2 ]; then sed -n '/failing tests/,$p' "$out/run.log" | grep -v webchat-usage | grep -E -A32 "✖ (an image sent|Antigravity's question)" | cut -c1-200; tail -4 "$TRACE_FILE" | cut -c1-160; fi
 done
 [ -n "$suite$hogs" ] && kill $suite $hogs
 echo "$runs runs, $bad failed"

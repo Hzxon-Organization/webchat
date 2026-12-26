@@ -17,6 +17,14 @@ jobs:
           - { test: fixed, hogs: 20 }
           - { test: main, hogs: 40 }
           - { test: fixed, hogs: 40 }
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,5 +39,5 @@ jobs:
           git fetch -q --depth 1 origin e0eb35cd047162ba9315679f72df4c73f6c61155
           git show FETCH_HEAD:test/agentRunner.ts > test/agentRunner.ts
           git diff --stat
-      - name: The run's own limit of 15 seconds, on a busy machine
-        run: HOGS=${{ matrix.hogs }} SUITE=2 .github/k219/run.sh 6 480 || echo "The test failed."
+      - name: The run's own limit of 15 seconds, on a busy machine with Postgres, as on a laptop
+        run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres HOGS=${{ matrix.hogs }} SUITE=2 .github/k219/run.sh 6 480 || echo "The test failed."
