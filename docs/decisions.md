@@ -194,7 +194,7 @@ encrypt with it (D-044).
 
 ### D-016: Encrypt, then sign everything the server could change
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8. Changed in #855: a sender keeps its message as it sealed it.
 
 A message is encrypted with the chat key, then signed with the sender's ECDSA key. The signature
 covers the ciphertext and a header with the chat, the key id, the sender, the urgent flag, the
@@ -206,6 +206,8 @@ A new field that the server stores and the page acts on must join the header the
 
 The page keeps the text of messages it has decrypted, with the signed fields and the signature they
 were checked against. It checks a message again when the server sends it with any of them changed.
+Nobody signs the server's answer to a send, so the page and the agent take only the message's id and
+time from it, and keep the rest as they sealed it.
 
 Cost: the server cannot correct a signed field. It must refuse a bad value instead of changing it.
 For example, it refuses an urgent reaction rather than clearing the urgent flag.

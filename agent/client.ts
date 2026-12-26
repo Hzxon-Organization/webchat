@@ -458,7 +458,8 @@ export class AgentClient {
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity.signPrivate, meta, content);
     try {
-      const message = await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      const { id, createdAt } = await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      const message = { ...meta, id, createdAt, body: '', envelope };
       this.sent?.(message);
       return message;
     } catch (error) {
