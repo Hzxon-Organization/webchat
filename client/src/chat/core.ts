@@ -946,16 +946,13 @@ function rememberUnsent(entry: StoredUnsent) {
 
 function forgetUnsent(clientId: string) {
   if (!unsent.delete(clientId)) return;
+  actions.setPending(clientId, null);
   keystore.deleteUnsent(clientId).catch(() => undefined);
   if (unsent.size === 0) dropTabLock();
 }
 
 function settle(stored: ChatMessage[]) {
-  for (const { senderId, clientId } of stored) {
-    if (senderId !== meId || !clientId || !unsent.has(clientId)) continue;
-    actions.setPending(clientId, null);
-    forgetUnsent(clientId);
-  }
+  for (const { senderId, clientId } of stored) if (senderId === meId && clientId) forgetUnsent(clientId);
 }
 
 // Held only while needed: some browsers keep a page that holds a lock out of the back/forward cache.
@@ -994,7 +991,6 @@ export async function sendContent(conversationId: number, content: MessageConten
     });
     seen.add(message.id);
     actions.addMessage({ ...sending, ...message }, false);
-    actions.setPending(clientId, null);
     forgetUnsent(clientId);
     schedule(2500);
   } catch (error) {
@@ -1029,7 +1025,6 @@ export function sendFile(conversationId: number, { blob, file }: Attachment, urg
 
 export function discardMessage(message: ChatMessage) {
   actions.dropSending(message.conversationId, message.clientId!);
-  actions.setPending(message.clientId!, null);
   forgetUnsent(message.clientId!);
 }
 

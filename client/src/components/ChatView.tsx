@@ -396,7 +396,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         const fromAgent = message.senderId !== null && users[message.senderId]?.agentOwner != null;
         const bot = fromAgent && postOf(message)?.name;
         return (
-          <Fragment key={message.clientId ?? message.id}>
+          <Fragment key={(mine && message.clientId) || message.id}>
             {newDay && <div className="day-pill">{dayLabel(message.createdAt)}</div>}
             <MessageRow
               message={message}
@@ -408,7 +408,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               original={message.replyTo ? byId.get(message.replyTo.id) : undefined}
               report={reports.get(message.id)}
               marks={reactions[message.id]}
-              status={message.clientId ? pending[message.clientId] : undefined}
+              status={mine && message.clientId ? pending[message.clientId] : undefined}
               receipt={mine && lastOfRun && message.id > 0 ? receiptState(conversation, message.id, meId) : undefined}
               tray={trayFor === message.id}
               flash={flashId === message.id}
