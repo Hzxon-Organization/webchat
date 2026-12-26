@@ -1,0 +1,69 @@
+# Temporary, for K-356. Goes before the merge.
+name: k356
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: k356-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  loaded:
+    if: github.head_ref == 'claude/k356-tests-by-clock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: [client, measure, bots-20, bots-60]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Start Postgres, as on a laptop
+        if: startsWith(matrix.part, 'bots')
+        run: |
+          docker run -d --name postgres -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:18
+          timeout 60 sh -c 'until docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
+      - name: The two client tests as they are
+        if: matrix.part == 'client'
+        run: |
+          nproc
+          for hogs in 0 20; do
+            HOGS=$hogs .github/k356/repeat.sh 26 chatText 'styles 32K characters'
+            HOGS=$hogs .github/k356/repeat.sh 26 richText 'a photo on screen'
+          done
+          sed -i "s/^    await wait(100);/    const began = performance.now(); while (!page.all().some((el) => (file === first.file ? el.localName === 'img' : el.data))) await wait(2); console.log('shown after', Math.round(performance.now() - began), 'ms');/" test/richText.test.ts
+          git diff --stat
+          for hogs in 0 20 60; do HOGS=$hogs .github/k356/repeat.sh 15 richText 'a photo on screen'; done
+      - name: The new measure, on the splitter now and before its guard
+        if: matrix.part == 'measure'
+        run: |
+          git show b5abc037^:client/src/chatText.ts > .github/k356/old.ts
+          sed "/style === 'bold' && at + 5 > boldEnd/d" client/src/chatText.ts > .github/k356/nobold.ts
+          here=$PWD
+          for hogs in 0 20 60; do
+            loops=; for _ in $(seq $hogs); do (while :; do :; done) & loops="$loops $!"; done
+            echo "== $hogs busy loops"
+            node --import tsx .github/k356/measure.ts $here/client/src/chatText.ts $here/.github/k356/nobold.ts $here/.github/k356/old.ts
+            uptime
+            [ -z "$loops" ] || kill $loops
+          done
+      - name: The bot test with its limit of 15 seconds, and with one that only a hang meets
+        if: startsWith(matrix.part, 'bots')
+        env:
+          PART: ${{ matrix.part }}
+          WEBCHAT_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+        run: |
+          export HOGS=${PART#bots-}
+          HOGS=0 GITHUB_ACTIONS= .github/k356/repeat.sh 3 bots 'a bot looks cards up'
+          GITHUB_ACTIONS= .github/k356/repeat.sh 8 bots 'a bot looks cards up'
+          LIMIT=300000 GITHUB_ACTIONS= .github/k356/repeat.sh 8 bots 'a bot looks cards up|a bot reads only the folder'
+          LIMIT=300000 .github/k356/repeat.sh 4 bots 'a bot looks cards up|a bot reads only the folder'
