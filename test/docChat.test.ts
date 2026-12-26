@@ -17,7 +17,7 @@ import { freeLock } from '../agent/pluginFiles.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { cardText } from '../shared/board.ts';
-import type { ContextEntry, LibraryItem } from '../shared/context.ts';
+import { pack, type ContextEntry, type LibraryItem } from '../shared/context.ts';
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
 import type { DocRevisionDTO, FirstChatKeyInput, ProjectDTO } from '../shared/types.ts';
 import { newChatKey } from './agentHelpers.ts';
@@ -247,7 +247,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
         await sign(doc);
       }
       await refuses(id, () => tab.replaceSection(tab.doc(id), 'title', { text: SECRET }));
-      await refuses(library.id, () => tab.approve(tab.doc(library.id), { id: tab.newSectionId(), newest: ENTRY }));
+      await refuses(library.id, () => tab.replaceSection(tab.doc(library.id), tab.newSectionId(), { text: ENTRY.name, entry: ENTRY }));
       await tab.deleteDoc(library.id);
     });
 
@@ -357,6 +357,16 @@ describe('Everyday writing in docs goes on', () => {
   });
 });
 
+async function contextDialog(projectId: number) {
+  const preact = 'preact';
+  const { render: draw } = await import(preact);
+  const [{ ContextDialog }, { ConfirmHost }] = await Promise.all(['ContextDialog', 'ConfirmHost'].map((file) => import(`../client/src/components/${file}.tsx?tab=${opened}`)));
+  const root = new FakeElement('main');
+  draw(React.createElement('div', null, React.createElement(ContextDialog, { projectId, onClose: noop }), React.createElement(ConfirmHost)), root);
+  const button = (label: string) => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === label) as FakeElement & { disabled: boolean };
+  return { root, button, close: () => draw(null, root) };
+}
+
 describe("The buttons of a team's Context, in client/src/components/ContextDialog.tsx (K-328)", () => {
   const from = (webkitRelativePath: string, text: string) => Object.assign(new File([text], path.basename(webkitRelativePath)), { webkitRelativePath });
   const folder = (text: string) => [from('report/SKILL.md', `---\ndescription: ${text}\n---\n`), from('report/ref/rubric.md', 'Be brief.'), from('report/.DS_Store', '')];
@@ -365,11 +375,7 @@ describe("The buttons of a team's Context, in client/src/components/ContextDialo
   test('a folder arrives as a skill with its paths, one of the same name replaces it, and files arrive as files', async () => {
     const tab = await signedIn();
     const { project: projectId } = await newTeam(tab);
-    const preact = 'preact';
-    const { render: draw } = await import(preact);
-    const { ContextDialog } = await import(`../client/src/components/ContextDialog.tsx?tab=${opened}`);
-    const root = new FakeElement('main');
-    draw(React.createElement(ContextDialog, { projectId, onClose: noop }), root);
+    const { root, button, close } = await contextDialog(projectId);
     let onDisk = folder('Version 1');
     for (const input of root.all().filter((el) => el.localName === 'input') as Array<FakeElement & { multiple?: boolean }>) {
       input.addEventListener('click', () => {
@@ -377,7 +383,6 @@ describe("The buttons of a team's Context, in client/src/components/ContextDialo
         input.dispatchEvent(new Event('change'));
       });
     }
-    const button = (label: string) => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === label) as FakeElement & { disabled: boolean };
     const added = async (label: string) => {
       await until(() => !button(label).disabled);
       button(label).click();
@@ -398,7 +403,159 @@ describe("The buttons of a team's Context, in client/src/components/ContextDialo
     const opens = (await bo.entryFiles(approved!)).map((f) => [f.path, Buffer.from(f.data).toString()]);
     assert.deepEqual(opens, [['SKILL.md', await onDisk[0]!.text()], ['ref/rubric.md', 'Be brief.']], 'a member opens it, which takes the hash that its author signed');
     assert.deepEqual(await added('Add files'), [skill('Version 2'), file('brief.md'), file('plan.md')]);
-    draw(null, root);
+    close();
+  });
+});
+
+describe("The owner reads a teammate's skill before approving it, in client/src/components/SkillReview.tsx (K-351)", () => {
+  type Files = Record<string, string | Uint8Array>;
+  const V1 = { 'SKILL.md': 'Be brief.\nUse the rubric.', 'gone.md': 'Old.', 'rubric.md': 'Ten points.', 'run.sh': 'echo one' };
+  const V2 = { 'SKILL.md': 'Be brief.\nUse no rubric.', 'new.py': 'print(1)', 'rubric.md': 'Ten points.', 'run.sh': 'echo one\necho two' };
+  const picked = (files: Record<string, string>) => Object.entries(files).map(([name, text]) => ({ path: `report/${name}`, file: new File([text], name) }));
+
+  async function withTeam() {
+    const tab = await signedIn();
+    const { project } = await newTeam(tab);
+    await tab.addEntry(project, [{ path: 'brief.md', file: new File(['Due on Friday.'], 'brief.md') }]);
+    const library = () => tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, project);
+    const entry = async (): Promise<LibraryItem | undefined> => (await tab.loadLibrary(library())).find((i: LibraryItem) => i.newest.name === 'report');
+    const bosVersion = async (files: Files, hash?: string) => {
+      await bo.sync();
+      const parts = Object.entries(files).map(([name, data]) => ({ path: name, data: new Uint8Array(Buffer.from(data)) }));
+      const data = pack(parts);
+      const bundle = { ...(await bo.uploadFile(tab.general(project), data)), size: data.length, ...(hash && { hash }) };
+      const doc = bo.docs.find((d) => d.id === library().id)!;
+      const content = { text: 'report', entry: { name: 'report', skill: true as const, bundle, files: parts.map((p) => ({ path: p.path, size: p.data.length })) } };
+      await bo.editSection(doc, (await entry())?.id ?? tab.newSectionId(), () => content);
+      await tab.hears(async () => (await entry())?.newest.bundle.id === bundle.id);
+      return bundle.id;
+    };
+    return { tab, project, entry, bosVersion };
+  }
+
+  async function reviewing(tab: Tab, project: number) {
+    const dialog = await contextDialog(project);
+    const { root, button } = dialog;
+    const words = (el: FakeElement) => el.all().map((e) => e.data).join('');
+    const review = async () => {
+      await tab.hears(() => button('Review'));
+      button('Review').click();
+      await until(() => button('Approve'));
+    };
+    const folds = () => root.all().filter((el) => el.localName === 'details');
+    const read = async () => {
+      await until(() => !button('Approve').disabled);
+      for (const fold of folds()) Object.assign(fold, { open: true }).dispatchEvent(new Event('toggle'));
+      await until(() => folds().every((fold) => fold.all().some((el) => ['pre', 'p'].includes(el.localName))));
+      return folds().map((fold) => {
+        const [summary, body] = fold.childNodes as [FakeElement, FakeElement];
+        return [words(summary), words(body)];
+      });
+    };
+    const said = () => root.all().filter((el) => (el as { role?: string }).role === 'alert').map(words).join();
+    return { ...dialog, review, read, said };
+  }
+
+  test('a new skill opens with SKILL.md first and each file as plain text, and only then can it be approved', async () => {
+    const { tab, project, entry, bosVersion } = await withTeam();
+    const id = await bosVersion({
+      'a.md': '**bold** [link](https://x.test) <img src=x onerror=alert(1)>',
+      'SKILL.md': '\ufeffnote\u200b, \u202eback\u2069, tag\u{e0041}, bell\u0007, a\rb\r\nemoji \u26a0\ufe0f \u{1f469}\u200d\u{1f4bb} 1\ufe0f\u20e3\tend',
+      'long.txt': 'x'.repeat(256 * 1024 + 1),
+      'photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      'run\u200b.sh': 'echo one',
+    });
+    const { root, button, review, read, close } = await reviewing(tab, project);
+    await tab.hears(() => button('Review'));
+    assert.equal(button('Approve'), undefined, 'the row itself approves nothing');
+    await review();
+    assert.equal(button('Approve').disabled, true, 'its files are not open yet');
+    const NOT_SHOWN = 'Not shown: this file is not text, or it is too long. Approve only if you trust it.';
+    assert.deepEqual(await read(), [
+      ['SKILL.md81 B', '[U+FEFF]note[U+200B], [U+202E]back[U+2069], tag[U+E0041], bell[U+0007], a[U+000D]b\r\nemoji \u26a0\ufe0f \u{1f469}\u200d\u{1f4bb} 1\ufe0f\u20e3\tend'],
+      ['a.md60 B', '**bold** [link](https://x.test) <img src=x onerror=alert(1)>'],
+      ['long.txt256 KB', NOT_SHOWN],
+      ['photo.png4 B', NOT_SHOWN],
+      ['run[U+200B].sh8 B', 'echo one'],
+    ]);
+    assert.deepEqual(root.all().filter((el) => el.innerHTML || ['img', 'a', 'strong'].includes(el.localName)), []);
+    button('Approve').click();
+    await tab.hears(async () => (await entry())?.approved);
+    assert.equal((await entry())!.approved!.bundle.id, id);
+    await tab.hears(() => !button('Review') && !button('Approve'));
+    close();
+  });
+
+  test('a changed skill shows what is new, changed, gone and the same, and a rejected change brings the approved version back', async () => {
+    const { tab, project, entry, bosVersion } = await withTeam();
+    await tab.addEntry(project, picked(V1));
+    const v1 = (await entry())!.approved!;
+    await bosVersion(V2);
+    const { button, review, read, close } = await reviewing(tab, project);
+    await review();
+    assert.deepEqual(await read(), [
+      ['SKILL.mdChanged24 B', ' Be brief.\n+Use no rubric.\n-Use the rubric.\n'],
+      ['gone.mdRemoved4 B', '-Old.\n'],
+      ['new.pyNew8 B', 'print(1)'],
+      ['rubric.mdUnchanged11 B', 'Ten points.'],
+      ['run.shChanged17 B', ' echo one\n+echo two\n'],
+    ]);
+    button('Reject').click();
+    await tab.hears(() => !button('Review') && !button('Approve'));
+    assert.deepEqual([(await entry())!.newest, (await entry())!.approved], [v1, v1]);
+    close();
+  });
+
+  test('a skill that changes while it is open is neither approved nor rejected, and opens again as it is now', async () => {
+    const { tab, project, entry, bosVersion } = await withTeam();
+    let id = await bosVersion(V1);
+    for (const [decision, shown, next] of [['Approve', V1, V2], ['Reject', V2, V1]] as const) {
+      const { button, review, read, said, close } = await reviewing(tab, project);
+      await review();
+      id = await bosVersion(next);
+      assert.equal((await read())[0]![1], shown['SKILL.md'], 'what the owner reads does not change under them');
+      button(decision).click();
+      await until(said);
+      assert.equal(said(), 'This skill changed while you read it. Close this and review it again.');
+      assert.deepEqual([(await entry())!.newest.bundle.id, (await entry())!.approved], [id, undefined]);
+      close();
+    }
+    const { button, review, read, close } = await reviewing(tab, project);
+    await review();
+    assert.equal((await read())[0]![1], V1['SKILL.md']);
+    button('Approve').click();
+    await tab.hears(async () => (await entry())?.approved?.bundle.id === id);
+    close();
+  });
+
+  test('a skill whose files are not the signed ones cannot be approved, only rejected', async () => {
+    const { tab, project, entry, bosVersion } = await withTeam();
+    await bosVersion(V1, 'h'.repeat(43));
+    const { button, review, said, close } = await reviewing(tab, project);
+    await review();
+    await until(said);
+    assert.equal(said(), 'This skill was refused: its files are not the ones bob signed. Reject it and ask for it again.');
+    assert.equal(button('Approve').disabled, true);
+    button('Reject').click();
+    await tab.hears(() => !button('Approve'));
+    assert.equal(await entry(), undefined);
+    close();
+  });
+
+  test('a member who does not own the team gets no Review, and can still remove the skill', async () => {
+    const { project, bosVersion } = await withTeam();
+    await bosVersion(V1);
+    await newDevice();
+    const tab = await signedIn('bob', project);
+    const { root, button, close } = await reviewing(tab, project);
+    const bin = () => root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Remove report');
+    await until(bin);
+    assert.deepEqual([button('Review'), button('Approve'), button('Reject')], [undefined, undefined, undefined]);
+    bin()!.click();
+    await until(() => button('Remove'));
+    button('Remove').click();
+    await tab.hears(() => !bin());
+    close();
   });
 });
 
@@ -412,7 +569,7 @@ async function writeAll(tab: Tab, project: number) {
     ids.push(id);
   }
   const library = await createLibrary(tab, project);
-  await tab.approve(library, { id: tab.newSectionId(), newest: ENTRY });
+  await tab.replaceSection(library, tab.newSectionId(), { text: ENTRY.name, entry: ENTRY });
   return [...ids, library.id];
 }
 

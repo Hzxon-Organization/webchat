@@ -3,7 +3,7 @@ import type { LibraryItem } from '../../../shared/context';
 import { LIMITS } from '../../../shared/types';
 import { ownAgents, tickedSkills } from '../agents';
 import { noteUse } from '../chat';
-import { addEntry, approve, libraryDoc, loadLibrary, reject, remove, type Picked } from '../context';
+import { addEntry, libraryDoc, loadLibrary, remove, type Picked } from '../context';
 import { formatSize } from '../files';
 import { senderName, useAppState } from '../store';
 import { Badge } from '../ui/Badge';
@@ -13,6 +13,7 @@ import { Dialog } from '../ui/Dialog';
 import { List, ListItem } from '../ui/List';
 import { confirmAction } from './ConfirmHost';
 import { TrashIcon } from './icons';
+import { SkillReview } from './SkillReview';
 import styles from './ContextDialog.module.css';
 
 export function ContextDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
@@ -23,6 +24,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const messages = useAppState((s) => s.messages);
   const doc = useAppState((s) => libraryDoc(s.docs, s.conversations, projectId));
   const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [reviewed, setReviewed] = useState<LibraryItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const filesInput = useRef<HTMLInputElement>(null);
@@ -144,14 +146,9 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
                     endContent={
                       <span className={styles.end}>
                         {owner && waiting && (
-                          <>
-                            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void run(() => approve(doc!, item))}>
-                              Approve
-                            </button>
-                            <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={() => void run(() => reject(doc!, item))}>
-                              Reject
-                            </button>
-                          </>
+                          <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => setReviewed(item)}>
+                            Review
+                          </button>
                         )}
                         {removeButton(item)}
                       </span>
@@ -175,6 +172,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
           )}
         </>
       )}
+      {reviewed && <SkillReview doc={doc!} item={reviewed} by={nameOf(reviewed.by)} onClose={() => setReviewed(null)} />}
     </Dialog>
   );
 }
