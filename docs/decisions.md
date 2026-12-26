@@ -4826,3 +4826,18 @@ else changed again before the look, or a move that wrote the new file and kept t
 Instead of: `turn/diff/updated`, which Codex 0.180.0 sends empty or not at all once a write failed;
 or comparing with the files as the patch starts, which comes too late, since with full access the
 patch can be over 2 ms later.
+
+### D-389: The card of a Codex command says that it may leave the sandbox, and names another folder
+
+Status: Accepted 2026-12-26 in #880. Fixes K-401. It adds to D-120, D-376 and D-385.
+
+The card starts with WebChat's own line: a yes may run the command outside Codex's sandbox, and in
+which folder when that is not the session's. It says "may", since Codex 0.180.0 also asks before an
+`rm -f` inside the sandbox and does not say which. "Allow for this run" covers exactly that text.
+Text typed into a running program asks each time and shows Codex's own reason. A request with no
+command, such as one for the network, which only managed settings turn on, gets a no and a line. So
+does an unknown kind, another machine, added permissions, or a folder that is missing, fits no line
+or lies behind a link, as in D-385. Only the session's own folder may lie behind one. Another
+unknown field refuses nothing, or a Codex update could stop every command. Why: the owner decides on
+what the card shows. Cost: a longer card, and a new field that widens a yes shows only once this
+names it. Instead of: the model's reason, which can change with each call and ask again.

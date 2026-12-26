@@ -15,11 +15,13 @@ import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/ty
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
+import { OUTSIDE } from '../agent/rulebook.ts';
+import { Quiet } from '../agent/runner.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { askUpdater, callRoom } from '../agent/room.ts';
 import { ROOM_GONE } from '../agent/setup.ts';
-import { sh, git, withEnv, setEnv, waitFor } from './agentHelpers.ts';
+import { sh, git, withEnv, setEnv, waitFor, grantingPermits } from './agentHelpers.ts';
 
 test("runs git in a worktree on the git folder its checkout lists, whatever the worktree's .git file says", async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'worktree-git-')));
@@ -811,7 +813,7 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
     const seen: Ask[] = [];
     await harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask: async (ask): Promise<Reply> => (seen.push(ask), seen.length === 1 ? { allow: true } : { allow: false, message: 'No.' }) });
     assert.deepEqual(seen.map((a) => [a.tool, a.kind, a.detail, a.paths]), [
-      ['shell', 'execute', '/bin/zsh -lc \'curl https://example.com\'', []],
+      ['shell', 'execute', 'Codex may run this outside its sandbox:\n/bin/zsh -lc \'curl https://example.com\'', []],
       ['apply_patch', 'edit', path.join(dir, 'src/a.ts'), [path.join(dir, 'src/a.ts')]],
     ], 'a file change names its files from the item it joins, and one that asks for a whole folder is declined unasked');
     const entries = await logLines<{ method?: string; params?: { approvalPolicy: string }; asked?: string; decision?: unknown }>(log);
@@ -859,7 +861,7 @@ async function askingCodex(sandbox = '') {
     await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
   };
-  return { dir, cwd, run, heard, asking, end: () => harness.end?.(), close };
+  return { dir, cwd, harness, run, heard, asking, end: () => harness.end?.(), close };
 }
 
 test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
@@ -937,6 +939,110 @@ test("Codex's own questions reach the owner, and their answers Codex; one that w
     const all = asking();
     assert.deepEqual([await run([asks(question('color'))]), await run([asks(question('color'))], all.ask, { own: false })], [[{ answers: {} }], [{ answers: {} }]], "a page that cannot show it, and a turn under WebChat's own rules");
     assert.deepEqual(all.asked, []);
+  } finally {
+    await close();
+  }
+});
+
+// As Codex 0.180.0 sends them.
+const commandOf = (cwd: string, params: object = {}) => ({ method: 'item/commandExecution/requestApproval', params: { kind: 'command', itemId: 'c1', startedAtMs: 1, environmentId: 'local', reason: 'May I run the tests?', command: "/bin/zsh -lc 'npm test'", cwd, commandActions: [], proposedExecpolicyAmendment: ['npm', 'test'], availableDecisions: ['accept', 'cancel'], ...params } });
+const TYPED = 'Send input to an existing terminal. This terminal was launched outside the sandbox.';
+
+test("the card of a Codex command says in which folder it runs and that it may leave the sandbox, and Allow for this run covers only what the card says (K-401)", async () => {
+  const { dir, cwd, run, close } = await askingCodex();
+  const cards: string[] = [];
+  const lines: string[] = [];
+  const permits = grantingPermits((text, permit) => {
+    if (permit?.kind === 'question') cards.push(permit.detail);
+    else if (!permit) lines.push(text);
+  });
+  const { ask } = permits.forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } });
+  const site = path.join(cwd, 'packages', 'site');
+  const [link, work, home] = ['site', 'work', 'home'].map((name) => path.join(name === 'work' ? cwd : dir, name)) as [string, string, string];
+  const typed = (input: string) => ({ kind: 'writeStdin', approvalId: 'a1', reason: TYPED, command: `write_stdin --session-id 7 '${input}'` });
+  try {
+    await fs.mkdir(site, { recursive: true });
+    for (const [from, to] of [[link, site], [work, cwd], [home, cwd]] as const) await fs.symlink(to, from);
+    const allowed = [
+      commandOf(cwd),
+      commandOf(`${cwd}/`, { reason: 'Once more?' }),
+      commandOf(site),
+      commandOf(site, { reason: null, somethingNew: { a: 1 } }),
+      commandOf(cwd, { command: "/bin/zsh -lc 'npm test\nin the folder x'" }),
+      commandOf(cwd, typed('y')),
+      commandOf(cwd, typed('y')),
+    ];
+    assert.deepEqual(await run(allowed, ask), allowed.map(() => ({ decision: 'accept' })));
+    const input = `Codex types this into a program it started before, which may run outside its sandbox. An allow holds for this input alone:\nwrite_stdin --session-id 7 'y'\nReason: ${TYPED}`;
+    assert.deepEqual(cards.splice(0), [
+      "Codex may run this outside its sandbox:\n/bin/zsh -lc 'npm test'",
+      `Codex may run this outside its sandbox, in the folder "${site}":\n/bin/zsh -lc 'npm test'`,
+      "Codex may run this outside its sandbox:\n/bin/zsh -lc 'npm test\nin the folder x'",
+      input,
+      input,
+    ], 'the same command asks once in each folder, and typed input asks each time');
+    const linked = permits.forTurn({ session: 's-2', chat: 7, thread: { to: 'root' } });
+    assert.deepEqual(await run([commandOf(home), commandOf(path.join(home, 'packages', 'site'))], linked.ask, { own: true, session: 's-2', cwd: home }), [{ decision: 'accept' }, { decision: 'accept' }]);
+    assert.deepEqual(cards.splice(0).map((card) => card.split('\n')[0]), ['Codex may run this outside its sandbox:', `Codex may run this outside its sandbox, in the folder "${site}":`], "the session's own folder may be a link");
+    assert.deepEqual(lines, []);
+
+    const odd = [' line\nbreak', ' two  spaces', ' turned\u202e', ' "quoted'].map((name) => site + name);
+    for (const folder of odd) await fs.mkdir(folder);
+    const refused: [object, string][] = [
+      [commandOf(cwd, { command: undefined, cwd: undefined, commandActions: undefined, reason: 'Network access to "https://example.com:443"\nwas blocked by policy.', networkApprovalContext: { host: 'example.com', protocol: 'https' } }), 'Network access to "https://example.com:443" was blocked by policy.'],
+      [commandOf(cwd, { networkApprovalContext: { host: 'example.com', protocol: 'https' } }), "/bin/zsh -lc 'npm test'\nMay I run the tests?"],
+      [commandOf(cwd, { additionalPermissions: { network: { enabled: true }, fileSystem: null } }), "/bin/zsh -lc 'npm test'\nMay I run the tests?"],
+      [commandOf(cwd, { kind: 'humanCommand' }), "/bin/zsh -lc 'npm test'\nMay I run the tests?"],
+      [commandOf(cwd, { environmentId: 'build-box' }), "/bin/zsh -lc 'npm test'\nMay I run the tests?"],
+      [commandOf(cwd, { cwd: null, reason: null }), "/bin/zsh -lc 'npm test'"],
+      ...[link, work, path.join(work, 'packages'), path.join(cwd, 'gone'), ...odd].map((folder): [object, string] => [commandOf(folder, { reason: null }), "/bin/zsh -lc 'npm test'"]),
+    ];
+    assert.deepEqual(await run(refused.map(([request]) => request), ask), refused.map(() => ({ decision: 'decline' })), 'even after an allow for this run of the same command');
+    assert.deepEqual([cards, lines], [[], refused.map(([, said]) => `Your agent asked something WebChat cannot show, so it goes on without your answer:\n\n${said}`)]);
+  } finally {
+    await close();
+  }
+});
+
+test("a yes to a Codex command holds for the folder its card named, and a no, a late yes, a bot and a page that cannot show it run nothing (K-401)", async () => {
+  const { dir, cwd, run, heard, asking, close } = await askingCodex();
+  const [site, docs] = ['site', 'docs'].map((name) => path.join(dir, name)) as [string, string];
+  const no = { decision: 'decline' };
+  try {
+    for (const made of [site, docs]) await fs.mkdir(made);
+    assert.deepEqual(await run([commandOf(site), commandOf(site)], asking({ allow: true }, { allow: false, message: 'No.' }).ask), [{ decision: 'accept' }, no]);
+    assert.deepEqual(await run([commandOf(site)], async () => (await fs.rmdir(site), await fs.symlink(docs, site), { allow: true })), [no], 'the folder is a link by the time of the yes');
+
+    let answer!: (reply: Reply) => void;
+    assert.deepEqual(await run([{ ...commandOf(cwd), left: true }], () => new Promise((resolve) => (answer = resolve))), [], 'the turn ended with the card open');
+    answer({ allow: true });
+    await waitFor('Codex hears', async () => !!(await heard()).length);
+    assert.deepEqual(await heard(), [no]);
+    assert.deepEqual([await run([commandOf(cwd)]), await run([commandOf(cwd)], undefined, { bot: {} })], [[no], [no]]);
+  } finally {
+    await close();
+  }
+});
+
+test("under WebChat's own rules the rulebook judges a Codex command and never the words its card adds (K-401, D-121)", async () => {
+  const { dir, cwd, harness, heard, close } = await askingCodex();
+  const other = path.join(dir, 'other');
+  const [asked, judged]: [Ask[], Ask[]] = [[], []];
+  try {
+    await fs.mkdir(path.join(cwd, 'site'), { recursive: true });
+    await fs.mkdir(other);
+    const script = (text: string) => ({ command: `/bin/zsh -lc '${text}'` });
+    const requests = [commandOf(cwd), commandOf(other), commandOf(path.join(cwd, 'site'), script('cat ../notes.txt')), commandOf(cwd, script('cat ../notes.txt')), commandOf(cwd, script(`cat ${other}/a`))];
+    const bench = new LocalBench([{ ...harness, turn: (t) => harness.turn({ ...t, ask: async (a) => (judged.push(a), t.ask!(a)) }) }], undefined, path.join(dir, 'data'));
+    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () =>
+      bench.turn(
+        { harness: 'Codex', cwd, session: 's-1', resume: false, message: 'Go', schema: { type: 'object' }, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false } },
+        { signal: new AbortController().signal, permit: () => ({ ask: async (a) => (asked.push(a), { allow: true }), quiet: new Quiet(), done: () => undefined }) },
+      ),
+    );
+    assert.deepEqual(judged.map((a) => a.paths), [[], [], [path.join(cwd, 'notes.txt')], [path.join(dir, 'notes.txt')], [path.join(other, 'a')]], "only the command's own paths, from the folder it runs in");
+    assert.deepEqual(asked.map((a) => a.detail.split('\n')[0]), ['Codex may run this outside its sandbox:', `Codex may run this outside its sandbox, in the folder "${other}":`, `Codex may run this outside its sandbox, in the folder "${path.join(cwd, 'site')}":`]);
+    assert.deepEqual((await heard()).map((d) => (d as { decision: string }).decision), ['accept', 'accept', 'accept', 'decline', 'decline'], OUTSIDE);
   } finally {
     await close();
   }

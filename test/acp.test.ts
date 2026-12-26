@@ -15,17 +15,15 @@ import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
 import { openFolder } from '../agent/folder.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
-import { IMAGE_TOOL, Permits, SHOT } from '../agent/permits.ts';
+import { IMAGE_TOOL, SHOT } from '../agent/permits.ts';
 import { Peer } from '../agent/rpc.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
-import { permitHash } from '../shared/e2ee.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
-import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
-import { askQuestion } from './agentHelpers.ts';
+import { askQuestion, grantingPermits } from './agentHelpers.ts';
 import { logLines } from './fakes.ts';
-import { HARNESS_WARNING, LIMITS, type PermitDTO, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 
 const FAKE_ACP = String.raw`#!/usr/bin/env node
 import { spawn } from 'node:child_process';
@@ -629,20 +627,7 @@ describe('the ACP adapter', () => {
   /** Runs a turn whose agent asks for each call in turn, and whose owner answers each card with Allow for this run. */
   const granted = async (...calls: object[]) => {
     const [session, cards, settled]: [string, string[], string[]] = [randomUUID(), [], []];
-    let open: Extract<PermitDTO, { kind: 'question' }>;
-    const client = {
-      send: async (_chat: number, { text, permit }: { text: string; permit: PermitDTO }) => {
-        if (permit.kind === 'question') (cards.push(text.slice(text.indexOf('\n') + 1)), (open = permit));
-        else settled.push(text);
-        return { clientId: 'card' };
-      },
-      remember: () => true,
-    } as unknown as AgentClient;
-    const permits: Permits = new Permits(client, () => true, async () => {
-      if (!permits.waiting('chat:root')) return;
-      const permit: PermitDTO = { kind: 'answer', to: 'card', decision: 'run', seen: await permitHash(open), sentAt: Date.now() };
-      await permits.answer({ conversationId: 7, content: { text: '', permit } } as OpenedMessage);
-    });
+    const permits = grantingPermits((text, permit) => (permit?.kind === 'question' ? cards.push(text.slice(text.indexOf('\n') + 1)) : settled.push(text)));
     process.env.FAKE_ACP_ASK = JSON.stringify(calls.map((toolCall) => ({ toolCall })));
     await fs.rm(logFile, { force: true });
     await adapter().turn(turn({ own: true, session, ask: permits.forTurn({ session, chat: 7, thread: { to: 'root' } }).ask }));
