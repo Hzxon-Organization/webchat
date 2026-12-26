@@ -1,7 +1,7 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
 import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed } from '../api';
+import { announceAccountChange, api, ApiError, dropTabUser, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabUserGone } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
@@ -408,6 +408,7 @@ window.webchatDesktop?.onLeave?.(async () => {
 
 function warnWhileSending(): () => void {
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (tabUserGone()) return;
     event.preventDefault();
     // For older browsers, such as Chrome before 119.
     event.returnValue = true;
@@ -783,15 +784,6 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
 }
 
 const replacing = new Map<number, Promise<void>>();
-const NOT_READY = "This chat's new key is not ready yet. Try again.";
-
-async function whileSignedIn<T>(work: Promise<T>): Promise<T> {
-  const run = generation;
-  const [result] = await Promise.allSettled([work]);
-  if (!running || run !== generation) throw new EncryptionUnavailableError(NOT_READY);
-  if (result.status === 'rejected') throw result.reason;
-  return result.value;
-}
 
 function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
   let pending = replacing.get(conversationId);
@@ -806,19 +798,17 @@ function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
       const members = conversation.members.map((m) => keyRecipient(m.userId));
       try {
         if (keyId) {
-          const { input, key } = await whileSignedIn(keyring.rotateChatKey(conversation, currentLookup(), members, () => api.copyOfOther(conversationId, keyId)));
-          await adoptConversation(await whileSignedIn(api.replaceChatKey(conversationId, input)), { id: conversationId, keyId: input.keyId, key });
+          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, () => api.copyOfOther(conversationId, keyId));
+          await adoptConversation(await api.replaceChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         } else {
           const { input, key } = await keyring.createChatKey(conversation, members);
-          await adoptConversation(await whileSignedIn(api.setChatKey(conversationId, input)), { id: conversationId, keyId: input.keyId, key });
+          await adoptConversation(await api.setChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         }
       } catch (error) {
         if (!(error instanceof ApiError && ['stale_key', 'has_key', 'stale_group'].includes(error.code ?? ''))) throw error;
         await reloadAll();
       }
-    })().finally(() => {
-      if (replacing.get(conversationId) === pending) replacing.delete(conversationId);
-    });
+    })().finally(() => replacing.delete(conversationId));
     replacing.set(conversationId, pending);
   }
   return pending;
@@ -838,9 +828,9 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
       if (retried || !(error instanceof OldKeyCopyError)) throw error;
     }
   }
-  if (retried) throw new EncryptionUnavailableError(NOT_READY);
+  if (retried) throw new EncryptionUnavailableError("This chat's new key is not ready yet. Try again.");
   try {
-    await whileSignedIn(replaceChatKey(conversationId));
+    await replaceChatKey(conversationId);
   } catch (error) {
     if (error instanceof EncryptionUnavailableError || store.get().conversations[conversationId]?.keyId === conversation.keyId) throw error;
   }
@@ -1056,7 +1046,6 @@ export async function react(message: ChatMessage, emoji: string) {
 
 function teardown() {
   running = false;
-  setTabUser(null);
   clearTimeout(timer);
   begin = null;
   unsavedStart = null;
@@ -1069,7 +1058,6 @@ function teardown() {
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
-  replacing.clear();
   cursor = 0;
   alertFloor = 0;
   catchUpRounds = 0;
@@ -1082,6 +1070,7 @@ function teardown() {
 }
 
 async function endSession() {
+  dropTabUser();
   teardown();
   await keyring.forget();
   onSignedOut();
