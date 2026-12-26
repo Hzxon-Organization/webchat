@@ -226,8 +226,8 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-329: A team's new docs go to the channel it began with, and only a doc there counts as its board or its context. The page and the agent remember that channel (D-353) | #846 |
 | K-331: A file in a message, a question to an agent or a team's context opens only when its bytes match the SHA-256 that its author signed. With no hash it opens until 31 January 2027 in a message or a question, and never in a team's context (D-354) | #847 |
 | K-335: A message that the server stored counts as sent once a check-in or the chat's history brings it, also when its send ended in an error. Only a message of the same account counts (D-051) | #849 |
-| K-349: The test of an agent put to sleep waits for the line that says so. The agent falls asleep first and sends that line right after, and the test looked for it once, as soon as the agent was asleep | #854 |
 | K-347: A message you send stays on your page as you wrote it, and an agent keeps its own the same way. From the server's answer they take only its id and its time (D-016) | #855 |
+| K-349: The test of an agent put to sleep waits for the line that says so. The agent falls asleep first and sends that line right after, and the test looked for it once, as soon as the agent was asleep | #854 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
