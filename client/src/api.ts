@@ -57,17 +57,30 @@ export const setTabUser = (userId: number | null) => {
   tabUserId = userId;
 };
 
+const SIGN_OUT_KEY = 'webchat.sign-out';
+export function signOutOwed(): number {
+  try {
+    return Number(localStorage.getItem(SIGN_OUT_KEY));
+  } catch {
+    return 0;
+  }
+}
+export function oweSignOut() {
+  if (tabUserId !== null) localStorage.setItem(SIGN_OUT_KEY, String(tabUserId));
+}
+export const signOutDone = () => localStorage.removeItem(SIGN_OUT_KEY);
+
 const accountChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('webchat-account');
 export const announceAccountChange = () => accountChannel?.postMessage('changed');
 accountChannel?.addEventListener('message', () => location.reload());
 
 const ANSWER_TIMEOUT_MS = 60_000;
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, userId = tabUserId): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
-  if (tabUserId !== null) headers['x-webchat-user'] = String(tabUserId);
+  if (userId !== null) headers['x-webchat-user'] = String(userId);
   // A timer and not AbortSignal.timeout, which iOS 15.4 lacks (D-052).
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
@@ -81,6 +94,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       // Unlike 'no-store', 'reload' also drops what the cache holds for this address.
       cache: 'reload',
       signal: abort.signal,
+      keepalive: path === '/auth/logout',
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your connection.');
@@ -96,7 +110,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     if (res.ok) throw new ApiError(res.status, 'The server answer broke off. Try again.');
     data = {};
   }
-  if (data.code === 'account_changed') {
+  if (data.code === 'account_changed' && userId === tabUserId) {
     location.reload();
   }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.code);
@@ -117,10 +131,11 @@ export const api = {
   config: () => request<ConfigDTO>('GET', '/config'),
   register: (input: RegisterInput) => request<UserDTO>('POST', '/auth/register', input),
   login: (username: string, authKey: string) => request<LoginResponse>('POST', '/auth/login', { username, authKey }),
-  logout: () => request<void>('POST', '/auth/logout'),
+  logout: (userId: number, endpoint?: string) => request<void>('POST', '/auth/logout', { endpoint }, userId),
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
   keysBackup: (authKey: string) => request<LoginResponse>('POST', '/auth/backup', { authKey }),
   bootstrapEarly: () => {
+    if (signOutOwed()) return;
     early = bootstrap();
     early.catch(() => undefined);
   },

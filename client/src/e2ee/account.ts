@@ -1,6 +1,7 @@
 import { deriveAccountSecrets, openIdentity, sealIdentity, type AccountSecrets } from '../../../shared/e2ee';
 import type { LoginResponse, UserDTO } from '../../../shared/types';
 import { announceAccountChange, api } from '../api';
+import { finishSignOut } from '../chat/core';
 import { keyring } from './keyring';
 
 async function secretsFor(username: string, password: string): Promise<AccountSecrets> {
@@ -21,6 +22,7 @@ async function finishKeys(response: LoginResponse, secrets: AccountSecrets) {
 export async function register(input: { username: string; displayName: string; password: string; inviteCode: string }) {
   const secrets = await secretsFor(input.username, input.password);
   const created = await keyring.createSecrets();
+  await finishSignOut();
   const user = await api.register({
     username: input.username,
     displayName: input.displayName,
@@ -34,6 +36,7 @@ export async function register(input: { username: string; displayName: string; p
 
 export async function signIn(username: string, password: string) {
   const secrets = await secretsFor(username, password);
+  await finishSignOut();
   await finishKeys(await api.login(username, secrets.authKey), secrets);
   announceAccountChange();
 }

@@ -110,7 +110,7 @@ export const keystore = {
   setIdentity: (value: StoredIdentity) => set('identity', value),
 
   getChatKey: (conversationId: number, keyId: string) => get<CryptoKey>(`chat:${conversationId}:${keyId}`),
-  setChatKey: (conversationId: number, keyId: string, key: CryptoKey) => set(`chat:${conversationId}:${keyId}`, key),
+  setChatKey: (userId: number, conversationId: number, keyId: string, key: CryptoKey) => writeAs(userId, (s) => s.put(key, `chat:${conversationId}:${keyId}`)),
 
   getShared: <K extends keyof SharedRecords>(name: K) => get<SharedRecords[K]>(name),
   changeShared: async <K extends keyof SharedRecords>(name: K, userId: number | undefined, change: (kept: SharedRecords[K]) => SharedRecords[K]) => {
@@ -126,7 +126,7 @@ export const keystore = {
   setChat: (userId: number, conversationId: number, chat: string, judged?: string) => setUnlessChanged(`taken:${userId}:${conversationId}:chat`, chat, judged),
 
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
-  setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
+  setDirectory: (userId: number, directory: Record<number, PublicKeysDTO>) => writeAs(userId, (s) => s.put(directory, 'directory')),
 
   getDraft: (name: number | string) => get<StoredDraft>(`draft:${name}`),
   setDraft: (name: number | string, draft: StoredDraft) => set(`draft:${name}`, draft),

@@ -83,10 +83,10 @@ export interface ChatDoc extends DocDTO {
 
 export { EncryptionUnavailableError, MEMBERS_CHANGED, OldKeyCopyError, type KeyLookup };
 
-const chatKeyStore: ChatKeyStore = {
+const chatKeysOf = (userId: number): ChatKeyStore => ({
   get: (conversationId, keyId) => keystore.getChatKey(conversationId, keyId).catch(() => undefined),
-  set: (conversationId, keyId, key) => keystore.setChatKey(conversationId, keyId, key).catch(() => undefined),
-};
+  set: (conversationId, keyId, key) => keystore.setChatKey(userId, conversationId, keyId, key).catch(() => undefined),
+});
 const takenBy = (userId: number): TakenStore => ({
   get: (conversationId) => keystore.getTaken(userId, conversationId),
   set: (conversationId, taken, judged) => keystore.setTaken(userId, conversationId, taken, judged).catch(() => undefined),
@@ -96,7 +96,7 @@ const takenBy = (userId: number): TakenStore => ({
 const saveReplacedBy = (userId: number) => (conversationId: number, keyIds: string[]) =>
   void keystore.changeShared('replaced', userId, (kept) => ({ ...kept, [conversationId]: [...new Set([...(kept[conversationId] ?? []), ...keyIds])] })).catch(() => undefined);
 const ringOf = async (self: Keyring['self']) =>
-  new Keyring(self, (await keystore.getShared('replaced')) ?? {}, saveReplacedBy(self.id), takenBy(self.id), chatKeyStore);
+  new Keyring(self, (await keystore.getShared('replaced')) ?? {}, saveReplacedBy(self.id), takenBy(self.id), chatKeysOf(self.id));
 let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
 const held = new Map<number, MessageDTO>();
@@ -200,7 +200,7 @@ export const keyring = {
     }
     const directory: Record<number, PublicKeysDTO> = { [ring.self.id]: ring.self.identity.publicKeys };
     for (const user of users) if (await ring.pinned(user.id, user.keys)) directory[user.id] = user.keys!;
-    await keystore.setDirectory(directory).catch(() => undefined);
+    await keystore.setDirectory(ring.self.id, directory).catch(() => undefined);
     return changed;
   },
 

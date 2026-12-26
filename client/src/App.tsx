@@ -56,7 +56,7 @@ export function App() {
   if (phase === 'loading') return loading;
   if (phase === 'signed-out') return <AuthScreen onSignedIn={start} />;
   if (phase === 'locked' && lockedUser) {
-    const leave = () => void loadChatCode().then((chat) => chat.signOut()).then(() => setPhase('signed-out'));
+    const leave = () => void loadChatCode().then((chat) => chat.signOut());
     return <UnlockScreen me={lockedUser} onUnlocked={start} onSignOut={leave} />;
   }
   if (phase === 'error') {

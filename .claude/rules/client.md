@@ -113,6 +113,7 @@ paths:
   - "test/quote.test.ts"
   - "test/richText.test.ts"
   - "test/route.test.ts"
+  - "test/signOut.test.ts"
 ---
 # The page
 
@@ -146,6 +147,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A chat's sends go through `keyedQueue`; a failed send does not block the ones behind it (D-075).
 - A 401 on a check-in or first load ends the browser's push subscription (D-072).
 - Signing out and ending a session read the push subscription only through `subscriptionHere` in `push.ts`: a sign-out never waits for a service worker, and no missing or failing push stops it (D-072).
+- Only `finishSignOut` tells the server about a sign-out, in one request that outlives the page. `signOut` writes the note of it before it clears the device. While the note stands, a launch loads no account, and whatever starts a session waits for `finishSignOut` first, or the late answer would end that session (D-347).
 - Every change the page makes to its chats or projects must go through the counted store actions, or a late check-in answer undoes it (D-069).
 - `request` aborts when the answer has not started after 60 seconds (D-077).
 - An id that is text goes into an address in `api.ts` through `encodeURIComponent`: one from a sealed message can hold `../`, which `fetch` resolves into another request (K-144).

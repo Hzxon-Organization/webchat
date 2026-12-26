@@ -432,6 +432,20 @@ needs a shell and is a question of its own.
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
 
+### K-318: A message that fails to send while the page starts is gone after a reload
+
+Status: Idea. Found on 2026-12-26 while fixing K-317, with the page's code against a local server.
+
+Why: a message sent in the first moments of a page, which then failed, showed "Not sent" but was no
+longer on the device, so a reload lost it, against D-051. The same message sent once the page had
+started stayed. `restoreUnsent` in `client/src/chat/core.ts` drops an unsent message when the chat
+already shows its client id, and there it was the page's own "Not sent" message that showed it.
+
+Scope: count in `restoreUnsent` only messages that the server stored.
+
+Done when a test sends while the page starts, lets the send fail, and finds the message after a
+reload.
+
 ## Open questions
 
 ### Q-2: One community per deployment?

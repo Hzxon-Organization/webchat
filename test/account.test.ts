@@ -1,3 +1,4 @@
+import './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,6 +18,8 @@ const realFetch = globalThis.fetch;
 let base: string;
 
 Object.assign(globalThis, {
+  // PGlite reads the page's address as soon as there is a window.
+  location: { pathname: '/' },
   indexedDB: {
     open() {
       const transaction = () => {

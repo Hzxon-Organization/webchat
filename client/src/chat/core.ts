@@ -1,7 +1,7 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
 import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
+import { announceAccountChange, api, ApiError, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
@@ -20,10 +20,10 @@ import { refreshGithub, startGithub } from '../github';
 import { followRings } from '../rings';
 import {
   disablePushHere,
-  forgetPushOnServer,
   getPushState,
   oldIos,
   showLocalNotification,
+  subscriptionHere,
   syncPushSubscription,
 } from '../push';
 import { keyedQueue } from '../queue';
@@ -263,6 +263,11 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const run = ++generation;
   teardown();
   onSignedOut = signedOut;
+  if (signOutOwed()) {
+    await endSession();
+    void finishSignOut().catch(() => undefined);
+    return { status: 'stale' };
+  }
   const answer = api.bootstrap();
   answer.catch(() => undefined);
   const saved = await keystore.getStart().catch(() => undefined);
@@ -1070,10 +1075,33 @@ export async function deleteAccount() {
   announceAccountChange();
 }
 
+const SIGN_OUT_RETRY_MS = 10_000;
+let signOutRetry: ReturnType<typeof setTimeout> | undefined;
+
+export async function finishSignOut() {
+  await navigator.locks.request('webchat-sign-out', async () => {
+    const userId = signOutOwed();
+    if (!userId) return;
+    clearTimeout(signOutRetry);
+    const subscription = await subscriptionHere().catch(() => null);
+    try {
+      await api.logout(userId, subscription?.endpoint);
+    } catch (error) {
+      const { status } = error as ApiError;
+      if (status !== 409) await subscription?.unsubscribe().catch(() => undefined);
+      if (status !== 401 && status !== 409) {
+        signOutRetry = setTimeout(() => finishSignOut().catch(() => undefined), SIGN_OUT_RETRY_MS);
+        throw error;
+      }
+    }
+    signOutDone();
+  });
+}
+
 export async function signOut() {
   sendAwayBeacon(tabId);
-  await forgetPushOnServer();
-  await api.logout().catch(() => undefined);
+  oweSignOut();
   await endSession();
   announceAccountChange();
+  await finishSignOut().catch(() => undefined);
 }
