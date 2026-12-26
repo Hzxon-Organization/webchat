@@ -40,6 +40,7 @@ import type {
   UploadDTO,
   UserDTO,
 } from '../../shared/types';
+import type { WrappedKey } from '../../shared/e2ee';
 import { noteBuild } from './build';
 
 export class ApiError extends Error {
@@ -190,6 +191,8 @@ export const api = {
   unlinkRepo: (projectId: number, repoId: number) => request<ProjectReposDTO>('DELETE', `/projects/${projectId}/repos/${repoId}`),
   setChatKey: (conversationId: number, key: ChatKeyInput) =>
     request<ConversationDTO>('POST', `/conversations/${conversationId}/key`, key),
+  copyOfOther: (conversationId: number, keyId: string) =>
+    request<WrappedKey>('GET', `/conversations/${conversationId}/key/${encodeURIComponent(keyId)}`),
   replaceChatKey: (conversationId: number, key: RotatedKeyInput) =>
     request<ConversationDTO>('PUT', `/conversations/${conversationId}/key`, key),
   sync: (input: SyncRequest) => request<SyncResponse>('POST', '/sync', input),

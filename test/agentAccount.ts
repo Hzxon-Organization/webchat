@@ -7,7 +7,7 @@ import { AgentClient, type AccountFile } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
-import { createIdentity, decryptMessage, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
+import { chatKeyId, createIdentity, decryptMessage, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
 import type { MessageDTO, SendMessageInput, SyncResponse } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, approve, newChatKey, wrapFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -127,9 +127,10 @@ export default function accountTests(w: World) {
     await owner.sync();
     return { owner, agent };
   };
-  async function newKeyFrom(maker: AgentClient, chat: number, holdsLast = true) {
+  async function newKeyFrom(maker: AgentClient, chat: number, holdsLast = true, old = false) {
     await maker.sync();
-    const [raw, keyId, { keyId: last, myKey, members }] = [newChatKeyBytes(), newKeyId(), maker.conversations.get(chat)!];
+    const [raw, { type, keyId: last, myKey, members }] = [newChatKeyBytes(), maker.conversations.get(chat)!];
+    const keyId = old ? newKeyId() : await chatKeyId(raw, type, members.map((m) => m.userId));
     const wrappedKeys = await wrapFor(maker, members.map((m) => m.userId), raw, keyId, chat);
     if (!last) await maker.request('POST', `/conversations/${chat}/key`, { keyId, wrappedKeys });
     else {
@@ -148,7 +149,7 @@ export default function accountTests(w: World) {
 
   test("an account the database adds to an owner's chat with their agent reads nothing the agent sends there (K-134)", async () => {
     const { owner, agent } = await ownerWithAgent('heidi');
-    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
     await w.instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, w.carol.id]);
     assert.equal(await saysUnder(await newKeyFrom(w.carol, chat, false), agent, chat, 'Run output'), null);
   });
@@ -190,7 +191,7 @@ export default function accountTests(w: World) {
     test(`the agent takes only a next key that follows the last in a direct chat the server now calls a ${kind} (K-229)`, async () => {
       const { owner, agent } = await ownerWithAgent(`rosa.${kind}`);
       const { sql } = w.instance;
-      const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+      const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
       await agent.sync();
       const { project } = await owner.request<{ project: { id: number } }>('POST', '/projects', { name: 'Study', memberIds: [agent.id, w.carol.id], key: await newChatKey(owner, [owner.id, agent.id, w.carol.id]) });
       await sql.query("UPDATE webchat.conversations SET type = $2, title = 'Rosa', direct_key = NULL, project_id = $3 WHERE id = $1", [chat, kind, kind === 'channel' ? project.id : null]);
@@ -252,9 +253,56 @@ export default function accountTests(w: World) {
     });
   }
 
+  test('the agent goes on in a direct chat it knows with its last key, takes the next kind from its owner and never goes back (K-315)', async () => {
+    const { owner, agent } = await ownerWithAgent('wendy');
+    const { sql } = w.instance;
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const old = await newKeyFrom(owner, chat, true, true);
+    const file = path.join(w.home, 'wendy-agent.json');
+    const { chats: _, ...before } = JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile;
+    assert.equal(await saysUnder(old, agent, chat, 'One'), null, 'an agent that keeps records takes no such key');
+    await fs.writeFile(file, JSON.stringify(before));
+    const updated = () => AgentClient.load(file);
+    assert.equal(await saysUnder(old, await updated(), chat, 'Two'), 'Two');
+    assert.equal(await saysUnder(old, await updated(), chat, 'Three'), 'Three');
+    const { keyId, myKey } = agent.conversations.get(chat)!;
+    assert.equal(await saysUnder(await newKeyFrom(owner, chat, true, true), await updated(), chat, 'Four'), null);
+    assert.equal(await saysUnder(await newKeyFrom(owner, chat), await updated(), chat, 'Five'), 'Five');
+    await sql.query('DELETE FROM webchat.key_links WHERE conversation_id = $1', [chat]);
+    await sql.query('UPDATE webchat.conversations SET key_id = $2 WHERE id = $1', [chat, keyId]);
+    await sql.query('UPDATE webchat.conversation_keys SET iv = $3, wrapped = $4 WHERE conversation_id = $1 AND user_id = $2', [chat, agent.id, myKey!.iv, myKey!.data]);
+    assert.equal(await saysUnder(old, await updated(), chat, 'Six'), null);
+  });
+
+  for (const [kind, old] of [['group', false], ['group', true], ['channel', false], ['channel', true]] as const) {
+    test(`the agent sends in a direct chat new to it only under a key for its two people, never one for a ${kind}${old ? ' from before keys named their kind' : ''} (K-315)`, async () => {
+      const { owner, agent } = await ownerWithAgent(`yara.${kind}.${old}`);
+      const { sql } = w.instance;
+      const key = await newChatKey(owner, [owner.id, agent.id, w.carol.id]);
+      const made = await owner.request<{ id: number; channel: { id: number } }>('POST', kind === 'group' ? '/conversations/group' : '/projects', { title: 'Study', name: 'Study', memberIds: [agent.id, w.carol.id], key });
+      const chat = kind === 'group' ? made.id : made.channel.id;
+      const raw = await newKeyFrom(owner, chat, true, old);
+      await sql.query("UPDATE webchat.conversations SET type = 'direct', title = NULL, project_id = NULL WHERE id = $1", [chat]);
+      await sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, w.carol.id]);
+      assert.equal(await saysUnder(raw, agent, chat, 'Run output'), null);
+      assert.equal(await saysUnder(await newKeyFrom(owner, chat), agent, chat, 'Run output'), 'Run output');
+    });
+  }
+
+  test("a report the agent sends while its owner's page makes a new key arrives under that key (K-315)", async () => {
+    const { owner, agent } = await ownerWithAgent('zora');
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
+    await agent.sync();
+    await newKeyFrom(owner, chat);
+    await owner.send(chat, { text: 'Go on' });
+    await agent.send(chat, { text: 'Done' });
+    assert.deepEqual((await owner.sync()).map((m) => m.content?.text), ['Done']);
+    assert.deepEqual((await agent.sync()).map((m) => m.content?.text), ['Go on'], 'and the agent misses no message');
+  });
+
   test('the agent goes on from an account file with no record of what each chat is, and then keeps one (K-247)', async () => {
     const { owner, agent } = await ownerWithAgent('ursula');
-    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
     const raw = await newKeyFrom(owner, chat);
     await agent.sync();
     const file = path.join(w.home, 'ursula-agent.json');
@@ -311,11 +359,12 @@ export default function accountTests(w: World) {
 
   const changedOwner = async (name: string) => {
     const { owner, agent } = await ownerWithAgent(name);
-    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
     const pinned = await newKeyFrom(owner, chat);
     assert.equal(await saysUnder(pinned, agent, chat, 'One'), 'One');
     const identity = await importIdentity(await createIdentity());
-    const [raw, keyId] = [newChatKeyBytes(), newKeyId()];
+    const raw = newChatKeyBytes();
+    const keyId = await chatKeyId(raw, 'direct', [owner.id, agent.id]);
     const key = await importChatKey(raw);
     const myKey = { wrappedBy: owner.id, ...(await wrapChatKey(raw, { id: owner.id, identity }, { id: agent.id, dh: agent.identity.publicKeys.dh }, keyId, chat)) };
     const sent: Array<string | null> = [];

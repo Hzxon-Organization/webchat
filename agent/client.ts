@@ -158,6 +158,7 @@ export class AgentClient {
         this.save().catch(() => undefined);
       },
     });
+    this.keys.takesOldDirect = !file.chats;
     this.floor = file.cursor;
   }
 
@@ -241,7 +242,7 @@ export class AgentClient {
   private static async create(filePath: string, data: Omit<AccountFile, 'cursor'>, flag?: string) {
     const api = new Api(data.server, data.cookie);
     const { cursor } = await api.request<BootstrapDTO>('GET', '/bootstrap');
-    const file: AccountFile = { ...data, cursor };
+    const file: AccountFile = { chats: {}, ...data, cursor };
     const client = new AgentClient(file, filePath, await importIdentity(file.secrets));
     await client.save(flag);
     return client;
@@ -307,6 +308,11 @@ export class AgentClient {
       this.conversations = new Map(conversations.map((c) => [c.id, c]));
       this.docs = answer.docs;
       await Promise.all([...this.conversations.values()].map((c) => this.keys.take(c, this.keysOf)));
+      if (this.keys.takesOldDirect) {
+        this.keys.takesOldDirect = false;
+        this.file.chats ??= {};
+        dirty = true;
+      }
       fresh.push(...answer.messages);
       if (!answer.more) break;
     }
@@ -448,6 +454,14 @@ export class AgentClient {
       return message;
     } catch (error) {
       if (kind === 'sync' && error instanceof ApiError && error.message === 'Unknown message kind.') return this.send(conversationId, content, { urgent, kind: 'message' });
+      if (error instanceof ApiError && error.code === 'stale_key') {
+        const { conversations, projects } = await this.request<BootstrapDTO>('GET', '/bootstrap');
+        const [listed] = await this.keys.admit(conversations.filter((c) => c.id === conversationId), projects);
+        if (listed && listed.keyId !== keyId) {
+          this.conversations.set(conversationId, listed);
+          return this.send(conversationId, content, options);
+        }
+      }
       throw error;
     }
   }

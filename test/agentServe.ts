@@ -251,7 +251,7 @@ export function serveTests(w: World) {
           ['reverted', { repo: 'acme/app', number: 1 }, 3, 'acme/app#3 reverts acme/app#1, so K-7 is open again.'],
         ], 'once, whatever the later looks find');
 
-        const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+        const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
         await w.alice.sync();
         await plugin.client!.sync();
         const branches = async () => (await sh('git', ['--git-dir', origin, 'branch', '--format=%(refname:short)'])).stdout.trim().split('\n').sort();

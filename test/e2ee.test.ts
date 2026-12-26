@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import {
+  chatKeyId,
   createIdentity,
   decryptContent,
   decryptDoc,
@@ -30,6 +31,7 @@ import {
   sealIdentity,
   sealPicks,
   sealReplaces,
+  sameMark,
   TamperedMessageError,
   toBase64Url,
   unpadContent,
@@ -676,6 +678,17 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, opened), { text: '### K-1: Bug', pos: 1, opened: true });
     const loose = await encryptDoc(key, keyId, alice.identity.signPrivate, meta, { text: '### K-1: Bug', opened: 'yes' } as unknown as DocContent);
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, loose), { text: '### K-1: Bug' });
+  });
+
+  test('a chat key id names the key, the kind of chat and the two people of a direct one, and shows which ids are for the same key (K-315)', async () => {
+    const raw = Uint8Array.from({ length: 32 }, (_, i) => i);
+    const id = await chatKeyId(raw, 'direct', [1, 2]);
+    const group = await chatKeyId(raw, 'group', [1, 2]);
+    assert.deepEqual([id, group], ['u-MHwz2jR7ZDm-NgcMXy8Q', 'u-MHwz2jAR6mH-BZN6384g']);
+    assert.deepEqual([await chatKeyId(raw, 'direct', [2, 1]), await chatKeyId(raw, 'group', [3, 4, 5])], [id, group]);
+    const others = await Promise.all([chatKeyId(raw, 'direct', [1, 3]), chatKeyId(raw, 'direct', [11, 2]), chatKeyId(raw, 'channel', [1, 2]), chatKeyId(newChatKeyBytes(), 'direct', [1, 2])]);
+    assert.equal(new Set([id, group, ...others]).size, 6);
+    assert.deepEqual([group, ...others].map((other) => [other.length, sameMark(other, id)]), [[22, true], [22, true], [22, true], [22, true], [22, false]]);
   });
 
   test('safety codes match on both sides and change when a key changes', async () => {

@@ -1,4 +1,5 @@
 import {
+  chatKeyId,
   createIdentity,
   decryptDoc,
   encryptDoc,
@@ -8,17 +9,18 @@ import {
   keyFingerprint,
   linkChatKey,
   newChatKeyBytes,
-  newKeyId,
   openChatKeyBytes,
+  toBase64Url,
   wrapChatKey,
   type DocContent,
   type DocMeta,
   type IdentitySecrets,
   type MessageContent,
   type QuotedMessage,
+  type WrappedKey,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
+import { EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, openOwnCopy, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -101,6 +103,7 @@ let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
 const held = new Map<number, MessageDTO>();
 const openedDocs = new Map<number, { content: DocContent; signed: string }>();
+const docChats = new Map<string, number>();
 const madeAfter = new WeakMap<CryptoKey, string>();
 
 type SignedMeta = Pick<MessageDTO, 'conversationId' | 'senderId' | 'urgent' | 'kind' | 'clientId'>;
@@ -187,6 +190,7 @@ export const keyring = {
     opened.clear();
     held.clear();
     openedDocs.clear();
+    docChats.clear();
     await keystore.clearKeys().catch(() => undefined);
   },
 
@@ -244,15 +248,17 @@ export const keyring = {
 
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
+  hasOldKey: (conversation: KeyedConversation) => !!keys?.hasOldKey(conversation),
+
   async createChatKey(
-    { id: conversationId, keyId: current, keyByHand, refused }: Pick<ChatConversation, 'id'> & Partial<ChatConversation>,
+    { id: conversationId, type, keyId: current, keyByHand, refused }: Pick<ChatConversation, 'id' | 'type'> & Partial<ChatConversation>,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
   ) {
     if (refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     const last = keyByHand || !current ? await keystore.getTaken(keys!.self.id, conversationId) : undefined;
     await checkRecipients(members);
     const raw = newChatKeyBytes();
-    const keyId = newKeyId();
+    const keyId = await chatKeyId(raw, type, members.map((m) => m.id));
     const wrappedKeys = await Promise.all(
       members.map(async (m) => ({ userId: m.id, ...(await wrapChatKey(raw, keys!.self, { id: m.id, dh: m.keys!.dh }, keyId, conversationId)) })),
     );
@@ -273,20 +279,28 @@ export const keyring = {
     if (!(await keyring.sealingKey(conversation, keysOf))) {
       throw new EncryptionUnavailableError('This device cannot open one of the channel keys. Reload the page.');
     }
-    const { raw } = await openChatKeyBytes(myKey!, keys!.self, { id: myKey!.wrappedBy, dh: keysOf(myKey!.wrappedBy)!.dh }, keyId!, id);
+    const { raw } = await openOwnCopy(keys!.self, conversation, keysOf(myKey!.wrappedBy)!.dh);
     return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId!, id)) })));
   },
 
   async rotateChatKey(
-    conversation: Pick<ChatConversation, 'id' | 'keyId' | 'myKey' | 'keyByHand' | 'refused'>,
+    conversation: Pick<ChatConversation, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyByHand' | 'refused'>,
     keysOf: KeyLookup,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
+    copyOfOther?: () => Promise<WrappedKey>,
   ): Promise<{ input: RotatedKeyInput; key: CryptoKey }> {
     const { id, keyId, myKey } = conversation;
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
-    const { raw: previous } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
+    const self = keys!.self;
+    const { raw: previous, oldDirect } = await openOwnCopy(self, conversation, wrapperKeys.dh);
     const { input, key } = await keyring.createChatKey(conversation, members);
+    const other = members.find((m) => m.id !== self.id)!;
+    if (oldDirect && myKey.wrappedBy !== other.id) {
+      const theirs = await copyOfOther!();
+      const held = await openChatKeyBytes(theirs, { id: other.id, identity: self.identity }, { id: self.id, dh: other.keys!.dh }, keyId, id).catch(() => null);
+      if (!held || toBase64Url(held.raw) !== toBase64Url(previous)) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+    }
     const link = await linkChatKey(key, input.keyId, id, previous, keyId);
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },
@@ -304,7 +318,18 @@ export const keyring = {
     return encryptMessage(chatKey, keyId, keys!.self.identity.signPrivate, { ...meta, senderId: keys!.self.id }, content);
   },
 
-  sealDoc(chatKey: CryptoKey, keyId: string, meta: Omit<DocMeta, 'authorId'>, content: DocContent) {
+  async chatOfDoc(docId: string, signedFor?: number) {
+    const { id } = keys!.self;
+    const first =
+      docChats.get(docId) ??
+      (await keystore.getDocChat(id, docId)) ??
+      (signedFor && ((await keystore.setDocChat(id, docId, signedFor).catch(() => undefined)) ?? signedFor));
+    if (first) docChats.set(docId, first);
+    return first;
+  },
+
+  async sealDoc(chatKey: CryptoKey, keyId: string, meta: Omit<DocMeta, 'authorId'>, content: DocContent) {
+    if ((await keyring.chatOfDoc(meta.docId)) !== meta.conversationId) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     return encryptDoc(chatKey, keyId, keys!.self.identity.signPrivate, { ...meta, authorId: keys!.self.id }, content);
   },
 
@@ -316,6 +341,7 @@ export const keyring = {
     try {
       const { key, signKey } = await signedWith(conversation, revision.envelope.kid, revision.authorId, keysOf);
       const content = await decryptDoc(key, signKey, meta, revision.envelope);
+      if ((await keyring.chatOfDoc(meta.docId, meta.conversationId)) !== meta.conversationId) return null;
       openedDocs.set(revision.id, { content, signed });
       return content;
     } catch {

@@ -125,6 +125,9 @@ export const keystore = {
   getChat: (userId: number, conversationId: number) => get<string>(`taken:${userId}:${conversationId}:chat`),
   setChat: (userId: number, conversationId: number, chat: string, judged?: string) => setUnlessChanged(`taken:${userId}:${conversationId}:chat`, chat, judged),
 
+  getDocChat: (userId: number, docId: string) => get<number>(`taken:${userId}:${docId}:doc`),
+  setDocChat: (userId: number, docId: string, conversationId: number) => setUnlessChanged(`taken:${userId}:${docId}:doc`, conversationId, undefined),
+
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (userId: number, directory: Record<number, PublicKeysDTO>) => writeAs(userId, (s) => s.put(directory, 'directory')),
 

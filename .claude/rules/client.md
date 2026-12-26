@@ -158,6 +158,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A row of a chat is the memoized `MessageRow`: pass it plain values or objects the store keeps, never one built in the render, or every message draws again. A check-in keeps equal objects through `keepEqual` (D-259).
 - `.chat > .messages` keeps `contain: strict`, or each key typed lays out every message (D-259).
 - Load a chat's first page through `loadFirst`, never `loadOlder`, so a click joins the load the pointer already started (D-259).
+- Open rows that the page fetched only through `openAll`: the chat's key may have been replaced since the request (D-346).
 - History paging goes from the oldest row fetched, not the oldest message shown, and continues while pages hold only reactions (D-030).
 - Alerts on iPhones without Web Push go through the Bark app; `client/src/ios.ts` spots iOS before 16.4 (D-054).
 - Bark link state is not in the sync fingerprint: fetch it once at load on iOS before 16.4, and have the bell dialog write each answer to the store (D-054, D-004).
