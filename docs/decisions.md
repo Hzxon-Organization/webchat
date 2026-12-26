@@ -4578,3 +4578,19 @@ the list is right. A doc of which nothing has opened on the device takes no text
 outlasts a sign-out. Why: the chat decides who reads a doc, and the server never moves one. Cost: a
 device trusts the first chat it sees, and a doc of which nothing opens can only be deleted.
 Instead of: the signed sections alone, with no record, since any member of a chat can sign one.
+
+### D-354: A file opens only as its author signed it
+
+Status: Accepted 2026-12-26 in #847. Fixes K-331. It adds to D-016, D-123, D-197 and D-198.
+
+`encryptFile` also returns the SHA-256 of the file's bytes. The author signs it beside the key, in a
+message, a question to an agent or a team's entry, and `decryptFile` checks it. A file that differs,
+or whose hash is malformed, is refused with the words for a damaged one. A team's entry with no hash
+never loads: add it again. In a message or a question a missing hash passes until 31 January 2027,
+00:00 UTC, for files from before #847, which are gone after 7 days, and for agents, which update
+only with a release. From that day only such a file, from an older page or agent, stops opening.
+Then `UNHASHED_FILES_UNTIL` and its check can go. The day comes from the clock of the device that
+opens the file: one that is behind accepts a missing hash for longer, one that is ahead refuses it
+early, and a file with a hash opens on any day. Cost: about 6 ms for 10 MB, and a new photo's name
+ends at 170 characters, so its push keeps its envelope (D-017). Instead of: accepting a missing hash
+forever, since nothing signs a message's time, so no reader can tell which files are old.
