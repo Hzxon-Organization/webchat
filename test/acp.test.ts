@@ -121,17 +121,17 @@ async function prompt(params) {
       { sessionUpdate: 'agent_message_chunk', content: { text: 123 } },
     ]) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
   }
-  for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
-    const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
-    log({ permission: item.toolCall.title, answer: reply.result });
-  }
   const questions = (async () => {
+    for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
+      const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
+      log({ permission: item.toolCall.title, answer: reply.result });
+    }
     for (const params of JSON.parse(env.FAKE_ACP_ELICIT ?? '[]')) {
       const { result, error } = await ask('elicitation/create', { sessionId: 'acp-1', toolCallId: 'q', ...params });
       log({ question: result ?? error.code });
     }
   })();
-  if (!env.FAKE_ACP_ELICIT_ASIDE) await questions;
+  if (!env.FAKE_ACP_ASIDE) await questions;
   if (env.FAKE_ACP_FS) for (const method of ['fs/read_text_file', 'terminal/create']) log({ refused: method, code: (await ask(method, { sessionId: 'acp-1' })).error?.code });
   if (env.FAKE_ACP_MCP_BAD) {
     const badTool = await mcp('tools/call', { name: 'nope', arguments: {} });
@@ -619,6 +619,47 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn({ session: 's2', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
   });
 
+  const ONE = JSON.stringify([{ toolCall: { toolCallId: 'x', title: 'npm test', kind: 'execute' } }]);
+  const outcomes = async () => (await logged('permission')).map((e) => e.answer.outcome.optionId ?? e.answer.outcome.outcome);
+  const never = () => new Promise<Reply>(() => undefined);
+
+  test('Stop, and 7 days with no answer, cancel an open permission request, and a yes right after Stop allows nothing (K-171)', async () => {
+    process.env.FAKE_ACP_ASK = ONE;
+    const yes = async (): Promise<Reply> => ({ allow: true });
+    const later = () => new Promise(setImmediate).then(yes);
+    for (const agent of ACP_AGENTS) {
+      for (const reply of [never, yes, later]) {
+        const stop = new AbortController();
+        await assert.rejects(adapter({}, agent).turn(turn({ own: true, signal: stop.signal, ask: () => (stop.abort(), reply()) })), /the owner cancelled the run\./);
+        assert.ok(await gone());
+      }
+    }
+    await assert.rejects(adapter().turn(turn({ own: true, ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
+    assert.ok(await gone());
+    assert.deepEqual(await outcomes(), Array(7).fill('cancelled'));
+  });
+
+  test('an answer given while a permission request is open cancels the request, and the turn ends with no limit fired (K-171)', async () => {
+    Object.assign(process.env, { FAKE_ACP_ASK: ONE, FAKE_ACP_ASIDE: '1' });
+    for (const agent of ACP_AGENTS) {
+      await fs.rm(logFile, { force: true });
+      assert.deepEqual(await adapter({}, agent).turn(turn({ own: true, ask: never })), { reply: 'It adds.' });
+      assert.deepEqual(await outcomes(), ['cancelled']);
+      assert.deepEqual((await logged('in')).filter((e) => e.in === 'session/cancel'), [], 'the first limit sends a cancel');
+      assert.ok(await alive(), 'the second limit ends the process');
+    }
+  });
+
+  test('a yes that comes once the agent gave its answer allows nothing (K-171)', async () => {
+    Object.assign(process.env, { FAKE_ACP_ASK: ONE, FAKE_ACP_ASIDE: '1' });
+    let allow!: (reply: Reply) => void;
+    const running = adapter().turn(turn({ own: true, ask: () => new Promise((resolve) => (allow = resolve)) }));
+    while (!(await logged('call')).length) await sleep(20);
+    allow({ allow: true });
+    assert.deepEqual(await running, { reply: 'It adds.' });
+    assert.deepEqual(await outcomes(), ['cancelled']);
+  });
+
   test("only Antigravity in its owner's setup is offered question forms, and told when to ask and when to use options, where its turn can ask (R-132)", async () => {
     process.env.FAKE_ACP_ELICIT = JSON.stringify([askQuestion(['Which size?', ['Small', 'Large']])]);
     const seen: unknown[][] = [];
@@ -726,7 +767,7 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter({}, ANTIGRAVITY).turn(turn({ own: true, session: 's3', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
 
     await fs.rm(logFile);
-    process.env.FAKE_ACP_ELICIT_ASIDE = '1';
+    process.env.FAKE_ACP_ASIDE = '1';
     const before = Date.now();
     assert.deepEqual(await adapter({}, ANTIGRAVITY).turn(turn({ own: true, session: 's4', ask: open })), { reply: 'It adds.' });
     assert.ok(Date.now() - before < 10_000, 'it does not wait for the 15 seconds a turn has to end');

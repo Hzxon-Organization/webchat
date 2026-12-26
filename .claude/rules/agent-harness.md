@@ -87,7 +87,7 @@ docs/decisions.md that explains it.
 - `send_image` answers within 20 seconds, since Hermes ends a call after 30, and never invites a second copy of an image that may still arrive (D-125).
 - Offer question forms (`elicitation.form`) only in own setup and for a row with `asks`, the agent's own question tool, never Hermes, which ends a call after 30 seconds. The prompt names that tool only where the turn can ask (D-268).
 - An answer to Antigravity goes back whole in `q1_other`, never split into picks, since a label may hold a comma. Antigravity 1.6.2 joins picks and own words with commas itself, so its model reads the same. Check `elicitation/create` after an Antigravity update (D-268).
-- A question open when an ACP turn ends gets its `cancel` before the process's input closes (D-268).
+- A question or permission request open when an ACP turn ends gets its `cancel` or `cancelled` at once, before the process's input closes, and no later yes allows it (D-120, D-268).
 - The silence timer looks at `quiet.held` when it fires, never when it is armed: the agent's last line before a question arms it (D-120).
 - Codex and ACP are never told `acceptForSession`, an amendment, `allow_always`, or `_meta.persist` in the answer to an elicitation (D-120, D-283).
 - Codex's approval of an MCP tool call is an `mcpServer/elicitation/request` with no fields, and only `_meta.tool_params` holds the call's input, so the owner must see it. Codex 0.180.0 stops the server's tool timeout while it asks. Check both after a Codex update (D-283).
