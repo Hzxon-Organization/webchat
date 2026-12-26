@@ -255,6 +255,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-385: The test of a channel listed later no longer fails at random. The test was at fault: it started a second agent from the account file before the first had finished writing it. Now it waits until the file holds the team | #871 |
 | K-389: A check-in brings a message that commits late however long ago it was sent, also to a device that slept or a hidden tab. Before, one that came over 15 seconds later lost it. A long sleep repeats no old message (D-048) | #876 |
 | K-403: Two copies of the K-172 test on one computer no longer end each other's programs. The test was at fault: each copy ended every process of the session name `s-ends`. Now each run ends a session name of its own | #879 |
+| K-409: The test that a run's image reaches the server only sealed no longer fails at random. The test was at fault: it looked for the letters `IHDR` in rows whose base64 spells them in about one run of 18,000. Now it looks for the start of the image as base64, the form a row would hold, which it missed before. The tests of a push's text and of a saved agent chat look for words with a space for the same reason | #881 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
