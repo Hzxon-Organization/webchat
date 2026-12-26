@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { libraryOf, pack, readEntry, unpack, type ContextEntry } from '../shared/context.ts';
 import { createIdentity, decryptDoc, encryptDoc, importChatKey, importIdentity, newKeyId, randomBytes, readPrompt } from '../shared/e2ee.ts';
 
-const bundle = (size: number) => ({ id: 'a'.repeat(22), key: 'k'.repeat(43), size });
+const bundle = (size: number) => ({ id: 'a'.repeat(22), key: 'k'.repeat(43), hash: 'h'.repeat(43), size });
 const skill = (body = 'v1'): ContextEntry => ({ name: 'report', skill: true, bundle: bundle(8 + body.length), files: [{ path: 'SKILL.md', size: 8 }, { path: 'ref/x.md', size: body.length }] });
 
 test('an entry keeps only relative paths that stay in its folder, whose sizes add up', () => {
@@ -13,6 +13,7 @@ test('an entry keeps only relative paths that stay in its folder, whose sizes ad
   }
   assert.equal(readEntry({ ...skill(), name: 'a/b' }), undefined, 'a name is one part');
   assert.equal(readEntry({ ...skill(), bundle: bundle(99) }), undefined, 'sizes must add up to the upload');
+  assert.equal(readEntry({ ...skill(), bundle: { ...bundle(10), hash: 'short' } }), undefined, 'a malformed hash');
   assert.equal(readEntry({ ...skill(), files: [{ path: 'README.md', size: 8 }, { path: 'ref/x.md', size: 2 }] }), undefined, 'a skill has a SKILL.md at its top');
   assert.equal(readEntry({ ...skill(), files: [{ path: 'SKILL.md', size: 5 }, { path: 'SKILL.md', size: 5 }] }), undefined, 'each path once');
 });

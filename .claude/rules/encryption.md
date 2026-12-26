@@ -23,6 +23,7 @@ paths:
   - "client/src/e2ee/unseal.worker.ts"
   - "test/unseal.test.ts"
   - "shared/types/files.ts"
+  - "test/files.test.ts"
 ---
 # End-to-end encryption
 
@@ -72,4 +73,5 @@ docs/decisions.md that explains it.
 - The page and the agent take the chat-key checks, the key cache and the pins from `shared/keyring.ts`; never copy them into one side (K-40, D-085).
 - Content is padded to powers of two from 256 bytes inside the ciphertext; older unpadded content must still open (D-059).
 - The service worker never shows a reaction notification; it hands it to open pages, under the tag `reaction-` plus the chat id (D-070).
-- A file's key, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- A file's key, hash, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- Open an uploaded file only through `decryptFile`, with the whole record its author signed, never the key alone, and keep its hash in `openedName`, by which the page caches a file and `FileBubble` opens a photo again. A malformed hash never counts as a missing one, and a team's entry with no hash never loads (D-354).
