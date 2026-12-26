@@ -259,44 +259,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-193: The test of Antigravity's question once missed the line that Stop sends
-
-Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
-which changes only the version files. Main's CI passed on the same code at 80a14aa7, and a second run
-of the job passed. Not investigated.
-
-Why: "Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a
-skip and Stop each close it (R-132)" in `test/agentRunner.ts` expects two lines after Stop and got
-one:
-
-```
-✖ Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132) (851.052613ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-    {
-      said: [
-        [
-          'failed',
-          'I stopped, as you asked.'
-        ],
-  -     [
-  -       'stopped',
-  -       'Stopped.'
-  -     ]
-      ],
-      told: '{"action":"cancel"}'
-    }
-      at TestContext.<anonymous> (test/agentRunner.ts:487:18)
-```
-
-If the test is at fault, it fails runs at random, as K-183 and K-189 do, and this one held up a
-release. If the agent is at fault, a Stop during a question can leave its "Stopped." line unsent.
-
-Scope: find which one it is, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
-
 ### K-195: The agent suite once failed while it removed its own folder
 
 Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
@@ -394,39 +356,6 @@ needs a shell and is a question of its own.
 
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
-
-### K-328: "Add a folder or skill" picks one file, so no skill can be added
-
-Status: Idea. Found on 2026-12-26 in headless Chrome on the built page. The button in a team's
-Context opens a file picker that takes a single file and no folder. The hidden input has no
-`webkitdirectory` attribute in the page, and its property is false.
-
-Why: `ContextDialog` sets `webkitdirectory: ''`. Preact sets a prop that the element has as a
-property, and the empty text makes this one false. #446 tested the button under React, which #661
-replaced. A file picked there goes in as a plain file, so nobody can add a folder or a skill, or a
-newer version of one.
-
-Scope: set it to `true`, and look for other attributes that are set to empty text.
-
-Done when the button picks a folder in Chrome, Safari and Firefox, and a test checks the input that
-the page draws.
-
-### K-335: A message the server stored can show "Not sent" until the page reloads
-
-Status: Idea. Found on 2026-12-26 while fixing K-318, with the page's code against a local server.
-
-Why: a message was sent while the page started. The server stored it, but the page got an error
-instead of the answer, and only then did the server answer the page's first load. The message then
-stood in the chat under the id the server gave it, still marked "Not sent". The first load's cursor
-was already past it, so no check-in brought it, and only a check-in (`applySync` in
-`client/src/store.ts`) clears that mark. The chat's history, which did bring it, does not. A reload
-shows it as sent, and "Try again" stores no second copy (D-061).
-
-Scope: clear the mark also when the chat's history brings the message, and when the error comes after
-that.
-
-Done when a test stores a message before the first load's answer, fails its send, and finds it
-without "Not sent" once the page has started.
 
 ## Open questions
 

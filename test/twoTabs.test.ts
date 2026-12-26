@@ -77,8 +77,8 @@ let opened = 0;
 
 async function openTab() {
   const name = String(++opened);
-  const [{ dismissUrgent, sessionExpired, signOut, startChat, startGroupChat, syncNow }, { createProject }, { verifyKeys }, { store }, { keyring }, { markSeen }] = await Promise.all(
-    ['chat/core', 'chat/members', 'chat/agent', 'store', 'e2ee/keyring', 'docs'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  const [{ dismissUrgent, sessionExpired, signOut, startChat, startGroupChat, syncNow }, { createProject }, { verifyKeys }, { store }, { keyring }, { markSeen }, { keystore }] = await Promise.all(
+    ['chat/core', 'chat/members', 'chat/agent', 'store', 'e2ee/keyring', 'docs', 'e2ee/keystore'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const here = <T>(work: () => Promise<T>) => inTab.run(name, work);
   const tab = {
@@ -101,6 +101,7 @@ async function openTab() {
     seen: () => store.get().docsSeen,
     dismiss: dismissUrgent as (message: Pick<MessageDTO, 'id' | 'conversationId'>) => void,
     urgent: () => store.get().urgent.map((m: MessageDTO) => m.id),
+    saved: async () => ({ seen: await keystore.getShared('docs-seen'), dismissed: await keystore.getShared('dismissed') }),
     signOut: () => here(signOut),
     close: () => here(sessionExpired),
   };
@@ -420,86 +421,78 @@ describe('Two tabs of one account go on as one tab does (K-287)', () => {
 });
 
 describe('What the user read or dismissed in one tab counts in the others (K-288)', () => {
-  const saved = async () => {
-    for (let i = 0; i < 20; i++) await tick();
-    return { seen: rows.get('docs-seen'), dismissed: rows.get('dismissed') };
-  };
-  async function urgentIn(id: number, chatId: number) {
+  async function urgentIn(id: number) {
     const key = keyFrom(BO, bo);
-    const meta = { conversationId: chatId, senderId: BO, urgent: true, clientId: `c${id}` };
+    const meta = { conversationId: CHAT + id, senderId: BO, urgent: true, clientId: `c${id}` };
     const envelope = await encryptMessage(await importChatKey(key.raw), key.keyId, bo.signPrivate, meta, 'Come now');
-    return { chat: await group([key], [ME, BO], { id: chatId }), message: { ...meta, id, kind: 'message', body: '', createdAt: 0, envelope } as MessageDTO };
+    return { chat: await group([key], [ME, BO], { id: CHAT + id }), message: { ...meta, id, kind: 'message', body: '', createdAt: 0, envelope } as MessageDTO };
   }
-  async function launch(world: Partial<World>) {
-    const tab = await startTab({ users: known, conversations: [], ...world });
-    await saved();
+  async function launchUntilOneShows(...alerts: Array<Awaited<ReturnType<typeof urgentIn>>>) {
+    const tab = await startTab({ users: known, conversations: alerts.map((a) => a.chat), urgent: alerts.map((a) => a.message), cursor: alerts.at(-1)!.message.id });
+    await until(() => tab.urgent().length);
     return tab;
   }
 
   test('a doc read in each of two open tabs is read in both after a reload', async () => {
     const [first, second] = [await showTab(), await showTab()];
     first.read('one', 3);
-    await saved();
+    await first.saved();
     second.read('two', 5);
-    assert.deepEqual((await saved()).seen, { one: 3, two: 5 });
+    assert.deepEqual((await second.saved()).seen, { one: 3, two: 5 });
     assert.deepEqual((await showTab()).seen(), { one: 3, two: 5 });
   });
 
   test('of two versions read in two tabs the newer one counts, whichever tab saves last', async () => {
     const [first, second] = [await showTab(), await showTab()];
     first.read('one', 4);
-    await saved();
+    await first.saved();
     second.read('one', 3);
-    assert.deepEqual((await saved()).seen, { one: 4 });
+    assert.deepEqual((await second.saved()).seen, { one: 4 });
     second.read('one', 5);
-    assert.deepEqual((await saved()).seen, { one: 5 });
+    assert.deepEqual((await second.saved()).seen, { one: 5 });
     assert.deepEqual((await showTab()).seen(), { one: 5 });
   });
 
   test('alerts dismissed in two tabs at the same moment all stay dismissed, and one nobody dismissed comes', async () => {
-    const alerts = await Promise.all([1, 2, 3].map((i) => urgentIn(i, CHAT + i)));
-    const world = { conversations: alerts.map((a) => a.chat), urgent: alerts.map((a) => a.message), cursor: 3 };
-    const [first, second] = [await launch(world), await launch(world)];
+    const alerts = await Promise.all([urgentIn(1), urgentIn(2), urgentIn(3)]);
+    const [first, second] = [await launchUntilOneShows(...alerts), await launchUntilOneShows(...alerts)];
     assert.deepEqual([first.urgent(), second.urgent()], [[1, 2, 3], [1, 2, 3]]);
-    first.dismiss(alerts[0]!.message);
-    second.dismiss(alerts[1]!.message);
-    assert.deepEqual((await saved()).dismissed, [1, 2]);
-    assert.deepEqual((await launch(world)).urgent(), [3]);
+    first.dismiss(alerts[0].message);
+    second.dismiss(alerts[1].message);
+    await first.saved();
+    assert.deepEqual((await second.saved()).dismissed, [1, 2]);
+    assert.deepEqual((await launchUntilOneShows(...alerts)).urgent(), [3]);
   });
 
   test('a tab that starts keeps an alert dismissed in another tab meanwhile, and drops only those that were read', async () => {
-    const [read, waits, late] = await Promise.all([1, 2, 7].map((i) => urgentIn(i, CHAT + i)));
-    const conversations = [read, waits, late].map((a) => a!.chat);
-    const before = { conversations, urgent: [waits!.message], cursor: 2 };
+    const [waits, shows, late] = await Promise.all([urgentIn(2), urgentIn(3), urgentIn(7)]);
     rows.set('dismissed', [1, 2]);
-    const first = await launch(before);
-    first.dismiss(late!.message);
-    await saved();
-    await launch(before);
-    assert.deepEqual((await saved()).dismissed, [2, 7]);
-    assert.deepEqual((await launch({ conversations, urgent: [waits!.message, late!.message], cursor: 7 })).urgent(), []);
+    const first = await launchUntilOneShows(waits, shows);
+    first.dismiss(late.message);
+    await first.saved();
+    const second = await launchUntilOneShows(waits, shows);
+    assert.deepEqual((await second.saved()).dismissed, [2, 7]);
+    assert.deepEqual((await launchUntilOneShows(waits, shows, late)).urgent(), [3]);
   });
 
   test('lists that a device already holds go on counting', async () => {
-    const alert = await urgentIn(1, CHAT);
     rows.set('docs-seen', { one: 3 });
     rows.set('dismissed', [1]);
-    const tab = await launch({ conversations: [alert.chat], urgent: [alert.message], cursor: 1 });
-    assert.deepEqual([tab.seen(), tab.urgent()], [{ one: 3 }, []]);
+    const tab = await launchUntilOneShows(await urgentIn(1), await urgentIn(2));
+    assert.deepEqual([tab.seen(), tab.urgent()], [{ one: 3 }, [2]]);
     tab.read('two', 1);
-    assert.deepEqual(await saved(), { seen: { one: 3, two: 1 }, dismissed: [1] });
+    assert.deepEqual(await tab.saved(), { seen: { one: 3, two: 1 }, dismissed: [1] });
   });
 
   for (const [name, next] of [['a sign-out in another tab', undefined], ['another account signed in', DAN]] as const) {
     test(`a tab saves nothing after ${name}`, async () => {
-      const alert = await urgentIn(1, CHAT);
-      const world = { conversations: [alert.chat], urgent: [alert.message], cursor: 1 };
-      const [first, second] = [await launch(world), await launch(world)];
+      const alert = await urgentIn(1);
+      const [first, second] = [await launchUntilOneShows(alert), await launchUntilOneShows(alert)];
       await first.signOut();
       if (next) await (await openTab()).keyring.adopt(next, await createIdentity());
       second.read('one', 3);
       second.dismiss(alert.message);
-      assert.deepEqual(await saved(), { seen: undefined, dismissed: undefined });
+      assert.deepEqual(await second.saved(), { seen: undefined, dismissed: undefined });
     });
   }
 });
