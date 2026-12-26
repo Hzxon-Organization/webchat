@@ -10,6 +10,7 @@ if [ -n "$SUITE" ]; then
       node --test --test-concurrency=3 --test-timeout=15000 --test-force-exit --import tsx --import ./test/wholeReport.ts $(ls test/*.test.ts | grep -v '/agent\.test\.ts') > k193-suite.log 2>&1 &
       wait $!
       echo "the rest of the suite ended: $(grep -E '^ℹ (pass|fail) ' k193-suite.log | tr -d 'ℹ' | tr '\n' ' ')"
+      grep '^ *✖' k193-suite.log | sort -u | head -5
     done
   ) &
   suite=$!
@@ -31,7 +32,7 @@ done
 [ -n "$suite" ] && kill $suite
 awk -F', ' '{ l = s = ""
   for (i = 1; i <= NF; i++) { split($i, a, " "); if ($i ~ /^looked/) l = a[2]; if ($i ~ /^Stopped\. stored/) s = a[3] }
-  if ($0 !~ /saw .*Stopped\./) missed++
+  if ($0 ~ /first look misses it/) missed++
   if (l != "" && s != "") { d = s - l; n++; if (d > 0) late++; if (n == 1 || d > max) max = d } }
   END { print NR " stops: the first look missed the line in " missed + 0 ", it was stored after that look in " late + 0 ", at most " max " ms after" }' "$TRACE_FILE.all"
 echo "$runs runs, $bad failed"

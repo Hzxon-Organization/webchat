@@ -43,6 +43,7 @@ AgentClient.prototype.sync = async function () {
   if (mine) {
     mine.answered = at();
     mine.saw = heard.map((m) => m.content?.text).filter((text) => /stopped/i.test(text ?? '')).join(' + ') || 'nothing';
+    mine['the first look'] = heard.some((m) => m.content?.text === 'Stopped.') ? 'has it' : 'misses it';
     finish();
   }
   return heard;
