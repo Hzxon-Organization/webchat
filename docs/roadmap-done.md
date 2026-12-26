@@ -258,6 +258,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-403: Two copies of the K-172 test on one computer no longer end each other's programs. The test was at fault: each copy ended every process of the session name `s-ends`. Now each run ends a session name of its own | #879 |
 | K-407: The card of a Claude Code command says when Claude Code asks to run it outside its sandbox, and Allow for this run covers exactly what the card says. A `cd` holds only for the command it is in, so a later one for that folder names it on its card (D-392) | #882 |
 | K-409: The test that a run's image reaches the server only sealed no longer fails at random. The test was at fault: it looked for the letters `IHDR` in rows whose base64 spells them in about one run of 18,000. Now it looks for the start of the image as base64, the form a row would hold, which it missed before. The tests of a push's text and of a saved agent chat look for words with a space for the same reason | #881 |
+| K-411: The panel of a card's run shows each line of a permission card on its own, as a session does, and a long path or command wraps inside it. It drew the text as one paragraph before | #883 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
