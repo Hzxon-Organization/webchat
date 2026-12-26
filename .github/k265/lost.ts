@@ -21,7 +21,8 @@ await approve(alice, code, 'Bot');
 const bot = await pairing;
 await alice.sync();
 const direct = (await alice.request<{ id: number }>('POST', '/conversations/direct', { userId: bot.id, key: await newChatKey(alice, [alice.id, bot.id], 'direct') })).id;
-const group = (await alice.request<{ id: number }>('POST', '/conversations/group', { title: 'G', memberIds: [bot.id], key: await newChatKey(alice, [alice.id, bot.id]) })).id;
+const chats = [direct];
+for (let i = 1; i < 8; i++) chats.push((await alice.request<{ id: number }>('POST', '/conversations/group', { title: `G${i}`, memberIds: [bot.id], key: await newChatKey(alice, [alice.id, bot.id]) })).id);
 await alice.sync();
 await bot.sync();
 const until = Date.now() + Number(process.argv[2] ?? 45) * 1000;
@@ -30,19 +31,21 @@ let lost = 0;
 while (Date.now() < until) {
   rounds++;
   await app.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-  // As in the D-199 test: the state goes to the direct chat while the answer goes to the group, and only the answer is awaited.
-  const state = bot.send(direct, { text: `state ${rounds}` });
-  await bot.send(group, { text: `answer ${rounds}` });
+  // The overlap of 15 seconds holds at most 500 messages, so the earlier rounds must leave it.
+  await app.sql.query('UPDATE webchat.messages SET created_at = created_at - 60000 WHERE created_at > $1', [Date.now() - 30000]);
+  // One message to each of eight chats at the same time, while Alice checks in again and again.
+  let sending = true;
+  const sent = Promise.all(chats.map((chat, i) => bot.send(chat, { text: `${rounds}-${i}` }))).then(() => { sending = false; });
   const got = new Set<string>();
-  for (let tries = 0; tries < 60 && got.size < 2; tries++) for (const m of await alice.sync()) got.add(m.content!.text.split(' ')[0]!);
-  await state;
-  for (let tries = 0; tries < 20 && got.size < 2; tries++) for (const m of await alice.sync()) got.add(m.content!.text.split(' ')[0]!);
-  if (got.size < 2) {
+  while (sending) for (const m of await alice.sync()) got.add(m.content!.text);
+  await sent;
+  for (let tries = 0; tries < 20 && got.size < chats.length; tries++) for (const m of await alice.sync()) got.add(m.content!.text);
+  if (got.size < chats.length) {
     lost++;
-    if (lost <= 3) console.log(`round ${rounds}: 20 check-ins after both sends ended, Alice has only: ${[...got].join(', ') || 'nothing'}`);
+    if (lost <= 3) console.log(`round ${rounds}: 20 check-ins after every send ended, Alice has ${got.size} of ${chats.length} messages`);
   }
 }
-console.log(`${process.env.GITHUB_ACTIONS ? 'PGlite' : 'Postgres'}: ${rounds} rounds, ${lost} lost a message for good`);
+console.log(`${process.env.GITHUB_ACTIONS ? 'PGlite' : 'Postgres'}: ${rounds} rounds, ${lost} lost a message`);
 server.closeAllConnections();
 await new Promise<void>((r) => server.close(() => r()));
 await app.close();

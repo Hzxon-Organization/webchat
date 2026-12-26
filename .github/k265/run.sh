@@ -2,7 +2,7 @@
 # Temporary, for K-265: run.sh <seconds> <target>... runs each target in turn, again and again, until the seconds are over.
 # HOGS=<n> adds busy loops. SUITE=<n> runs the whole suite beside it, <n> files at once. LIMIT is the run's --test-timeout. TIMES=<n> stops after that many rounds.
 # LONG=1 gives every test limit in the files below 900 seconds, so only a hang meets one. SLOW=<ms> is when a run counts as worth its trace.
-out=$PWD/k265-out
+out=${OUT:-$PWD/k265-out}
 mkdir -p "$out"
 export TRACE_FILE=$out/trace.txt
 seconds=$1; shift
