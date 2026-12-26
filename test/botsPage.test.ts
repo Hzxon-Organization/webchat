@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { AGENT_LEVEL, type BotNoteDTO } from '../shared/types.ts';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { Bots } from '../agent/bots.ts';
+import type { AgentClient, OpenedMessage } from '../agent/client.ts';
+import { AGENT_LEVEL, LIMITS, type BotCommand, type BotNoteDTO } from '../shared/types.ts';
 import './fakeBrowser.ts';
 
 const clientBots = '../client/src/bots.ts';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
-const { botBoards, botPick, foldBots, sessionUnread } = await import(clientBots);
+const { botBoards, botPick, foldBots, forBots, sessionUnread } = await import(clientBots);
 const { offered } = await import(harnessPicker);
 
 const ME = 1;
@@ -68,6 +73,82 @@ test('what bots wrote does not count as unread for the coding agents', () => {
   assert.equal(sessionUnread({ ...state, messages: {} }, chat), 2, 'before the chat is loaded, all of it counts');
 });
 
+async function agentWith(t: TestContext, onSend: (bot: BotNoteDTO) => unknown = () => undefined, onTell: () => void = () => undefined) {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-bots-page-'));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const chat: Array<ReturnType<typeof note>> = [];
+  const send = async (_chat: number, { text, bot }: { text: string; bot: BotNoteDTO }) => {
+    await onSend(bot);
+    chat.push(note(bot, { text }));
+  };
+  const client = { id: AGENT, owner: ME, users: new Map(), send } as unknown as AgentClient;
+  const bots = new Bots(client, path.join(home, 'bots.json'), async () => ({ reply: 'Done.' }), () => (onTell(), 9), () => true);
+  const tell = async (command: BotCommand) => {
+    const sent = order(command, { text: 'Hi' });
+    chat.push(sent);
+    await bots.handle({ ...sent, content: { text: sent.text, bot: sent.bot } } as unknown as OpenedMessage);
+  };
+  return { chat, tell };
+}
+
+const TWO_PAGES = LIMITS.pageSize + LIMITS.longPageSize;
+const crew = Array.from({ length: LIMITS.bots }, (_, i) => ({ ...mira, id: i.toString(16).repeat(16), name: `Bot ${i}` }));
+
+test('the first two pages of a long chat show every bot, also the quiet ones, and none that was removed (K-161)', async (t) => {
+  const { chat, tell } = await agentWith(t);
+  for (const bot of crew) await tell({ kind: 'save', bot });
+  const gone = crew.at(-1)!;
+  await tell({ kind: 'remove', bot: gone.id });
+  for (let i = 0; i < 200; i++) await tell({ kind: 'say', bot: crew[i % 2]!.id });
+  assert.ok(chat.slice(0, -TWO_PAGES).length >= 2 * crew.length, 'the notes from when the bots were saved are further back');
+  const all = crew.filter((b) => b !== gone).map((b) => b.name);
+  for (let loaded = TWO_PAGES; loaded <= chat.length; loaded++) {
+    assert.deepEqual(fold(chat.slice(-loaded)).bots.map((b: { name: string }) => b.name), all, `in the same order with ${loaded} messages`);
+  }
+});
+
+test('an answer goes out once, also when the note that repeats a bot is refused (K-161)', async (t) => {
+  let refused: number | undefined;
+  const { chat, tell } = await agentWith(t, (bot) => {
+    if (refused !== undefined && bot.kind === 'saved') throw new Error(`Slow down a little, ${++refused}.`);
+  });
+  for (const bot of crew) await tell({ kind: 'save', bot });
+  refused = 0;
+  const before = chat.length;
+  for (let i = 0; i < 20; i++) await tell({ kind: 'say', bot: crew[0]!.id });
+  assert.ok(refused > 0);
+  assert.deepEqual(chat.slice(before).map((m) => m.text), Array.from({ length: 20 }, () => ['Hi', 'Done.']).flat());
+});
+
+test('the note that a bot is gone waits for the one that repeats it, which would bring it back (K-161)', async (t) => {
+  let [onRepeat, land] = [() => {}, () => {}];
+  const repeated = new Promise<void>((resolve) => (onRepeat = resolve));
+  const landed = new Promise<void>((resolve) => (land = resolve));
+  let removing = false;
+  const sent: string[] = [];
+  const { chat, tell } = await agentWith(
+    t,
+    async (bot) => {
+      if (bot.kind === 'saved' && chat.length > 2) {
+        onRepeat();
+        await landed;
+      }
+      if (bot.kind === 'saved' || bot.kind === 'removed') sent.push(bot.kind);
+    },
+    () => removing && queueMicrotask(land),
+  );
+  await tell({ kind: 'save', bot: mira });
+  const talking = (async () => {
+    while (!removing) await tell({ kind: 'say', bot: mira.id });
+  })();
+  await repeated;
+  removing = true;
+  await tell({ kind: 'remove', bot: mira.id });
+  await talking;
+  assert.deepEqual(sent, ['saved', 'saved', 'removed']);
+  assert.deepEqual(fold(chat).bots, []);
+});
+
 test('a bot may read the board of a team its owner and its agent share, and nothing with an agent too old for it', () => {
   const projects = Object.fromEntries([[1, [ME, AGENT]], [2, [ME]], [3, [AGENT]]].map(([id, memberIds]) => [id, { id, name: `Team ${id}`, memberIds }]));
   const agent = (protocol: number) => ({ id: AGENT, protocol });
@@ -111,6 +192,12 @@ test('bot harness picker defaults to the first usable model and effort', () => {
   assert.deepEqual({ harness: hidden.harness, model: hidden.model, effort: hidden.effort }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' });
 
   assert.equal(botPick([hermes], {}, offered).canRun, false);
+
+  const linked = [{ ...hermes, reason: undefined }, codex];
+  assert.equal(botPick(forBots(linked), { harness: 'Hermes' }, offered).harness, 'Hermes', 'an agent from before the knob names no harness for bots');
+  const told = forBots([linked[0]!, { ...codex, knobs: ['own', 'bot'] }]);
+  assert.match(told[0].reason, /^Hermes cannot run a bot/);
+  assert.equal(botPick(told, { harness: 'Hermes' }, offered).harness, 'Codex');
 
   const loading = botPick(undefined, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' }, offered);
   assert.deepEqual({ harness: loading.harness, model: loading.model, effort: loading.effort, canRun: loading.canRun }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high', canRun: true });

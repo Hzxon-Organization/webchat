@@ -10,12 +10,15 @@ import pkg from '../package.json' with { type: 'json' };
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
-import { APPROVE_TOOL, openApprover, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
+import { APPROVE_TOOL, openApprover, publishFolder, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
+import { FOLDER_TOOLS } from './folder.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
+import { readState, writeState } from './pluginFiles.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
+import { named, walled, type Wall } from './wall.ts';
 
 const exec = promisify(execFile);
 
@@ -44,7 +47,9 @@ export function claudeSettings({ secrets, npmCache, env, noAttribution }: { secr
   };
 }
 
-export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [], context = {} }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[]; context?: Turn['context'] & object }) {
+const botTools = ({ folder, web }: NonNullable<Turn['bot']>) => [...(web ? ['WebSearch'] : []), ...(folder ? FOLDER_TOOLS.map((tool) => `mcp__webchat__${tool.name}`) : [])];
+
+export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [], context = {}, bot }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[]; context?: Turn['context'] & object; bot?: Turn['bot'] }) {
   const tail = [
     ...(model ? ['--model', model] : []),
     ...(effort ? ['--effort', effort] : []),
@@ -57,7 +62,13 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     resume ? '--resume' : '--session-id',
     session,
   ];
-  if (talk) return ['-p', '--input-format', 'stream-json', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
+  const closed = ['-p', '--input-format', 'stream-json', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
+  if (talk) return [...closed, '--safe-mode', '--tools', ''];
+  if (bot) {
+    // `--safe-mode` drops the folder's MCP server too, so the owner's setup is left out by `--restricted` and an empty `--setting-sources`.
+    const allowed = botTools(bot);
+    return [...closed, '--setting-sources', '', '--tools', bot.web ? 'WebSearch' : '', ...(mcp ? ['--mcp-config', mcp] : []), ...(allowed.length ? ['--allowedTools', allowed.join(',')] : [])];
+  }
   const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL, '--allowedTools', SEND_IMAGE] : ['--permission-prompts', 'none'];
   // Claude Code reads a folder in this setting, but takes skills, commands and agents only from a folder in --add-dir.
   const team = [...(context.files ? ['--settings', JSON.stringify({ permissions: { additionalDirectories: [context.files] } })] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
@@ -316,7 +327,8 @@ export function claudeAbout(output: string, model = ''): SessionAboutDTO | undef
   return tokens ? { context: tokens } : undefined;
 }
 
-export function talkCheck(output: string): true | string | undefined {
+/** Whether Claude Code's `init` line offers a turn no more than its answer and what a bot was given. */
+export function talkCheck(output: string, bot: Turn['bot'] = {}): true | string | undefined {
   if (!output.includes('"subtype":"init"')) return undefined;
   let event: { type?: string; subtype?: string; tools?: unknown; mcp_servers?: unknown; skills?: unknown; slash_commands?: unknown; plugins?: unknown } | null;
   try {
@@ -326,15 +338,16 @@ export function talkCheck(output: string): true | string | undefined {
   }
   if (event?.type !== 'system' || event.subtype !== 'init') return undefined;
   const { tools, mcp_servers: mcp = [], skills = [], slash_commands: commands = [], plugins = [] } = event;
-  if (![tools, mcp, skills, commands, plugins].every(Array.isArray)) return 'Claude Code did not say what a talk-only turn may use.';
+  if (![tools, mcp, skills, commands, plugins].every(Array.isArray)) return 'Claude Code did not say what this turn may use.';
+  const given = ['StructuredOutput', ...botTools(bot)];
   const extra = [
-    ...(tools as unknown[]).filter((t) => t !== 'StructuredOutput'),
-    ...(mcp as unknown[]).map((s) => (s as { name?: unknown })?.name),
+    ...(tools as unknown[]).filter((t) => !given.includes(String(t))),
+    ...(mcp as unknown[]).map((s) => (s as { name?: unknown })?.name).filter((name) => !(bot.folder && name === 'webchat')),
     ...(skills as unknown[]),
     ...(commands as unknown[]),
     ...(plugins as Array<{ name?: unknown; path?: unknown }>).filter((p) => p?.path !== 'builtin').map((p) => p?.name),
   ];
-  return extra.length ? `Claude Code offered a talk-only turn more than its answer: ${extra.map(String).join(', ').slice(0, 300)}.` : true;
+  return extra.length ? `Claude Code offered this turn more than it was given: ${extra.map(String).join(', ').slice(0, 300)}.` : true;
 }
 
 const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Read: 'read', Glob: 'read', Grep: 'read', WebFetch: 'fetch', WebSearch: 'fetch' };
@@ -392,6 +405,13 @@ const laterOf = (result: Final, reply: string): Later =>
   result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && !result.misfit && { reply }) } : { kind: 'answer', answer: result.answer };
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
+
+const botWall = (cwd: string, mcp?: string): Wall => ({
+  reads: [path.join(process.env.CLAUDE_CONFIG_DIR ?? os.homedir(), '.claude.json'), ...(mcp ? [mcp] : [])],
+  writes: [cwd],
+  // Where Claude Code 2.1.358 locks and keeps its sign-in: a refresh it cannot store would sign the owner out.
+  keeps: [named(claudeHome(), '\\.(credentials|oauth_refresh|storage-write)[^/]*')],
+});
 
 export const claudeSecrets = (dataDir: string) => [...secretDirs(dataDir), path.join(claudeHome(), 'session-env')];
 
@@ -484,7 +504,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   let attribution = false;
   const writeSettings = async () => {
     await fs.mkdir(path.dirname(settings), { recursive: true });
-    await fs.writeFile(settings, JSON.stringify(claudeSettings({ secrets, npmCache, env: process.env, noAttribution: attribution })));
+    await writeState(settings, JSON.stringify(claudeSettings({ secrets, npmCache, env: process.env, noAttribution: attribution })));
   };
   const approveDir = path.join(dataDir, 'laptop', 'approve');
 
@@ -578,10 +598,11 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             browser: t.lab.mcpServer(t.cwd),
           }),
         })
-      : undefined;
+      : t.bot?.folder && (await publishFolder(approveDir, t.bot.folder));
     const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
-    const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
-    const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
+    const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined, bot: t.bot });
+    const [command, given] = t.bot ? await walled(program, args, botWall(t.cwd, live.approver?.file)) : [program, args];
+    const child = (live.child = spawn(command, given, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }), ...(t.bot && { TMPDIR: t.cwd, CLAUDE_CODE_TMPDIR: t.cwd, MCP_CONNECTION_NONBLOCKING: '0' }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
     readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
@@ -596,7 +617,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   function converse(live: Live, t: Turn) {
     return new Promise<unknown>((resolve, reject) => {
       let done = false;
-      let talking = !t.talk;
+      let talking = !t.talk && !t.bot;
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
       let thinking = false;
@@ -639,7 +660,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         line(output, said) {
           dog.arm();
           if (!talking) {
-            const checked = talkCheck(output);
+            const checked = talkCheck(output, t.bot);
             if (typeof checked === 'string') return finish(new Error(checked));
             talking = checked === true;
           }
@@ -660,7 +681,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             else if (output.includes('"subtype":"init"')) interrupt();
             return;
           }
-          if (result && !talking) return finish(new Error('Claude Code did not say what a talk-only turn may use.'));
+          if (result && !talking) return finish(new Error('Claude Code did not say what this turn may use.'));
           if (!result) {
             const said = t.progress && claudeProgress(output, t.cwd);
             if (said) t.progress!(said);
@@ -694,7 +715,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     offers: () => ({
       instructions: path.join(claudeHome(), 'CLAUDE.md'),
       skills: path.join(claudeHome(), 'skills'),
-      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk'],
+      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot'],
       models: listed?.models ?? CLAUDE_MODELS,
       ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
       team: true,
@@ -724,7 +745,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       if (t.signal.aborted) throw new Error(CANCELLED);
       t.about?.({ hooks: t.own ? await hookCount(t.cwd) : 0 });
       const schema = mergeSchemas((t.schemas ?? [t.schema]) as Schema[]);
-      const key = JSON.stringify([t.cwd, t.also, t.context, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, !!t.talk, t.model, t.effort, t.mode]);
+      const key = JSON.stringify([t.cwd, t.also, t.context, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, !!t.talk, t.bot && botTools(t.bot), t.model, t.effort, t.mode]);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       if (live && (!t.resume || live.key !== key)) {
@@ -789,7 +810,7 @@ export const pathDirs = () => (process.env.PATH ?? '').split(path.delimiter).fil
 
 export async function onPath(name: string, dirs = pathDirs()) {
   for (const dir of dirs) {
-    const file = path.join(dir, name);
+    const file = path.join(dir, process.platform === 'win32' ? `${name}.exe` : name);
     if (await fs.access(file, constants.X_OK).then(() => true, () => false)) return file;
   }
   return '';
@@ -816,9 +837,12 @@ export const restrictedSettings = (file: string): SettingsFile[] => [
 
 export async function sandboxProblem(projectDir: string, secrets: string[], sources: SettingsFile[]) {
   const home = os.homedir();
-  const settings = await Promise.all(
-    sources.map(async ([file, base]) => ({ base, json: (JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}')) ?? {}) as Settings })),
-  );
+  const settings: Array<{ base: string; json: Settings }> = [];
+  for (const [file, base] of sources) {
+    const json = await readState<Settings | null>(file, {}, null);
+    if (!json) return `${file} is not valid JSON, so I cannot tell what Claude Code’s sandbox keeps from my shell.`;
+    settings.push({ base, json });
+  }
   const first = <T>(pick: (s: Settings) => T | undefined) => settings.map((s) => pick(s.json)).find((value) => value !== undefined);
   if (first((s) => s.sandbox?.enabled) !== true) return 'Claude Code’s managed settings turn its sandbox off on my machine.';
   const resolve = (base: string, rule: string) => (rule === '~' || rule.startsWith('~/') ? path.join(home, rule.slice(1)) : path.resolve(base, rule));

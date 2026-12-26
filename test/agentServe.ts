@@ -12,6 +12,7 @@ import { SANDBOX } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
+import { WALLED } from '../agent/wall.ts';
 import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
@@ -42,7 +43,9 @@ export function serveTests(w: World) {
       const ghState = path.join(w.home, 'gh.json');
       await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
       await serveGh(ghState);
-      const claudeLog = path.join(w.home, 'claude.log');
+      // A name Claude Code keeps its sign-in under, so a bot's turn can write it behind the wall.
+      const claudeLog = path.join(w.home, 'claude', '.storage-write.log');
+      await fs.mkdir(path.dirname(claudeLog));
       const gitConfig = path.join(w.home, 'gitconfig');
       await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/app.git\n`);
       const restore = setEnv({
@@ -295,8 +298,8 @@ export function serveTests(w: World) {
         const offer = { claudeMd: true, skills: [{ name: 'commit-style', description: 'Writes commit messages.' }, { name: 'other', description: 'Does other things.' }] };
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
-        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
-        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
+        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
+        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         const dynamicModels = [
           { value: 'default', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -354,18 +357,20 @@ export function serveTests(w: World) {
         const lkNotLinked = (name: string) => [`I could not answer. You have not linked ${name}, so I start nothing with it. Link it in my settings under Coding agents.`];
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
-        assert.equal(plugin.client!.protocol, 57343, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots and reads boards for them');
+        const tools = WALLED ? AGENT_LEVEL.botTools : 0;
+        const level = 57343 + tools;
+        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them and, on a Mac, gives them tools');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, 57343);
+        assert.equal(plugin.client!.protocol, level);
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, 57343, 'Codex takes cards, asks, runs own setups and runs bots too');
+        assert.equal(plugin.client!.protocol, level, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 40293, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 40293 + tools, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -399,7 +404,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await lkLinked(), ['Claude Code']);
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, 57343);
+        assert.equal(plugin.client!.protocol, level);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);
@@ -572,9 +577,9 @@ export function serveTests(w: World) {
         assert.deepEqual(await toBot('What comes first?', { kind: 'say', bot: mira.id, sentAt: Date.now() }), [['said', 'K-7 comes first.']]);
         const botTurn = (await turns()).at(-1)!;
         assert.equal(flagAt(botTurn.args, '--tools'), '', 'a bot has no tool');
-        assert.equal(flagAt(botTurn.args, '--model'), 'claude-opus-5-5', 'a bot forwards its model on talk: true');
-        assert.equal(flagAt(botTurn.args, '--effort'), 'high', 'a bot forwards its effort on talk: true');
-        assert.ok(botTurn.args.includes('--restricted') && botTurn.args.includes('--safe-mode') && !botTurn.args.includes('--settings'), 'and nothing of the owner’s setup');
+        assert.equal(flagAt(botTurn.args, '--model'), 'claude-opus-5-5', 'a bot forwards its model');
+        assert.equal(flagAt(botTurn.args, '--effort'), 'high', 'a bot forwards its effort');
+        assert.ok(botTurn.args.includes('--restricted') && flagAt(botTurn.args, '--setting-sources') === '' && !botTurn.args.includes('--settings'), 'and nothing of the owner’s setup');
         assert.ok(botTurn.input.includes('You are Mira') && !botTurn.input.includes('Sums are off by one'), 'it reads no team’s board');
         assert.match((await toBot('Look at my files', { kind: 'say', bot: mira.id, sentAt: Date.now() }, { FAKE_CLAUDE_TALK_TOOLS: 'Bash' }))[0]![1]!, /^I could not answer\./, 'a turn that shows a tool is refused');
         await toBot('Give it a board', { kind: 'save', bot: { ...mira, board: app.project.id }, sentAt: Date.now() });
@@ -1157,6 +1162,13 @@ export function serveTests(w: World) {
         await plugin.pollPulls(Date.now() + 8 * DAY);
         assert.deepEqual((await reports(silent.id)).map((r) => r.text), ['I could not run K-7: No words came within 7 days.']);
         const redirected = await stopK7();
+        await plugin.pollPulls(Date.now() + 2 * DAY);
+        await plugin.pollPulls(Date.now() + 3 * DAY);
+        assert.deepEqual(
+          (await reports(redirected.id)).map((r) => [r.run.kind, r.run.note, r.text]),
+          [['paused', 'I am still stopped.', 'I am still stopped on K-7. Tell me what to change, or start the card over.']],
+          'a run its owner stopped says so after a day, once',
+        );
         const words = 'Do not add a table; reuse messages.';
         await w.alice.send(general, { text: words, run: { kind: 'fix', request: redirected.id, note: words, sentAt: Date.now() } });
         await (await checkIn()).handled;
@@ -1215,6 +1227,13 @@ export function serveTests(w: World) {
         assert.deepEqual(await log(formless.pull.head), ['Change sum.test.js', 'chore: Claim K-7'], 'its commits are pushed');
         await plugin.pollPulls();
         assert.deepEqual(await reports(formless.id), [], 'nothing ends it');
+        await plugin.pollPulls(Date.now() + 2 * DAY);
+        await plugin.pollPulls(Date.now() + 3 * DAY);
+        assert.deepEqual(
+          (await reports(formless.id)).map((r) => [r.run.kind, r.run.note, r.text]),
+          [['paused', 'I paused by myself and still wait for you.', 'I paused K-7 by myself and still wait for you. Tell me how to go on, or start the card over.']],
+          'a run that paused by itself says so after a day, once (K-169)',
+        );
         await w.alice.send(general, { text: 'Go on', run: { kind: 'fix', request: formless.id, note: 'Go on.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
         assert.equal((await turns()).at(-1)!.session, formless.turns[0]!.session, 'your reply goes on with the session');

@@ -589,7 +589,7 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759: only a page that saw the leaver makes the key (D-285).
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759 and #857: only a page that saw the leaver and has proof of who stays makes the key (D-285, D-365).
 
 An agent is in a team or group only while its owner is. When someone leaves or is removed, their
 agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
@@ -1711,7 +1711,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1719,9 +1719,10 @@ folders, network for packages only, no MCP servers but WebChat's approval endpoi
 the run's browser (D-122). The owner's own setup gets none of this (D-157); a card run always does.
 The owner answers its questions from WebChat, signed (D-120). `sandboxProblem` is a warning. It
 replaces D-145 and drops D-143. A command needs no owner when its adapter's `sandboxed()` says the
-shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing,
-which also names a managed `allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP keep
-asking; an ACP agent (D-135) gets the rulebook only in permission answers.
+shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing.
+It also names a managed `allowUnsandboxedCommands` or `excludedCommands`, and a settings file that
+does not parse, since nobody can tell what that one asks for. Codex and ACP keep asking; an ACP
+agent (D-135) gets the rulebook only in permission answers.
 
 Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
 Approvals cover only what a harness asks about.
@@ -1935,7 +1936,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1947,6 +1948,8 @@ A run pauses by itself when its form is still wrong after the reminders: none, o
 last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
+After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
+saved before #862 does not say which it was, so it keeps the words of a stop.
 During a turn whose signed request says `events`, the agent sends the session's steps as sealed
 `events` messages to the request's client id, as for a question (R-072). A run from an older page,
 or one kept without the client id, sends one sentence as a `progress` report instead, at most every
@@ -2927,7 +2930,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -3944,18 +3947,17 @@ Cost: a member who has not connected GitHub hears of no pull request, and the Pu
 shows a teammate's change only at its next poll. Instead of: cards without a push, which still
 count as unread and fill the channel.
 
-### D-265: A bot is a persona the owner's agent runs, and it only talks
+### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
-in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness:
-a `talk` one runs talk-only (D-169), and any other with `own: true`, `mode: 'plan'` and no permit in
-an empty scratch folder. It gets its owner's chat with it, fenced, and may read one board (D-287).
-Its answer is a reply and a talk to start with another of the owner's bots. Everything travels in
-the sealed `bot` field. Why: the server cannot read what a bot reads. Cost: bots stop while the
-computer sleeps, and a non-`talk` harness still loads its own read-only setup. Instead of: bots on
-the server, or limiting bots to Claude Code.
+in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
+that declares the `bot` knob, in the sandbox of D-290. A bot gets its owner's chat with it, fenced,
+and may read one board (D-287). Its answer is a reply and a talk to start with another of the
+owner's bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot
+reads. Cost: bots stop while the computer sleeps. Instead of: bots on the server, or limiting bots
+to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
@@ -4084,18 +4086,19 @@ swapping. Postgres also runs queries side by side, as production does, which sho
 one message twice. Cost: a test can pass on a laptop and fail in CI. Instead of: Postgres in CI too,
 which would leave most queries never run on PGlite.
 
-### D-275: A Codex start ends on Stop and after 60 seconds
+### D-275: A Codex start ends on Stop, with its session and after 60 seconds
 
-Status: Accepted 2026-12-25 in #731, for K-163.
+Status: Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174.
 
-`open()` in `agent/codex.ts` races all a start waits for against the turn's signal and a 60 s
-deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or `thread/resume`, and the lists for
-the session's details. Either one ends the process and fails the turn, a Stop as a cancelled run,
-and the deadline with "Codex did not start within 60 seconds. Check that "codex" starts in your
-terminal." A start that ended tells no details and stores no thread. Why: with a Codex that never
-answered its start, the turn ran for good and Stop did nothing. Cost: a Codex that needs more than
-60 s to start now fails where it answered late. Instead of: a deadline on each request, which a new
-request could miss; Stop alone, which leaves a turn nobody watches running for good.
+`open()` in `agent/codex.ts` races all a start waits for against the turn's signal, the end of its
+session and a 60 s deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or
+`thread/resume`, and the lists for the session's details. Each one ends the process and fails the
+turn, a Stop and a session's end as a cancelled run, and the deadline with "Codex did not start
+within 60 seconds. Check that "codex" starts in your terminal." A start that ended tells no details
+and stores no thread. Why: with a Codex that never answered its start, the turn ran for good and
+Stop did nothing, and a slow one answered in a session that had ended. Cost: a Codex that needs more
+than 60 s to start now fails where it answered late. Instead of: a deadline on each request, which a
+new request could miss; Stop alone, which leaves a turn nobody watches running for good.
 
 ### D-276: The files folder holds only what a row names
 
@@ -4222,20 +4225,19 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778, #800 and #805. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800, #805, #857 and #866. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
-When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
-of a group or a channel comes from a member's click: when nobody is gone, when it has no key, when
-its key does not follow the last (D-303) and when its copy names no chat. Until then it shows its
-members and a button. A send makes a direct chat's key, for the two people this device saw in it
-first (D-312). Where a chat's key changed, a line says whose copy this device holds: the maker's, or
-for someone added later that of whoever added them. Why: a database writer who added an account, and
-set `needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a
-click when no device that saw the leaver is left, and each old group and channel does once. A
-database writer can still take a member out, one it added before too, and the key then goes to
-everyone listed (K-201). Instead of: a key only by hand, which stops every chat after each leave; no
-button, which leaves a chat stuck for good.
+When a chat needs a new key (D-369), one of them is gone and the device has proof of everyone listed
+(D-365), the page makes it (D-044). Any other key of a group or a channel comes from a member's
+click: also when it has no key, when its key does not follow the last (D-303) and when its copy
+names no chat. Until then it shows its members and a button. A send makes a direct chat's key, for
+the two people this device saw in it first (D-312). Where a chat's key changed, a line says whose
+copy this device holds: the maker's, or for someone added later that of whoever added them. Why: a
+database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
+from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
+old group and channel does once. Instead of: a key only by hand, which stops every chat after each
+leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4294,6 +4296,23 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-290: A bot runs in a sandbox, with only the tools its owner picked
+
+Status: Accepted 2026-12-25 in #785. It changes D-265.
+
+A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
+through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
+folder that holds its own keys. Each adapter runs a bot's turn (`Turn.bot`) with its harness's tools
+off and none of the owner's setup, and ends it once it sees another tool. An `@` before a word reaches
+a bot as `＠`, since Hermes opens what `@url:` names in a prompt without a tool call. Codex cannot hide
+its patch tool, so its read-only sandbox refuses the write. On macOS the program also runs behind a
+wall (`agent/wall.ts`): of the owner's files it reads only its own settings and sign-in, and it writes
+only in WebChat's folder. Why: a bot works unwatched, a page or a card can steer it, and a tool that
+is off is only a vendor's promise. Cost: a bot runs no command and writes no file; one with tools
+needs a Mac; the network and the keychain stay open, since a sign-in the program cannot store would
+sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
 
 ### D-302: The texts of a page share what they may draw
 
@@ -4512,6 +4531,21 @@ Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `te
 fails in the desktop job if a new runtime names it otherwise.
 Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
 
+### D-340: The list of chats draws six pairs of font size and weight
+
+Status: Accepted 2026-12-26 in #831, for K-156. It adds to D-083 and D-249.
+
+The title, a name, an unread name, previews with times, 12 px in 600 for initials and counts, and
+10 px in 600 for the places and URGENT. An unread time stands out by its color. An avatar's letters
+take a whole pixel size, in `rem`, so they share these pairs at every interface size.
+Why: Chromium on a Mac holds about 1 MB for each size and weight of the system font it has drawn.
+With 6 pairs, not 12, the page holds 46 MB, not 52 MB, in Chrome 159, and 48 MB, not 53 MB, in the
+desktop app. WebKit holds 0.2 MB a pair, so Safari gains nothing. Cost: times are 1 px larger and
+never bold, and on every screen an avatar's letters are a step lighter and move by up to half a
+pixel. A touch phone's open search is a seventh pair: Safari zooms into a field under 16 px.
+Instead of: Helvetica Neue on a Mac, which saves about 11 MB with every pair kept, but changes every
+letter.
+
 ### D-342: The Windows app runs its agent on Electron and hides what the agent starts
 
 Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
@@ -4643,3 +4677,66 @@ one from after the server's answer. The lists that devices held before this go o
 what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
 after an older database is restored, a doc shows none until it passes the version last read.
 Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-364: A team's owner approves a skill in the window that shows its files
+
+Status: Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
+
+A waiting skill's row has one button, Review. Its window shows every file of that version, as its
+author signed it, `SKILL.md` first. A changed skill marks each file as new, changed, removed or
+unchanged against the approved version. Files show as plain text, with characters that draw nothing
+or turn the reading direction as their code. A file that is not text or is over 256 KB says so.
+Approve and Reject stand only there. Approve waits for the files, and both check under the section's
+lock that the newest and the approved version are still the window's. Why: the owner decides on what
+the team's agents load. Cost: approving takes one more click, nobody has to open each fold, and
+without the approved version's upload, which any member can delete, every file shows whole. Instead
+of: files that unfold in the row, which leaves them little width on a phone.
+
+### D-365: A page gives the next key by itself only to people who hold the last one
+
+Status: Accepted 2026-12-26 in #857. Fixes K-201. It adds to D-025, D-039, D-044, D-285 and D-303.
+
+For each key of a group or a channel, a device keeps who it knows to hold it: whoever signed a
+message under it, made this device's copy, or got a copy from this device, which the user picked
+them for or clicked for. The page makes the next key by itself only when that is everyone listed.
+Someone it saw leave never counts again for that key. Otherwise the banner of D-285 names who has no
+proof. A new channel or a removal is tried again after a 409 only when nobody new is listed. Why:
+only the server says who is listed, but it cannot give anyone a key. An older key proves nothing,
+since its holder may have been removed. Cost: a leave waits for a click in each chat where no open
+page has proof of all who stay. That can be a person or an agent who wrote nothing there since its
+last key, and anyone on a new device, after a sign-out or in a chat from before #857. The page that
+made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
+which the server also decides; proof from a team's other channels, whose keys someone removed may
+hold; or signed changes of members, which older chats lack.
+
+### D-368: An agent repeats what it saved about each bot
+
+Status: Accepted 2026-12-26 in #859. Fixes K-161. It adds to D-133, D-265 and D-267.
+
+Within every 100 notes about its bots, an agent sends each bot's `saved` note again, one at a time.
+A new device loads the chat from its newest message back, so its first two requests, 250 messages,
+name every bot, and the Bots page opens before the rest has arrived. The rest still loads, so no
+draft or session is left out. Each repeat also holds the ids of all the bots in their order, or the
+list on the page would turn with every part that arrives. Why: with 10,000 bot messages at 100 ms
+and 10 Mbit/s, a new device showed the bots after 15 seconds, and now after 0.6. Cost: at most 12
+more notes per 100, and none from an older agent. Many sessions between the notes push them further
+back. The oldest session and draft, and folder projects (K-359), still come after 15 seconds.
+Instead of: loading only recent days, which hides old drafts (D-267); all the notes at once, which
+can reach the limit of 30 messages in 10 seconds; or one note of a new kind, which older pages drop.
+
+### D-369: A key ends once someone who had it is no longer listed
+
+Status: Accepted 2026-12-26 in #866. Fixes K-361. It adds to D-044, D-112, D-285, D-303 and D-365.
+
+For each chat key, a device keeps who had it: everyone a list showed with it and, on the page, also
+who wrote a message under it and everyone the page made it for. Once one of them is no longer
+listed, or the server asked for the next key, nothing more is sealed under it. The chat then needs
+a new key as after a leave (D-044): the page makes it by itself or shows the button (D-285), and an
+agent waits. The server reads a chat's key and its members in one statement, so a list never pairs
+a new key with someone removed before it. The record outlasts a session that the server ends, not a
+sign-out; a key due then waits for a click. Why: that people who left read nothing new is each
+device's to hold. Cost: a new device, or a page after a sign-out, learns who left before only from
+the server or from their messages. A list that arrives late can make the next leave wait for a
+click. A restored database can cost each chat one more key.
+Instead of: `group-members` (D-285), which names no key; `holders` (D-365), which also counts
+someone whose add failed; or keeping the record after a sign-out, with a group's members in it.

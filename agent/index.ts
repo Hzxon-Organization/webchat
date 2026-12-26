@@ -5,7 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { isSea } from 'node:sea';
+import { text } from 'node:stream/consumers';
 import pkg from '../package.json' with { type: 'json' };
+import { gateFor } from './acp-agents.ts';
 import { runAnswerServer } from './answer.ts';
 import { supported, supportedList } from './harnesses.ts';
 import { LocalBench } from './bench.ts';
@@ -109,6 +111,8 @@ async function main([command, ...args]: string[]) {
     }
     case 'answer':
       return runAnswerServer();
+    case 'gate':
+      return console.log(gateFor(await text(process.stdin), args[0] === 'web'));
     case 'browser':
       return runBrowser(args);
     case '--version':

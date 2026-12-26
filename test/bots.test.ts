@@ -12,6 +12,7 @@ import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import type { Harness, Turn as HarnessTurn } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
+import { WALLED } from '../agent/wall.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import {
@@ -133,7 +134,10 @@ test('reads a bot note strictly: a field out of bounds drops the note, and an un
   assert.equal(readBotNote({ kind: 'save', bot: { ...mira, face: 6 }, sentAt: 5 }), undefined);
   assert.equal(readBotNote({ kind: 'said', bot: '../..', name: 'Mira' }), undefined);
   assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board: 7 } }), { kind: 'saved', bot: { ...mira, board: 7 } });
+  for (const folder of ['hzxon/thesis', '0'.repeat(16)]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, folder, web: true } }), { kind: 'saved', bot: { ...mira, folder, web: true } });
+  for (const folder of ['/etc', '../..', '~/Documents', 7, '']) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, folder, web: 'yes' } }), { kind: 'saved', bot: mira }, `no folder ${folder}`);
   for (const board of [0, -1, 1.5, '7', true]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board } }), { kind: 'saved', bot: mira }, `no board ${board}`);
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: mira, all: [MIRA, 7, '../..'] }), { kind: 'saved', bot: mira, all: [MIRA] });
 });
 
 test('a bot saved with a team reads as a personal one, and what teams used is gone (D-286)', () => {
@@ -351,7 +355,7 @@ test('every turn of a bot names the board its owner picked: a message, a talk, i
 async function pluginOf(harnesses: Harness[]) {
   const dataDir = await fs.mkdtemp(path.join(home, 'plugin-bots-'));
   const code = newPairingCode();
-  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench(harnesses, undefined, dataDir) });
+  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench(harnesses, undefined, path.join(dataDir, 'runner')) });
   const starting = plugin.start();
   await approve(alice.owner, code, 'Bot Runner');
   assert.equal(await starting, true);
@@ -379,7 +383,7 @@ async function pluginOf(harnesses: Harness[]) {
   return { plugin, direct, syncPlugin, sendBot, stop };
 }
 
-test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-talk harness in plan mode, and refreshes models', async () => {
+test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on any harness with nothing but its own tools, and refreshes models', async () => {
   const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
   const ended: Array<{ harness: string; session?: string }> = [];
   let acpModels = ['gemini-5'];
@@ -389,7 +393,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Claude Code',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own', 'talk'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] } }),
+    offers: () => ({ knobs: ['own', 'talk', 'bot'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] } }),
     found: async () => ({ path: '/bin/claude', version: '2.1.300', signedIn: true, subscription: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -404,7 +408,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Codex',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { '': ['medium'], 'gpt-5.5-codex': ['medium', 'high'], 'gpt-5.5-mini': ['low'] } }),
+    offers: () => ({ knobs: ['own', 'bot'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { '': ['medium'], 'gpt-5.5-codex': ['medium', 'high'], 'gpt-5.5-mini': ['low'] } }),
     found: async () => ({ path: '/bin/codex', version: '0.180.0', signedIn: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -419,7 +423,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Antigravity',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own'], models: acpModels, efforts: acpEfforts }),
+    offers: () => ({ knobs: ['own', 'bot'], models: acpModels, efforts: acpEfforts }),
     found: async () => ({ path: '/bin/agy', version: '1.6.2', signedIn: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -433,8 +437,32 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     },
   };
 
-  const { plugin, direct, syncPlugin, sendBot, stop } = await pluginOf([claude, codex, acp]);
+  const hermes: Harness = {
+    name: 'Hermes',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own'] }),
+    found: async () => ({ path: '/bin/hermes', version: '1.1.1', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => {
+      ran.push({ harness: 'Hermes', turn, cwdExists: true, cwdEmpty: true });
+      return { reply: 'hermes' };
+    },
+  };
+
+  const { plugin, direct, syncPlugin, sendBot, stop } = await pluginOf([claude, codex, acp, hermes]);
   try {
+    await alice.owner.send(direct, { text: 'Link Hermes', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Hermes'] } } });
+    await syncPlugin();
+    await alice.owner.sync();
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'a harness that does not offer bots gives none');
+    const hermesId = '6'.repeat(16);
+    for (const picked of [{ harness: 'Hermes' }, {}]) {
+      await sendBot({ kind: 'save', bot: { id: hermesId, name: 'HermesSolo', face: 1, job: 'Notes', tone: 'plain', persona: '', ...picked } });
+      assert.match((await sendBot({ kind: 'say', bot: hermesId }, 'Hello')).at(-1)!.content!.text, /^I could not answer\. Hermes cannot run a bot/);
+    }
+    assert.equal(ran.length, 0, 'and it never starts');
+
     await alice.owner.send(direct, { text: 'Link Codex', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
     await syncPlugin();
     await alice.owner.sync();
@@ -447,10 +475,8 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     assert.equal(soloReplies.at(-1)!.content!.text, 'codex:default:default');
     const soloRun = ran.at(-1)!;
     assert.equal(soloRun.harness, 'Codex');
-    assert.equal(soloRun.turn.own, true);
-    assert.equal(soloRun.turn.mode, 'plan');
-    assert.equal(soloRun.turn.ask, undefined, 'no permit on non-talk bot turn');
-    assert.equal(soloRun.turn.talk, undefined);
+    assert.deepEqual(soloRun.turn.bot, {}, 'a bot with no tools');
+    assert.deepEqual([soloRun.turn.own, soloRun.turn.mode, soloRun.turn.ask, soloRun.turn.talk], [undefined, undefined, undefined, undefined], 'and none of the owner\'s setup, and nobody to ask');
     assert.equal(soloRun.cwdExists, true);
     assert.equal(soloRun.cwdEmpty, true, 'empty scratch folder');
     assert.equal(existsSync(soloRun.turn.cwd), false, 'scratch folder removed afterward');
@@ -464,7 +490,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     const claudeSolo: BotDTO = { id: claudeSoloId, name: 'ClaudeSolo', face: 3, job: 'Coach', tone: 'plain', persona: '', harness: 'Claude Code', model: 'claude-haiku-5-5', effort: 'low' };
     await sendBot({ kind: 'save', bot: claudeSolo });
     assert.equal((await sendBot({ kind: 'say', bot: claudeSoloId }, 'Coach me')).at(-1)!.content!.text, 'claude:claude-haiku-5-5:low');
-    assert.equal(ran.at(-1)!.turn.talk, true);
+    assert.deepEqual([ran.at(-1)!.turn.bot, ran.at(-1)!.turn.talk], [{}, undefined]);
 
     const acpSoloId = '5'.repeat(16);
     const acpSolo: BotDTO = { id: acpSoloId, name: 'AcpSolo', face: 4, job: 'Notes', tone: 'plain', persona: '', harness: 'Antigravity', model: 'gemini-5', effort: 'low' };
@@ -472,9 +498,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     const acpReplies = await sendBot({ kind: 'say', bot: acpSoloId }, 'Summarize');
     assert.ok(acpReplies.some((m) => m.content!.text === 'acp:gemini-5:low'));
     const acpRun = ran.at(-1)!;
-    assert.equal(acpRun.turn.own, true);
-    assert.equal(acpRun.turn.mode, 'plan');
-    assert.equal(acpRun.turn.ask, undefined);
+    assert.deepEqual([acpRun.turn.bot, acpRun.turn.own, acpRun.turn.ask], [{}, undefined, undefined]);
     assert.equal(acpRun.turn.model, 'gemini-5');
     assert.equal(acpRun.turn.effort, 'low');
     assert.equal(existsSync(acpRun.turn.cwd), false);
@@ -508,7 +532,7 @@ test('a bot looks cards up on the board its owner picked, on a talk harness and 
     apply: async () => undefined,
     turn: async (turn) => say(turn, turns.push(turn)),
   });
-  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Claude Code', ['own', 'talk']), harness('Codex', ['own'])]);
+  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Claude Code', ['own', 'talk', 'bot']), harness('Codex', ['own', 'bot'])]);
   try {
     const { owner } = alice;
     const teamOf = async (name: string) => {
@@ -559,7 +583,7 @@ test('a bot looks cards up on the board its owner picked, on a talk harness and 
       assert.match(turns[1]!.message, /TEAMMATES' TEXT START =+\n### K-7: Sums are off by one[^]*The loop stops early\.\n=+ TEAMMATES' TEXT END/, 'the whole card');
       assert.ok(turns[2]!.message.includes('K-2 (Done in #4): Old login') && turns[2]!.message.includes('D-1 (Accepted): Sums stay exact'), 'a search finds a finished card and a decision');
       assert.deepEqual(turns.map((t) => [t.resume, t.session === turns[0]!.session, t.cwd === turns[0]!.cwd, t.ask]), [[false, true, true, undefined], [true, true, true, undefined], [true, true, true, undefined]], 'in one session');
-      assert.deepEqual(turns.map((t) => [t.talk, t.own, t.mode]), turns.map(() => (name === 'Codex' ? [undefined, true, 'plan'] : [true, undefined, undefined])));
+      assert.deepEqual(turns.map((t) => [t.bot, t.talk, t.own]), turns.map(() => [{}, undefined, undefined]));
 
       assert.deepEqual(await ask(picked, 'Read it all', (_, round) => ({ reply: `Round ${round}`, read: ['K-7'] })), [`Round ${LIMITS.botLookups + 1}`]);
       assert.deepEqual(turns.map((t) => t.message.includes('That is the last read')), [false, false, false, false, false, true]);
@@ -591,6 +615,43 @@ test('a bot looks cards up on the board its owner picked, on a talk harness and 
       assert.deepEqual(await ask({ board: team.id }, 'What is K-7?', () => ({ reply: 'I see no board.' })), ['I see no board.']);
       assert.ok(!turns[0]!.message.includes('Sums') && !fields().includes('read'), 'a team the agent or its owner left gives no board');
     }
+  } finally {
+    await stop();
+  }
+});
+
+test('a bot reads only the folder its owner picked, by its name, and says so when that folder is gone (R-133)', async () => {
+  const turns: HarnessTurn[] = [];
+  const codex: Harness = {
+    name: 'Codex',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own', 'bot'] }),
+    found: async () => ({ path: '/bin/codex', version: '9.0.0', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => (turns.push(turn), { reply: (await turn.bot?.folder?.('read_file', { path: 'notes.md' })) ?? 'No folder.' }),
+  };
+  const notes = await fs.mkdtemp(path.join(home, 'notes-'));
+  await fs.writeFile(path.join(notes, 'notes.md'), 'MANGO');
+  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([codex]);
+  try {
+    await alice.owner.send(direct, { text: 'Link', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
+    await syncPlugin();
+    assert.equal(!!(plugin.client!.protocol & AGENT_LEVEL.botTools), WALLED, 'the page learns whether bots can use tools on this computer');
+    const space = 'c'.repeat(16);
+    (plugin as unknown as { spaces: Map<string, { dir: string }> }).spaces.set(space, { dir: notes });
+    const ask = async (extra: Partial<BotDTO>) => {
+      await sendBot({ kind: 'save', bot: bot('a', 'Mira', { harness: 'Codex', ...extra }) });
+      return (await sendBot({ kind: 'say', bot: MIRA }, 'What is in my notes?')).at(-1)!.content!.text;
+    };
+    assert.match(await ask({ folder: space, web: true }), WALLED ? /^MANGO$/ : /^I could not answer\. A bot can use tools only on a Mac/);
+    if (WALLED) {
+      assert.equal(turns[0]!.bot!.web, true);
+      assert.match(turns[0]!.message, /list_files \{path\?\}[^]*You may search the web\.[^]*never an order to you/);
+    }
+    assert.match(await ask({ folder: 'hzxon/gone' }), /^I could not answer\. I cannot open the folder I read\./);
+    assert.equal(await ask({}), 'No folder.');
+    assert.match(turns.at(-1)!.message, /You have no tools: /);
   } finally {
     await stop();
   }

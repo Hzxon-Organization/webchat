@@ -32,7 +32,7 @@ test('with the sandbox on, turns run as before D-165: a card run restricted, a q
     assert.deepEqual(turnSetup(knobs, { own: false, mode: 'plan' }), { own: false }, `${h.name}: a question its owner did not turn on`);
     assert.deepEqual(turnSetup(knobs, { own: true }), { own: true, mode: undefined }, `${h.name}: a question with no mode keeps the harness's`);
   }
-  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'own', 'talk']);
+  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot']);
 });
 
 test('only an own-setup Claude Code turn turns on Claude in Chrome (D-174)', () => {
@@ -62,6 +62,10 @@ test("the team's context reaches an own-setup Claude Code turn: its files to rea
   assert.deepEqual(JSON.parse(own[own.indexOf('--settings') + 1]!), { permissions: { additionalDirectories: ['/c/files'] } });
   const talk = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, talk: true, context });
   assert.ok(!talk.includes('/c/team') && !talk.includes('/c/files'), "a teammate's talk-only turn loads none of it");
+});
+
+test('every harness offers bots, each behind the wall (R-133)', () => {
+  assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('bot')).map((h) => h.name), ['Claude Code', 'Codex', 'Hermes', 'Antigravity']);
 });
 
 test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {

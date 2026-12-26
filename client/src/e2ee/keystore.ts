@@ -20,6 +20,8 @@ export interface SharedRecords {
   replaced: Record<number, string[]>;
   verified: Record<number, string>;
   'group-members': Record<number, number[]>;
+  holders: Record<string, Record<number, boolean>>;
+  had: Record<string, number[]>;
   'docs-seen': Record<string, number>;
   dismissed: number[];
 }
@@ -117,7 +119,7 @@ export const keystore = {
   getShared: <K extends keyof SharedRecords>(name: K) => get<SharedRecords[K]>(name),
   changeShared: async <K extends keyof SharedRecords>(name: K, userId: number | undefined, change: (kept: SharedRecords[K]) => SharedRecords[K]) => {
     let now: SharedRecords[K] | undefined;
-    await writeAs(userId, (s) => update<SharedRecords[K]>(s, name, (kept = (name === 'dismissed' ? [] : {}) as SharedRecords[K]) => (now = change(kept))), name === 'pins' || name === 'replaced');
+    await writeAs(userId, (s) => update<SharedRecords[K]>(s, name, (kept = (name === 'dismissed' ? [] : {}) as SharedRecords[K]) => (now = change(kept))), name === 'pins' || name === 'replaced' || (name === 'had' && !!userId));
     return now;
   },
 
@@ -170,10 +172,12 @@ export const keystore = {
   getStart: () => get<StoredStart>('start'),
   setStart: (start: StoredStart) => writeAs(start.me.id, (s) => s.put(start, 'start')),
 
-  clearKeys: async () => {
+  clearKeys: async (signedOut: boolean) => {
     await run<undefined>('readwrite', (s) => {
+      if (signedOut) s.delete('had');
       s.delete(IDBKeyRange.upperBound('group-members', true));
-      s.delete(IDBKeyRange.bound('group-members', 'pins', true, true));
+      s.delete(IDBKeyRange.bound('group-members', 'had', true, true));
+      s.delete(IDBKeyRange.bound('had', 'pins', true, true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
       s.delete(IDBKeyRange.bound('replaced', 'taken:', true, true));
       return s.delete(IDBKeyRange.lowerBound('taken;'));

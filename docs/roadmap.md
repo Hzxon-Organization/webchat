@@ -8,6 +8,19 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Ready
 
+### R-134: Pick what a bot can use on its page
+
+Status: Ready.
+
+Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
+still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
+
+Scope: one short page to make a bot and to change it, with "Can use": a folder, picked from the
+connected ones, and web search. It shows them only for an agent with `AGENT_LEVEL.botTools`, since an
+older one drops the pick without a word, and says why a computer that is no Mac offers none.
+
+Done when an owner gives a bot a folder on the page, and the bot answers from a file in it.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
@@ -117,69 +130,18 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-135: Give bots tools on Linux and Windows
+
+Status: Idea.
+
+Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
+to put around the harness's program (D-290).
+
+Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out. On Windows
+Antigravity runs no bot at all until somebody checks there that its hook refuses a tool.
+
 ## Known issues
-
-### K-153: An empty `claude.json` stops the agent at every start
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
-killed left `runner/laptop/claude.json` empty. From then on the agent quit at each start with
-"Unexpected end of JSON input", and the app's second try ended the same way.
-
-Why: `writeSettings` in `agent/claude.ts` writes the plugin's settings file in place, so a kill or a
-power cut during the write leaves it empty or cut short. `sandboxProblem` takes a missing file as
-`{}`, but one that does not parse throws, and nothing catches that at start. The owner sees an agent
-that never comes online, and nothing says why.
-
-Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exists for this. Decide
-what a settings file that does not parse means for the sandbox check: write it anew, or say so.
-
-Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
-
-### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
-
-Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
-in Safari, or on Windows and Linux.
-
-Why: the page's font is `system-ui`, on a Mac the variable font San Francisco. For each size and
-weight of it that the page has drawn, Chromium holds two blocks of 448 KB and 320 KB, about 1.1 MB
-of the process. The list of chats alone draws 11 such pairs. Its process holds 46 MB, 35 MB with
-one size and weight for everything, 37 MB with four weights in one size and 42 MB with eight sizes
-in one weight. Helvetica Neue in the same sizes and weights holds 37 MB. `font-optical-sizing: none`
-changes nothing, and `-apple-system` and `SF Pro Text` only fall back to another font in Chromium.
-
-Scope: the owner's call, since it changes how the app looks. Either fewer pairs, where 10 px in 500
-and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font on a Mac. Measure in
-Chrome and Safari first: the page is the same in a browser.
-
-Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
-
-### K-161: A busy bot makes its agent's chat long, and the page loads all of it
-
-Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
-
-Why: every word of a bot, its notes and its talks are messages in the one chat of the owner and
-their agent, which the page loads whole (D-133). A bot may take 100 turns a day, so a few bots add
-thousands of messages a month, and the Coding agents pane waits for them too.
-
-Scope: measure the Bots page and the Coding agents pane with 10,000 bot messages first. Then load the
-last days, and older ones when someone scrolls, with a `saved` note per bot repeated often enough to
-find.
-
-Done when both panes open in under a second with 10,000 bot messages in the chat.
-
-### K-169: A run that paused by itself reminds its owner as if they had stopped it
-
-Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).
-
-Why: since K-166 a card run also pauses by itself, when its form is still wrong after two reminders.
-`pause` in `agent/plugin.ts` marks both kinds `stopped: true`. So after a day `pollPulls` says "I am
-still stopped on K-7" for either, and the owner may look for a Stop they never pressed. The first
-message is right: it says why the run paused.
-
-Scope: that reminder, in its report and its note.
-
-Done when a test shows that a run that paused by itself says so after a day, and that one the owner
-stopped keeps its words.
 
 ### K-170: A failed turn Claude Code starts on its own can show its last words to a group
 
@@ -196,55 +158,6 @@ Scope: the failure text of such a turn, outside the owner's direct chat.
 Done when a test shows that it tells a group no more than a failed mention does, and that the
 owner's direct chat still gets the reason.
 
-### K-171: A permission request of Hermes or Antigravity gets no reply when its turn ends
-
-Status: Idea. Found on 2026-12-25 while building R-132 (#716), and reproduced with the stand-in agent of `test/acp.test.ts`. Not seen with a real agent.
-
-Why: `permission` in `agent/acp.ts` waits only for the owner. When the turn ends first, the agent
-never hears back. An agent that called `submit_answer` with its request still open cannot end its
-turn, so WebChat waits out both limits and closes the process: the turn took 21 seconds, and an open
-question, which #716 answers with `cancel`, took under one. After Stop the process closes within
-about a second anyway, but ACP says a client must answer each pending request with `cancelled`.
-
-Scope: `permission` stops waiting on `turn.ended`, as `question` does, and answers `cancelled`.
-
-Done when tests show that an open permission request gets `cancelled` after Stop and after an answer
-that came meanwhile, and that the turn with that answer ends without waiting out a limit.
-
-### K-174: Ending a session does not reach a Codex that is still starting
-
-Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
-
-Why: `end` in `agent/codex.ts` closes only what `lives` holds, and a Codex enters `lives` once its
-start is over. `endLeft` skips it too, as the agent's own child. Measured with a session ended 1 s
-into a start, and no Stop: a Codex that never answered stayed, with its turn, until the 60 s deadline
-of D-275. One that took 3 s to start ran the whole turn in the ended session, and its process went
-on after it. A turn that already runs ends at once. Only a hand over ends a session with a turn
-open: the new harness got its summary after 60 s, and in the slow case after the old one's answer.
-The page offers a hand over only while no turn runs, so it takes a second page that is behind.
-
-Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts` does.
-
-Done when a test with a `codex` that never answers shows that ending its session during the start
-ends the turn at once and leaves no process, and that another session's start goes on.
-
-### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
-
-Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
-`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
-
-Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
-with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
-even right after the owner denied it. And a subagent's items come on the same connection under their
-own `threadId`: its message shows as the text the session is writing, and its token count as the
-session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
-
-Scope: an edit's step needs the status `completed`. The text, the last message and the context come
-only from the session's own thread.
-
-Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
-fake sends a subagent's message and token count shows neither.
-
 ### K-187: Codex's own questions and wider access are refused, once Codex turns them on
 
 Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
@@ -258,35 +171,6 @@ Scope: look at `codex features list` after a Codex update. Once one is on, show 
 the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
-
-### K-201: A leave that the server fakes still gets an added account the next key
-
-Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
-
-Why: a page makes a chat's next key by itself when someone it last saw there is gone, and only the
-server says who is gone. Someone who can write to the database adds an account to a group, or to a
-team and its channels, takes any member out and sets `needs_new_key`. The page then makes the key
-for everyone listed, with the older keys linked inside and no click, so the account reads the
-history. Known, from a test of the page's code: it works in a group and in a channel, in one update
-or in two, and the member taken out can be a second account the server added. The member list and
-the line of D-285 show it, once it is done. Only reasoned: a real leave does the same for an account
-the server added before it. Asking whenever the list holds someone new to this device would stop the
-one update, not the two, since the page takes the first for a real add.
-
-Scope: `noteMembers` in the page, and what a page can check about an add or a leave. The owner
-chooses first:
-
-- Keep D-285 as it is, and drop this entry with that reason.
-- Ask with the button of D-285 when the list holds someone this device has no proof of, such as a
-  message they signed under the chat's key. More real leaves then wait for a click.
-- Have the page of whoever adds, removes or leaves sign it, and count only signed changes. Real
-  leaves then need no click, but it is a new signed record, chats from before have none, and it must
-  cover a deleted account and the agents that leave with their owner.
-
-Done when the owner has chosen and, unless they keep D-285, a test shows that a group and a channel
-get no new key from a page by itself for an account the server added, when the server also takes out
-a member or another account it added, in one update or two, and that a real leave still ends with a
-key for exactly those who stay.
 
 ### K-265: Four agent tests can run past their time limits on a busy laptop
 
@@ -311,20 +195,50 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-307: On Windows the agent finds no harness that is an `.exe`
+### K-359: On a new device a folder project is offered only once the whole chat is there
 
-Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
+Status: Idea. Found on 2026-12-26 while measuring K-161 (#859), in Chrome with 10,000 messages.
 
-Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
-named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
-an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
-the same function.
+Why: an agent sends its list of folder projects only when the list changes, so in a long chat it
+sits far back. The form of the Coding agents pane finds it only when a new device has loaded that
+far: after 1.4 seconds against a local server, and after 14 at 100 ms and 10 Mbit/s. Until then the
+form offers no folder project.
 
-Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
-needs a shell and is a question of its own.
+Scope: repeat the list near the chat's end, as D-368 does for bots. Sessions make a chat long too,
+so count every message in it, not only the bots' notes.
 
-Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
-job's Windows test can show without its empty `codex` file.
+Done when the form offers a folder project within the first two requests, however long the chat is.
+
+### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
+
+Status: Idea. Seen on 2026-12-26 while fixing K-184 (#864), with the real Codex 0.180.0 and a
+stand-in for its model.
+
+Why: Codex writes the files of one patch in turn. When a later file cannot be written, the earlier
+ones stay changed, and the whole patch ends as one `fileChange` with the `status` `failed`. That item
+names every file of the patch and does not say which ones it wrote. A session shows only `completed`
+edits, so the owner sees none of it. With a patch of `sum.js` and a file in a read-only folder,
+`sum.js` was changed and the session showed no edit. Before #864 it showed both files as edited.
+
+Scope: what a `failed` patch of more than one file shows. A step may name only a file that changed.
+
+Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
+file and not the other.
+
+### K-381: A Codex that dies while its start reads the details leaves its turn running
+
+Status: Idea. Seen on 2026-12-26 while fixing K-174 (#868), on main at c05528ab with the stand-in
+`codex` of `test/fakes.ts`. Not seen with a real Codex.
+
+Why: `codexAbout` in `agent/codex.ts` turns a failed request into "not known", also when it failed
+because the process ended. The start then counts as good, and the turn is sent to a process that is
+gone. Its end was already told, so nothing fails the turn before the 2 hours of `IDLE_MS`, or Stop. A
+stand-in that exited at `skills/list`, with a start limit of 5 s, left the turn running after 15 s.
+One that exited at `thread/start` failed the turn within a second.
+
+Scope: a start whose process ended fails, wherever it was.
+
+Done when a test whose `codex` exits at `skills/list` shows the turn fail with the exit's reason.
 
 ## Open questions
 

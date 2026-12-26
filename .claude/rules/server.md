@@ -63,6 +63,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Work that can finish after the response, such as sending pushes, runs in the same Node process (D-005).
 - A test of what the server did after a response awaits `backgroundDone` in `server/api/helpers.ts`, never a sleep: a push that lands later passes a test that nothing was pushed (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
+- Read a chat's `key_id` and its members in one statement, as `conversations` does: devices take everyone listed with a key for someone who had it (D-369).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
 - A test gets its database from `test/database.ts` and closes it, which drops it: a laptop's tests run on its Postgres and GitHub's on PGlite, so a query can pass on one and fail on the other (D-274). A test of two transactions at once passes `freshDatabase` to `createTestApp`, since PGlite runs one at a time and would pass it without the lock (D-235).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).

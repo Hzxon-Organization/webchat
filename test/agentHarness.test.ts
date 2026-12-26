@@ -244,7 +244,7 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
   }
 });
 
-test('shows what a Codex turn runs, looks up, calls and thinks as steps, and names the command that runs until it ends (K-164)', async () => {
+test('shows what a Codex turn runs, looks up, calls and thinks as steps, and names the command that runs until it ends (K-164, K-184)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-steps-')));
   const program = path.join(dir, 'codex');
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
@@ -254,13 +254,14 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
     [started, completed].flatMap((fields, i) => (fields ? [{ method: i ? 'item/completed' : 'item/started', params: { item: { type, id, ...started, ...fields }, ...(threadId && { threadId }) } }] : []));
   const command = (id: string, line: string, completed?: object, threadId?: string) => item('commandExecution', id, { command: line, status: 'inProgress', aggregatedOutput: null, exitCode: null }, completed, threadId);
   const thought = (id: string, summary: string[], threadId?: string) => item('reasoning', id, { summary: [], content: [] }, { summary }, threadId);
+  const edit = (id: string, status: string) => item('fileChange', id, { changes: [{ path: path.join(dir, 'gone.js'), kind: { type: 'update' }, diff: '+ never' }], status: 'inProgress' }, { status });
   const heardIn = async (session: string, more: object[]) => {
-    const heard: unknown[] = [];
+    const [heard, own]: unknown[][] = [[], []];
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
-    const watch = { events: ({ kind, title, detail }: SessionEventDTO) => heard.push([kind, title, detail]), about: (a: SessionAboutDTO) => a.doing !== undefined && heard.push(a.doing) };
+    const watch = { events: ({ kind, title, detail }: SessionEventDTO) => heard!.push([kind, title, detail]), text: (t: string) => own!.push(t), about: (a: SessionAboutDTO) => (a.doing !== undefined && heard!.push(a.doing), a.context && own!.push(a.context)) };
     const answer = await withEnv({ FAKE_CODEX_MORE: JSON.stringify(more) }, () => harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, ...watch }));
     assert.deepEqual(answer, { reply: 'It adds.' });
-    return heard;
+    return { heard, own };
   };
   const always = [['plan', 'Plan', '[x] Read\n[~] Fix\n[ ] Test'], ['edit', 'sum.js', '+ fixed']];
   const turns: Record<string, [more: object[], heard: unknown[]]> = {
@@ -277,21 +278,36 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
     'a command with both quotes': [command('c1', `/bin/zsh -lc "echo \\"it's "'$HOME"'`, { status: 'completed', aggregatedOutput: "it's /me" }), ['Running echo', ['command', `echo "it's $HOME"`, "it's /me"], '']],
     'a command with no shell': [command('c1', "rg 'a b' src", { status: 'failed' }), ['Running rg', ['command', "rg 'a b' src", 'failed'], '']],
     'a command that outlives the turn': [command('c1', "/bin/zsh -lc 'npm run dev'"), ['Running npm run dev', ['command', 'npm run dev', undefined], '']],
-    'a subagent, which thinks and runs a command': [
-      [...thought('r2', ['The subagent thinks.'], 'child'), ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }, 'child')],
+    'an edit the owner denied, and one that failed': [[...edit('f2', 'declined'), ...edit('f3', 'failed')], []],
+    'a subagent, which thinks, runs a command and answers': [
+      [
+        ...thought('r2', ['The subagent thinks.'], 'child'),
+        ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }, 'child'),
+        { method: 'item/agentMessage/delta', params: { threadId: 'child', itemId: 'm2', delta: 'The subagent speaks.' } },
+        ...item('agentMessage', 'm2', { text: '' }, { text: 'The subagent speaks.', phase: 'final_answer' }, 'child'),
+        { method: 'thread/tokenUsage/updated', params: { threadId: 'child', tokenUsage: { last: { inputTokens: 300 } } } },
+      ],
       ['Running ls', ['command', 'ls', 'sum.js'], ''],
     ],
   };
   try {
-    const heard: Record<string, unknown[]> = {};
+    const heard: Record<string, unknown> = {};
     for (const [name, [more]] of Object.entries(turns)) heard[name] = await heardIn(`s-${name}`, more);
-    assert.deepEqual(heard, Object.fromEntries(Object.entries(turns).map(([name, [, more]]) => [name, ['', ...always, ...more]])));
+    assert.deepEqual(heard, Object.fromEntries(Object.entries(turns).map(([name, [, more]]) => [name, { heard: ['', ...always, ...more], own: [12000, 'It a', 'It adds.'] }])));
   } finally {
     restore();
     await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
 
 test('a Codex that never answers while it starts ends at once on Stop, and at its deadline with a reason, and leaves no process (K-163)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-start-')));
@@ -301,13 +317,6 @@ test('a Codex that never answers while it starts ends at once on Stop, and at it
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_HANG: '' });
   const [patient, hasty] = [codexHarness(program, dir), codexHarness(program, dir, 300)];
   const hung = async () => (await logLines<{ hung?: string; pid: number }>(log)).filter((e) => e.hung);
-  const alive = (pid: number) => {
-    try {
-      return process.kill(pid, 0);
-    } catch {
-      return false;
-    }
-  };
   try {
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
     const told: SessionAboutDTO[] = [];
@@ -338,6 +347,47 @@ test('a Codex that never answers while it starts ends at once on Stop, and at it
   } finally {
     restore();
     await Promise.all([patient.end?.(), hasty.end?.()]);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ending a session ends its Codex that is still starting, and no other session (K-174)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-end-')));
+  const [program, real, otherMayStart, starts] = [path.join(dir, 'codex'), path.join(dir, 'real'), path.join(dir, 'other-may-start'), path.join(dir, 'starts.log')];
+  await fs.writeFile(real, FAKE_CODEX, { mode: 0o755 });
+  const neverAnswersEnded = [
+    '#!/bin/sh',
+    `echo "{\\"session\\":\\"$WEBCHAT_SESSION\\",\\"pid\\":$$}" >> '${starts}'`,
+    `until [ "$WEBCHAT_SESSION" = other ] && [ -e '${otherMayStart}' ]; do sleep 0.1; done`,
+    `exec '${real}' "$@"`,
+  ];
+  await fs.writeFile(program, neverAnswersEnded.join('\n'), { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: path.join(dir, 'codex.log'), CODEX_HOME: path.join(dir, 'home') });
+  const harness = codexHarness(program, dir);
+  const started = () => logLines<{ session: string; pid: number }>(starts);
+  try {
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const outcomes: Record<string, unknown> = {};
+    const turn = (session: string) =>
+      void harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal }).then((answer) => (outcomes[session] = answer), (error: Error) => (outcomes[session] = error.message));
+    turn('ended');
+    turn('other');
+    await waitFor('both sessions wait for their Codex', async () => (await started()).length === 2);
+    await harness.end!('ended');
+    await waitFor("the ended session's turn is over", () => 'ended' in outcomes);
+    const { pid } = (await started()).find((e) => e.session === 'ended')!;
+    await waitFor("the ended session's Codex is gone", () => !alive(pid));
+    await fs.writeFile(otherMayStart, '');
+    await waitFor("the other session's turn is over", () => 'other' in outcomes);
+    turn('early');
+    await harness.end!();
+    await waitFor('a turn that has no Codex yet is over', () => 'early' in outcomes);
+    const stopped = 'the owner cancelled the run.';
+    assert.deepEqual(outcomes, { ended: stopped, other: { reply: 'It adds.' }, early: stopped });
+    await waitFor('no Codex is left', async () => !(await started()).some((e) => alive(e.pid)));
+  } finally {
+    restore();
+    await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

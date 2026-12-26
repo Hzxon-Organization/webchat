@@ -8,11 +8,13 @@ import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
 import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
-import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { publishFolder } from './approve.ts';
+import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
+import { named, walled } from './wall.ts';
 
 const exec = promisify(execFile);
 
@@ -80,6 +82,35 @@ export const codexArgs = (servers: string[]) => [
   ...servers.flatMap((name) => ['-c', `mcp_servers.${/^[\w-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`]),
 ];
 
+const BOT_SERVER = 'webchat_bot';
+const BOT_TOKEN = 'WEBCHAT_BOT_TOKEN';
+// Codex 0.180.0 calls no MCP server's tool without it.
+const KEPT_FEATURE = 'code_mode_host';
+
+/** A bot's Codex: its own tools are features, so all that are on go off, but for the patch tool, whose writes the read-only sandbox refuses. */
+async function botArgs(program: string, servers: string[], cwd: string, { web }: NonNullable<Turn['bot']>, folder?: { url: string }) {
+  const { stdout } = await exec(program, ['features', 'list'], { timeout: 10_000 });
+  const on = [...stdout.matchAll(/^(\S+) +(.*?) +true *$/gm)].filter(([, name, stage]) => name !== KEPT_FEATURE && stage !== 'removed');
+  const settings = {
+    web_search: web ? '"cached"' : '"disabled"',
+    // A model can bring subagents of its own, which no feature turns off.
+    'agents.enabled': 'false',
+    project_doc_max_bytes: '0',
+    notify: '[]',
+    'history.persistence': '"none"',
+    sqlite_home: JSON.stringify(path.join(cwd, 'state')),
+    ...(folder && { [`mcp_servers.${BOT_SERVER}`]: `{url="${folder.url}",bearer_token_env_var="${BOT_TOKEN}"}` }),
+  };
+  return [...codexArgs(servers), ...on.flatMap(([, name]) => ['--disable', name!]), ...Object.entries(settings).flatMap(([key, value]) => ['-c', `${key}=${value}`]), '--log-dir', path.join(cwd, 'log')];
+}
+
+const botWall = (home: string, cwd: string) => ({
+  reads: ['config.toml', 'models_cache.json'].map((name) => path.join(home, name)),
+  writes: [cwd],
+  // Where Codex 0.180.0 locks and replaces its sign-in, and what it writes at each start.
+  keeps: [named(home, '(auth\\.json|\\.auth-[^/]+|auth\\.json\\.lock|auth\\.lock|installation_id|tmp)')],
+});
+
 async function listModels(program: string, servers: string[]) {
   const child = spawn(program, codexArgs(servers), { stdio: ['pipe', 'pipe', 'ignore'] });
   const peer = new Peer({ input: child.stdout, output: child.stdin });
@@ -134,6 +165,17 @@ interface Item {
   content?: string[];
 }
 
+const OTHER_TOOLS = ['collabAgentToolCall', 'dynamicToolCall', 'imageGeneration', 'imageView'];
+
+/** The tool an ended item used that its bot was not given. */
+const strayTool = ({ type, status, server, command, tool }: Item, web?: boolean) => {
+  if (type === 'commandExecution') return status !== 'declined' && scriptOf(command ?? '');
+  if (type === 'fileChange') return status === 'completed' && 'apply_patch';
+  if (type === 'mcpToolCall') return server !== BOT_SERVER && `${tool} (${server})`;
+  if (type === 'webSearch') return !web && 'web search';
+  return OTHER_TOOLS.includes(type ?? '') && type;
+};
+
 const SHELL = /^\S*\b(?:ba|z)?sh -l?c /;
 const QUOTED = /'([^']*)'?|"((?:\\[^]|[^"\\])*)"?/g;
 
@@ -168,6 +210,7 @@ type Completed = { turn?: { id?: string; status?: string; error?: { message?: st
 interface Live {
   child: ChildProcess;
   peer: Peer;
+  folder?: { close(): Promise<void> };
   session: string;
   key: string;
   thread: string;
@@ -182,6 +225,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
   const file = path.join(dataDir, 'codex-threads.json');
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
+  const opening = new Map<AbortController, string>();
   let models: string[] | undefined;
   let efforts: Record<string, string[]> | undefined;
 
@@ -189,13 +233,22 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     clearTimeout(live.timer);
     if (lives.get(live.session) === live) lives.delete(live.session);
     live.child.kill();
+    await live.folder?.close();
   }
 
   async function open(t: Turn, key: string): Promise<Live> {
     const servers = mcpServerNames(await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''));
-    const child = spawn(program, t.own ? ['app-server'] : codexArgs(servers), { cwd: t.cwd, env: { ...process.env, WEBCHAT_SESSION: t.session }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const folder = t.bot?.folder && (await publishFolder(path.join(dataDir, 'laptop', 'approve'), t.bot.folder));
+    const botCommand = async (bot: NonNullable<Turn['bot']>) => walled(program, await botArgs(program, servers, t.cwd, bot, folder), botWall(home, t.cwd));
+    const [command, args] = t.bot
+      ? await botCommand(t.bot).catch(async (error: unknown) => {
+          await folder?.close();
+          throw error;
+        })
+      : [program, t.own ? ['app-server'] : codexArgs(servers)];
+    const child = spawn(command, args, { cwd: t.cwd, env: { ...process.env, WEBCHAT_SESSION: t.session, ...(t.bot && { TMPDIR: t.cwd }), ...(folder && { [BOT_TOKEN]: folder.token }) }, stdio: ['pipe', 'pipe', 'inherit'] });
     keep(child);
-    const live = { child, session: t.session, key, changes: new Map() } as Live;
+    const live = { child, folder, session: t.session, key, changes: new Map() } as Live;
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
@@ -220,7 +273,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       const settings = {
         cwd: t.cwd,
         ...(t.model && { model: t.model }),
-        ...(t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
+        ...(t.bot ? { approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true } : t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
         ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
@@ -238,7 +291,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       const lists = t.about && (await codexAbout(live.peer, live.thread, t.cwd, !!t.own));
       if (stop.aborted) return;
       t.about?.({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...lists });
-      if (threads[t.session] !== live.thread) {
+      if (!t.bot && threads[t.session] !== live.thread) {
         threads[t.session] = live.thread;
         writeFileSync(file, JSON.stringify(threads));
       }
@@ -327,17 +380,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
           const at = Date.now();
+          const own = params.threadId === live.thread;
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
-          if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          if (method === 'item/completed' && params.item?.type === 'fileChange' && params.item.status === 'completed') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          const stray = t.bot && method === 'item/completed' && params.item && strayTool(params.item, t.bot.web);
+          if (stray) return finish(strayed('Codex', stray));
           if (method === 'item/started' && params.item) begun(params.item, at);
-          if (method === 'item/completed' && params.item) ended(params.item, at, params.threadId === live.thread);
-          if (method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
+          if (method === 'item/completed' && params.item) ended(params.item, at, own);
+          if (own && method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
             if (params.itemId !== writing.item) writing = { item: String(params.itemId), text: '' };
             writing.text += params.delta;
             t.text(writing.text.trimStart().startsWith('{') ? partialReply(writing.text) : writing.text);
           }
-          if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
-          if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
+          if (own && method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
+          if (own && method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
             text = params.item.text ?? '';
             final = params.item.phase === 'final_answer';
           }
@@ -396,7 +452,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
-    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
+    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
     async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
@@ -414,7 +470,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     async apply() {},
     async turn(t) {
       if (t.signal.aborted) throw new Error(CANCELLED);
-      const key = JSON.stringify([t.cwd, t.also, !!t.ask, !!t.own, t.model, t.mode]);
+      const key = JSON.stringify([t.cwd, t.also, !!t.ask, !!t.own, t.bot && [!!t.bot.folder, !!t.bot.web], t.model, t.mode]);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       if (live && (!t.resume || live.key !== key)) {
@@ -422,10 +478,20 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         live = undefined;
       }
       if (live) clearTimeout(live.timer);
-      else lives.set(t.session, (live = await open(t, key)));
+      else {
+        const ended = new AbortController();
+        t = { ...t, signal: AbortSignal.any([t.signal, ended.signal]) };
+        opening.set(ended, t.session);
+        try {
+          lives.set(t.session, (live = await open(t, key)));
+        } finally {
+          opening.delete(ended);
+        }
+      }
       return converse(live, t);
     },
     async end(session) {
+      for (const [ended, id] of opening) if (!session || id === session) ended.abort();
       await Promise.all([...lives].filter(([id]) => !session || id === session).map(([, live]) => close(live)));
     },
   };

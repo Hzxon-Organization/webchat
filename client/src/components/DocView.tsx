@@ -431,14 +431,7 @@ export function SectionHistory(props: HistoryProps) {
         </List>
       )}
       {entry && !entry.content && <p className={styles.note}>This version could not be decrypted.</p>}
-      {diff && (
-        <CodeBlock
-          title="What this version changed"
-          isDiff
-          hasCopyButton={false}
-          code={diff.map((line) => (line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' ') + line.text).join('\n')}
-        />
-      )}
+      {diff != null && <CodeBlock title="What this version changed" isDiff hasCopyButton={false} code={diff} />}
       {error && <Banner status="error" title={error} />}
       {picked > 0 && entry?.content && (
         <button type="button" className="btn btn-secondary" onClick={() => void restore()} disabled={busy}>

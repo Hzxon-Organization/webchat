@@ -1,26 +1,19 @@
-import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkDTO, type MemberState, type ProjectDTO, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
+import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkDTO, type ProjectDTO, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
 import type { Querier, Sql } from '../sql.js';
 import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type DroppedGithub, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
 
 export function createHelpers(sql: Sql) {
   async function conversations(userId: number, onlyId: number | null): Promise<ConversationDTO[]> {
-    const [rows, members, lastMessages, links] = await Promise.all([
+    const [rows, lastMessages, links] = await Promise.all([
       sql.query<ConversationRow>(
         `SELECT c.id, c.type, c.title, c.project_id, c.created_by, c.updated_at, c.key_id, c.needs_new_key, m.muted,
            k.wrapped_by AS my_wrapped_by, k.iv AS my_iv, k.wrapped AS my_wrapped,
+           (SELECT json_agg(mm ORDER BY mm.joined_at, mm.user_id) FROM webchat.members mm WHERE mm.conversation_id = c.id) AS members,
            ${UNREAD_COUNT} AS unread
          FROM webchat.conversations c JOIN webchat.members m ON m.conversation_id = c.id
          LEFT JOIN webchat.conversation_keys k ON k.conversation_id = c.id AND k.user_id = m.user_id
          WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2)
          ORDER BY c.updated_at DESC, c.id DESC`,
-        [userId, onlyId],
-      ),
-      sql.query<MemberRow>(
-        `SELECT mm.conversation_id, mm.user_id, mm.last_delivered_id, mm.last_read_id
-         FROM webchat.members mm
-         WHERE mm.conversation_id IN (
-           SELECT conversation_id FROM webchat.members WHERE user_id = $1 AND ($2::int IS NULL OR conversation_id = $2))
-         ORDER BY mm.joined_at, mm.user_id`,
         [userId, onlyId],
       ),
       sql.query<MessageRow>(
@@ -38,12 +31,6 @@ export function createHelpers(sql: Sql) {
         [userId, onlyId],
       ),
     ]);
-    const membersByChat = new Map<number, MemberState[]>();
-    for (const row of members) {
-      const list = membersByChat.get(row.conversation_id) ?? [];
-      list.push(toMemberState(row));
-      membersByChat.set(row.conversation_id, list);
-    }
     const linksByChat = new Map<number, KeyLinkDTO[]>();
     for (const row of links) {
       const list = linksByChat.get(row.conversation_id) ?? [];
@@ -57,7 +44,7 @@ export function createHelpers(sql: Sql) {
       title: row.title,
       projectId: row.project_id,
       ownerId: row.created_by,
-      members: membersByChat.get(row.id) ?? [],
+      members: row.members.map(toMemberState),
       lastMessage: lastByChat.get(row.id) ?? null,
       unread: row.unread,
       updatedAt: row.updated_at,
