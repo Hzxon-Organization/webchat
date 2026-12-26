@@ -128,18 +128,21 @@ export const keystore = {
   getDocChat: (userId: number, docId: string) => get<number>(`taken:${userId}:${docId}:doc`),
   setDocChat: (userId: number, docId: string, conversationId: number) => setUnlessChanged(`taken:${userId}:${docId}:doc`, conversationId, undefined),
 
+  getGeneral: (userId: number, projectId: number) => get<number>(`taken:${userId}:${projectId}:general`),
+  setGeneral: (userId: number, projectId: number, conversationId: number) => setUnlessChanged(`taken:${userId}:${projectId}:general`, conversationId, undefined),
+
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (userId: number, directory: Record<number, PublicKeysDTO>) => writeAs(userId, (s) => s.put(directory, 'directory')),
 
   getDraft: (name: number | string) => get<StoredDraft>(`draft:${name}`),
-  setDraft: (name: number | string, draft: StoredDraft) => set(`draft:${name}`, draft),
+  setDraft: (name: number | string, draft: StoredDraft) => writeAs(draft.userId, (s) => s.put(draft, `draft:${name}`)),
   deleteDraft: (name: number | string) => remove(`draft:${name}`),
 
   getDocsSeen: () => get<Record<string, number>>('docs-seen'),
   setDocsSeen: (seen: Record<string, number>) => set('docs-seen', seen),
 
   getUnsent: () => run<StoredUnsent[]>('readonly', (s) => s.getAll(IDBKeyRange.bound('unsent:', 'unsent;', false, true))),
-  setUnsent: (message: StoredUnsent) => set(`unsent:${message.clientId}`, message),
+  setUnsent: (message: StoredUnsent) => writeAs(message.userId, (s) => s.put(message, `unsent:${message.clientId}`)),
   deleteUnsent: (clientId: string) => remove(`unsent:${clientId}`),
 
   getHistory: async (userId: number, conversationId: number) =>

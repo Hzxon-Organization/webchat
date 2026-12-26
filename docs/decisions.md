@@ -92,7 +92,7 @@ beacon can keep pushes away from the phone for up to that long.
 
 ### D-008: Each tab acts only as the account it shows
 
-Status: Accepted 2026-11-01 in b75d690.
+Status: Accepted 2026-11-01 in b75d690. D-350 adds to it.
 
 All tabs of a browser share one session cookie. Every API request names the account its tab shows,
 in the `x-webchat-user` header. The server refuses a mismatch with `409 account_changed`, and the
@@ -682,15 +682,16 @@ maker's access, since no token is left to check it with. The pane names no reque
 
 ### D-051: Drafts and unsent messages stay on the device
 
-Status: Accepted 2026-11-02 in #19.
+Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842).
 
 What someone types in a chat's message box, and every message the server has not confirmed, stay in
 the device's IndexedDB next to the account's keys. A draft comes back when its chat opens again. A
 message that was sending or failed comes back as "Not sent", with a toast that names the chat,
 unless the chat's history shows the server has it. The page never sends it again by itself. "Tap to
 retry" keeps the client id (D-061), and Remove drops the message. A tab with a message still
-sending asks before it closes. Signing out removes them with the keys. A tab holds a Web Lock while
-it keeps unsent messages, and a tab that opens takes over only those of tabs that hold no lock.
+sending asks before it closes, unless its account signed out (D-350). Signing out removes them with
+the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that opens takes over
+only those of tabs that hold no lock.
 
 Cost: drafts and unsent messages sit on the device unencrypted until sent or signed out. A browser
 without Web Locks, such as Safari before 15.4, can show one unsent message in two tabs. A message
@@ -1553,7 +1554,7 @@ The pair key that wraps each copy of a chat key names the chat id in its HKDF in
 key. A new chat's first key needs the id before the chat exists. The page reserves one with
 `POST /conversations/ids`, and the chat is created with that id. Only the person an id was
 reserved for can use it, and only once. A channel's id must be above #general's, which pages tell
-by the lowest id (D-081). A copy that fails as v2 is tried as v1, so copies made before still open.
+by the lowest id (D-353). A copy that fails as v2 is tried as v1, so copies made before still open.
 
 Cost: making a chat takes one more request. A copy made before this change names no chat, so the
 server can still move it to another chat between the same two people, where it opens messages but
@@ -2923,20 +2924,22 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
 `keep` upload, which never expires, outlives its uploader and goes only when a member deletes it, at
 most 15 MB a team. Any member adds, replaces or removes. A skill counts only in the owner's own
 newest revision of its section that says `approved`, so a teammate's change waits while agents keep
-the old version. Each member ticks skills by sealed `use` notes, and the page signs the ticked ids
-into the prompt. An own-setup question in the team gets the files to read and the ticked approved
-skills as the plugin `team`, on a harness that declares it; others get only the files' path. The
-files' folder is a permission setting, as `--add-dir` loads a `.claude` in it unapproved. Why: one
-upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no new
-table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its first
-prompt, and a library two pages make at once hides the newer.
+the old version. Each member ticks skills by sealed `use` notes that name the owner, and the page
+signs the ticked ids and that person into the prompt. Both count only while that person owns the
+team, since only the server says who does. An own-setup question in the team gets the files to read
+and the ticked approved skills as the plugin `team`, on a harness that declares it; others get only
+the files' path. The files' folder is a permission setting, as `--add-dir` loads a `.claude` in it
+unapproved. Why: one upload per entry stays under the rate limit, and a doc brings revisions, locks
+and sync with no new table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the
+ticks of its first prompt, and a library two pages make at once hides the newer. After a handover
+each member ticks again, as for a tick from before #843, which names nobody.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
@@ -4565,6 +4568,20 @@ only the server's answer removes it. Cost: nobody signs in in that browser befor
 until then the session stays open there, and a locked browser gets no pushes until it is unlocked.
 Instead of: a cookie that the page can remove, which any script in the page could read.
 
+### D-350: A page serves one account
+
+Status: Accepted 2026-12-26 in #842, for K-323. It adds to D-008 and D-347, and changes D-051.
+
+A page whose session ended serves no account again. Its requests name nobody, so the server refuses
+them, `request` drops the answers that still come, and the next sign-in reloads the page before the
+account starts. A message that waited is not sent, also when the same account comes back. A tab whose
+account signed out in another tab reloads without the question about a message that is still sending.
+Drafts and unsent messages are saved only while the device holds the keys of their account. Why:
+what a page began belongs to the account that began it, and a reload ends all of it at once. Cost: a
+sign-in after a sign-out in the same tab loads the page once more, 10 ms on a laptop in Chrome 159.
+Instead of: a check wherever work waits, which new code would have to repeat; or a reload at the
+sign-out, which needs the network where no service worker keeps the page.
+
 ### D-351: A device opens and saves a doc only for the chat it belongs to
 
 Status: Accepted 2026-12-26 in #840. Fixes K-325. It adds to D-081, D-303 and D-312.
@@ -4578,6 +4595,22 @@ the list is right. A doc of which nothing has opened on the device takes no text
 outlasts a sign-out. Why: the chat decides who reads a doc, and the server never moves one. Cost: a
 device trusts the first chat it sees, and a doc of which nothing opens can only be deleted.
 Instead of: the signed sections alone, with no record, since any member of a chat can sign one.
+
+### D-353: A device keeps which channel a team began with
+
+Status: Accepted 2026-12-26 in #846. Fixes K-329. It adds to D-081, D-198, D-303 and D-312.
+
+For each team, an account on a device keeps the id of its #general: the lowest channel id in the
+first list that shows the team. `Keyring.admit` writes it once, for the page and the agent, and no
+later list changes it. The page makes docs only there, and only a doc there counts as the team's
+board or context. Elsewhere it is an ordinary doc on the page, and the agent leaves it out. While a
+list lacks that channel, no new doc is made. The record outlasts a sign-out. Why: #general's key
+opens the docs (D-081), and a team never gets another one (D-096). Cost: a device trusts the first
+list it sees of a team, and one that updates takes the list it has then. In a database restored from
+before a team was made, a new team can get its id. A device that knew the first one then makes no
+docs there, finds no board and opens no chat when the team is picked, until the site's data is
+cleared or the agent is paired again. Instead of: refusing a team's channels as in D-312, which
+would stop adding and removing people.
 
 ### D-354: A file opens only as its author signed it
 

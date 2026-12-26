@@ -16,6 +16,7 @@ export interface TakenStore {
   set(conversationId: number, taken: Taken, judged?: Taken): Promise<Taken | void>;
   getChat(conversationId: number): Promise<string | undefined>;
   setChat(conversationId: number, chat: string, judged?: string): Promise<string | void>;
+  general(projectId: number, first: number): Promise<number>;
 }
 
 export type ChatIdentity = Pick<ConversationDTO, 'id' | 'type' | 'projectId'> & { members: Array<{ userId: number }> };
@@ -95,6 +96,7 @@ export class Keyring {
   private readonly made = new Map<number, LastKey & { after?: string }>();
   private readonly chats = new Map<number, Promise<string>>();
   private readonly teams = new Set<number>();
+  private readonly generals = new Map<number | null, number>();
   private readonly oldDirect = new Set<string>();
   takesOldDirect = false;
 
@@ -106,8 +108,12 @@ export class Keyring {
     private readonly store?: ChatKeyStore,
   ) {}
 
-  admit(conversations: Array<ConversationDTO & { refused?: boolean }>, projects: ProjectDTO[]) {
+  async admit(conversations: Array<ConversationDTO & { refused?: boolean }>, projects: ProjectDTO[]) {
     for (const p of projects) this.teams.add(Number(p.id));
+    for (const { id } of projects) {
+      const channels = conversations.filter((c) => c.type === 'channel' && c.projectId === id && Number.isInteger(c.id)).map((c) => c.id);
+      if (channels.length && !this.generals.has(id)) this.generals.set(id, await this.taken.general(id, Math.min(...channels)));
+    }
     return Promise.all(
       conversations.map(async (c) => {
         const ids = c.members.map((m) => m.userId);
@@ -118,7 +124,7 @@ export class Keyring {
           (c.type === 'channel'
             ? Number.isInteger(c.projectId) && ids.every((id) => team?.includes(id))
             : !c.projectId && (c.type !== 'direct' || (ids.length === 2 && ids.includes(this.self.id) && !c.needsNewKey)));
-        return { ...c, refused: c.refused || !fits || !(await this.isAsFirstSeen(c)) };
+        return { ...c, general: this.generals.get(c.projectId) === c.id, refused: c.refused || !fits || !(await this.isAsFirstSeen(c)) };
       }),
     );
   }

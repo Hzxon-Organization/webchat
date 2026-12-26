@@ -121,6 +121,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and the board have their own files; a file that holds the code of several areas is named in each of their files.
 
 - Every API request names the account its tab shows in `x-webchat-user`; on `409 account_changed` the tab reloads (D-008).
+- A page serves one account. `endSession` calls `dropTabUser`, and from then on `request` names nobody and drops late answers. `begin` in `App.tsx` reloads the page before the next account starts: never start one in a page that held another (D-350).
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
 - A click on a notification opens only an address in `OPENABLE` of `client/src/sw.ts`, since whoever can push chooses the address (D-284).
@@ -140,7 +141,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature, so `keyring.open` clears the mark on every message it did not check (D-049, D-023, D-078).
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
-- Drafts and unsent messages live in IndexedDB, are removed at sign-out, and a retry keeps the client id (D-051).
+- Drafts and unsent messages live in IndexedDB, are saved only through `writeAs` in `keystore`, are removed at sign-out, and a retry keeps the client id (D-051, D-350).
 - The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267). A chat with people keeps only its newest page there, and the server's page replaces it (D-273).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).
 - A 2xx with an unparseable body is a failed request in `request` (D-056).
@@ -187,7 +188,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).
-- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes (D-198).
+- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes. A note counts only while its `approver` owns the team, and the prompt signs that person as its `approver` too: never fill in one that is missing (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).

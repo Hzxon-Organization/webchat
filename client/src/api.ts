@@ -53,10 +53,15 @@ export class ApiError extends Error {
   }
 }
 
+const NOBODY = 0;
 let tabUserId: number | null = null;
-export const setTabUser = (userId: number | null) => {
+export const setTabUser = (userId: number) => {
   tabUserId = userId;
 };
+export const dropTabUser = () => {
+  if (tabUserId !== null) tabUserId = NOBODY;
+};
+export const tabUserGone = () => tabUserId === NOBODY;
 
 const SIGN_OUT_KEY = 'webchat.sign-out';
 export function signOutOwed(): number {
@@ -67,17 +72,22 @@ export function signOutOwed(): number {
   }
 }
 export function oweSignOut() {
-  if (tabUserId !== null) localStorage.setItem(SIGN_OUT_KEY, String(tabUserId));
+  if (tabUserId) localStorage.setItem(SIGN_OUT_KEY, String(tabUserId));
 }
 export const signOutDone = () => localStorage.removeItem(SIGN_OUT_KEY);
 
 const accountChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('webchat-account');
 export const announceAccountChange = () => accountChannel?.postMessage('changed');
-accountChannel?.addEventListener('message', () => location.reload());
+function reloadForAccount() {
+  dropTabUser();
+  location.reload();
+}
+accountChannel?.addEventListener('message', reloadForAccount);
 
 const ANSWER_TIMEOUT_MS = 60_000;
 
 async function request<T>(method: string, path: string, body?: unknown, userId = tabUserId): Promise<T> {
+  const asker = tabUserId;
   let res: Response;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -103,18 +113,16 @@ async function request<T>(method: string, path: string, body?: unknown, userId =
     clearTimeout(timer);
   }
   noteBuild(res);
-  if (res.status === 204) return undefined as T;
-  let data: { error?: string; code?: string };
+  let data: { error?: string; code?: string } | undefined;
   try {
-    data = await res.json();
+    if (res.status !== 204) data = await res.json();
   } catch {
     if (res.ok) throw new ApiError(res.status, 'The server answer broke off. Try again.');
     data = {};
   }
-  if (data.code === 'account_changed' && userId === tabUserId) {
-    location.reload();
-  }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.code);
+  if (asker !== NOBODY && tabUserGone()) throw new ApiError(0, 'You signed out.');
+  if (data?.code === 'account_changed' && userId === tabUserId && !tabUserGone()) reloadForAccount();
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status}).`, data?.code);
   return data as T;
 }
 

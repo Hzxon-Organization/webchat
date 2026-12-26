@@ -66,6 +66,7 @@ export interface AccountFile {
   replaced?: Record<number, string[]>;
   taken?: Record<number, Taken>;
   chats?: Record<number, string>;
+  generals?: Record<number, number>;
   trusted?: Record<number, number>;
   cursor: number;
   owner: number | null;
@@ -156,6 +157,14 @@ export class AgentClient {
       setChat: async (conversationId, chat) => {
         (this.file.chats ??= {})[conversationId] = chat;
         this.save().catch(() => undefined);
+      },
+      general: async (projectId, first) => {
+        const generals = (this.file.generals ??= {});
+        if (!(projectId in generals)) {
+          generals[projectId] = first;
+          this.save().catch(() => undefined);
+        }
+        return generals[projectId]!;
       },
     });
     this.keys.takesOldDirect = !file.chats;
@@ -496,9 +505,13 @@ export class AgentClient {
     }
   }
 
+  private docsOf(projectId: number) {
+    return this.docs.filter((d) => d.title && d.conversationId === this.file.generals?.[projectId] && this.conversations.get(d.conversationId)?.projectId === projectId);
+  }
+
   async boardDocs(projectId: number): Promise<Partial<Record<NonNullable<DocContent['board']>, DocDTO>>> {
     const found: Partial<Record<NonNullable<DocContent['board']>, DocDTO>> = {};
-    const docs = this.docs.filter((d) => d.title && this.conversations.get(d.conversationId)?.projectId === projectId);
+    const docs = this.docsOf(projectId);
     const titles = await Promise.all(docs.map((d) => this.openDoc(d, d.title!)));
     docs.forEach((doc, i) => {
       const board = titles[i]?.board;
@@ -510,7 +523,7 @@ export class AgentClient {
   }
 
   async library(projectId: number, ownerId: number) {
-    const docs = this.docs.filter((d) => d.title && this.conversations.get(d.conversationId)?.projectId === projectId);
+    const docs = this.docsOf(projectId);
     const titles = await Promise.all(docs.map((d) => this.openDoc(d, d.title!)));
     const doc = oldestDoc(docs.filter((_, i) => titles[i]?.context));
     if (!doc) return [];

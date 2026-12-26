@@ -432,19 +432,38 @@ needs a shell and is a question of its own.
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
 
-### K-318: A message that fails to send while the page starts is gone after a reload
+### K-328: "Add a folder or skill" picks one file, so no skill can be added
 
-Status: Idea. Found on 2026-12-26 while fixing K-317, with the page's code against a local server.
+Status: Idea. Found on 2026-12-26 in headless Chrome on the built page. The button in a team's
+Context opens a file picker that takes a single file and no folder. The hidden input has no
+`webkitdirectory` attribute in the page, and its property is false.
 
-Why: a message sent in the first moments of a page, which then failed, showed "Not sent" but was no
-longer on the device, so a reload lost it, against D-051. The same message sent once the page had
-started stayed. `restoreUnsent` in `client/src/chat/core.ts` drops an unsent message when the chat
-already shows its client id, and there it was the page's own "Not sent" message that showed it.
+Why: `ContextDialog` sets `webkitdirectory: ''`. Preact sets a prop that the element has as a
+property, and the empty text makes this one false. #446 tested the button under React, which #661
+replaced. A file picked there goes in as a plain file, so nobody can add a folder or a skill, or a
+newer version of one.
 
-Scope: count in `restoreUnsent` only messages that the server stored.
+Scope: set it to `true`, and look for other attributes that are set to empty text.
 
-Done when a test sends while the page starts, lets the send fail, and finds the message after a
-reload.
+Done when the button picks a folder in Chrome, Safari and Firefox, and a test checks the input that
+the page draws.
+
+### K-335: A message the server stored can show "Not sent" until the page reloads
+
+Status: Idea. Found on 2026-12-26 while fixing K-318, with the page's code against a local server.
+
+Why: a message was sent while the page started. The server stored it, but the page got an error
+instead of the answer, and only then did the server answer the page's first load. The message then
+stood in the chat under the id the server gave it, still marked "Not sent". The first load's cursor
+was already past it, so no check-in brought it, and only a check-in (`applySync` in
+`client/src/store.ts`) clears that mark. The chat's history, which did bring it, does not. A reload
+shows it as sent, and "Try again" stores no second copy (D-061).
+
+Scope: clear the mark also when the chat's history brings the message, and when the error comes after
+that.
+
+Done when a test stores a message before the first load's answer, fails its send, and finds it
+without "Not sent" once the page has started.
 
 ## Open questions
 
