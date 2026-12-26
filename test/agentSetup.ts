@@ -14,7 +14,7 @@ import { Quiet } from '../agent/runner.ts';
 import { callRoom, Room, type Handlers, type RoomStatus } from '../agent/room.ts';
 import { agentSocket, disabledInLoginItems, doctor, linksFrom, ROOM_GONE, setup, status, uninstall } from '../agent/setup.ts';
 import { harnessFinder, supported, supportedList } from '../agent/harnesses.ts';
-import { versionAtLeast } from '../agent/harness.ts';
+import { versionAtLeast, type Ask, type Reply } from '../agent/harness.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, FAKE_GH, withEnv, setEnv, approve, fakeLaptop, waitFor } from './agentHelpers.ts';
@@ -308,7 +308,7 @@ read -r _
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
     const askedIn = async (session: string) => {
       const asked: Array<[command: string, settings: string]> = [];
-      const ask = async ({ detail }: { detail: string }) => (asked.push([detail, await fs.readFile(file, 'utf8')]), { allow: true });
+      const ask = async ({ detail }: Ask): Promise<Reply> => (asked.push([detail, await fs.readFile(file, 'utf8')]), { allow: true });
       const { answer } = await bench.turn({ harness: harness.name, cwd: dir, session, resume: false, message: 'Go', schema, schemas: [schema], setup }, { signal: new AbortController().signal, permit: () => ({ ask, quiet: new Quiet(), done: () => undefined }) });
       assert.deepEqual(answer, { reply: 'ok' });
       return asked;
