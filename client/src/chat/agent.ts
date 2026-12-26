@@ -3,10 +3,10 @@ import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullR
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
-import { ownAgents, sessionCodes, tickedSkills } from '../agents';
-import { actions, senderName, store } from '../store';
+import { agentChats, ownAgents, sessionCodes, tickedSkills } from '../agents';
+import { actions, otherMemberId, senderName, store } from '../store';
 import type { Attachment } from '../files';
-import { checkKeys, currentLookup, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow, uploadAll } from './core';
+import { checkKeys, currentLookup, loadChat, loadFirst, loadRest, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow, uploadAll } from './core';
 import { addProjectMembers } from './members';
 
 export async function requestRun(docId: string, card: Card, runtime: UserDTO, repo: string, hash: string, harness?: string, controls: Pick<RunRequest, 'model' | 'effort' | 'mode'> = {}) {
@@ -133,7 +133,8 @@ export function cancelRun(request: ChatMessage & { run: RunRequest }) {
 
 export async function removeAgent(agent: UserDTO) {
   await api.removeAgent(agent.id);
-  void syncNow();
+  await keyring.dropAgent(agent.id);
+  void syncNow().then(checkKeys).catch(() => undefined);
 }
 
 export async function pairingKeys(code: string): Promise<{ keys: PublicKeysDTO; picks: PairingPick[]; replaces?: UserDTO } | null> {
@@ -149,7 +150,9 @@ export async function connectAgent(code: string, keys: PublicKeysDTO, displayNam
   const proof = await pairingProof(code, keys, { id: meId, keys: keyring.myKeys() });
   const agent = await api.approvePairing(await pairingId(code), { displayName, proof });
   if (agent.keys?.dh !== keys.dh || agent.keys.sign !== keys.sign) throw new Error('The server made the agent’s account with other keys.');
+  if (!(await keyring.isNew(agent))) throw new Error('The server gave the agent an account that this browser already knows.');
   await keyring.trust(agent);
+  await confirmAgent(agent.id);
   await reloadAll();
   for (const projectId of projectIds) await addProjectMembers(projectId, [agent.id]);
   await startDirectChat(agent.id).catch(() => undefined);
@@ -201,6 +204,15 @@ checkedCodes?.addEventListener('message', () => {
 async function afterCheck() {
   await checkKeys();
   for (const message of await keyring.reopen(store.get().conversations, currentLookup())) actions.addMessage(message, false);
+  for (const { id } of agentChats(store.get())) void loadFirst(id).then(() => loadRest(id)).catch(() => undefined);
+}
+
+export async function confirmAgent(id: number) {
+  const chat = Object.values(store.get().conversations).find((c) => otherMemberId(c, meId) === id);
+  await keyring.keepAgent(id);
+  if (chat) await loadChat(chat.id);
+  checkedCodes?.postMessage(null);
+  await afterCheck();
 }
 
 export async function trustKeys(user: UserDTO) {

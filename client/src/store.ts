@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { BarkDTO, GithubDTO, LiveDTO, ProjectDTO, SessionEventDTO, UserDTO } from '../../shared/types';
-import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
+import type { ChatConversation, ChatDoc, ChatMessage, ChatUser } from './e2ee/keyring';
 import type { PushState } from './push';
 import { formatRoute, routeOf, type Grid } from './route';
 
@@ -30,7 +30,7 @@ export type PullRef = { repo: string; number: number };
 
 export interface State {
   me: UserDTO | null;
-  users: Record<number, UserDTO>;
+  users: Record<number, ChatUser>;
   projects: Record<number, ProjectDTO>;
   conversations: Record<number, ChatConversation>;
   messages: Record<number, ChatMessage[]>;
@@ -237,7 +237,7 @@ export const actions = {
 
   bootstrap: (data: {
     me: UserDTO;
-    users: UserDTO[];
+    users: ChatUser[];
     projects: ProjectDTO[];
     conversations: ChatConversation[];
     docs: ChatDoc[];
@@ -256,7 +256,7 @@ export const actions = {
   setMe: (me: UserDTO) => store.set((s) => ({ ...s, me })),
 
   applySync: (
-    users: UserDTO[],
+    users: ChatUser[],
     projects: ProjectDTO[],
     conversations: ChatConversation[],
     messages: ChatMessage[],
@@ -411,7 +411,7 @@ export const actions = {
   setBark: (bark: BarkDTO) => store.set((s) => ({ ...s, bark })),
   setFiles: (files: boolean) => store.set((s) => ({ ...s, files })),
 
-  setKeyMarks: (marks: KeyMarks) => editChats((s) => withMarks(s, marks)),
+  setKeyMarks: (marks: KeyMarks, users: ChatUser[]) => editChats((s) => ({ ...withMarks(s, marks), users: keepEqual(s.users, users) })),
 
   setActive: (activeId: number | null) => store.set((s) => (activeId === null ? { ...s, activeId } : show(s, { activeId }))),
 

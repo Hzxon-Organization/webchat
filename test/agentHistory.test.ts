@@ -1273,6 +1273,7 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     changes = seen;
     await openTab();
     assert.deepEqual(keysPut, []);
+    await keyring.keepAgent(AGENT);
     await arrive({ ...seen, users: seen.users.map((u) => (u.id === AGENT ? { ...u, agentOwner: ME } : u)) });
     await until(() => keysPut.length);
     assert.deepEqual(keyedFor(), [[ME, AGENT]]);

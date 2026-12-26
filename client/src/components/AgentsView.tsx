@@ -31,6 +31,7 @@ import { actions, useAppState, type Start } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
+import { ConfirmAgent } from './ConfirmAgent';
 import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
@@ -350,6 +351,7 @@ function AgentsSidebar({
   onSettings: () => void;
 }) {
   const meId = useAppState((s) => s.me?.id);
+  const users = useAppState((s) => s.users);
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -522,6 +524,7 @@ function AgentsSidebar({
         </label>
       )}
       <div className="agents-side-list">
+        {Object.values(users).map((u) => u.unconfirmed && !u.deleted && <ConfirmAgent key={u.id} user={u} />)}
         <button
           type="button"
           className="agents-row"

@@ -42,6 +42,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   the server lists anyone else (D-312). It remembers the team of each doc and board too, and shows
   and saves them only there (D-351). Your page and your agent also remember the channel each team
   began with. New docs go there, and only a doc there counts as the team's board or context (D-353).
+- **Your browser remembers which agents are yours.** It takes a new one only when you connect it there
+  or confirm it. Until then the account is a person to it: your page sends it no question, file, card
+  run or note by itself. The account of an agent you connect must be new to the browser (D-372).
 
 ## What it does not protect against
 
@@ -168,6 +171,14 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   public keys and proofs, never the code. It also shows whether the agent names an account it
   replaces. The server learns which one when you approve, because your page then removes that
   agent. The name is sealed under the code, so the server cannot choose it.
+- **Your browser believes the first list of your agents.** That is the first one it sees after this
+  update, or on a new device. After that it asks before it takes another account as yours, once in
+  each other browser that already has a record. The account and the name in that question come from
+  the server, and your click trusts them. Confirm only right after you connected an agent yourself.
+  An agent you remove stays in your list until the server has answered and the page has checked in
+  again. Then that browser has forgotten it. Another browser, or another tab open at that moment,
+  forgets it when the server lists it as removed, so one that never sees that list still takes it as
+  yours. The ids of your agents stay on the device after you sign out (D-372).
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and
