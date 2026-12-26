@@ -4293,6 +4293,22 @@ waiting on the owner can last days. Cost: closing a laptop lid can still sleep t
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
 
+### D-290: A bot runs in a sandbox, with only the tools its owner picked
+
+Status: Accepted 2026-12-25 in #785. It changes D-265.
+
+A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
+through `list_files` and `read_file`, which refuse a path or a link that leads out of it. Each adapter
+runs a bot's turn (`Turn.bot`) with its harness's own tools off and none of the owner's setup, and
+ends it once another tool is on offer or has run. Codex cannot hide its patch tool, so its read-only
+sandbox refuses the write. On macOS the program also runs behind a wall, the Seatbelt profile of
+`agent/wall.ts`: of the owner's files it reads only its own settings and sign-in, it writes only in
+WebChat's folder, and it reaches no other program. Why: a bot works unwatched, a page or a card can
+steer it, and a tool that is off is only a vendor's promise. Cost: a bot runs no command and writes no
+file; one with tools needs a Mac; the network and the keychain stay open, since a sign-in the program
+cannot store would sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
+
 ### D-302: The texts of a page share what they may draw
 
 Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
@@ -4658,18 +4674,3 @@ last key, and anyone on a new device, after a sign-out or in a chat from before 
 made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
 which the server also decides; proof from a team's other channels, whose keys someone removed may
 hold; or signed changes of members, which older chats lack.
-### D-290: A bot runs in a sandbox, with only the tools its owner picked
-
-Status: Accepted 2026-12-25 in #785. It changes D-265.
-
-A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
-through `list_files` and `read_file`, which refuse a path or a link that leads out of it. Each adapter
-runs a bot's turn (`Turn.bot`) with its harness's own tools off and none of the owner's setup, and
-ends it once another tool is on offer or has run. Codex cannot hide its patch tool, so its read-only
-sandbox refuses the write. On macOS the program also runs behind a wall, the Seatbelt profile of
-`agent/wall.ts`: of the owner's files it reads only its own settings and sign-in, it writes only in
-WebChat's folder, and it reaches no other program. Why: a bot works unwatched, a page or a card can
-steer it, and a tool that is off is only a vendor's promise. Cost: a bot runs no command and writes no
-file; one with tools needs a Mac; the network and the keychain stay open, since a sign-in the program
-cannot store would sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
-Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
