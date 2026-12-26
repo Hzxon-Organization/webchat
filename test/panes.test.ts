@@ -97,6 +97,14 @@ test('the form for an agent\'s questions shows one at a time, with Next until th
   assert.deepEqual(form('Store'), { title: 'Store', asked: ['Store?'], buttons: ['Skip', 'Submit'] });
 });
 
+test("a permission card keeps its lines and wraps a long path, in a run's panel as in a session (K-411)", () => {
+  for (const [file, card] of [['agents', '.qtext'], ['board', '.run-ask p']]) {
+    const css = fs.readFileSync(`client/src/styles/${file}.css`, 'utf8');
+    const rule = css.slice(css.indexOf(`\n${card} {`)).split('}')[0];
+    assert.match(rule!, /overflow-wrap: anywhere;\n  white-space: pre-wrap;/, card);
+  }
+});
+
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
   assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
