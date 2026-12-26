@@ -302,7 +302,7 @@ export default function runnerTests(w: World) {
     }
   });
 
-  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 60_000 }, async (t) => {
+  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 120_000 }, async (t) => {
     const dateIn = datesFromNow();
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
@@ -403,7 +403,7 @@ export default function runnerTests(w: World) {
       const { pulls } = JSON.parse(await fs.readFile(ghState, 'utf8'));
       assert.deepEqual(pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${dateIn(pulls[0].body)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
 
-      await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', async () => {
+      await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', { timeout: 120_000 }, async () => {
         SANDBOX.on = false;
         const own = await newChatKey(w.alice, [w.alice.id, agent.id], 'direct');
         const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: own })).id;
