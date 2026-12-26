@@ -266,7 +266,8 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     for (const request of env('FAKE_CODEX_ASK') ? JSON.parse(env('FAKE_CODEX_ASK')) : []) {
       if (request.method === 'item/fileChange/requestApproval') send({ method: 'item/started', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id: request.params.itemId, changes: request.changes } } });
       const answered = ask(request.method, { threadId: thread, turnId: turn, ...request.params }).then((decision) => log({ asked: request.method, decision }));
-      if (!request.left) await answered;
+      // The client takes requests in order, so its answer to the second says that the one left open has reached its owner.
+      await (request.left ? ask('left/open') : answered);
     }
     send({ method: 'item/completed', params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id: 'm1', phase: 'final_answer', text: said } } });
     send({ method: 'turn/completed', params: { threadId: thread, turn: { id: turn, status: env('FAKE_CODEX_FAIL') ? 'failed' : 'completed', ...(env('FAKE_CODEX_FAIL') && { error: { message: env('FAKE_CODEX_FAIL') } }) } } });
