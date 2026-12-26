@@ -4777,3 +4777,19 @@ messages, a new device waits for the whole chat, until 15 seconds after the agen
 sends such an agent nothing anyway. Instead of: a pointer to the list in every message, which the
 owner's page would have to sign too; or a kind or a stored list the server can tell apart, which
 shows it when the folders change.
+
+### D-386: A Codex patch that failed halfway shows the files that hold it
+
+Status: Accepted 2026-12-26 in #875. Fixes K-373. It adds to D-222 and D-252.
+
+Codex writes a patch file by file. When one cannot be written, the whole patch ends as `failed`, or
+as `declined` when the owner denies the second try outside the sandbox. Its item names every file
+and not which ones it wrote, so the agent looks. An edit shows when its file was written since the
+patch began and holds the diff's new lines where they belong. A deleted or moved file has to be
+gone. The agent reads only what the item names: a regular file of at most 10 MB, never a link, and
+nothing for a bot. A step carries Codex's own diff, never text from the file. Why: the owner saw
+nothing of a change on their disk. Cost: no edit shows for a file behind a link, one that something
+else changed again before the look, or a move that wrote the new file and kept the old one.
+Instead of: `turn/diff/updated`, which Codex 0.180.0 sends empty or not at all once a write failed;
+or comparing with the files as the patch starts, which comes too late, since with full access the
+patch can be over 2 ms later.
