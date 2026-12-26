@@ -136,6 +136,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Warm neutrals plus one accent, orange unless the device picked another; success uses `--ok`, never the accent; corners use `--radius`, `--radius-lg` for large surfaces, `50%` or `999px` for circles and pills, or a `calc` on a token; only the chat composer's raw radii stay (D-083, D-159); no font host (D-083).
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
 - Appearance stays on the device: `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent in `base.css` applies to any element with `data-theme` or `data-accent`, which the Settings previews use. Contrast derives `--line` and `--muted` from `--line-0` and `--muted-0`, so a palette sets those. A font size is in `rem`, so the interface size scales it (D-249).
+- The list of chats draws at most six pairs of font size and weight, whole pixels in `rem`, avatars too: Chromium on a Mac holds about 1 MB for each pair of the system font (D-340).
 - A toast shows its whole text. One that shows what someone else wrote sets `preview`, which keeps it on one line (K-177).
 - Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow; inside the frame, sidebars and pane split by tone, not a line (D-083).
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature, so `keyring.open` clears the mark on every message it did not check (D-049, D-023, D-078).

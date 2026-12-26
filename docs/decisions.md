@@ -4512,6 +4512,21 @@ Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `te
 fails in the desktop job if a new runtime names it otherwise.
 Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
 
+### D-340: The list of chats draws six pairs of font size and weight
+
+Status: Accepted 2026-12-26 in #831, for K-156. It adds to D-083 and D-249.
+
+The title, a name, an unread name, previews with times, 12 px in 600 for initials and counts, and
+10 px in 600 for the places and URGENT. An unread time stands out by its color. An avatar's letters
+take a whole pixel size, in `rem`, so they share these pairs at every interface size.
+Why: Chromium on a Mac holds about 1 MB for each size and weight of the system font it has drawn.
+With 6 pairs, not 12, the page holds 46 MB, not 52 MB, in Chrome 159, and 48 MB, not 53 MB, in the
+desktop app. WebKit holds 0.2 MB a pair, so Safari gains nothing. Cost: times are 1 px larger and
+never bold, and on every screen an avatar's letters are a step lighter and move by up to half a
+pixel. A touch phone's open search is a seventh pair: Safari zooms into a field under 16 px.
+Instead of: Helvetica Neue on a Mac, which saves about 11 MB with every pair kept, but changes every
+letter.
+
 ### D-342: The Windows app runs its agent on Electron and hides what the agent starts
 
 Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
