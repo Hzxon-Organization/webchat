@@ -4087,19 +4087,22 @@ swapping. Postgres also runs queries side by side, as production does, which sho
 one message twice. Cost: a test can pass on a laptop and fail in CI. Instead of: Postgres in CI too,
 which would leave most queries never run on PGlite.
 
-### D-275: A Codex start ends on Stop, with its session and after 60 seconds
+### D-275: A Codex start ends on Stop, with its session or process and after 60 seconds
 
-Status: Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174.
+Status: Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174, and
+#870 the exit of the process, for K-381.
 
 `open()` in `agent/codex.ts` races all a start waits for against the turn's signal, the end of its
 session and a 60 s deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or
 `thread/resume`, and the lists for the session's details. Each one ends the process and fails the
 turn, a Stop and a session's end as a cancelled run, and the deadline with "Codex did not start
-within 60 seconds. Check that "codex" starts in your terminal." A start that ended tells no details
-and stores no thread. Why: with a Codex that never answered its start, the turn ran for good and
-Stop did nothing, and a slow one answered in a session that had ended. Cost: a Codex that needs more
-than 60 s to start now fails where it answered late. Instead of: a deadline on each request, which a
-new request could miss; Stop alone, which leaves a turn nobody watches running for good.
+within 60 seconds. Check that "codex" starts in your terminal." A process that exits fails it with
+the exit code, and an error that Codex answers to a list only leaves that detail out. A start that
+ended tells no details and stores no thread. Why: with a Codex that never answered its start, the
+turn ran for good and Stop did nothing, a slow one answered in an ended session, and one that exited
+at the lists still got its turn. Cost: a Codex that needs more than 60 s to start now fails where it
+answered late. Instead of: a deadline on each request, which a new request could miss; Stop alone,
+which leaves a turn nobody watches running for good.
 
 ### D-276: The files folder holds only what a row names
 

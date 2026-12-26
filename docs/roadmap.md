@@ -246,21 +246,6 @@ Scope: what a `failed` patch of more than one file shows. A step may name only a
 Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
 file and not the other.
 
-### K-381: A Codex that dies while its start reads the details leaves its turn running
-
-Status: Idea. Seen on 2026-12-26 while fixing K-174 (#868), on main at c05528ab with the stand-in
-`codex` of `test/fakes.ts`. Not seen with a real Codex.
-
-Why: `codexAbout` in `agent/codex.ts` turns a failed request into "not known", also when it failed
-because the process ended. The start then counts as good, and the turn is sent to a process that is
-gone. Its end was already told, so nothing fails the turn before the 2 hours of `IDLE_MS`, or Stop. A
-stand-in that exited at `skills/list`, with a start limit of 5 s, left the turn running after 15 s.
-One that exited at `thread/start` failed the turn within a second.
-
-Scope: a start whose process ended fails, wherever it was.
-
-Done when a test whose `codex` exits at `skills/list` shows the turn fail with the exit's reason.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
