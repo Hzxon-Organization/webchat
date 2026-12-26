@@ -37,6 +37,7 @@ const WAKE = 'run webchat-agent wake in a terminal on your machine';
 const CLONE_WAIT_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const PROGRESS_MS = 30_000;
+const REPEAT_AFTER = LIMITS.pageSize - 10;
 export const EVENTS_MS = 5_000;
 
 const MAX_FIXES = 3;
@@ -91,6 +92,7 @@ export class Plugin {
   private permits: Permits | null = null;
   private bots: Bots | null = null;
   private recovering = false;
+  private scanning: Promise<void> = Promise.resolve();
   private readonly home: string;
   private folders = new Map<string, Folder>();
   private readonly contexts = new Map<string, { key: string; context: { dirs: { files?: string; team?: string }; note: string } }>();
@@ -223,7 +225,8 @@ export class Plugin {
     const found = await this.bench.folders(marks.filter((m) => m.dir));
     this.folders = new Map(found.map((f) => [f.repo.toLowerCase(), f] as const));
     this.client!.repos = [...this.folders.keys()];
-    await this.scanSpaces();
+    this.scanning = this.scanning.catch(() => undefined).then(() => this.scanSpaces());
+    await this.scanning;
     for (const key of this.waiting.keys()) if (this.folders.has(key)) this.settle(key);
   }
 
@@ -246,10 +249,14 @@ export class Plugin {
     });
     const said = JSON.stringify(list);
     const chat = this.ownerChat();
-    if (said === (this.setup.spaces ?? '[]') || chat === undefined) return;
+    if (chat === undefined) return;
+    const { sinceList } = this.client!;
+    const near = !list.length || (sinceList[chat] ?? Infinity) < REPEAT_AFTER;
+    if (near && said === (this.setup.spaces ?? '[]')) return;
     await this.client!.send(chat, { text: `${list.length} projects`, workspaces: list }, { kind: 'sync' });
+    sinceList[chat] = 0;
     this.setup.spaces = said;
-    await this.saveSetup();
+    await this.keepSetup();
   }
 
   private alsoOf(space: { also?: string[] }) {
