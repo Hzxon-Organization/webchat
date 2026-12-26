@@ -10,12 +10,13 @@ import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
-import { Bots } from './bots.ts';
+import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
+import { WALLED } from './wall.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
@@ -420,7 +421,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -670,8 +671,7 @@ export class Plugin {
   private async listFiles(message: OpenedMessage) {
     const { repo, workspace, sentAt } = message.content!.files!;
     if (!this.fromOwner(message, sentAt)) return;
-    const folder = repo ? this.folderOf(repo) : undefined;
-    const dir = folder && !this.folderRefusal(folder) ? folder.dir : workspace ? this.spaces.get(workspace)?.dir : undefined;
+    const dir = this.readable(repo ?? workspace ?? '');
     const files = dir ? await this.bench.files(dir) : [];
     const linked = new Set(this.linkedHarnesses().map((h) => h.name));
     const commands = Object.fromEntries(Object.entries(this.setup.commands ?? {}).filter(([h]) => linked.has(h)));
@@ -956,7 +956,7 @@ export class Plugin {
   private async pause(pull: Watched, slip?: NoForm): Promise<RunResult> {
     await this.leftovers(pull);
     pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
-    pull.unfinished = { paused: Date.now(), stopped: true };
+    pull.unfinished = { paused: Date.now(), stopped: true, ...(slip && { itself: true }) };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
     return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip };
@@ -1125,7 +1125,7 @@ export class Plugin {
   }
 
   private async converse({ conversation, input, resume, signal, card, talk, sent }: Parameters<Answerer>[0]) {
-    if (talk) return { reply: String((await this.talkTurn({ input, project: conversation.project, signal })).reply ?? ''), drafts: [] };
+    if (talk) return { reply: String((await this.talkTurn({ input, schema: TALK, project: conversation.project, signal })).reply ?? ''), drafts: [] };
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
     const harness = await this.harnessFor(conversation.harness);
@@ -1226,24 +1226,25 @@ export class Plugin {
   }
 
   private async botHarness(wanted?: string) {
-    if (wanted === undefined) {
-      const talk = await this.talker();
-      if (talk) return talk;
-      for (const candidate of this.linkedHarnesses()) if (candidate.offers.knobs.includes('bot') && !(await this.harnessRefusal(candidate))) return candidate;
-    }
+    if (wanted === undefined) for (const candidate of this.linkedHarnesses()) if (candidate.offers.knobs.includes('bot') && !(await this.harnessRefusal(candidate))) return candidate;
     const harness = await this.harnessFor(wanted);
-    if (!harness.offers.knobs.includes('bot')) throw new Error(`${harness.name} cannot run a bot yet, since it can run commands without asking you. Pick another coding agent for this bot.`);
+    if (!harness.offers.knobs.includes('bot')) throw new Error(`${harness.name} cannot run a bot yet. Pick another coding agent for this bot.`);
     return harness;
   }
 
-  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, bot, harness: wanted, model, effort }: { input: string; project?: number; signal?: AbortSignal; schema?: object; bot?: true; harness?: string; model?: string; effort?: string }) {
+  private readable(id: string) {
+    const folder = this.folderOf(id);
+    if (!folder) return this.spaces.get(id)?.dir;
+    return this.folderRefusal(folder) ? undefined : folder.dir;
+  }
+
+  private async talkTurn({ input, project, signal = new AbortController().signal, schema, bot, harness: wanted, model, effort, folder, web }: Parameters<BotTurn>[0] & { signal?: AbortSignal; bot?: true }) {
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
     const harness = bot ? await this.botHarness(wanted) : await this.talker();
     if (!harness) throw new Error('No linked harness runs a talk-only turn.');
-    const talk = harness.offers.knobs.includes('talk');
-    const setup = talk ? undefined : turnSetup(harness.offers.knobs, { own: true, mode: 'plan' });
-    if (!talk && !setup!.own) throw new Error(`${harness.name} cannot run a bot turn.`);
+    const dir = folder && this.readable(folder);
+    if (folder && !dir) throw new Error('I cannot open the folder I read. Pick it again in my settings.');
     const session = randomUUID();
     const models = await this.bench.models(harness.name);
     const board = await this.board(project);
@@ -1271,7 +1272,7 @@ export class Plugin {
         schema: form,
         schemas: [form],
         setup: this.setup.choice,
-        ...(talk ? { talk: true } : { own: true, mode: setup!.mode }),
+        ...(bot ? { bot: { ...(dir && { folder: dir }), ...(web && { web }) } } : { talk: true }),
         ...(model && { model }),
         ...(effort && { effort }),
       };
@@ -1281,7 +1282,7 @@ export class Plugin {
     } finally {
       await this.endSession(session);
       await this.bench.drop(scratch);
-      if (!talk) void this.tellModels(harness.name, models, session).catch(log);
+      if (bot) void this.tellModels(harness.name, models, session).catch(log);
     }
   }
 
@@ -1506,9 +1507,11 @@ export class Plugin {
               pull.unfinished.reminded = true;
               await this.saveWatched();
               const card = pull.request.card;
-              const [kind, note, text] = pull.unfinished.stopped
-                ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
-                : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
+              const [kind, note, text] = pull.unfinished.itself
+                ? (['paused', 'I paused by myself and still wait for you.', `I paused ${card} by myself and still wait for you. Tell me how to go on, or start the card over.`] as const)
+                : pull.unfinished.stopped
+                  ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
+                  : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
               await this.runs.report(pull.taken, { kind, note, pull: pull.pull }, text);
             }
             continue;

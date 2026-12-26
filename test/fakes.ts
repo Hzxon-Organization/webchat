@@ -191,7 +191,7 @@ for await (const text of lines) {
 `;
 
 export const FAKE_CODEX = `#!/bin/sh
-":" //; case "$*" in --version*) echo "codex-cli 0.58.0"; exit 0;; "login status") echo "Logged in using ChatGPT"; [ -z "$FAKE_CODEX_SIGNED_OUT" ]; exit;; esac; exec node "$0" "$@"
+":" //; case "$*" in --version*) echo "codex-cli 0.58.0"; exit 0;; "login status") echo "Logged in using ChatGPT"; [ -z "$FAKE_CODEX_SIGNED_OUT" ]; exit;; "features list") printf "%s\\n" "shell_tool  stable  true" "multi_agent  stable  true" "code_mode_host  under development  true" "web_search_request  removed  true" "apps  experimental  false"; exit 0;; esac; exec node "$0" "$@"
 import fs from 'node:fs';
 import readline from 'node:readline';
 const args = process.argv.slice(2);
@@ -212,6 +212,7 @@ const ask = (method, params) => new Promise((resolve) => {
 });
 let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
 let turns = 0;
+let readOnly = false;
 for await (const text of readline.createInterface({ input: process.stdin })) {
   const message = JSON.parse(text);
   if (message.method === undefined) {
@@ -224,6 +225,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === 'thread/resume' && env('FAKE_CODEX_NO_ROLLOUT')) send({ id: message.id, error: { code: -32600, message: 'no rollout found for thread id ' + message.params.threadId } });
   else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     thread = message.params.threadId ?? thread;
+    readOnly = message.params.sandbox === 'read-only';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
     send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex' } });
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
@@ -249,7 +251,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       const end = { method: 'turn/completed', params: { threadId: thread, turn: { id: turn, status: env('FAKE_CODEX_FAIL') ? 'failed' : 'completed', ...(env('FAKE_CODEX_FAIL') && { error: { message: env('FAKE_CODEX_FAIL') } }) } } };
       // The answer as Codex writes it, in two pieces, before the message that holds it whole.
       const delta = (piece) => ({ method: 'item/agentMessage/delta', params: { threadId: thread, turnId: turn, itemId: 'm1', delta: piece } });
-      process.stdout.write([started, plan, edit, usage, ...more, delta(said.slice(0, 14)), delta(said.slice(14)), answer, end].map((m) => JSON.stringify(m)).join('\\n') + '\\n');
+      process.stdout.write([started, plan, ...(readOnly ? [] : [edit]), usage, ...more, delta(said.slice(0, 14)), delta(said.slice(14)), answer, end].map((m) => JSON.stringify(m)).join('\\n') + '\\n');
       continue;
     }
     send(started);

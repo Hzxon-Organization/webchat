@@ -1936,7 +1936,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1948,6 +1948,8 @@ A run pauses by itself when its form is still wrong after the reminders: none, o
 last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
+After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
+saved before #862 does not say which it was, so it keeps the words of a stop.
 During a turn whose signed request says `events`, the agent sends the session's steps as sealed
 `events` messages to the request's client id, as for a question (R-072). A run from an older page,
 or one kept without the client id, sends one sentence as a `progress` report instead, at most every
@@ -3945,19 +3947,17 @@ Cost: a member who has not connected GitHub hears of no pull request, and the Pu
 shows a teammate's change only at its next poll. Instead of: cards without a push, which still
 count as unread and fill the channel.
 
-### D-265: A bot is a persona the owner's agent runs, and it only talks
+### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #779: no bot runs on Hermes.
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
-that declares the `bot` knob: a `talk` one runs talk-only (D-169), and any other with `own: true`,
-`mode: 'plan'` and no permit in an empty scratch folder. Hermes does not declare it: its sessions
-list no plan mode, and it runs commands unasked. A bot gets its owner's chat with it, fenced, and
-may read one board (D-287). Its answer is a reply and a talk to start with another of the owner's
-bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot reads.
-Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads its own read-only
-setup. Instead of: bots on the server, or limiting bots to Claude Code.
+that declares the `bot` knob, in the sandbox of D-290. A bot gets its owner's chat with it, fenced,
+and may read one board (D-287). Its answer is a reply and a talk to start with another of the
+owner's bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot
+reads. Cost: bots stop while the computer sleeps. Instead of: bots on the server, or limiting bots
+to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
@@ -4295,6 +4295,23 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-290: A bot runs in a sandbox, with only the tools its owner picked
+
+Status: Accepted 2026-12-25 in #785. It changes D-265.
+
+A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
+through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
+folder that holds its own keys. Each adapter runs a bot's turn (`Turn.bot`) with its harness's tools
+off and none of the owner's setup, and ends it once it sees another tool. An `@` before a word reaches
+a bot as `＠`, since Hermes opens what `@url:` names in a prompt without a tool call. Codex cannot hide
+its patch tool, so its read-only sandbox refuses the write. On macOS the program also runs behind a
+wall (`agent/wall.ts`): of the owner's files it reads only its own settings and sign-in, and it writes
+only in WebChat's folder. Why: a bot works unwatched, a page or a card can steer it, and a tool that
+is off is only a vendor's promise. Cost: a bot runs no command and writes no file; one with tools
+needs a Mac; the network and the keychain stay open, since a sign-in the program cannot store would
+sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.
 
 ### D-302: The texts of a page share what they may draw
 
