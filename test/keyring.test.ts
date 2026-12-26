@@ -257,7 +257,7 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
 });
 
 describe('The key checks in shared/keyring.ts, which the page and the agent share (K-40)', () => {
-  const noChats = { getChat: async () => undefined, setChat: async () => undefined, general: async (_team: number, first: number) => first };
+  const noChats = { getChat: async () => undefined, setChat: async () => undefined, general: async (_team: number, first: number) => first, had: async (_chatKey: string, ids: number[]) => ids };
   const ringOf = async (self: SharedKeyring['self'], taken: TakenStore) => {
     const made = new SharedKeyring(self, {}, () => {}, taken);
     await made.checkPins([user(OTHER, other.publicKeys)], {});

@@ -176,6 +176,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-180: A doc or a pull request of many crafted texts no longer holds the page. Its texts share room for about 10,000 elements, and those past it show as typed. A pull request's description and comments are cut at 10,000 characters, with a link to the rest (D-302) | #793 |
 | K-181: The test that messages are stored only as ciphertext searches the rows for the whole sentence, not for the digits 4417, so the time in a row no longer fails it and the 27 tests after it | #750 |
 | K-183: The test of two clones at once no longer fails at random. The test was at fault: when the second request heard from `gh` a few ms late, the first had ended its clone, and the stand-in `checkout` still said that no folder was there. Now the first clone stays open until the second request ends | #751 |
+| K-184: A Codex session shows an edit only when Codex made it, not one that was denied or that failed. A subagent's words and context are no longer the session's, and its last message no longer takes the place of the session's answer (D-222, D-248) | #864 |
 | K-189: Tests read only the whole lines of a stand-in's log, since on Linux a read can end inside one that is still being written | #752 |
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-191: The database holds the token of a Bark phone only encrypted, under a secret that setup makes in `/etc/webchat.env`, so a leaked dump alone no longer alerts the phone. The tokens a server already has are encrypted when it first starts with the secret (D-309) | #799 |
@@ -220,6 +221,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-291: On Linux the desktop app and its agent keep no folder of the AppImage's mount in their environment, and no PATH the agent saves holds one (D-334) | #828 |
 | K-293: Land decides from GitHub's word on every check, so one past the first 50 that failed or still runs counts too, and a pull request's details say how many checks they leave out | #827 |
 | K-301: The test of a runner that goes and comes back waits until the round's work has started before the runner goes. Its cancel could come while the round still saved the account file, and the test's own work then never ended | #830 |
+| K-307: On Windows the agent finds a harness that is an `.exe` on the PATH, and takes no other file for one, such as the scripts npm installs | #865 |
 | K-309: An id that a page reserves for a new chat takes only the key this page makes for it, in every open tab, and serves one new chat (D-303) | #836 |
 | K-311: The server starts only with an `sslmode` in `DATABASE_URL` that it knows, given once. Otherwise it stops with a message that lists the values (D-344) | #835 |
 | K-313: The agent of a packaged desktop app opens no debugger while it runs, and the desktop job checks that on the app it built (D-317) | #837 |
@@ -238,6 +240,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-349: The test of an agent put to sleep waits for the line that says so. The agent falls asleep first and sends that line right after, and the test looked for it once, as soon as the agent was asleep | #854 |
 | K-351: A team's owner reads the files of a waiting skill, and what changed since the approved version, in the window where they approve it. An approval takes exactly the version in that window (D-364) | #860 |
 | K-359: On a new device the form of the Coding agents pane offers a folder project after the chat's first two requests, however long the chat is, since the agent repeats its list every 40 messages (D-378). With 10,000 messages at 100 ms and 10 Mbit/s that takes 0.7 seconds, not 10. A laptop that is paired again now also tells its new chat | #867 |
+| K-361: A group's or a channel's key ends once someone who had it is no longer in the chat. Each page and agent decides that itself, writes nothing more under it, and the chat gets its next key as after a leave (D-369) | #866 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

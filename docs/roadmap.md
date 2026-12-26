@@ -175,23 +175,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
-
-Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
-`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
-
-Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
-with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
-even right after the owner denied it. And a subagent's items come on the same connection under their
-own `threadId`: its message shows as the text the session is writing, and its token count as the
-session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
-
-Scope: an edit's step needs the status `completed`. The text, the last message and the context come
-only from the session's own thread.
-
-Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
-fake sends a subagent's message and token count shows neither.
-
 ### K-187: Codex's own questions and wider access are refused, once Codex turns them on
 
 Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
@@ -260,20 +243,21 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-307: On Windows the agent finds no harness that is an `.exe`
+### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
 
-Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
+Status: Idea. Seen on 2026-12-26 while fixing K-184 (#864), with the real Codex 0.180.0 and a
+stand-in for its model.
 
-Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
-named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
-an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
-the same function.
+Why: Codex writes the files of one patch in turn. When a later file cannot be written, the earlier
+ones stay changed, and the whole patch ends as one `fileChange` with the `status` `failed`. That item
+names every file of the patch and does not say which ones it wrote. A session shows only `completed`
+edits, so the owner sees none of it. With a patch of `sum.js` and a file in a read-only folder,
+`sum.js` was changed and the session showed no edit. Before #864 it showed both files as edited.
 
-Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
-needs a shell and is a question of its own.
+Scope: what a `failed` patch of more than one file shows. A step may name only a file that changed.
 
-Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
-job's Windows test can show without its empty `codex` file.
+Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
+file and not the other.
 
 ## Open questions
 

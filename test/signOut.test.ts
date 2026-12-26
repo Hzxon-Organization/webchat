@@ -351,7 +351,7 @@ describe('Every other end of a session works as before (K-317)', () => {
     await app.sql.query('DELETE FROM webchat.sessions');
     await tab.syncNow();
     await until(() => tab.form() && !subscription);
-    assert.deepEqual([onDevice(), local.size, asked.some((call) => call.includes('/logout'))], [[], 0, false]);
+    assert.deepEqual([onDevice(), local.size, asked.some((call) => call.includes('/logout'))], [['had'], 0, false]);
     assert.equal(await tab.signIn('alice'), 'ready');
     await until(async () => (await pushedTo()).length === 1 && subscription);
   });
@@ -385,11 +385,12 @@ describe('A session that ends while chat keys are being opened (K-317)', () => {
         const checkIn = tab.syncNow();
         await until(() => reached);
         await tab[end]();
-        assert.deepEqual(onDevice(), []);
+        const left = end === 'signOut' ? [] : ['had'];
+        assert.deepEqual(onDevice(), left);
         go();
         await checkIn;
         await quiet();
-        assert.deepEqual(onDevice(), []);
+        assert.deepEqual(onDevice(), left);
       });
     }
   }

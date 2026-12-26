@@ -8,6 +8,7 @@ import { fileText, type Attachment } from '../files';
 import {
   EncryptionUnavailableError,
   keyring,
+  LeftKeyError,
   MEMBERS_CHANGED,
   OldKeyCopyError,
   type ChatConversation,
@@ -829,6 +830,10 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
       if (!keyring.hasOldKey(conversation)) return { key, keyId: conversation.keyId };
     } catch (error) {
       if (retried || !(error instanceof OldKeyCopyError)) throw error;
+      if (error instanceof LeftKeyError) {
+        await reloadAll();
+        if (!store.get().conversations[conversationId]?.needsNewKey) return ensureChatKey(conversationId, true);
+      }
     }
   }
   if (retried) throw new EncryptionUnavailableError("This chat's new key is not ready yet. Try again.");
@@ -1076,16 +1081,16 @@ function teardown() {
   actions.reset();
 }
 
-async function endSession() {
+async function endSession(signedOut = true) {
   dropTabUser();
   teardown();
-  await keyring.forget();
+  await keyring.forget(signedOut);
   onSignedOut();
 }
 
 export async function sessionExpired() {
   void disablePushHere();
-  await endSession();
+  await endSession(false);
 }
 
 export async function deleteAccount() {
