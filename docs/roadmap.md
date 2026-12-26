@@ -357,30 +357,6 @@ get no new key from a page by itself for an account the server added, when the s
 a member or another account it added, in one update or two, and that a real leave still ends with a
 key for exactly those who stay.
 
-### K-219: The test of an image sent mid-turn hangs at random beside other tests
-
-Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
-no agent file. CI's `test` job passed on the same commit. Not investigated.
-
-Why: "an image sent mid-turn reaches its owner from Claude Code and an ACP agent, ... (R-129)" in
-`test/agentRunner.ts` hit its time limit in both runs that had other test files beside it. Alone, or
-beside one other copy, it passed three times in about 3 seconds, so 15 seconds looks like a hang
-rather than a slow laptop:
-
-```
-✖ an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129) (15003.712709ms)
-  'test timed out after 15000ms'
-```
-
-What it left running then failed the next test, "Antigravity's question waits for its owner" (R-132),
-which found a note "📷 Sales" that is not its own. So this is not the failure of K-193. If the test is
-at fault, it fails runs at random. If the agent is at fault, a turn that sends an image can hang.
-
-Scope: find where it waits, then fix that one.
-
-Done when the cause is written down with a failing run, and the test passes 200 times in a row while
-the rest of the suite runs beside it.
-
 ### K-265: Four agent tests can run past their time limits on a busy laptop
 
 Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
