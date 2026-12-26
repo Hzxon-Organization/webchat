@@ -301,6 +301,67 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
   }
 });
 
+test('a Codex patch that fails halfway shows each file it wrote, and no other (K-373)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-half-')));
+  const program = path.join(dir, 'codex');
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: path.join(dir, 'codex.log'), CODEX_HOME: path.join(dir, 'home') });
+  const harness = codexHarness(program, dir);
+  const at = (name: string) => path.join(dir, name);
+  const [text, replaced, cut] = ['one\ntwo\nthree\n', '@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n', '@@ -2,2 +2 @@\n two\n-three\n'];
+  // Each diff is one that Codex 0.180.0 sent. `after` is what the file holds once the patch failed, null when it is gone, and left out when nothing wrote it.
+  const files: Record<string, { type?: string; to?: string; diff: string; before?: string; after?: string | null }> = {
+    'replaced.js': { diff: replaced, before: text, after: 'one\nTWO\nthree\n' },
+    'appended.js': { diff: '@@ -3 +3,2 @@\n three\n+four\n', before: text, after: `${text}four\n` },
+    'cut.js': { diff: cut, before: text, after: 'one\ntwo\n' },
+    'in two places.js': { diff: '@@ -1,3 +1,2 @@\n a\n-b\n c\n@@ -5,3 +4,3 @@\n e\n-f\n+F\n g\n', before: 'a\nb\nc\nd\ne\nf\ng\n', after: 'a\nc\nd\ne\nF\ng\n' },
+    'with a header that says line 2.js': { diff: '@@ -1 +2 @@\n-b\n a\n+a\n', before: 'b\na\n', after: 'a\na\n' },
+    'emptied.js': { diff: '@@ -1 +0,0 @@\n-a\n', before: 'a\n', after: '' },
+    'ended.js': { diff: '@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n', before: 'a\nb', after: 'a\nb\n' },
+    'added.js': { type: 'add', diff: 'hello\n', after: 'hello\n' },
+    'added over.js': { type: 'add', diff: 'hello\n', before: 'old\n', after: 'hello\n' },
+    'deleted.js': { type: 'delete', diff: 'bye\n', before: 'bye\n', after: null },
+    'moved.js': { to: 'target.js', diff: `${replaced}\n\nMoved to: ${at('target.js')}`, before: text, after: null },
+    'not replaced.js': { diff: replaced, before: text },
+    'not replaced, but a command wrote to it.js': { diff: replaced, before: text, after: `${text}more\n` },
+    'not cut, but a command wrote it again.js': { diff: cut, before: text, after: text },
+    'not ended, but a command wrote it again.js': { diff: '@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n', before: 'a\nb', after: 'a\nb' },
+    'written with the text it had.js': { diff: '', before: text, after: text },
+    'not added.js': { type: 'add', diff: 'hello\n' },
+    'not added, but there already.js': { type: 'add', diff: 'hello\n', before: 'hello\n' },
+    'not deleted.js': { type: 'delete', diff: 'bye\n', before: 'bye\n' },
+    'not moved.js': { to: 'target.js', diff: `${replaced}\n\nMoved to: ${at('target.js')}`, before: text },
+    'a link.js': { diff: replaced },
+    'a big file.js': { diff: replaced },
+  };
+  try {
+    for (const [name, { before }] of Object.entries(files)) {
+      if (before === undefined) continue;
+      await fs.writeFile(at(name), before);
+      await fs.utimes(at(name), 0, 0);
+    }
+    const startedAtMs = Date.now();
+    await fs.symlink('replaced.js', at('a link.js'));
+    await fs.writeFile(at('a big file.js'), 'one\nTWO\nthree\n'.padEnd(11_000_000, '-'));
+    const changes = Object.entries(files).map(([name, { type = 'update', to, diff }]) => ({ path: at(name), kind: { type, ...(type === 'update' && { move_path: to ? at(to) : null }) }, diff }));
+    const patch = (status: string, only = changes) => ({ method: 'item/completed', params: { item: { type: 'fileChange', id: status, changes: only, status, startedAtMs } } });
+    const writes = Object.fromEntries([...Object.entries(files).flatMap(([name, { after }]) => (after === undefined ? [] : [[at(name), after]])), [at('target.js'), 'one\nTWO\nthree\n']]);
+    const edits: unknown[] = [];
+    // Codex ends a patch as declined when its owner denies the second try, outside the sandbox, of one that failed inside it.
+    const more = [{ ...patch('failed'), writes }, patch('declined', changes.filter((c) => /replaced\.js$/.test(c.path)))];
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    await withEnv({ FAKE_CODEX_MORE: JSON.stringify(more) }, () =>
+      harness.turn({ cwd: dir, session: 's-half', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: ({ kind, title, detail }) => kind === 'edit' && edits.push([title, detail]) }),
+    );
+    const wrote = ['replaced.js', 'appended.js', 'cut.js', 'in two places.js', 'with a header that says line 2.js', 'emptied.js', 'ended.js', 'added.js', 'added over.js', 'deleted.js', 'moved.js'];
+    assert.deepEqual(edits, [['sum.js', '+ fixed'], ...[...wrote, 'replaced.js'].map((name) => [name, files[name]!.diff])]);
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 const alive = (pid: number) => {
   try {
     return process.kill(pid, 0);

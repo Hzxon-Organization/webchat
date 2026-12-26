@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -151,12 +151,19 @@ async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolea
 
 const CODEX_MODES: Record<string, string> = { readOnly: 'Read Only', workspaceWrite: 'Default', dangerFullAccess: 'Full Access' };
 
+interface Change {
+  path: string;
+  kind: { type: string; move_path?: string | null };
+  diff: string;
+}
+
 interface Item {
   type?: string;
   id: string;
+  startedAtMs?: number;
   text?: string;
   phase?: string;
-  changes?: { path: string; diff?: string }[];
+  changes?: Change[];
   command?: string;
   aggregatedOutput?: string | null;
   status?: string;
@@ -178,6 +185,46 @@ const strayTool = ({ type, status, server, command, tool }: Item, web?: boolean)
   if (type === 'webSearch') return !web && 'web search';
   return OTHER_TOOLS.includes(type ?? '') && type;
 };
+
+/** Whether a file's text is what an update's diff leaves: each hunk's new lines where they belong. */
+function follows(text: string, diff: string) {
+  const lines = text.split(/(?<=\n)/);
+  let [old, at, sign] = [0, 0, ' '];
+  for (const line of diff.split('\n')) {
+    // Codex 0.180.0 can write a wrong new line number in a hunk's header, so only the old one counts.
+    const start = /^@@ -(\d+)/.exec(line)?.[1];
+    if (start) {
+      const from = Math.max(Number(start) - 1, 0);
+      at += from - old;
+      old = from;
+    } else if (/^[ +-]/.test(line)) {
+      sign = line[0]!;
+      if (sign !== '+') old++;
+      if (sign !== '-' && lines[at++] !== `${line.slice(1)}\n`) return false;
+    }
+  }
+  // A hunk closes with a line that stays, unless it reaches the file's end.
+  return sign === ' ' || !lines[at];
+}
+
+const PATCHED_BYTES = 10_000_000;
+// Linux dates a write by its last clock tick, up to 10 ms back.
+const TICK_MS = 10;
+
+/** Whether a patch that Codex ended as failed or declined wrote this file of it: the item names them all. */
+function wrote(cwd: string, { path: named, kind, diff }: Change, since = Infinity) {
+  try {
+    const gone = !lstatSync(path.resolve(cwd, named), { throwIfNoEntry: false });
+    if (kind.type === 'delete' || (kind.move_path && !gone)) return gone;
+    const file = path.resolve(cwd, kind.move_path ?? named);
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.size > PATCHED_BYTES || stat.mtimeMs < since - TICK_MS) return false;
+    const text = readFileSync(file, 'utf8');
+    return kind.type === 'add' ? text === diff : diff !== '' && follows(text, diff);
+  } catch {
+    return false;
+  }
+}
 
 const SHELL = /^\S*\b(?:ba|z)?sh -l?c /;
 const QUOTED = /'([^']*)'?|"((?:\\[^]|[^"\\])*)"?/g;
@@ -385,7 +432,11 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
           const at = Date.now();
           const own = params.threadId === live.thread;
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
-          if (method === 'item/completed' && params.item?.type === 'fileChange' && params.item.status === 'completed') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          if (method === 'item/completed' && params.item?.type === 'fileChange') {
+            const { status, changes = [], startedAtMs } = params.item;
+            const made = changes.filter((change) => status === 'completed' || (!t.bot && wrote(t.cwd, change, startedAtMs)));
+            for (const change of made) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          }
           const stray = t.bot && method === 'item/completed' && params.item && strayTool(params.item, t.bot.web);
           if (stray) return finish(strayed('Codex', stray));
           if (method === 'item/started' && params.item) begun(params.item, at);
