@@ -264,7 +264,7 @@ async function agentRow(home: string, said?: RoomStatus): Promise<Row> {
     return { level: 'warn', text: 'Agent: installed, but not running.', fix: off ? `macOS turned it off: turn it on under System Settings > General > Login Items > Allow in the Background. ${logHint(home)}` : logHint(home) };
   }
   if (!said) return { level: 'warn', text: `Agent: running, but it does not answer on ${agentSocket(home)}.`, fix: logHint(home) };
-  return said.paired ? ok('Agent: running, and paired') : { level: 'warn', text: 'Agent: running, and not paired.', fix: said.text };
+  return said.paired ? ok('Agent: running, and paired') : { level: 'warn', text: 'Agent: running, but not online.', fix: said.text };
 }
 
 async function updaterRow(home: string): Promise<Row> {
@@ -434,8 +434,9 @@ export async function doctor(home: string, layout = defaultLayout()) {
 export async function status(home: string, layout = defaultLayout()) {
   if (roomThere(layout)) return void console.log(ROOM_GONE);
   const said = await askAgent(home);
-  for (const { text, fix } of [await agentRow(home, said), await updaterRow(home)]) console.log(text + (fix ? `\n${fix.replace(/^/gm, '  ')}` : ''));
-  if (said) console.log(said.text);
+  const agent = await agentRow(home, said);
+  for (const { text, fix } of [agent, await updaterRow(home)]) console.log(text + (fix ? `\n${fix.replace(/^/gm, '  ')}` : ''));
+  if (said && said.text !== agent.fix) console.log(said.text);
 }
 
 export async function update(home: string, options: Partial<TickOptions> = {}) {

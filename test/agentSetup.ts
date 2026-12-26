@@ -32,10 +32,20 @@ export default function setupTests(w: World) {
     const options = { home: agentHome, program, layout, ask: async (question: string) => (asked.push(question), 'y') };
     const commands = async () => (await fs.readFile(log, 'utf8')).trim().split('\n');
     const agent = new Room({ version: pkg.version });
-    await agent.listen(agentSocket(agentHome), { status: async () => ({ text: 'Taking cards.', paired: true, asleep: false }), working: async () => [] } as unknown as Handlers);
+    const online = { text: 'Taking cards.', paired: true, asleep: false };
+    let answer = online;
+    const saysWhyOnce = async () => {
+      said.length = 0;
+      answer = { ...online, text: 'Why it stopped.', paired: false };
+      await status(agentHome, layout);
+      answer = online;
+      assert.equal(said.filter((line) => line.includes('Why it stopped.')).length, 1, said.join('\n'));
+    };
+    await agent.listen(agentSocket(agentHome), { status: async () => answer, working: async () => [] } as unknown as Handlers);
     const installed = path.join(agentHome, 'bin', 'webchat-agent');
     const updaterFile = process.platform === 'darwin' ? path.join(laptopHome, 'Library/LaunchAgents/webchat-agent-update.plist') : path.join(laptopHome, '.config/systemd/user/webchat-agent-update.timer');
     try {
+      await saysWhyOnce();
       const code = newPairingCode();
       process.env.WEBCHAT_PAIRING = `${w.baseUrl}#${code}`;
       const [paired] = await Promise.all([approve(w.alice, code, 'Laptop'), setup(undefined, options)]);
@@ -63,6 +73,7 @@ export default function setupTests(w: World) {
       assert.doesNotMatch(asked[1]!, /pair with|to link/);
       assert.ok(!said.includes('Approve the agent in WebChat, in the window that shows the code.'));
       assert.ok((await commands()).length > first.length);
+      await saysWhyOnce();
       said.length = 0;
       await status(agentHome, layout);
       assert.deepEqual(said.slice(0, 1).concat(said.slice(-1)), ['Agent: running, and paired', 'Taking cards.']);

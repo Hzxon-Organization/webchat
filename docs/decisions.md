@@ -4763,6 +4763,22 @@ newest page for the whole history (D-267).
 Instead of: pairing every agent again; or a signed note from the browser that paired it, which the
 agents of today do not have.
 
+### D-374: An agent whose record of keys and chats is missing or broken stops until it is paired again
+
+Status: Accepted 2026-12-26 in #885. Fixes K-371. It adds to D-018, D-085, D-303 and D-312.
+
+What an agent remembers of people's keys and of chats is only in `laptop/account.json`, which its
+first start after a pairing makes from the pairing's own file. When that record is missing or
+broken, each start stops, sends nothing and writes no new one. `webchat-agent status` says why, and
+that pairing again replaces the agent (D-236). `copied` in the pairing's file tells a first start
+from a lost record: `false` from the pairing on, `true` once the record is made, and absent in one
+from before this, whose missing record counts as a first start. A record of another pairing counts
+as missing. One that cannot be read, as with too many files open, is not lost: the agent looks
+again every second and goes on by itself.
+Why: only this record tells the agent that a key or a chat changed. Cost: the owner pairs again and
+loses the conversations with the old agent, and the app shows it as asleep, with no reason. Instead
+of: a command that starts a new record, or a second copy, which lacks what came after it.
+
 ### D-376: The card of a Hermes or Antigravity call shows what the call sends
 
 Status: Accepted 2026-12-26 in #874, for K-375. It adds to D-120, D-135 and D-283.

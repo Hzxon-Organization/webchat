@@ -21,7 +21,7 @@ export default function pairingTests(w: World) {
     assert.equal(bot.owner, w.alice.id);
     assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
     const saved = JSON.parse(await fs.readFile(file, 'utf8'));
-    assert.deepEqual(Object.keys(saved).sort(), ['authKey', 'chats', 'cookie', 'cursor', 'owner', 'pairing', 'pins', 'secrets', 'server', 'userId', 'username']);
+    assert.deepEqual(Object.keys(saved).sort(), ['authKey', 'chats', 'cookie', 'copied', 'cursor', 'owner', 'pairing', 'pins', 'secrets', 'server', 'userId', 'username']);
     assert.deepEqual(saved.pins, { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys) });
     await w.alice.sync();
     assert.equal(w.alice.users.get(bot.id)?.agentOwner, w.alice.id);

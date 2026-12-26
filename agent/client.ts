@@ -73,6 +73,7 @@ export interface AccountFile {
   sinceList?: Record<number, number>;
   owner: number | null;
   pairing?: string;
+  copied?: boolean;
   picked?: string[];
   handled?: Record<string, number>;
   running?: TakenRequest[];
@@ -194,6 +195,15 @@ export class AgentClient {
     return this.file.pairing;
   }
 
+  get copied() {
+    return this.file.copied;
+  }
+
+  async markCopied() {
+    this.file.copied = true;
+    await this.save();
+  }
+
   static async signUp(filePath: string, credentials: Credentials, displayName: string, inviteCode: string) {
     const api = new Api(credentials.server);
     const { authKey, backupKey } = await secretsFor(api, credentials);
@@ -239,7 +249,7 @@ export class AgentClient {
     if (user.keys?.dh !== keys.dh || user.keys.sign !== keys.sign) throw new Error('The server made the account with other keys.');
     await api.request('POST', '/auth/login', { username: user.username, authKey });
     const pins = { [owner.id]: await keyFingerprint(owner.keys) };
-    return AgentClient.create(filePath, { server, username: user.username, userId: user.id, authKey, secrets, cookie: api.cookie, owner: owner.id, pins, pairing: id, ...(picks && { picked: picks.map((p) => p.name) }) });
+    return AgentClient.create(filePath, { server, username: user.username, userId: user.id, authKey, secrets, cookie: api.cookie, owner: owner.id, pins, pairing: id, copied: false, ...(picks && { picked: picks.map((p) => p.name) }) });
   }
 
   async copyTo(filePath: string) {
@@ -248,7 +258,7 @@ export class AgentClient {
       if (error.code !== 'ENOENT') throw error;
     });
     const { cursor } = await this.request<BootstrapDTO>('GET', '/bootstrap');
-    const copy = new AgentClient({ ...this.file, cursor, running: undefined, handled: undefined }, filePath, this.identity);
+    const copy = new AgentClient({ ...this.file, cursor, running: undefined, handled: undefined, copied: undefined }, filePath, this.identity);
     await copy.save();
     return copy;
   }

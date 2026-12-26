@@ -82,6 +82,10 @@ const CARD_WAIT_MS = 30 * 60_000;
 
 const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
 
+const recordLost = (file: string, state: string) =>
+  `Your agent stopped: its record of the keys and chats it knows is ${state}. The record is ${shown(file)}. Without it your agent cannot tell when someone's keys changed, so it sends nothing and starts nothing. The stop changed nothing in your chats or your folders.
+Pair it again to go on. In WebChat, open Agents, choose Connect agent in the gear menu, and run the line it shows in a terminal on this machine. The new agent takes the place of this one: this one leaves its teams, and your conversations with it are deleted.`;
+
 type Holder = NonNullable<Awaited<ReturnType<Plugin['heldBy']>>>;
 
 export class Plugin {
@@ -155,7 +159,7 @@ export class Plugin {
     this.problem = 'Connecting to WebChat.';
     const { server, code } = this.options.code ? readPairing(this.options.code, '') : { server: '', code: '' };
     const pairedFile = path.join(dataDir, 'account.json');
-    let paired = await AgentClient.load(pairedFile).catch(() => null);
+    let paired = code ? await AgentClient.load(pairedFile).catch(() => null) : await this.account(pairedFile);
     if (!paired && !code) {
       this.problem = 'Not paired. In WebChat, choose Connect coding agent, then run `webchat-agent setup` with its code.';
       return false;
@@ -168,6 +172,7 @@ export class Plugin {
       this.nudge = new AbortController();
       await sleep(60_000, undefined, { ref: false, signal: this.nudge.signal }).catch(() => undefined);
     }
+    if (paired) paired = await this.account(pairedFile);
     if (code && paired?.pairing !== (await pairingId(code))) {
       this.problem = 'Waiting for you to approve this agent in WebChat, in the window that shows the code.';
       paired = await AgentClient.pair(pairedFile, server, code, undefined, await this.offered());
@@ -179,9 +184,15 @@ export class Plugin {
       this.problem = '';
       return true;
     }
-    let client = await AgentClient.load(this.file('account.json')).catch(() => null);
+    const file = this.file('account.json');
+    let client = await this.account(file);
     const fresh = !client || client.pairing !== paired!.pairing;
-    if (!client || fresh) client = await paired!.copyTo(this.file('account.json'));
+    if (client === null ? paired!.copied !== false : fresh && paired!.copied) {
+      this.problem = recordLost(file, client === null ? 'broken' : 'missing');
+      return false;
+    }
+    if (!client || fresh) client = await paired!.copyTo(file);
+    if (!paired!.copied) await paired!.markCopied();
     this.client = client;
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
@@ -216,6 +227,24 @@ export class Plugin {
     await this.scan();
     this.problem = '';
     return true;
+  }
+
+  private async account(file: string) {
+    const { problem } = this;
+    for (;;) {
+      try {
+        const client = await AgentClient.load(file);
+        this.problem = problem;
+        return client;
+      } catch (error) {
+        const { code, syscall } = error as NodeJS.ErrnoException;
+        if (code === 'ENOENT') return undefined;
+        if (!syscall) return null;
+        const said = `Your agent cannot read ${shown(file)} (${code}). It tries again every second and goes on by itself once it can.`;
+        if (this.problem !== said) console.error((this.problem = said));
+        await sleep(1000, undefined, { ref: false });
+      }
+    }
   }
 
   async scan() {
