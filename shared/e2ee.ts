@@ -340,7 +340,7 @@ export interface MessageContent {
   added?: { to: string; draft: string; card: string };
   dismissed?: { to: string; undo?: true };
   link?: { workspace: string; team: number; on: boolean };
-  use?: { team: number; skill: string; on: boolean };
+  use?: { team: number; skill: string; on: boolean; approver?: number };
   forget?: { repo?: string; workspace?: string; sentAt: number };
   workspaces?: WorkspaceDTO[];
   project?: { workspace: string; name: string; also: string[]; sentAt: number };
@@ -535,7 +535,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -951,7 +951,7 @@ function readContent(value: unknown): MessageContent {
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
     link?: { workspace?: unknown; team?: unknown; on?: unknown };
-    use?: { team?: unknown; skill?: unknown; on?: unknown };
+    use?: { team?: unknown; skill?: unknown; on?: unknown; approver?: unknown };
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     workspaces?: unknown;
     project?: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown };
@@ -996,7 +996,7 @@ function readContent(value: unknown): MessageContent {
   const link = raw.link;
   if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
   const use = raw.use;
-  if (isId(use?.team) && typeof use.skill === 'string' && SECTION_ID.test(use.skill) && typeof use.on === 'boolean') content.use = { team: use.team, skill: use.skill, on: use.on };
+  if (isId(use?.team) && typeof use.skill === 'string' && SECTION_ID.test(use.skill) && typeof use.on === 'boolean') content.use = { team: use.team, skill: use.skill, on: use.on, ...(isId(use.approver) && { approver: use.approver }) };
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
   else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
   if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);

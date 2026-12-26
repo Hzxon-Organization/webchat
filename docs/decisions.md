@@ -2923,20 +2923,22 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
 `keep` upload, which never expires, outlives its uploader and goes only when a member deletes it, at
 most 15 MB a team. Any member adds, replaces or removes. A skill counts only in the owner's own
 newest revision of its section that says `approved`, so a teammate's change waits while agents keep
-the old version. Each member ticks skills by sealed `use` notes, and the page signs the ticked ids
-into the prompt. An own-setup question in the team gets the files to read and the ticked approved
-skills as the plugin `team`, on a harness that declares it; others get only the files' path. The
-files' folder is a permission setting, as `--add-dir` loads a `.claude` in it unapproved. Why: one
-upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no new
-table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its first
-prompt, and a library two pages make at once hides the newer.
+the old version. Each member ticks skills by sealed `use` notes that name the owner, and the page
+signs the ticked ids and that person into the prompt. Both count only while that person owns the
+team, since only the server says who does. An own-setup question in the team gets the files to read
+and the ticked approved skills as the plugin `team`, on a harness that declares it; others get only
+the files' path. The files' folder is a permission setting, as `--add-dir` loads a `.claude` in it
+unapproved. Why: one upload per entry stays under the rate limit, and a doc brings revisions, locks
+and sync with no new table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the
+ticks of its first prompt, and a library two pages make at once hides the newer. After a handover
+each member ticks again, as for a tick from before #843, which names nobody.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
