@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -69,7 +71,10 @@ export const agentSuite = (features: ReadonlyArray<readonly [string, (w: World) 
   after(async () => {
     await new Promise<void>((resolve) => w.server?.close(() => resolve()));
     await w.instance?.close();
-    await fs.rm(w.home, { recursive: true, force: true });
+    const moved = `${w.home}-moved`;
+    await fs.rename(w.home, moved);
+    await fs.rm(moved, { recursive: true, force: true });
+    assert.equal(existsSync(w.home), false, 'nothing makes the folder again');
   });
 
   for (const [name, register] of features) describe(name, () => register(w));
