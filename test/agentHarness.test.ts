@@ -589,6 +589,76 @@ test("Claude's own questions reach the owner as choices, and the answers go back
   }
 });
 
+/** A stand-in for Claude Code that asks about each call of a turn and keeps what it hears. */
+async function askingClaude() {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-card-')));
+  const program = path.join(dir, 'claude');
+  const asked = path.join(dir, 'asked.log');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  await fs.mkdir(path.join(dir, 'laptop'));
+  const cwd = path.join(dir, 'work');
+  await fs.mkdir(cwd);
+  const harness = claudeHarness(program, dir);
+  const heard = async (calls: object[], run: () => Promise<unknown>) => {
+    await withEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'), FAKE_CLAUDE_ASKED: asked, FAKE_CLAUDE_ASK: JSON.stringify(calls), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}' }, run);
+    return (await logLines<{ decision: { behavior: string; message?: string; updatedInput?: object } }>(asked)).map((l) => l.decision);
+  };
+  const close = async () => {
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  };
+  return { dir, cwd, harness, heard, close };
+}
+
+const bash = (command: string, more: object = {}) => ({ tool_name: 'Bash', input: { command, ...more } });
+const UNBOXED = { dangerouslyDisableSandbox: true };
+
+test('the card of a Claude Code command says when it asks to leave the sandbox, and Allow for this run covers only what the card says (K-407)', async () => {
+  const { cwd, harness, heard, close } = await askingClaude();
+  const cards: string[] = [];
+  const { ask } = grantingPermits((_text, permit) => permit?.kind === 'question' && cards.push(permit.detail)).forTurn({ session: 's-1', chat: 7, thread: { to: 'root' } });
+  const calls = [
+    bash('npm test', { description: 'Run the tests' }),
+    bash('npm test', { description: 'Once more', timeout: 60_000, run_in_background: true }),
+    bash('npm test', UNBOXED),
+    bash('npm test', { ...UNBOXED, description: 'Once more' }),
+    bash('npm test', { dangerouslyDisableSandbox: false }),
+    bash('cd packages/site && npm test'),
+    { tool_name: 'Monitor', input: { command: 'npm test', description: 'Watch the tests', timeout_ms: 5000 } },
+  ];
+  try {
+    const decisions = await heard(calls, () => harness.turn({ cwd, session: 's-1', resume: false, message: 'Go', schema: { type: 'object' }, setup: {}, own: true, signal: new AbortController().signal, ask }));
+    assert.deepEqual(decisions, calls.map(({ input }) => ({ behavior: 'allow', updatedInput: input })));
+    assert.deepEqual(cards, [
+      'npm test',
+      'Claude Code may run this outside its sandbox:\nnpm test',
+      'cd packages/site && npm test',
+      'Monitor {"command":"npm test","description":"Watch the tests","timeout_ms":5000}',
+    ]);
+  } finally {
+    await close();
+  }
+});
+
+test("under WebChat's own rules the rulebook judges a Claude Code command and never the words its card adds (K-407, D-121)", async () => {
+  const { dir, cwd, harness, heard, close } = await askingClaude();
+  const [asked, judged]: [Ask[], Ask[]] = [[], []];
+  try {
+    const bench = new LocalBench([{ ...harness, turn: (t) => harness.turn({ ...t, ask: async (a) => (judged.push(a), t.ask!(a)) }) }], undefined, path.join(dir, 'data'));
+    const decisions = await heard([bash('npm test', UNBOXED), bash('cat ../notes.txt'), bash('cat ../notes.txt', UNBOXED)], () =>
+      bench.turn(
+        { harness: 'Claude Code', cwd, session: 's-1', resume: false, message: 'Go', schema: { type: 'object' }, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false } },
+        { signal: new AbortController().signal, permit: () => ({ ask: async (a) => (asked.push(a), { allow: true }), quiet: new Quiet(), done: () => undefined }) },
+      ),
+    );
+    assert.deepEqual(judged.map((a) => a.paths), [[], [path.join(dir, 'notes.txt')], [path.join(dir, 'notes.txt')]], "only the command's own paths");
+    assert.deepEqual(asked.map((a) => a.detail), ['Claude Code may run this outside its sandbox:\nnpm test']);
+    assert.deepEqual(decisions.map((d) => d.message), [undefined, OUTSIDE, OUTSIDE]);
+  } finally {
+    await close();
+  }
+});
+
 test('an approved plan goes on in Auto, and the next Plan first turn starts in plan mode again', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-plan-')));
   const program = path.join(dir, 'claude');

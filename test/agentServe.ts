@@ -591,7 +591,7 @@ export function serveTests(w: World) {
 
         const ownPrompt = (own?: true) => withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Mine."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, asks: true, ...(own && { own }) }, 'What does sum.js do?'));
         const lastTurn = async () => (await turns()).at(-1)!;
-        const unrestricted = ['--restricted', '--settings', '--tools', '--strict-mcp-config', '--plugin-dir', '--append-system-prompt-file', '--permission-mode'];
+        const unrestricted = ['--restricted', settings, '--tools', '--strict-mcp-config', '--plugin-dir', '--append-system-prompt-file', '--permission-mode'];
         await ownPrompt(true);
         assert.ok((await lastTurn()).args.includes('--restricted'), 'the switch is off at first');
         assert.deepEqual((harnesses.find((h) => h.name === 'Claude Code')?.knobs as string[] | undefined)?.includes('own'), true, 'Claude Code offers it');
@@ -1037,7 +1037,7 @@ export function serveTests(w: World) {
           await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) });
           const ownCard = (await turns()).at(-1)!;
           assert.deepEqual(
-            [ownCard.args.includes('--restricted'), ownCard.args.includes('--settings'), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.startsWith(path.join(await fs.realpath(w.home), 'worktrees'))],
+            [ownCard.args.includes('--restricted'), ownCard.args.includes(settings), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.startsWith(path.join(await fs.realpath(w.home), 'worktrees'))],
             [false, false, 'auto', true],
           );
           await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) }, { model: 'claude-sonnet-5-5', effort: 'low', mode: 'acceptEdits' });

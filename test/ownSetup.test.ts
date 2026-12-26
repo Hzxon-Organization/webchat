@@ -55,11 +55,19 @@ test('a project\'s other folders reach an own-setup Claude Code turn, one --add-
   assert.deepEqual(ACP_AGENTS.filter((a) => a.addDir).map((a) => a.name), ['Antigravity'], 'Hermes drops additionalDirectories, so it refuses a project of several folders');
 });
 
+test('in an own-setup Claude Code turn a cd holds only for the command it is in, so the card of a later one names that folder again (K-407, D-392)', () => {
+  const env = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' };
+  for (const [context, settings] of [[undefined, { env }], [{ files: '/c/files' }, { env, permissions: { additionalDirectories: ['/c/files'] } }]] as const) {
+    const own = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, context });
+    assert.deepEqual(own.flatMap((arg, i) => (arg === '--settings' ? [JSON.parse(own[i + 1]!)] : [])), [settings], 'one --settings, since Claude Code reads only the last');
+  }
+});
+
 test("the team's context reaches an own-setup Claude Code turn: its files to read and its ticked skills as the plugin team (R-091)", () => {
   const context = { files: '/c/files', team: '/c/team' };
   const own = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, context });
   assert.deepEqual(own.flatMap((arg, i) => (arg === '--add-dir' || arg === '--plugin-dir' ? [arg, own[i + 1]] : [])), ['--plugin-dir', '/c/team', '--add-dir', '/c/team'], 'nobody approved the files, and --add-dir would load a .claude folder in them');
-  assert.deepEqual(JSON.parse(own[own.indexOf('--settings') + 1]!), { permissions: { additionalDirectories: ['/c/files'] } });
+  assert.deepEqual(JSON.parse(own[own.indexOf('--settings') + 1]!).permissions, { additionalDirectories: ['/c/files'] });
   const talk = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, talk: true, context });
   assert.ok(!talk.includes('/c/team') && !talk.includes('/c/files'), "a teammate's talk-only turn loads none of it");
 });
