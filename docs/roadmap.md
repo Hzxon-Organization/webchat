@@ -143,20 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-161: A busy bot makes its agent's chat long, and the page loads all of it
-
-Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
-
-Why: every word of a bot, its notes and its talks are messages in the one chat of the owner and
-their agent, which the page loads whole (D-133). A bot may take 100 turns a day, so a few bots add
-thousands of messages a month, and the Coding agents pane waits for them too.
-
-Scope: measure the Bots page and the Coding agents pane with 10,000 bot messages first. Then load the
-last days, and older ones when someone scrolls, with a `saved` note per bot repeated often enough to
-find.
-
-Done when both panes open in under a second with 10,000 bot messages in the chat.
-
 ### K-170: A failed turn Claude Code starts on its own can show its last words to a group
 
 Status: Idea. Found on 2026-12-24 by reading the code, while building R-129 (#714). Fix it before `GROUPS.on` turns on.
@@ -171,21 +157,6 @@ Scope: the failure text of such a turn, outside the owner's direct chat.
 
 Done when a test shows that it tells a group no more than a failed mention does, and that the
 owner's direct chat still gets the reason.
-
-### K-171: A permission request of Hermes or Antigravity gets no reply when its turn ends
-
-Status: Idea. Found on 2026-12-25 while building R-132 (#716), and reproduced with the stand-in agent of `test/acp.test.ts`. Not seen with a real agent.
-
-Why: `permission` in `agent/acp.ts` waits only for the owner. When the turn ends first, the agent
-never hears back. An agent that called `submit_answer` with its request still open cannot end its
-turn, so WebChat waits out both limits and closes the process: the turn took 21 seconds, and an open
-question, which #716 answers with `cancel`, took under one. After Stop the process closes within
-about a second anyway, but ACP says a client must answer each pending request with `cancelled`.
-
-Scope: `permission` stops waiting on `turn.ended`, as `question` does, and answers `cancelled`.
-
-Done when tests show that an open permission request gets `cancelled` after Stop and after an answer
-that came meanwhile, and that the turn with that answer ends without waiting out a limit.
 
 ### K-174: Ending a session does not reach a Codex that is still starting
 
@@ -288,6 +259,20 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
+
+### K-359: On a new device a folder project is offered only once the whole chat is there
+
+Status: Idea. Found on 2026-12-26 while measuring K-161 (#859), in Chrome with 10,000 messages.
+
+Why: an agent sends its list of folder projects only when the list changes, so in a long chat it
+sits far back. The form of the Coding agents pane finds it only when a new device has loaded that
+far: after 1.4 seconds against a local server, and after 14 at 100 ms and 10 Mbit/s. Until then the
+form offers no folder project.
+
+Scope: repeat the list near the chat's end, as D-368 does for bots. Sessions make a chat long too,
+so count every message in it, not only the bots' notes.
+
+Done when the form offers a folder project within the first two requests, however long the chat is.
 
 ## Open questions
 
