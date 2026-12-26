@@ -20,6 +20,8 @@ export interface SharedRecords {
   replaced: Record<number, string[]>;
   verified: Record<number, string>;
   'group-members': Record<number, number[]>;
+  'docs-seen': Record<string, number>;
+  dismissed: number[];
 }
 
 export type StoredStart = Pick<BootstrapDTO, 'me' | 'users' | 'projects' | 'conversations' | 'docs'>;
@@ -115,7 +117,7 @@ export const keystore = {
   getShared: <K extends keyof SharedRecords>(name: K) => get<SharedRecords[K]>(name),
   changeShared: async <K extends keyof SharedRecords>(name: K, userId: number | undefined, change: (kept: SharedRecords[K]) => SharedRecords[K]) => {
     let now: SharedRecords[K] | undefined;
-    await writeAs(userId, (s) => update<SharedRecords[K]>(s, name, (kept = {}) => (now = change(kept))), name === 'pins' || name === 'replaced');
+    await writeAs(userId, (s) => update<SharedRecords[K]>(s, name, (kept = (name === 'dismissed' ? [] : {}) as SharedRecords[K]) => (now = change(kept))), name === 'pins' || name === 'replaced');
     return now;
   },
 
@@ -137,9 +139,6 @@ export const keystore = {
   getDraft: (name: number | string) => get<StoredDraft>(`draft:${name}`),
   setDraft: (name: number | string, draft: StoredDraft) => writeAs(draft.userId, (s) => s.put(draft, `draft:${name}`)),
   deleteDraft: (name: number | string) => remove(`draft:${name}`),
-
-  getDocsSeen: () => get<Record<string, number>>('docs-seen'),
-  setDocsSeen: (seen: Record<string, number>) => set('docs-seen', seen),
 
   getUnsent: () => run<StoredUnsent[]>('readonly', (s) => s.getAll(IDBKeyRange.bound('unsent:', 'unsent;', false, true))),
   setUnsent: (message: StoredUnsent) => writeAs(message.userId, (s) => s.put(message, `unsent:${message.clientId}`)),
@@ -170,9 +169,6 @@ export const keystore = {
 
   getStart: () => get<StoredStart>('start'),
   setStart: (start: StoredStart) => writeAs(start.me.id, (s) => s.put(start, 'start')),
-
-  getDismissed: () => get<number[]>('dismissed'),
-  setDismissed: (ids: number[]) => set('dismissed', ids),
 
   clearKeys: async () => {
     await run<undefined>('readwrite', (s) => {

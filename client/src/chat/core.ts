@@ -217,9 +217,9 @@ export function shouldAlert(message: ChatMessage, conversation: ChatConversation
   return message.id > alertFloor && message.id > readUpTo;
 }
 
-async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: number) {
-  const dismissed = new Set(await keystore.getDismissed().catch(() => undefined));
-  keystore.setDismissed(urgent.map((m) => m.id).filter((id) => dismissed.has(id))).catch(() => undefined);
+async function alertMissedUrgent({ urgent, cursor: upTo }: BootstrapDTO, keysOf: KeyLookup, run: number) {
+  const current = (ids: number[]) => ids.filter((id) => id > upTo || urgent.some((m) => m.id === id));
+  const dismissed = new Set(await keystore.changeShared('dismissed', meId, current).catch(() => undefined));
   const { conversations } = store.get();
   const missed = await Promise.all(
     urgent
@@ -232,10 +232,7 @@ async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: n
 
 export function dismissUrgent(message: ChatMessage) {
   actions.clearUrgent(message.conversationId, message.id);
-  keystore
-    .getDismissed()
-    .then((ids = []) => keystore.setDismissed([...ids, message.id]))
-    .catch(() => undefined);
+  keystore.changeShared('dismissed', meId, (ids) => [...ids, message.id]).catch(() => undefined);
 }
 
 async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
@@ -283,7 +280,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const marks = await marksOf(data.users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
-  const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
+  const docsSeen = (await keystore.getShared('docs-seen').catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
@@ -310,7 +307,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
       stamp = left ? '' : first.stamp;
       actions.setMe(first.me);
       saveStart();
-      if (!left) void alertMissedUrgent(first.urgent, currentLookup(), run);
+      if (!left) void alertMissedUrgent(first, currentLookup(), run);
       resolve();
     };
   });
