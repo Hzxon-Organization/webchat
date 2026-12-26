@@ -287,6 +287,9 @@ const idOf = (file: string) => {
 };
 const inside = (file: string, dir: string): boolean => idOf(file) === idOf(dir) || (path.dirname(file) !== file && inside(path.dirname(file), dir));
 
+// On macOS, a program of Codex 0.180.0 may write these two while the setup limits reading, and Codex still calls it read-only.
+const SCRATCH = process.platform === 'darwin' ? ['/tmp', '/var/tmp'] : [];
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -298,8 +301,8 @@ interface Live {
   thread: string;
   /** The files a file change names, by item id: its approval request does not. */
   changes: Map<string, string[]>;
-  /** The folders that its programs may write without a grant. */
-  writable: string[];
+  /** Codex may write no folder without a grant. */
+  readOnly?: boolean;
   /** `given`: the paths that got wider access in this turn. */
   turn?: { id?: string; cwd: string; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; given: string[]; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
@@ -370,7 +373,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
-      const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string; writableRoots?: string[]; excludeSlashTmp?: boolean; excludeTmpdirEnvVar?: boolean } }>(method, params);
+      const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
       const start = () => request('thread/start', settings);
       // Codex keeps nothing of a thread before its first turn, and refuses to resume it.
       const opened = !stored
@@ -380,11 +383,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
             return start();
           });
       live.thread = opened.thread.id;
-      const { type = '', writableRoots = [], excludeSlashTmp, excludeTmpdirEnvVar } = opened.sandbox ?? {};
-      // On macOS, Codex 0.180.0 leaves out these two, which a program may write while the setup limits reading.
-      live.writable = process.platform === 'darwin' ? ['/tmp', '/var/tmp'] : [];
-      if (type !== 'readOnly') live.writable.push(t.cwd, ...writableRoots, ...(excludeSlashTmp ? [] : ['/tmp']), ...(excludeTmpdirEnvVar ? [] : [os.tmpdir()]));
-      const mode = CODEX_MODES[type];
+      live.readOnly = opened.sandbox?.type === 'readOnly';
+      const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
       const lists = t.about && (await codexAbout(live.peer, live.thread, t.cwd, !!t.own));
       if (stop.aborted) return;
       t.about?.({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...lists });
@@ -452,10 +452,10 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
     const fixed = () =>
       [...read, ...write].every(isPlain) &&
-      ![...live.writable, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
+      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
       !write.some((dir) => [...read, ...write, ...turn.given].some((file) => inside(path.dirname(file), dir)));
-    // A subagent has a turn of its own, which can outlast this one.
-    const whole = known && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();
+    // With a folder it may write, Codex 0.180.0 takes more from a yes than the request names. A subagent has a turn of its own, which can outlast this one.
+    const whole = known && live.readOnly && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();
     const reply = await askOwner(live, turn, { tool: 'request_permissions', kind: 'other', paths: [], detail, ...(whole ? { once: true } : { unshown: true }) });
     if (!whole || !reply.allow || !fixed()) return none;
     if (write.length) writeFileSync(grants, JSON.stringify([...writes(), ...write.map((dir) => ({ dir, at: Date.now() }))]));

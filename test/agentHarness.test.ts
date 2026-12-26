@@ -833,14 +833,14 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
   }
 });
 
-async function askingCodex(sandbox?: object) {
+async function askingCodex(sandbox = '') {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-asks-')));
   const cwd = path.join(dir, 'work');
   // A bot's Codex can write only in its working folder.
   const [program, log] = [path.join(dir, 'codex'), path.join(cwd, 'codex.log')];
   await fs.mkdir(cwd);
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
-  const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_SANDBOX: sandbox ? JSON.stringify(sandbox) : '', CODEX_HOME: path.join(dir, 'none') });
+  const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_SANDBOX: sandbox, CODEX_HOME: path.join(dir, 'none') });
   const harness = codexHarness(program, dir);
   const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
   const heard = async () => (await logLines<{ asked?: string; decision?: unknown }>(log)).filter((e) => e.asked).map((e) => e.decision);
@@ -942,18 +942,17 @@ test("Codex's own questions reach the owner, and their answers Codex; one that w
 });
 
 test('the card of wider access for Codex shows all that a yes gives, and a yes gives only that, for the turn; what the card cannot show gets a no (K-187)', async () => {
-  // As Codex 0.180.0 sends them. The test's folder is a temporary one, which Codex may write here only where a case says so.
-  const sandbox = { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true };
-  const { dir, cwd, run, heard, asking, end, close } = await askingCodex(sandbox);
+  // As Codex 0.180.0 sends them.
+  const { dir, cwd, run, heard, asking, end, close } = await askingCodex('readOnly');
   const entry = (access: string) => (file: string) => ({ path: { type: 'path', path: file }, access });
   const files = (read: string[], write: string[]) => ({ read: read.length ? read : null, write: write.length ? write : null, entries: [...read.map(entry('read')), ...write.map(entry('write'))] });
   const wider = (permissions: object, more: object = {}) => ({ method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions: { network: null, fileSystem: null, ...permissions }, ...more } });
-  const [notes, out, link, sub, mine] = ['notes', 'out', 'link', 'notes/sub', 'work/mine'].map((name) => path.join(dir, name)) as [string, string, string, string, string];
+  const [notes, out, link, sub] = ['notes', 'out', 'link', 'notes/sub'].map((name) => path.join(dir, name)) as [string, string, string, string];
   const no = { permissions: {}, scope: 'turn' };
   const common = { tool: 'request_permissions', kind: 'other', paths: [] };
   try {
     const named = [' two  spaces', ' no\u00a0break', ' blank\u3164', ' blank\u2800', ' line\nbreak', ' bell\u0007', ' turned\u202e', ' "quoted'].map((name) => notes + name);
-    for (const made of [sub, out, mine, ...named]) await fs.mkdir(made, { recursive: true });
+    for (const made of [sub, out, ...named]) await fs.mkdir(made, { recursive: true });
     await fs.symlink(notes, link);
     const both = wider({ network: { enabled: true }, fileSystem: files([notes], [out]) }, { reason: `To build it\n- Network: off${' '.repeat(300)}- Read: nothing` });
     const plain = asking({ allow: true }, { allow: false, message: 'No.' }, { allow: true });
@@ -982,10 +981,8 @@ test('the card of wider access for Codex shows all that a yes gives, and a yes g
       wider({ fileSystem: files([path.join(link, 'sub')], []) }),
       wider({ fileSystem: files([], [path.join(dir, 'absent')]) }),
       // A program of Codex's could put a link in the place of each of these after the yes.
-      wider({ fileSystem: files([mine], []) }),
-      wider({ fileSystem: files([], [mine]) }),
-      wider({ fileSystem: files([`/System/Volumes/Data${mine}`], []) }),
       wider({ fileSystem: files([out], []) }),
+      wider({ fileSystem: files([`/System/Volumes/Data${out}`], []) }),
       wider({ fileSystem: files([sub], [notes]) }),
       wider({ fileSystem: files([], [sub, notes]) }),
       wider({ fileSystem: read }, { reason: 'x'.repeat(1500) }),
@@ -1029,23 +1026,20 @@ test('the card of wider access for Codex shows all that a yes gives, and a yes g
   }
 });
 
-test('a path gets no wider access while Codex may write the folder it is in, as its sandbox says (K-187)', async () => {
-  for (const [name, sandbox, allowed, asked] of [
-    ['no word of a sandbox', undefined, false],
-    ['the temporary folder', { type: 'workspaceWrite', writableRoots: [], excludeTmpdirEnvVar: false, excludeSlashTmp: true }, false],
-    ['/tmp', { type: 'workspaceWrite', writableRoots: [], excludeTmpdirEnvVar: true, excludeSlashTmp: false }, false, '/tmp'],
-    ['a root of its own', { type: 'workspaceWrite', writableRoots: [os.tmpdir()], excludeTmpdirEnvVar: true, excludeSlashTmp: true }, false],
-    ['nothing at all', { type: 'readOnly' }, true],
+test('Codex gets wider access only where it may write nothing without it (K-187)', async () => {
+  for (const [sandbox, allowed, file] of [
+    ['', false],
+    ['workspaceWrite', false],
+    ['readOnly', true],
     // Codex 0.180.0 on macOS leaves out these two, which a program may write while the setup limits reading.
-    ['/tmp unsaid', { type: 'readOnly' }, process.platform !== 'darwin', '/tmp'],
-    ['/var/tmp unsaid', { type: 'readOnly' }, process.platform !== 'darwin', '/var/tmp'],
+    ['readOnly', process.platform !== 'darwin', '/tmp'],
+    ['readOnly', process.platform !== 'darwin', '/var/tmp'],
   ] as const) {
-    const { dir, cwd, run, close } = await askingCodex(sandbox);
+    const { cwd, run, close } = await askingCodex(sandbox);
     try {
-      const file = asked ?? dir;
-      const permissions = { network: null, fileSystem: { read: [file], write: null, entries: [{ path: { type: 'path', path: file }, access: 'read' }] } };
+      const permissions = file ? { network: null, fileSystem: { read: [file], write: null, entries: [{ path: { type: 'path', path: file }, access: 'read' }] } } : { network: { enabled: true }, fileSystem: null };
       const request = { method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions } };
-      assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: allowed ? permissions : {}, scope: 'turn' }], name);
+      assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: allowed ? permissions : {}, scope: 'turn' }], `${sandbox} ${file ?? 'network'}`);
     } finally {
       await close();
     }

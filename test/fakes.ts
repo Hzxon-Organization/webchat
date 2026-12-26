@@ -230,7 +230,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     thread = message.params.threadId ?? thread;
     readOnly = message.params.sandbox === 'read-only';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
-    send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: JSON.parse(env('FAKE_CODEX_SANDBOX')) }) } });
+    send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: { type: env('FAKE_CODEX_SANDBOX') } }) } });
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
   else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true }], warnings: [], errors: [] }] } });
   else if (message.method === 'mcpServerStatus/list') send({ id: message.id, result: { data: [{ name: 'github', runtimeStatus: message.params.threadId && args.includes('mcp_servers.github.enabled=false') ? 'disabled' : 'connected' }], nextCursor: null } });

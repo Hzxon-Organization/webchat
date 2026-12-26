@@ -4788,11 +4788,11 @@ no answer and a line in the session. So does Codex's own approval of an MCP tool
 question: it names no input and offers to allow the tool for good. The card of wider access names
 each path, whether Codex may change it, and the network. A yes gives exactly that, for the turn, and
 the next request asks again (`Ask.once`). A field we do not know, a pattern, a link, a missing path,
-a subagent's request, or a path inside a folder that Codex may write gets a no and a line: a program
-could put a link there after the yes, and Codex would follow it. A bot, a restricted turn and a
-plan-only turn get no card. Cost: a program Codex starts in that turn keeps the access until it ends,
-as the card says, so a folder granted for writing counts as writable until the computer restarts.
-`.git` in a writable project gets a no, and so does `/tmp` on macOS.
+a subagent's request, or a path where a program could put a link after the yes gets a no and a line.
+So does every request in a setup where Codex may write any folder, since a yes there gives more than
+a card can say. A bot, a restricted or a plan-only turn gets no card. Cost: in a folder that Codex
+trusts, its usual setup, no request gets a yes. A program that turn starts keeps the access until it
+ends, so a folder granted for writing counts as writable until the computer restarts.
 Instead of: `scope: session`, or a card that shows only the part we know.
 
 ### D-386: A Codex patch that failed halfway shows the files that hold it
