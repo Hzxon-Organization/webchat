@@ -8,8 +8,8 @@ for i in $(seq "$2"); do
   want=1
   case $1 in
     whole) want=2; WEBCHAT_BUILT_AGENT=dist/agent/webchat-agent "${common[@]}" $(grep -lE "from '(\.\./agent/|\./agentSuite)" test/*.test.ts) > run.log 2>&1 ;;
-    serve) POLL_MS=5 "${common[@]}" test/agent.serve.test.ts > run.log 2>&1 ;;
-    sleep) POLL_MS=1 "${common[@]}" --test-name-pattern 'sleeps on its owner|shows offline while no runner' test/agent.test.ts > run.log 2>&1 ;;
+    serve) CUT=1 "${common[@]}" test/agent.serve.test.ts > run.log 2>&1 ;;
+    sleep) CUT=1 "${common[@]}" --test-name-pattern 'sleeps on its owner|shows offline while no runner' test/agent.test.ts > run.log 2>&1 ;;
   esac
   code=$?
   passed=$(grep -c '^✔ agent client (R-027)' run.log)

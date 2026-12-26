@@ -7,12 +7,12 @@ jobs:
   suite:
     if: github.head_ref == 'claude/k195-suite-folder'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        run: [whole 1, serve 1, sleep 8]
+        run: [cut, whole 1, whole 2, whole 3, whole 4, whole 5, whole 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,6 +22,19 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci && cd desktop && npm ci
-      - if: startsWith(matrix.run, 'whole')
+      - if: matrix.run == 'cut'
+        name: Without the fix, each must fail
+        run: |
+          git fetch -q --depth 1 origin main
+          git show FETCH_HEAD:test/agentSuite.ts > test/agentSuite.ts
+          ! .github/k195/run.sh serve 1
+          ! .github/k195/run.sh sleep 8
+          git checkout -q test/agentSuite.ts
+      - if: matrix.run == 'cut'
+        name: With the fix, each must pass
+        run: .github/k195/run.sh serve 1 && .github/k195/run.sh sleep 8
+      - if: matrix.run != 'cut'
         run: npm run build:agent
-      - run: .github/k195/run.sh ${{ matrix.run }}
+      - if: matrix.run != 'cut'
+        name: 34 full runs
+        run: .github/k195/run.sh whole 34
