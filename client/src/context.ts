@@ -38,13 +38,13 @@ export async function addEntry(projectId: number, picked: Picked[], replace?: Li
   const { docs, conversations, me } = store.get();
   const doc = libraryDoc(docs, conversations, projectId) ?? (await createMarked(projectId, 'Context', { context: true }, (made) => libraryDoc(made, conversations, projectId)));
   const data = pack(await Promise.all(kept.map(async (p) => ({ data: new Uint8Array(await p.file.arrayBuffer()) }))));
-  const { id, key } = await uploadSealed(doc.conversationId, data, true);
+  const { id, key, hash } = await uploadSealed(doc.conversationId, data, true);
   const owner = ownerOf(doc) === me?.id;
   const description = skillFile && skillDescription(await skillFile.file.text());
   const entry = readEntry({
     name,
     ...(skillFile && { skill: true, ...(description && { description }), ...(owner && { approved: true }) }),
-    bundle: { id, key, size: data.length },
+    bundle: { id, key, hash, size: data.length },
     files: kept.map((p) => ({ path: p.path, size: p.file.size })),
   });
   const dropped = !replace ? [] : owner || !entry?.skill ? bundles(replace.newest, replace.approved) : bundles(replace.newest).filter((b) => b !== replace.approved?.bundle.id);

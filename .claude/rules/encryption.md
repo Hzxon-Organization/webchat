@@ -23,6 +23,8 @@ paths:
   - "client/src/e2ee/unseal.worker.ts"
   - "test/unseal.test.ts"
   - "shared/types/files.ts"
+  - "test/files.test.ts"
+  - "test/sendAnswer.test.ts"
 ---
 # End-to-end encryption
 
@@ -43,6 +45,7 @@ docs/decisions.md that explains it.
 - A question's push shows the generic line, never the command (D-120).
 - A permit's `questions` and `answers` are sealed content too. A malformed list is dropped and the permit stays, so the page falls back to Allow and Deny (D-268).
 - The page checks a decrypted message again when the server sends it with any signed field or the signature changed (D-016).
+- `AgentClient.send` takes only `id` and `createdAt` from the server's answer and keeps the rest as it sealed it, as the page does in `sealAndSend` (D-016).
 - Push shows "New message" when too long, and "New encrypted message" when keys are missing or the signature fails; neither is urgent (D-017).
 - The service worker needs chat keys and everyone's public keys in IndexedDB (D-017).
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
@@ -57,6 +60,7 @@ docs/decisions.md that explains it.
 - The server checks each new key under the project's or group's lock: it names the current key and is wrapped for exactly the people who stay (D-044).
 - Every chat list from the server passes `Keyring.admit` before a key is used, in the page's `noteMembers` and the agent's `sync`. It marks as `refused` a chat whose kind is none of the three (D-346), one whose id, members' ids or, for a channel, team's id are not whole numbers, a direct chat that lists anyone but the user and one other or asks for a new key, a direct chat or a group that names a team, a channel that lists someone outside its team, and a chat whose kind, team or, for a direct chat, two people are not those this account first saw on this device. The mark stays on the conversation, so hand a key function the conversation a list gave, never one built from an id (D-277, D-312).
 - What a chat was is written once, by `isAsFirstSeen`: never for a refused chat, and never over an earlier record. It is a `taken:…:chat` row on the page, which `clearKeys` keeps through a sign-out, and `chats` in the agent's account file. `firstChatKey` writes it through `claim` before it makes the key, and makes none when a list came first and says otherwise. Only a new team's first chat gets its team later, from the first list that makes it a channel of a team the page had not seen when it wrote the record (D-312).
+- A team's #general is kept once, by the first list that shows the team, and no later list or other tab changes it: a `taken:…:general` row on the page, `generals` in the agent's account file (D-353).
 - `noteMembers` learns nothing from a refused chat. It still refuses a direct chat whose id is in `group-members`, and `clearKeys` keeps those ids: a device from before D-312 has no other record that it was a group (D-277).
 - Make a chat key only through `keyring.createChatKey`, share one only through `shareChatKey`, and open one only through `Keyring.chatKey` and `keyFor`: all four refuse such a chat (D-277).
 - A page makes a group's or a channel's key by itself only when the server asks for one and `noteMembers` finds that someone it last saw is gone. With nobody gone, no key, a key that does not follow the last (D-303) or one whose copy names no chat, it is marked `keyByHand`, and only `makeNewKey`, the button's action, makes the key (D-285).
@@ -71,4 +75,5 @@ docs/decisions.md that explains it.
 - The page and the agent take the chat-key checks, the key cache and the pins from `shared/keyring.ts`; never copy them into one side (K-40, D-085).
 - Content is padded to powers of two from 256 bytes inside the ciphertext; older unpadded content must still open (D-059).
 - The service worker never shows a reaction notification; it hands it to open pages, under the tag `reaction-` plus the chat id (D-070).
-- A file's key, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- A file's key, hash, name, type and preview are sealed `file` content, never a header or request field; the receiver checks every decrypted file with `fileTypeOf` (D-123).
+- Open an uploaded file only through `decryptFile`, with the whole record its author signed, never the key alone, and keep its hash in `openedName`, by which the page caches a file and `FileBubble` opens a photo again. A malformed hash never counts as a missing one, and a team's entry with no hash never loads (D-354).

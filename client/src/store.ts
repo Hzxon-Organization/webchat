@@ -134,8 +134,7 @@ function insertMessages(list: ChatMessage[], added: ChatMessage[]): ChatMessage[
   const settled = new Map(list.flatMap((m) => (m.id > 0 ? [[m.id, m]] : [])));
   const fresh = added.filter((m) => !same(settled.get(m.id), m));
   if (fresh.length === 0) return list;
-  const sent = new Set(fresh.flatMap((m) => m.clientId ?? []));
-  const sending = list.filter((m) => m.id < 0 && !(m.clientId !== null && sent.has(m.clientId)));
+  const sending = list.filter((m) => m.id < 0 && !fresh.some((f) => f.clientId === m.clientId && f.senderId === m.senderId));
   for (const m of fresh) if (m.id > 0) settled.set(m.id, m);
   return [...[...settled.values()].sort((a, b) => a.id - b.id), ...sending, ...fresh.filter((m) => m.id < 0)];
 }
@@ -267,9 +266,6 @@ export const actions = {
   ) => {
     if (since !== localEdits) return false;
     store.set((s) => {
-      const settled = messages.flatMap((m) => (m.clientId && s.pending[m.clientId] ? [m.clientId] : []));
-      const pending = settled.length ? { ...s.pending } : s.pending;
-      for (const clientId of settled) delete pending[clientId];
       const listed = new Set(conversations.map((c) => c.id));
       const current = withMarks(withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id)))), marks);
       return {
@@ -278,7 +274,6 @@ export const actions = {
         users: keepEqual(s.users, users),
         projects: keepEqual(s.projects, projects),
         conversations: keepEqual(s.conversations, conversations),
-        pending,
         docs: keepEqual(s.docs, docs),
         docOpen: docs.some((d) => d.id === s.docOpen) ? s.docOpen : null,
       };
@@ -504,9 +499,7 @@ export function rememberedProject() {
 
 export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
 
-export function generalOf(state: State, projectId: number): ChatConversation | undefined {
-  return channelsOf(state, projectId).sort((a, b) => a.id - b.id)[0];
-}
+export const generalOf = (state: State, projectId: number) => channelsOf(state, projectId).find((c) => c.general);
 
 export function reloadPath(state: State): string {
   if (state.githubOpen !== null) return `/?github=open&project=${state.githubOpen}`;

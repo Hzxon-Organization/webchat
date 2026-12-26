@@ -88,8 +88,9 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
     list
       .filter((d) => byId.has(d.conversationId))
       .map(async (d) => {
-        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
-        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo, ...(title?.context && { context: true as const }) };
+        const chat = byId.get(d.conversationId)!;
+        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, chat, keysOf));
+        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: chat.general ? title?.board : undefined, repo: title?.repo, context: (chat.general && title?.context) || undefined };
       }),
   );
 }
@@ -186,6 +187,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 
   const before = store.get();
   if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since, marks)) return false;
+  settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
   for (const c of conversations) {
@@ -197,7 +199,6 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
   const pullRuns = ['done', 'merged', 'closed', 'reverted'];
   if (fresh.some((m) => m.id > alertFloor && pullRuns.includes(m.run?.kind ?? ''))) void refreshGithub(true);
-  for (const message of messages) if (message.senderId === meId && message.clientId) forgetUnsent(message.clientId);
 
   const open = before.activeId === null ? undefined : before.conversations[before.activeId];
   if (open && !byId.has(open.id)) {
@@ -216,9 +217,9 @@ export function shouldAlert(message: ChatMessage, conversation: ChatConversation
   return message.id > alertFloor && message.id > readUpTo;
 }
 
-async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: number) {
-  const dismissed = new Set(await keystore.getDismissed().catch(() => undefined));
-  keystore.setDismissed(urgent.map((m) => m.id).filter((id) => dismissed.has(id))).catch(() => undefined);
+async function alertMissedUrgent({ urgent, cursor: upTo }: BootstrapDTO, keysOf: KeyLookup, run: number) {
+  const current = (ids: number[]) => ids.filter((id) => id > upTo || urgent.some((m) => m.id === id));
+  const dismissed = new Set(await keystore.changeShared('dismissed', meId, current).catch(() => undefined));
   const { conversations } = store.get();
   const missed = await Promise.all(
     urgent
@@ -231,10 +232,7 @@ async function alertMissedUrgent(urgent: MessageDTO[], keysOf: KeyLookup, run: n
 
 export function dismissUrgent(message: ChatMessage) {
   actions.clearUrgent(message.conversationId, message.id);
-  keystore
-    .getDismissed()
-    .then((ids = []) => keystore.setDismissed([...ids, message.id]))
-    .catch(() => undefined);
+  keystore.changeShared('dismissed', meId, (ids) => [...ids, message.id]).catch(() => undefined);
 }
 
 async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
@@ -282,7 +280,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const marks = await marksOf(data.users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
-  const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
+  const docsSeen = (await keystore.getShared('docs-seen').catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
@@ -309,7 +307,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
       stamp = left ? '' : first.stamp;
       actions.setMe(first.me);
       saveStart();
-      if (!left) void alertMissedUrgent(first.urgent, currentLookup(), run);
+      if (!left) void alertMissedUrgent(first, currentLookup(), run);
       resolve();
     };
   });
@@ -449,7 +447,7 @@ async function restoreUnsent(run: number) {
     await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
-    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 ? [m.clientId] : [])));
+    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 && m.senderId === meId ? [m.clientId] : [])));
     const left = list.filter((entry) => !settled.has(entry.clientId) && !sentHere.has(entry.clientId));
     for (const entry of list) if (settled.has(entry.clientId)) keystore.deleteUnsent(entry.clientId).catch(() => undefined);
     for (const entry of left) {
@@ -661,6 +659,7 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    settle(page);
     if (complete || page.some(isShown)) return;
   }
 }
@@ -695,7 +694,10 @@ async function pageRest(id: number, run: number) {
     const oldest = rows[0]!.id;
     if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
       const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
-      if (listed()) actions.setHistory(id, older, true);
+      if (listed()) {
+        actions.setHistory(id, older, true);
+        settle(older);
+      }
       after = newestSaved;
     } else {
       await save(0, []);
@@ -853,14 +855,14 @@ const sealAndSend = (
   conversationId: number,
   meta: { urgent: boolean; clientId: string; kind: NonNullable<SendMessageInput['kind']> },
   content: MessageContent,
-): Promise<MessageDTO> =>
+) =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
     const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
     const state = store.get();
     if (state.conversations[conversationId]?.members.some((m) => state.users[m.userId]?.agentOwner === meId)) window.webchatDesktop?.deliver?.(message).catch(() => undefined);
-    return message;
+    return { id: message.id, createdAt: message.createdAt, envelope };
   });
 
 export const quoteOf = (message: ChatMessage): QuotedMessage => ({
@@ -941,8 +943,13 @@ function rememberUnsent(entry: StoredUnsent) {
 
 function forgetUnsent(clientId: string) {
   if (!unsent.delete(clientId)) return;
+  actions.setPending(clientId, null);
   keystore.deleteUnsent(clientId).catch(() => undefined);
   if (unsent.size === 0) dropTabLock();
+}
+
+function settle(stored: ChatMessage[]) {
+  for (const { senderId, clientId } of stored) if (senderId === meId && clientId) forgetUnsent(clientId);
 }
 
 // Held only while needed: some browsers keep a page that holds a lock out of the back/forward cache.
@@ -970,7 +977,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   try {
     const message = await sendInOrder(conversationId, async () => {
       if (!blob) return send();
-      if (!content.file!.id) await uploadFile(entry, blob);
+      if (!content.file!.hash) await uploadFile(entry, blob);
       try {
         return await send();
       } catch (error) {
@@ -981,10 +988,10 @@ export async function sendContent(conversationId: number, content: MessageConten
     });
     seen.add(message.id);
     actions.addMessage({ ...sending, ...message }, false);
-    actions.setPending(clientId, null);
     forgetUnsent(clientId);
     schedule(2500);
   } catch (error) {
+    if (!unsent.has(clientId)) return;
     actions.setPending(clientId, 'failed');
     if (error instanceof EncryptionUnavailableError || (error instanceof ApiError && error.status >= 400)) {
       actions.addToast({ conversationId, title: 'Message not sent', body: error.message });
@@ -993,8 +1000,8 @@ export async function sendContent(conversationId: number, content: MessageConten
 }
 
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  const { id, key } = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
-  entry.content.file = { ...entry.content.file!, id, key };
+  const sealed = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
+  entry.content.file = { ...entry.content.file!, ...sealed };
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
@@ -1003,7 +1010,7 @@ export async function uploadSealed(conversationId: number, plain: Uint8Array<Arr
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
-  return { id, key: sealed.key };
+  return { id, key: sealed.key, hash: sealed.hash };
 }
 
 export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
@@ -1015,7 +1022,6 @@ export function sendFile(conversationId: number, { blob, file }: Attachment, urg
 
 export function discardMessage(message: ChatMessage) {
   actions.dropSending(message.conversationId, message.clientId!);
-  actions.setPending(message.clientId!, null);
   forgetUnsent(message.clientId!);
 }
 

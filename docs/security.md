@@ -14,7 +14,13 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Each chat has its own AES-256-GCM key**, wrapped for each member through ECDH.
 - **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
   256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
-  the kind. A message the server altered or a member forged shows as "could not be decrypted".
+  the kind. A message the server altered or a member forged shows as "could not be decrypted". A
+  message you send stays as your browser sealed it: from the server's answer it takes only the
+  message's number and time (D-016).
+- **A file opens only as its author signed it.** Beside its key, a message, a question to your agent
+  and a team's context hold the SHA-256 of the file's bytes, inside what the author signs. Your
+  browser and your agent refuse a file that differs. Files from before this check have no hash. In a
+  message or a question they open until 31 January 2027, and in a team's context never (D-354).
 - **Replies and reactions are inside the envelope.** The server sees neither the quote nor the emoji.
 - **Adding someone** means a member's browser wraps each chat key for them. The server checks that
   every key is there.
@@ -33,7 +39,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   unreadable. Your open tabs share what the device remembers, so a code you check in one counts in
   all of them (D-332). It also remembers the two people of each direct chat, and refuses the chat if
   the server lists anyone else (D-312). It remembers the team of each doc and board too, and shows
-  and saves them only there (D-351).
+  and saves them only there (D-351). Your page and your agent also remember the channel each team
+  began with. New docs go there, and only a doc there counts as the team's board or context (D-353).
 
 ## What it does not protect against
 
@@ -146,9 +153,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   put this off for what your agent sends. For every message under an old key, a device goes by the
   server's word and its own record. A group's or a channel's key says it from its next key on
   (D-346). This record stays on the device after you sign out: each chat's id, its kind, its team's
-  id and, for a direct chat, the two account ids. Until a new team shows in your list, its first
-  chat's record holds the ids of the teams you had. So someone who can read your browser profile
-  sees which accounts you had a direct chat with, by number and not by name.
+  id and, for a direct chat, the two account ids, and for each team the id of its first channel. A
+  device takes that channel from the first list it sees of the team (D-353). Until a new team shows
+  in your list, its first chat's record holds the ids of the teams you had. So someone who can read
+  your browser profile sees which accounts you had a direct chat with, by number and not by name.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act

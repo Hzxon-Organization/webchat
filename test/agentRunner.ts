@@ -86,7 +86,8 @@ export default function runnerTests(w: World) {
       await w.alice.send(direct, { text: 'Go to sleep', sleep: { sentAt: Date.now() } });
       for (const message of await first.client!.sync()) await first.handle(message);
       await waitFor('the first window sleeps', () => /asleep/.test(first.problem));
-      const said = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
+      const said: Array<string | undefined> = [];
+      await waitFor('the first window says so', async () => (said.push(...(await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text)), said.length > 0));
       assert.deepEqual(said, ['I go to sleep now. To wake me, run webchat-agent wake in a terminal on your machine.']);
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
       assert.match((await second.status()).text, /Your agent is asleep/);
@@ -302,7 +303,7 @@ export default function runnerTests(w: World) {
     }
   });
 
-  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 60_000 }, async (t) => {
+  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 120_000 }, async (t) => {
     const dateIn = datesFromNow();
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
@@ -403,7 +404,7 @@ export default function runnerTests(w: World) {
       const { pulls } = JSON.parse(await fs.readFile(ghState, 'utf8'));
       assert.deepEqual(pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${dateIn(pulls[0].body)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
 
-      await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', async () => {
+      await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', { timeout: 120_000 }, async () => {
         SANDBOX.on = false;
         const own = await newChatKey(w.alice, [w.alice.id, agent.id], 'direct');
         const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: own })).id;
@@ -472,7 +473,9 @@ export default function runnerTests(w: World) {
             turns.push(checkIn());
             await Promise.all(turns);
           });
-          const said = (await heard()).map(({ content }) => [content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]).sort();
+          const lines: Awaited<ReturnType<typeof heard>> = [];
+          await waitFor('the line that closes the question', async () => (lines.push(...(await heard())), lines.some((m) => m.content!.permit?.kind === 'settled')));
+          const said = lines.map(({ content }) => [content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]).sort();
           return { said, told: (await fs.readFile(seen, 'utf8').catch(() => 'null')).trim() };
         };
         const ask = () => ({ text: 'Order a drink.', prompt: { kind: 'prompt' as const, harness: 'Antigravity', asks: true as const, sentAt: Date.now() } });

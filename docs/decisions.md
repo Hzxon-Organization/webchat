@@ -194,7 +194,7 @@ encrypt with it (D-044).
 
 ### D-016: Encrypt, then sign everything the server could change
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8. Changed in #855: a sender keeps its message as it sealed it.
 
 A message is encrypted with the chat key, then signed with the sender's ECDSA key. The signature
 covers the ciphertext and a header with the chat, the key id, the sender, the urgent flag, the
@@ -206,6 +206,8 @@ A new field that the server stores and the page acts on must join the header the
 
 The page keeps the text of messages it has decrypted, with the signed fields and the signature they
 were checked against. It checks a message again when the server sends it with any of them changed.
+Nobody signs the server's answer to a send, so the page and the agent take only the message's id and
+time from it, and keep the rest as they sealed it.
 
 Cost: the server cannot correct a signed field. It must refuse a bad value instead of changing it.
 For example, it refuses an urgent reaction rather than clearing the urgent flag.
@@ -682,21 +684,22 @@ maker's access, since no token is left to check it with. The pane names no reque
 
 ### D-051: Drafts and unsent messages stay on the device
 
-Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842).
+Status: Accepted 2026-11-02 in #19. Changed by D-350 (#842) and in #849 (K-335).
 
 What someone types in a chat's message box, and every message the server has not confirmed, stay in
 the device's IndexedDB next to the account's keys. A draft comes back when its chat opens again. A
-message that was sending or failed comes back as "Not sent", with a toast that names the chat,
-unless the chat's history shows the server has it. The page never sends it again by itself. "Tap to
-retry" keeps the client id (D-061), and Remove drops the message. A tab with a message still
-sending asks before it closes, unless its account signed out (D-350). Signing out removes them with
-the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that opens takes over
-only those of tabs that hold no lock.
+message that was sending or failed comes back as "Not sent", with a toast that names the chat. It
+counts as sent, and leaves the device, once a check-in or the chat's history brings a message of
+this account with its client id, even when its send ended in an error. The page never sends it again
+by itself. "Tap to retry" keeps the client id (D-061), and Remove drops the message. A tab with a
+message still sending asks before it closes, unless its account signed out (D-350). Signing out
+removes them with the keys. A tab holds a Web Lock while it keeps unsent messages, and a tab that
+opens takes over only those of tabs that hold no lock.
 
 Cost: drafts and unsent messages sit on the device unencrypted until sent or signed out. A browser
 without Web Locks, such as Safari before 15.4, can show one unsent message in two tabs. A message
 that reached the server as its tab closed shows as not sent if newer messages push it off the
-chat's first page, until a retry brings back the stored copy (D-061).
+chat's first page, until its page loads or a retry brings back the stored copy (D-061).
 
 ### D-052: The build supports iOS 15.4 and later
 
@@ -1554,7 +1557,7 @@ The pair key that wraps each copy of a chat key names the chat id in its HKDF in
 key. A new chat's first key needs the id before the chat exists. The page reserves one with
 `POST /conversations/ids`, and the chat is created with that id. Only the person an id was
 reserved for can use it, and only once. A channel's id must be above #general's, which pages tell
-by the lowest id (D-081). A copy that fails as v2 is tried as v1, so copies made before still open.
+by the lowest id (D-353). A copy that fails as v2 is tried as v1, so copies made before still open.
 
 Cost: making a chat takes one more request. A copy made before this change names no chat, so the
 server can still move it to another chat between the same two people, where it opens messages but
@@ -4595,3 +4598,48 @@ the list is right. A doc of which nothing has opened on the device takes no text
 outlasts a sign-out. Why: the chat decides who reads a doc, and the server never moves one. Cost: a
 device trusts the first chat it sees, and a doc of which nothing opens can only be deleted.
 Instead of: the signed sections alone, with no record, since any member of a chat can sign one.
+
+### D-353: A device keeps which channel a team began with
+
+Status: Accepted 2026-12-26 in #846. Fixes K-329. It adds to D-081, D-198, D-303 and D-312.
+
+For each team, an account on a device keeps the id of its #general: the lowest channel id in the
+first list that shows the team. `Keyring.admit` writes it once, for the page and the agent, and no
+later list changes it. The page makes docs only there, and only a doc there counts as the team's
+board or context. Elsewhere it is an ordinary doc on the page, and the agent leaves it out. While a
+list lacks that channel, no new doc is made. The record outlasts a sign-out. Why: #general's key
+opens the docs (D-081), and a team never gets another one (D-096). Cost: a device trusts the first
+list it sees of a team, and one that updates takes the list it has then. In a database restored from
+before a team was made, a new team can get its id. A device that knew the first one then makes no
+docs there, finds no board and opens no chat when the team is picked, until the site's data is
+cleared or the agent is paired again. Instead of: refusing a team's channels as in D-312, which
+would stop adding and removing people.
+
+### D-354: A file opens only as its author signed it
+
+Status: Accepted 2026-12-26 in #847. Fixes K-331. It adds to D-016, D-123, D-197 and D-198.
+
+`encryptFile` also returns the SHA-256 of the file's bytes. The author signs it beside the key, in a
+message, a question to an agent or a team's entry, and `decryptFile` checks it. A file that differs,
+or whose hash is malformed, is refused with the words for a damaged one. A team's entry with no hash
+never loads: add it again. In a message or a question a missing hash passes until 31 January 2027,
+00:00 UTC, for files from before #847, which are gone after 7 days, and for agents, which update
+only with a release. From that day only such a file, from an older page or agent, stops opening.
+Then `UNHASHED_FILES_UNTIL` and its check can go. The day comes from the clock of the device that
+opens the file: one that is behind accepts a missing hash for longer, one that is ahead refuses it
+early, and a file with a hash opens on any day. Cost: about 6 ms for 10 MB, and a new photo's name
+ends at 170 characters, so its push keeps its envelope (D-017). Instead of: accepting a missing hash
+forever, since nothing signs a message's time, so no reader can tell which files are old.
+
+### D-357: The open tabs of an account share what the user read and dismissed
+
+Status: Accepted 2026-12-26 in #850. Fixes K-288. It adds to D-332 and D-350.
+
+The versions of the docs the user read, the last message read of each bot, and the dismissed urgent
+alerts are one list each for all tabs. A tab adds only its own news, in one transaction with what is
+there, and only while the device holds the keys of its account. Of two versions of a doc, the newer
+one counts. A tab that starts drops a dismissed alert once the server no longer lists it, but keeps
+one from after the server's answer. The lists that devices held before this go on as they are. Why:
+what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
+after an older database is restored, a doc shows none until it passes the version last read.
+Instead of: a message to the other tabs, which only takes a dot away sooner.

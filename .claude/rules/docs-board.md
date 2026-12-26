@@ -42,6 +42,7 @@ docs/decisions.md that explains it.
 
 - Docs exist only in a channel, keyed by #general; a revision is sealed under the `webchat/doc/v1` header binding chat, key id, author, doc and section (D-081).
 - Never move a doc to another chat: every device that knew the doc would refuse it. Open and seal its text only through `keyring.openDoc` and `keyring.sealDoc`, which keep to the chat `chatOfDoc` remembers, and give a new doc's chat to `chatOfDoc` before its first seal. The record is a `taken:…:doc` row, which `clearKeys` keeps through a sign-out (D-351).
+- Take a team's #general only from what `Keyring.admit` kept, never from the order of ids: through `generalOf` on the page, `generals` in the agent's account file. New docs go only there, and `openDocs`, `boardDocs` and `library` count no other channel's doc as a board or as the context library. Both marks come only from a doc's sealed title, so set `board` and `context` on every doc (D-353).
 - A section save needs its `doc_locks` lock, which lapses 2 minutes after the last check-in; doc versions and held locks are in the sync fingerprint (D-081, D-021).
 - A board is two docs marked by a `board` field in the sealed title. Pages write `Ready` and `Running:`. Only `readCard` reads the old `Next`, `Planned` and `In progress`, so no other code tests the old words (D-082, D-150).
 - A card's opener counts only when its oldest revision's sealed content says `opened`, which only `addCard` writes (D-150).
@@ -63,5 +64,5 @@ docs/decisions.md that explains it.
 - A run's brief shows every line of `written` the agent reads: Preview prints each link's address (`Markdown`'s `urls`) and the Checked, review and Session lines, whatever the board hides; Source shows the raw text whose hash Start signs (D-105).
 - A card whose `After:` line names a card not Done or Fixed waits; no page writes a status for the wait (R-048).
 - A card from the new card form goes on the board only through `addCard` when its owner presses Done (R-071).
-- A team's context library is its oldest doc whose sealed title says `context`, on the page and the agent alike. A skill counts only in the team owner's own newest revision of its section that says `approved`, read through `libraryOf` (D-198).
+- A team's context library is its oldest doc in #general whose sealed title says `context`, on the page and the agent alike. A skill counts only in the team owner's own newest revision of its section that says `approved`, read through `libraryOf` (D-198).
 - A conversation's rules go once, in `talkRules`, never on each reply; a terminal's session gets them on its first turn here, and a compacted one on its next, when its stream marked the compaction (R-101, K-119, K-122, D-217).

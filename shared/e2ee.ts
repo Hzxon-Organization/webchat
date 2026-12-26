@@ -23,6 +23,7 @@ import {
   FILE_TYPE_LIST,
   type FileDTO,
   type HarnessState,
+  isFileHash,
   type LiveDTO,
   type MessageDTO,
   type MessageKind,
@@ -864,7 +865,8 @@ function readFile(raw: Record<string, unknown> | undefined): FileDTO | undefined
   const [id, key, name, type] = [raw?.id, raw?.key, short(raw?.name, LIMITS.fileNameLength), raw?.type];
   if (typeof id !== 'string' || !FILE_ID.test(id) || typeof key !== 'string' || !FILE_KEY.test(key) || !name) return;
   if (typeof type !== 'string' || !FILE_TYPE_LIST.includes(type) || !isSize(raw?.size) || raw.size > LIMITS.fileBytes) return;
-  const file: FileDTO = { id, key, name, type, size: raw.size };
+  if (!isFileHash(raw.hash)) return;
+  const file: FileDTO = { id, key, name, type, size: raw.size, ...(raw.hash && { hash: raw.hash }) };
   if (isSize(raw.width) && isSize(raw.height)) Object.assign(file, { width: raw.width, height: raw.height });
   const preview = short(raw.preview, LIMITS.previewLength);
   if (preview && PREVIEW.test(preview)) file.preview = preview;
@@ -1092,21 +1094,24 @@ async function unseal(chatKey: CryptoKey, signPublic: string, head: string, enve
 
 export const FILE_OVERHEAD = 28;
 
-export async function encryptFile(plain: Uint8Array<ArrayBuffer>): Promise<{ key: string; data: Uint8Array<ArrayBuffer> }> {
+export const UNHASHED_FILES_UNTIL = Date.UTC(2027, 0, 31);
+
+export async function encryptFile(plain: Uint8Array<ArrayBuffer>): Promise<{ key: string; hash: string; data: Uint8Array<ArrayBuffer> }> {
   const raw = randomBytes(32);
   const key = await subtle().importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const iv = randomBytes(12);
   const data = await subtle().encrypt({ name: 'AES-GCM', iv }, key, plain);
-  return { key: toBase64Url(raw), data: concat(iv, new Uint8Array(data)) };
+  return { key: toBase64Url(raw), hash: toBase64Url(await sha('SHA-256', plain)), data: concat(iv, new Uint8Array(data)) };
 }
 
-export async function decryptFile(key: string, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+export async function decryptFile({ key, hash }: { key: string; hash?: string }, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const cryptoKey = await subtle().importKey('raw', fromBase64Url(key), 'AES-GCM', false, ['decrypt']);
   try {
-    return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, cryptoKey, data.subarray(12)));
+    const plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, cryptoKey, data.subarray(12)));
+    if (hash === undefined ? Date.now() < UNHASHED_FILES_UNTIL : hash === toBase64Url(await sha('SHA-256', plain))) return plain;
   } catch {
-    throw new TamperedMessageError('file decryption failed');
   }
+  throw new TamperedMessageError('file decryption failed');
 }
 
 
