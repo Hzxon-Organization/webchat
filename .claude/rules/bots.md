@@ -14,7 +14,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - A bot hears only its owner, the clock and its owner's other bots. No message from a channel or a teammate reaches a bot or starts its turn, and a bot writes only in its owner's chat with the agent. A talk that an older agent kept with a teammate's bot holds `agent`, and leaves no note in the bot's log (D-286).
-- A bot's turn goes through `BotTurn` with its `harness`, `model` and `effort`. A `talk` harness runs it talk-only (`talk: true`), and any other only with `own: true`, `mode: 'plan'` and no `permit` in an empty scratch folder (D-265).
+- A bot's turn goes through `BotTurn` with its `harness`, `model` and `effort`, and only on a harness that declares the `bot` knob. A `talk` harness runs it talk-only (`talk: true`), and any other only with `own: true`, `mode: 'plan'` and no `permit` in an empty scratch folder (D-265).
 - Of a team, a bot reads only the board its owner picked, and only while both the owner and the agent are in that team: the lines of `botBoard`, then what it looks up through `afterReads`, all fenced with `TEAMMATES`. Its lookups go on in the turn's own session, which ends after the last answer (D-287, D-169).
 - The page shows a bot's board only through `botBoards` in `client/src/bots.ts`, since an agent without `AGENT_LEVEL.botBoards` drops the pick without a word (D-287).
 - An order counts only from the owner, signed within 10 minutes, once per client id, in their direct chat with the agent (D-265, D-102).

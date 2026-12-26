@@ -96,7 +96,7 @@
 
 .rail-label {
   font-size: 0.625rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .rail-item[aria-current] {
@@ -106,10 +106,6 @@
 .rail-item[aria-current] .rail-tile {
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.rail-item[aria-current] .rail-label {
-  font-weight: 600;
 }
 
 @media (hover: hover) {
@@ -414,8 +410,8 @@
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.6875rem;
-  font-weight: 700;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .side-count.muted {
@@ -498,10 +494,11 @@
 .chat-row time {
   flex: none;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
-.chat-row.is-unread .chat-row-preview {
+.chat-row.is-unread .chat-row-preview,
+.chat-row.is-unread time {
   color: var(--text);
   font-weight: 400;
 }
@@ -514,6 +511,9 @@
 .chat-row.is-urgent .chat-row-title,
 .chat-row.is-urgent time {
   color: var(--danger);
+}
+
+.chat-row.is-urgent .chat-row-title {
   font-weight: 600;
 }
 
@@ -679,6 +679,7 @@
   .sidebar {
     flex: 1;
     width: auto;
+    font-size: 0.9375rem;
   }
 
   .resizer {
@@ -776,7 +777,7 @@
   background: var(--danger);
   color: var(--panel);
   font-size: 0.625rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 
@@ -786,7 +787,7 @@
   place-items: center;
   flex: none;
   border-radius: var(--radius);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.02em;
   user-select: none;
 }

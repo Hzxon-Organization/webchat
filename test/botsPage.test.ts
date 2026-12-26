@@ -10,7 +10,7 @@ import './fakeBrowser.ts';
 
 const clientBots = '../client/src/bots.ts';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
-const { botBoards, botPick, foldBots, sessionUnread } = await import(clientBots);
+const { botBoards, botPick, foldBots, forBots, sessionUnread } = await import(clientBots);
 const { offered } = await import(harnessPicker);
 
 const ME = 1;
@@ -192,6 +192,12 @@ test('bot harness picker defaults to the first usable model and effort', () => {
   assert.deepEqual({ harness: hidden.harness, model: hidden.model, effort: hidden.effort }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' });
 
   assert.equal(botPick([hermes], {}, offered).canRun, false);
+
+  const linked = [{ ...hermes, reason: undefined }, codex];
+  assert.equal(botPick(forBots(linked), { harness: 'Hermes' }, offered).harness, 'Hermes', 'an agent from before the knob names no harness for bots');
+  const told = forBots([linked[0]!, { ...codex, knobs: ['own', 'bot'] }]);
+  assert.match(told[0].reason, /^Hermes cannot run a bot/);
+  assert.equal(botPick(told, { harness: 'Hermes' }, offered).harness, 'Codex');
 
   const loading = botPick(undefined, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' }, offered);
   assert.deepEqual({ harness: loading.harness, model: loading.model, effort: loading.effort, canRun: loading.canRun }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high', canRun: true });

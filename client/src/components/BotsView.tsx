@@ -3,7 +3,7 @@ import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO } from '../../../shared/types';
 import { blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
-import { botBoards, botPick, DAY_MS, useBots, type Bot, type Bots, type Talk } from '../bots';
+import { botBoards, botPick, DAY_MS, forBots, useBots, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
 import { discardMessage, loadChat, retryMessage, tellBots } from '../chat';
 import { markSeen } from '../docs';
@@ -75,7 +75,7 @@ const Pair = ({ pair }: { pair: Talk['pair'] }) => (
 
 const isLive = (talk: Talk, users: State['users']) => talk.over === undefined && !!users[talk.agent]?.online;
 
-const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link a coding agent in the agent’s settings.');
+const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link Claude Code, Codex or Antigravity in the agent’s settings.');
 
 const NO_BOARDS = 'Your agent is too old to read a board. Update WebChat on that computer.';
 
@@ -110,7 +110,7 @@ export function BotsView() {
         {!canAdd && bots.bots.length === 0 ? (
           <>
             <Head title="Bots" />
-            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with a coding agent linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
+            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code, Codex or Antigravity linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
               {!owned && <button type="button" className="btn btn-primary" onClick={() => setConnecting(true)}>Connect your agent</button>}
             </Empty>
           </>
@@ -590,7 +590,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
   const projects = useAppState((s) => s.projects);
   const meId = useAppState((s) => s.me!.id);
   const { teams, team } = botBoards(users[agent]!, projects, meId, form.board);
-  const { list } = useHarnessPick(users[agent], true);
+  const list = forBots(useHarnessPick(users[agent], true).list);
   const pick = botPick(list, form, offered);
   const name = form.name.trim();
   const taken = bots.bots.some((b) => b.id !== form.id && b.name.toLowerCase() === name.toLowerCase());
@@ -658,7 +658,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
                   />
                 </div>
               ) : (
-                <p className={styles.note}>{list ? 'No coding agent is linked on this machine.' : 'Loading coding agents…'}</p>
+                <p className={styles.note}>{list ? 'No coding agent that can run a bot is linked on this machine.' : 'Loading coding agents…'}</p>
               )}
             </div>
             <div className={styles.group}>

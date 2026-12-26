@@ -420,7 +420,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | asks | own | sessions | (usable ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -1226,11 +1226,14 @@ export class Plugin {
   }
 
   private async botHarness(wanted?: string) {
-    if (wanted !== undefined) return this.harnessFor(wanted);
-    const talk = await this.talker();
-    if (talk) return talk;
-    for (const candidate of this.linkedHarnesses()) if (!(await this.harnessRefusal(candidate))) return candidate;
-    return this.harnessFor();
+    if (wanted === undefined) {
+      const talk = await this.talker();
+      if (talk) return talk;
+      for (const candidate of this.linkedHarnesses()) if (candidate.offers.knobs.includes('bot') && !(await this.harnessRefusal(candidate))) return candidate;
+    }
+    const harness = await this.harnessFor(wanted);
+    if (!harness.offers.knobs.includes('bot')) throw new Error(`${harness.name} cannot run a bot yet, since it can run commands without asking you. Pick another coding agent for this bot.`);
+    return harness;
   }
 
   private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, bot, harness: wanted, model, effort }: { input: string; project?: number; signal?: AbortSignal; schema?: object; bot?: true; harness?: string; model?: string; effort?: string }) {

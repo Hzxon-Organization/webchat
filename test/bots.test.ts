@@ -380,7 +380,7 @@ async function pluginOf(harnesses: Harness[]) {
   return { plugin, direct, syncPlugin, sendBot, stop };
 }
 
-test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-talk harness in plan mode, and refreshes models', async () => {
+test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs a bot on a non-talk harness in plan mode, and refreshes models', async () => {
   const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
   const ended: Array<{ harness: string; session?: string }> = [];
   let acpModels = ['gemini-5'];
@@ -390,7 +390,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Claude Code',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own', 'talk'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] } }),
+    offers: () => ({ knobs: ['own', 'talk', 'bot'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] } }),
     found: async () => ({ path: '/bin/claude', version: '2.1.300', signedIn: true, subscription: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -405,7 +405,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Codex',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { '': ['medium'], 'gpt-5.5-codex': ['medium', 'high'], 'gpt-5.5-mini': ['low'] } }),
+    offers: () => ({ knobs: ['own', 'bot'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { '': ['medium'], 'gpt-5.5-codex': ['medium', 'high'], 'gpt-5.5-mini': ['low'] } }),
     found: async () => ({ path: '/bin/codex', version: '0.180.0', signedIn: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -420,7 +420,7 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     name: 'Antigravity',
     asks: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['own'], models: acpModels, efforts: acpEfforts }),
+    offers: () => ({ knobs: ['own', 'bot'], models: acpModels, efforts: acpEfforts }),
     found: async () => ({ path: '/bin/agy', version: '1.6.2', signedIn: true }),
     apply: async () => undefined,
     turn: async (turn) => {
@@ -434,8 +434,32 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     },
   };
 
-  const { plugin, direct, syncPlugin, sendBot, stop } = await pluginOf([claude, codex, acp]);
+  const hermes: Harness = {
+    name: 'Hermes',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own'] }),
+    found: async () => ({ path: '/bin/hermes', version: '1.1.1', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => {
+      ran.push({ harness: 'Hermes', turn, cwdExists: true, cwdEmpty: true });
+      return { reply: 'hermes' };
+    },
+  };
+
+  const { plugin, direct, syncPlugin, sendBot, stop } = await pluginOf([claude, codex, acp, hermes]);
   try {
+    await alice.owner.send(direct, { text: 'Link Hermes', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Hermes'] } } });
+    await syncPlugin();
+    await alice.owner.sync();
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'a harness that does not offer bots gives none');
+    const hermesId = '6'.repeat(16);
+    for (const picked of [{ harness: 'Hermes' }, {}]) {
+      await sendBot({ kind: 'save', bot: { id: hermesId, name: 'HermesSolo', face: 1, job: 'Notes', tone: 'plain', persona: '', ...picked } });
+      assert.match((await sendBot({ kind: 'say', bot: hermesId }, 'Hello')).at(-1)!.content!.text, /^I could not answer\. Hermes cannot run a bot/);
+    }
+    assert.equal(ran.length, 0, 'and it never starts');
+
     await alice.owner.send(direct, { text: 'Link Codex', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
     await syncPlugin();
     await alice.owner.sync();
@@ -509,7 +533,7 @@ test('a bot looks cards up on the board its owner picked, on a talk harness and 
     apply: async () => undefined,
     turn: async (turn) => say(turn, turns.push(turn)),
   });
-  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Claude Code', ['own', 'talk']), harness('Codex', ['own'])]);
+  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Claude Code', ['own', 'talk', 'bot']), harness('Codex', ['own', 'bot'])]);
   try {
     const { owner } = alice;
     const teamOf = async (name: string) => {

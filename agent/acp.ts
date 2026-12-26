@@ -698,7 +698,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     offers: () => {
       const { models } = listed;
       const efforts = Object.fromEntries(['', ...models].map((m) => [m, listed.efforts[m] ?? []]));
-      return { knobs: ['own'], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
+      return { knobs: ['own', ...(agent.bot ? ['bot'] : [])], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
     },
     async found({ skipModels } = {}) {
       if (!program) return {};
