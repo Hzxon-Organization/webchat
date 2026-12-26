@@ -1,7 +1,7 @@
 #!/bin/bash
 # Temporary, for K-219: run.sh <times> [seconds] runs the test of an image that many times in a row, or until the seconds are over.
 # SUITE=<n> runs the whole suite beside it, <n> files at once, again and again. HOGS=<n> adds that many busy loops.
-# LIMIT is the run's --test-timeout. Exits 1 when the test of an image failed; another test's failure is only named.
+# PLAIN=1 runs the test without the trace. LIMIT is the run's --test-timeout. Exits 1 when the test of an image failed; another test's failure is only named.
 out=${OUT:-$PWD/k219-out}
 mkdir -p "$out"
 export TRACE_FILE=$out/trace.txt
@@ -18,12 +18,13 @@ if [ -n "$SUITE" ]; then
   suite=$!
 fi
 only=(--test-name-pattern "runs a card with Codex through the socket to a draft|an image sent mid-turn")
+[ -z "$PLAIN" ] && trace='--import ./.github/k219/trace.mjs'
 bad=0 runs=0
 while [ $runs -lt "$1" ] && [ $SECONDS -lt "${2:-999999}" ]; do
   runs=$((runs + 1))
   : > "$TRACE_FILE"
   began=$SECONDS
-  node --test --test-timeout="${LIMIT:-15000}" --test-force-exit --import tsx --import ./test/wholeReport.ts --import ./.github/k219/trace.mjs "${only[@]}" test/agent.test.ts > "$out/run.log" 2>&1
+  node --test --test-timeout="${LIMIT:-15000}" --test-force-exit --import tsx --import ./test/wholeReport.ts $trace "${only[@]}" test/agent.test.ts > "$out/run.log" 2>&1
   line=$(grep -m1 -E '(✔|✖) an image sent mid-turn' "$out/run.log")
   other=$(sed '/failing tests/,$d' "$out/run.log" | grep -oE "(✔|✖) (runs a card with Codex|Antigravity's question).*" | sed -E 's/^(.) (.{14}).*\(([0-9]+)[0-9.]*ms\)$/\1 \2 \3 ms/' | paste -sd, -)
   if [[ $line == *✔* ]]; then said=pass; else said=FAIL; bad=$((bad + 1)); cp "$TRACE_FILE" "$out/fail-$runs.trace"; cp "$out/run.log" "$out/fail-$runs.log"; fi
