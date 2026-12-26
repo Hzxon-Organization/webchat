@@ -7,6 +7,10 @@ import { test } from 'node:test';
 import { claudeHarness, claudeSettings, pathDirs, restrictedSettings, sandboxProblem } from '../agent/claude.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { AgentClient } from '../agent/client.ts';
+import { LocalBench } from '../agent/bench.ts';
+import { Plugin } from '../agent/plugin.ts';
+import { freeLock } from '../agent/pluginFiles.ts';
+import { Quiet } from '../agent/runner.ts';
 import { callRoom, Room, type Handlers, type RoomStatus } from '../agent/room.ts';
 import { agentSocket, disabledInLoginItems, doctor, linksFrom, ROOM_GONE, setup, status, uninstall } from '../agent/setup.ts';
 import { harnessFinder, supported, supportedList } from '../agent/harnesses.ts';
@@ -275,5 +279,61 @@ read -r _
     const env = { GH_TOKEN: 'x', DATABASE_URL: 'postgres://me:pw@db/app', SSH_AUTH_SOCK: '/tmp/agent', MY_VAR: 'ghp_abc', PATH: '/bin', HOME: '/home/me' };
     const denied = claudeSettings({ secrets: [], npmCache: '', env }).sandbox.credentials.envVars.map((v) => v.name);
     assert.deepEqual(denied, ['GH_TOKEN', 'DATABASE_URL', 'SSH_AUTH_SOCK', 'MY_VAR']);
+  });
+
+  test('starts with a claude.json that a crash left empty or cut short, and writes it anew (K-153)', async () => {
+    const dataDir = path.join(w.home, 'torn');
+    const file = path.join(dataDir, 'laptop', 'claude.json');
+    const start = (code: string) => new Plugin({ harnesses: [claudeHarness('', dataDir)], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code }).start();
+    const code = newPairingCode();
+    const [paired] = await Promise.all([start(`${w.baseUrl}#${code}`), approve(w.alice, code, 'Torn')]);
+    assert.equal(paired, true);
+    const whole = await fs.readFile(file, 'utf8');
+    for (const torn of ['', whole.slice(0, 100)]) {
+      await fs.writeFile(file, torn);
+      freeLock(path.join(dataDir, 'watch.lock'));
+      assert.equal(await start(''), true, `it starts with ${torn.length} bytes of it`);
+      assert.equal(await fs.readFile(file, 'utf8'), whole);
+    }
+  });
+
+  test('replaces claude.json whole, and never takes one that does not parse for a sandbox: the owner is asked for each command (K-153)', async () => {
+    const dir = await fs.mkdtemp(path.join(w.home, 'broken-'));
+    const [program, file, old, managed] = ['claude', 'laptop/claude.json', 'old.json', 'managed.json'].map((name) => path.join(dir, name)) as [string, string, string, string];
+    await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+    const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'log'), FAKE_CLAUDE_ASKED: path.join(dir, 'asked'), FAKE_CLAUDE_ASK: JSON.stringify([{ tool_name: 'Bash', input: { command: 'npm test' } }]), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}' });
+    const harness = claudeHarness(program, dir);
+    const bench = new LocalBench([harness], undefined, dir);
+    const setup = { claudeMd: false, skills: [], noAttribution: false };
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const askedIn = async (session: string) => {
+      const asked: Array<[command: string, settings: string]> = [];
+      const ask = async ({ detail }: { detail: string }) => (asked.push([detail, await fs.readFile(file, 'utf8')]), { allow: true });
+      const { answer } = await bench.turn({ harness: harness.name, cwd: dir, session, resume: false, message: 'Go', schema, schemas: [schema], setup }, { signal: new AbortController().signal, permit: () => ({ ask, quiet: new Quiet(), done: () => undefined }) });
+      assert.deepEqual(answer, { reply: 'ok' });
+      return asked;
+    };
+    try {
+      await bench.apply(setup);
+      const whole = await fs.readFile(file, 'utf8');
+      await fs.link(file, old);
+      await bench.apply({ ...setup, noAttribution: true });
+      assert.notEqual(await fs.readFile(file, 'utf8'), whole);
+      assert.equal(await fs.readFile(old, 'utf8'), whole, 'a new file takes its place, so a kill during the write leaves one of the two');
+      await bench.apply(setup);
+      assert.equal(await harness.warning!(), undefined);
+      assert.deepEqual(await askedIn('s-whole'), [], 'the sandbox holds the command');
+
+      for (const [i, torn] of ['', whole.slice(0, 100)].entries()) {
+        await fs.writeFile(file, torn);
+        assert.match((await harness.warning!()) ?? '', /claude\.json is not valid JSON/);
+        assert.deepEqual(await askedIn(`s-torn-${i}`), [['npm test', whole]], 'the owner is asked, and Claude Code runs with the whole file');
+        await fs.writeFile(managed, torn);
+        assert.match((await sandboxProblem(dir, [], [[managed, dir], [file, dir]])) ?? '', /managed\.json is not valid JSON/);
+      }
+    } finally {
+      restore();
+      await bench.end();
+    }
   });
 }

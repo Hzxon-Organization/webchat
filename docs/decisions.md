@@ -1711,7 +1711,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1719,9 +1719,10 @@ folders, network for packages only, no MCP servers but WebChat's approval endpoi
 the run's browser (D-122). The owner's own setup gets none of this (D-157); a card run always does.
 The owner answers its questions from WebChat, signed (D-120). `sandboxProblem` is a warning. It
 replaces D-145 and drops D-143. A command needs no owner when its adapter's `sandboxed()` says the
-shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing,
-which also names a managed `allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP keep
-asking; an ACP agent (D-135) gets the rulebook only in permission answers.
+shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing.
+It also names a managed `allowUnsandboxedCommands` or `excludedCommands`, and a settings file that
+does not parse, since nobody can tell what that one asks for. Codex and ACP keep asking; an ACP
+agent (D-135) gets the rulebook only in permission answers.
 
 Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
 Approvals cover only what a harness asks about.
