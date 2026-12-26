@@ -154,6 +154,10 @@ async function group(keys: Key[], members: number[], fields: Partial<Conversatio
     ...fields,
   } as unknown as ConversationDTO;
 }
+async function wrote(id: number, by: Identity, { keyId, raw }: Key): Promise<MessageDTO> {
+  const meta = { conversationId: CHAT, senderId: id, urgent: false, clientId: `c${id}` };
+  return { ...meta, id: 100 + id, kind: 'message', body: '', createdAt: 0, envelope: await encryptMessage(await importChatKey(raw), keyId, by.signPrivate, meta, 'hello') };
+}
 const seals = (keyring: { sealingKey: (chat: ConversationDTO, lookup: typeof keysOf) => Promise<CryptoKey | null> }, chat: ConversationDTO) =>
   keyring.sealingKey(chat, keysOf).then((key) => !!key, () => false);
 
@@ -267,6 +271,7 @@ describe('What one tab learns about keys, the other tabs of the account hold too
       const start = await group([k0], [ME, BO, CARA, DAN]);
       const [first, second] = [await keyringTab(start), await keyringTab(start)];
       const from = byHand ? [unknown] : [k0];
+      await first.open(await wrote(CARA, cara, k0), start, keysOf);
       const [asked] = await first.noteMembers([await group(from, [ME, BO, CARA], { needsNewKey: true })], [], keysOf);
       assert.equal(asked.keyByHand, byHand);
       const now = await group([k0, next], [ME, BO]);
@@ -308,6 +313,21 @@ describe('What one tab learns about keys, the other tabs of the account hold too
     for (const keyring of [first, second, await keyringTab()]) assert.equal((await keyring.noteMembers([asked], [], keysOf))[0].keyByHand, true);
     const left = await group([k1, k2], [ME], { needsNewKey: true });
     for (const keyring of [first, second, await keyringTab()]) assert.equal((await keyring.noteMembers([left], [], keysOf))[0].keyByHand, false);
+  });
+
+  test('what one tab knows of who holds a group’s key counts in every tab, and ends with a sign-out (K-201)', async () => {
+    const k1 = keyFrom(BO, bo);
+    const start = await group([k1], [ME, BO, CARA, DAN]);
+    const asks = async (keyring: Awaited<ReturnType<typeof keyringTab>>, members: number[]) =>
+      (await keyring.noteMembers([await group([k1], members, { needsNewKey: true })], [], keysOf))[0].keyByHand;
+    const [first, second] = [await keyringTab(start), await keyringTab(start)];
+    assert.deepEqual([await asks(first, [ME, BO, CARA]), await asks(second, [ME, BO, CARA])], [true, true]);
+    await first.open(await wrote(CARA, cara, k1), start, keysOf);
+    for (const keyring of [first, second, await keyringTab()]) assert.equal(await asks(keyring, [ME, BO, CARA]), false);
+    await asks(second, [ME, CARA, DAN]);
+    for (const keyring of [first, second, await keyringTab()]) assert.equal(await asks(keyring, [ME, BO]), true);
+    await first.adopt(ME, mine);
+    assert.equal(rows.has('holders'), false);
   });
 
   for (const [where, count] of [['two tabs make', 2], ['one tab makes', 1]] as const) {
@@ -403,10 +423,10 @@ describe('Two tabs of one account go on as one tab does (K-287)', () => {
     const chat = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
     const old = await showTab(everyone, [chat]);
     await (await openTab()).keyring.adopt(DAN, await createIdentity());
-    const before = ['pins', 'verified', 'group-members', 'replaced'].map((name) => rows.get(name));
+    const before = ['pins', 'verified', 'group-members', 'replaced', 'holders'].map((name) => rows.get(name));
     await old.check(BO);
     await old.hears(carasNew, [await group([keyFrom(BO, bo)], [ME, BO, CARA, DAN])]);
-    assert.deepEqual(['pins', 'verified', 'group-members', 'replaced'].map((name) => rows.get(name)), before);
+    assert.deepEqual(['pins', 'verified', 'group-members', 'replaced', 'holders'].map((name) => rows.get(name)), before);
   });
 
   test('a list of 300 people and 300 chats is remembered once, with no warning', async () => {

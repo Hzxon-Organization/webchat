@@ -20,6 +20,7 @@ export interface SharedRecords {
   replaced: Record<number, string[]>;
   verified: Record<number, string>;
   'group-members': Record<number, number[]>;
+  holders: Record<string, Record<number, boolean>>;
   'docs-seen': Record<string, number>;
   dismissed: number[];
 }

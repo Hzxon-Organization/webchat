@@ -290,35 +290,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-201: A leave that the server fakes still gets an added account the next key
-
-Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
-
-Why: a page makes a chat's next key by itself when someone it last saw there is gone, and only the
-server says who is gone. Someone who can write to the database adds an account to a group, or to a
-team and its channels, takes any member out and sets `needs_new_key`. The page then makes the key
-for everyone listed, with the older keys linked inside and no click, so the account reads the
-history. Known, from a test of the page's code: it works in a group and in a channel, in one update
-or in two, and the member taken out can be a second account the server added. The member list and
-the line of D-285 show it, once it is done. Only reasoned: a real leave does the same for an account
-the server added before it. Asking whenever the list holds someone new to this device would stop the
-one update, not the two, since the page takes the first for a real add.
-
-Scope: `noteMembers` in the page, and what a page can check about an add or a leave. The owner
-chooses first:
-
-- Keep D-285 as it is, and drop this entry with that reason.
-- Ask with the button of D-285 when the list holds someone this device has no proof of, such as a
-  message they signed under the chat's key. More real leaves then wait for a click.
-- Have the page of whoever adds, removes or leaves sign it, and count only signed changes. Real
-  leaves then need no click, but it is a new signed record, chats from before have none, and it must
-  cover a deleted account and the agents that leave with their owner.
-
-Done when the owner has chosen and, unless they keep D-285, a test shows that a group and a channel
-get no new key from a page by itself for an account the server added, when the server also takes out
-a member or another account it added, in one update or two, and that a real leave still ends with a
-key for exactly those who stay.
-
 ### K-219: The test of an image sent mid-turn hangs at random beside other tests
 
 Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
