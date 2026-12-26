@@ -11,7 +11,7 @@ import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
 import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
-import { Peer } from './rpc.ts';
+import { Peer, RpcError } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
 import { named, walled } from './wall.ts';
@@ -132,7 +132,10 @@ async function listModels(program: string, servers: string[]) {
 }
 
 async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolean): Promise<SessionAboutDTO> {
-  const ask = <T>(method: string, params: object) => peer.request<T>(method, params).catch(() => undefined);
+  const ask = <T>(method: string, params: object) =>
+    peer.request<T>(method, params).catch((error: unknown) => {
+      if (!(error instanceof RpcError)) throw error;
+    });
   const [skills, hooks, mcp] = await Promise.all([
     ask<{ data: { skills: { enabled: boolean }[] }[] }>('skills/list', { cwds: [cwd] }),
     own ? ask<{ data: { hooks: { enabled: boolean }[] }[] }>('hooks/list', { threadId }) : { data: [] },
