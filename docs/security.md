@@ -202,12 +202,14 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   uploads stay until a member deletes them, even after their uploader's account is gone. A team
   holds at most 15 MB.
 - **A team's skills run on your laptop as you.** A skill your teammates added loads into your
-  agent's turns only in the version the team's owner approved, and only if you ticked it. Your tick
-  names that owner and counts only while they own the team, so after a handover you tick the skill
-  again. The server says who the owner is, so check the name in the team's Context when you tick
-  (D-198). A skill's instructions and scripts then steer your agent with your setup and logins, as a
-  card does. The team's files reach every turn of a question in that team, marked as teammates' text,
-  and can steer it too.
+  agent's turns only in the version the team's owner approved, and only if you ticked it. The owner
+  approves in a window that shows the files of that version, and what changed since the last one.
+  It names a file that is not text or is over 256 KB, but does not show it, and nothing makes the
+  owner read them all (D-364). Your tick names that owner and counts only while they own the team,
+  so after a handover you tick the skill again. The server says who the owner is, so check the name
+  in the team's Context when you tick (D-198). A skill's instructions and scripts then steer your
+  agent with your setup and logins, as a card does. The team's files reach every turn of a question
+  in that team, marked as teammates' text, and can steer it too.
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for

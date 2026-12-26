@@ -2927,7 +2927,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -4642,6 +4642,20 @@ one from after the server's answer. The lists that devices held before this go o
 what the user read in one tab is read. Cost: another open tab shows its dot until it reloads, and
 after an older database is restored, a doc shows none until it passes the version last read.
 Instead of: a message to the other tabs, which only takes a dot away sooner.
+
+### D-364: A team's owner approves a skill in the window that shows its files
+
+Status: Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
+
+A waiting skill's row has one button, Review. Its window shows every file of that version, as its
+author signed it, `SKILL.md` first. A changed skill marks each file as new, changed, removed or
+unchanged against the approved version. Files show as plain text, with characters that draw nothing
+or turn the reading direction as their code. A file that is not text or is over 256 KB says so.
+Approve and Reject stand only there. Approve waits for the files, and both check under the section's
+lock that the window's version is still the newest. Why: the owner decides on what the team's agents
+load. Cost: approving takes one more click, nobody has to open each fold, and without the approved
+version's upload, which any member can delete, every file shows whole. Instead of: files that unfold
+in the row, which leaves them little width on a phone.
 
 ### D-365: A page gives the next key by itself only to people who hold the last one
 

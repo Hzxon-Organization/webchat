@@ -93,6 +93,7 @@ paths:
   - "client/src/components/MembersDialog.tsx"
   - "client/src/components/NewChatDialog.tsx"
   - "client/src/components/ProjectDialogs.tsx"
+  - "client/src/components/SkillReview.tsx"
   - "shared/command.ts"
   - "shared/types/files.ts"
   - "scripts/size-budget.mjs"

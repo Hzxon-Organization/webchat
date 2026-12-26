@@ -12,6 +12,7 @@ paths:
   - "client/src/components/ContextDialog.tsx"
   - "client/src/components/DocView.tsx"
   - "client/src/components/OverlapChoices.tsx"
+  - "client/src/components/SkillReview.tsx"
   - "shared/board.ts"
   - "agent/plugin.ts"
   - "agent/briefs.ts"
@@ -65,4 +66,5 @@ docs/decisions.md that explains it.
 - A card whose `After:` line names a card not Done or Fixed waits; no page writes a status for the wait (R-048).
 - A card from the new card form goes on the board only through `addCard` when its owner presses Done (R-071).
 - A team's context library is its oldest doc in #general whose sealed title says `context`, on the page and the agent alike. A skill counts only in the team owner's own newest revision of its section that says `approved`, read through `libraryOf` (D-198).
+- Approve and reject a skill only through `approve` and `reject`, with the item whose files `filesToReview` opened: they refuse once another version is the newest. Show a teammate's file only through `textOf`, and its path or name through `showHidden`, as plain text and never as Markdown (D-364).
 - A conversation's rules go once, in `talkRules`, never on each reply; a terminal's session gets them on its first turn here, and a compacted one on its next, when its stream marked the compaction (R-101, K-119, K-122, D-217).
