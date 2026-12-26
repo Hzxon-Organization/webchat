@@ -609,9 +609,10 @@ describe('the ACP adapter', () => {
 
   test('Stop, and 7 days with no answer, cancel an open permission request, and a yes right after Stop allows nothing (K-171)', async () => {
     process.env.FAKE_ACP_ASK = ONE;
-    const yes = async (): Promise<Reply> => (await new Promise(setImmediate), { allow: true });
+    const yes = async (): Promise<Reply> => ({ allow: true });
+    const later = () => new Promise(setImmediate).then(yes);
     for (const agent of ACP_AGENTS) {
-      for (const reply of [never, yes]) {
+      for (const reply of [never, yes, later]) {
         const stop = new AbortController();
         await assert.rejects(adapter({}, agent).turn(turn({ own: true, signal: stop.signal, ask: () => (stop.abort(), reply()) })), /the owner cancelled the run\./);
         assert.ok(await gone());
@@ -619,7 +620,7 @@ describe('the ACP adapter', () => {
     }
     await assert.rejects(adapter().turn(turn({ own: true, ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
     assert.ok(await gone());
-    assert.deepEqual(await outcomes(), Array(5).fill('cancelled'));
+    assert.deepEqual(await outcomes(), Array(7).fill('cancelled'));
   });
 
   test('an answer given while a permission request is open cancels the request, and the turn ends with no limit fired (K-171)', async () => {

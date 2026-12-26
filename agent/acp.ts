@@ -643,7 +643,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     const broken = new Promise<never>((_, reject) => (turn.fail = reject));
     broken.catch(() => undefined);
     let onAbort!: () => void;
-    const aborted = new Promise<never>((_, reject) => t.signal.addEventListener('abort', (onAbort = () => reject(stopped(t.signal))), { once: true }));
+    const aborted = new Promise<never>((_, reject) => t.signal.addEventListener('abort', (onAbort = () => (turn.over(), reject(stopped(t.signal)))), { once: true }));
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
