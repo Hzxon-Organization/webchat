@@ -61,6 +61,7 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
   const talks = new Map<string, Talk>();
   const asked = new Map<string, { bot: string; at: number }>();
   const fold: Fold = { bots: [], talks: [], work: [], deeds: [], unsent: [] };
+  let order: string[] = [];
   const put = (bot: string, m: ChatMessage) => void (chats.get(bot)?.push(m) ?? chats.set(bot, [m]));
   for (const m of messages) {
     const note = m.bot;
@@ -71,8 +72,10 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
     if ('from' in note && note.from) fold.work.push({ bot: note.kind === 'line' ? note.by! : note.bot, from: note.from, to: m.createdAt });
     if (note.kind === 'save') {
       if (fresh || !bots.has(note.bot.id)) bots.set(note.bot.id, { ...note.bot, agent, state: fresh ? 'saving' : 'lost' });
-    } else if (note.kind === 'saved') bots.set(note.bot.id, { ...note.bot, agent });
-    else if (note.kind === 'remove') {
+    } else if (note.kind === 'saved') {
+      bots.set(note.bot.id, { ...note.bot, agent });
+      order = note.all ?? order;
+    } else if (note.kind === 'remove') {
       const bot = bots.get(note.bot);
       if (bot && fresh) bot.state = 'removing';
     } else if (note.kind === 'removed') bots.delete(note.bot);
@@ -101,8 +104,9 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
       if (talk && fresh) talk.ending = true;
     }
   }
-  for (const [id, bot] of bots) {
-    if (bot.state === 'removing') continue;
+  for (const id of new Set([...order, ...bots.keys()])) {
+    const bot = bots.get(id);
+    if (!bot || bot.state === 'removing') continue;
     const waits = [...asked.values()].filter((a) => a.bot === id).map((a) => a.at);
     fold.bots.push({ ...bot, messages: chats.get(id) ?? [], unread: 0, ...(waits.length && { busySince: Math.min(...waits) }) });
   }

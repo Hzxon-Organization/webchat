@@ -143,20 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-161: A busy bot makes its agent's chat long, and the page loads all of it
-
-Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
-
-Why: every word of a bot, its notes and its talks are messages in the one chat of the owner and
-their agent, which the page loads whole (D-133). A bot may take 100 turns a day, so a few bots add
-thousands of messages a month, and the Coding agents pane waits for them too.
-
-Scope: measure the Bots page and the Coding agents pane with 10,000 bot messages first. Then load the
-last days, and older ones when someone scrolls, with a `saved` note per bot repeated often enough to
-find.
-
-Done when both panes open in under a second with 10,000 bot messages in the chat.
-
 ### K-170: A failed turn Claude Code starts on its own can show its last words to a group
 
 Status: Idea. Found on 2026-12-24 by reading the code, while building R-129 (#714). Fix it before `GROUPS.on` turns on.
@@ -303,6 +289,20 @@ needs a shell and is a question of its own.
 
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
+
+### K-359: On a new device a folder project is offered only once the whole chat is there
+
+Status: Idea. Found on 2026-12-26 while measuring K-161 (#859), in Chrome with 10,000 messages.
+
+Why: an agent sends its list of folder projects only when the list changes, so in a long chat it
+sits far back. The form of the Coding agents pane finds it only when a new device has loaded that
+far: after 1.4 seconds against a local server, and after 14 at 100 ms and 10 Mbit/s. Until then the
+form offers no folder project.
+
+Scope: repeat the list near the chat's end, as D-368 does for bots. Sessions make a chat long too,
+so count every message in it, not only the bots' notes.
+
+Done when the form offers a folder project within the first two requests, however long the chat is.
 
 ## Open questions
 

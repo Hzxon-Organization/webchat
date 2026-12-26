@@ -137,6 +137,7 @@ test('reads a bot note strictly: a field out of bounds drops the note, and an un
   for (const folder of ['hzxon/thesis', '0'.repeat(16)]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, folder, web: true } }), { kind: 'saved', bot: { ...mira, folder, web: true } });
   for (const folder of ['/etc', '../..', '~/Documents', 7, '']) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, folder, web: 'yes' } }), { kind: 'saved', bot: mira }, `no folder ${folder}`);
   for (const board of [0, -1, 1.5, '7', true]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board } }), { kind: 'saved', bot: mira }, `no board ${board}`);
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: mira, all: [MIRA, 7, '../..'] }), { kind: 'saved', bot: mira, all: [MIRA] });
 });
 
 test('a bot saved with a team reads as a personal one, and what teams used is gone (D-286)', () => {
