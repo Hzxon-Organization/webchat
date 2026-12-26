@@ -10,17 +10,21 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix:
         include:
-          - { os: ubuntu-latest, hogs: 0, targets: stop plugin d199 serve }
-          - { os: ubuntu-latest, hogs: 20, targets: stop plugin d199 agent }
-          - { os: ubuntu-latest, hogs: 20, targets: serve d199 }
-          - { os: macos-latest, hogs: 12, targets: stop plugin d199 agent serve }
+          - { os: ubuntu-latest, code: main, hogs: 60, lost: 100, times: 3, targets: stop plugin d199 r132 }
+          - { os: ubuntu-latest, code: fixed, hogs: 60, lost: 100, times: 3, targets: stop plugin d199 r132 }
+          - { os: ubuntu-latest, code: main, hogs: 20, lost: 0, times: 1, targets: serve }
+          - { os: ubuntu-latest, code: fixed, hogs: 20, lost: 0, times: 1, targets: serve }
+          - { os: macos-latest, code: main, hogs: 30, lost: 100, times: 3, targets: stop plugin d199 r132 }
+          - { os: macos-latest, code: fixed, hogs: 30, lost: 100, times: 3, targets: stop plugin d199 r132 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: matrix.code == 'main'
+        run: git fetch -q --depth=1 origin 5d84fac417d804605abde422a45285fc0c7eeb16 && git checkout FETCH_HEAD -- server test
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -37,5 +41,11 @@ jobs:
             "$bin/initdb" -D "$RUNNER_TEMP/pg" -U postgres -A trust > /dev/null
             "$bin/pg_ctl" -w -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" start
           fi
-      - name: Measure each test, with limits so long that only a hang meets them
-        run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres LONG=1 LIMIT=900000 SUITE=2 HOGS=${{ matrix.hogs }} .github/k265/run.sh 420 ${{ matrix.targets }} || echo "A run failed."
+      - name: Count the messages that check-ins lose
+        if: matrix.lost > 0
+        run: |
+          for _ in $(seq ${{ matrix.hogs }}); do (while :; do :; done) & done
+          GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres node --import tsx .github/k265/lost.ts ${{ matrix.lost }}
+          kill $(jobs -p)
+      - name: Run each test with its own limits
+        run: GITHUB_ACTIONS= WEBCHAT_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres PLAIN=1 SUITE=2 TIMES=${{ matrix.times }} HOGS=${{ matrix.hogs }} .github/k265/run.sh 720 ${{ matrix.targets }} || echo "A run failed."

@@ -15,6 +15,7 @@ if [ -n "$SUITE" ]; then
       node --test --test-concurrency="$SUITE" --test-timeout=15000 --test-force-exit --import tsx --import ./test/wholeReport.ts test/*.test.ts > "$out/suite.log" 2>&1 &
       wait $!
       echo "the suite beside it ended at ${SECONDS}s: $(grep -E '^ℹ (pass|fail|cancelled|skipped) ' "$out/suite.log" | tr -d 'ℹ' | tr '\n' ' ')$(grep -E '^✖ ' "$out/suite.log" | sort -u | cut -c1-110 | head -8 | paste -sd';' -)"
+      sed -n '/failing tests/,$p' "$out/suite.log" | grep -E -A9 '^(test at|✖ )' | cut -c1-200 | head -60
     done
   ) &
   suite=$!
