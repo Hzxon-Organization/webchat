@@ -4659,3 +4659,19 @@ last key, and anyone on a new device, after a sign-out or in a chat from before 
 made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
 which the server also decides; proof from a team's other channels, whose keys someone removed may
 hold; or signed changes of members, which older chats lack.
+
+### D-368: An agent repeats what it saved about each bot
+
+Status: Accepted 2026-12-26 in #859. Fixes K-161. It adds to D-133, D-265 and D-267.
+
+Within every 100 notes about its bots, an agent sends each bot's `saved` note again, one at a time.
+A new device loads the chat from its newest message back, so its first two requests, 250 messages,
+name every bot, and the Bots page opens before the rest has arrived. The rest still loads, so no
+draft or session is left out. Each repeat also holds the ids of all the bots in their order, or the
+list on the page would turn with every part that arrives. Why: with 10,000 bot messages at 100 ms
+and 10 Mbit/s, a new device showed the bots after 15 seconds, and now after 0.6. Cost: at most 12
+more notes per 100, and none from an older agent. Many coding sessions between the notes push them
+a page or two further back. The oldest session and draft still take the 15 seconds, since 10 MB
+come first. Instead of: loading only recent days, which hides old drafts (D-267); all the notes at
+once, which can reach the limit of 30 messages in 10 seconds; or drawing a bot from what it wrote,
+which lacks its settings.

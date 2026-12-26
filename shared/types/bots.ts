@@ -32,7 +32,7 @@ export type BotCommand =
   | { kind: 'end'; talk: string };
 
 export type BotReport =
-  | { kind: 'saved'; bot: BotDTO }
+  | { kind: 'saved'; bot: BotDTO; all?: string[] }
   | { kind: 'removed'; bot: string }
   | { kind: 'said'; bot: string; name: string; from?: number; to?: string; failed?: true }
   | { kind: 'did'; bot: string; from?: number }

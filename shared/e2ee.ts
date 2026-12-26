@@ -927,7 +927,7 @@ export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDT
   }
   if (kind === 'saved') {
     const saved = readBot(raw.bot);
-    return saved && { kind, bot: saved };
+    return saved && { kind, bot: saved, ...(Array.isArray(raw.all) && { all: raw.all.filter(isBotId) }) };
   }
   if (kind === 'removed' && bot) return { kind, bot };
   if ((kind === 'said' || kind === 'ask') && bot && name) {

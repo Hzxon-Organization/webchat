@@ -8,6 +8,7 @@ import { BOT, LINE } from './pluginSchemas.ts';
 import { messageOf } from './runs.ts';
 
 const LOG = 40;
+const REPEAT_WITHIN = 100;
 
 interface Talk {
   id: string;
@@ -25,6 +26,7 @@ interface State {
   used: Record<string, { day: string; turns: number }>;
   asked: Record<string, string>;
   talks: Talk[];
+  told?: number;
 }
 
 export type BotTurn = (job: {
@@ -58,6 +60,7 @@ export class Bots {
   private kept = '';
   private working = 0;
   private ticking = false;
+  private repeating: Promise<unknown> | undefined;
 
   constructor(
     private readonly client: AgentClient,
@@ -311,7 +314,13 @@ export class Bots {
   private async tell(note: BotReport, text: string) {
     const chat = this.ownerChat();
     if (chat === undefined) throw new Error('The agent has no chat with its owner.');
-    return this.client.send(chat, { text, bot: note }, { kind: note.kind === 'said' ? 'message' : 'sync' });
+    await this.repeating;
+    await this.client.send(chat, { text, bot: note }, { kind: note.kind === 'said' ? 'message' : 'sync' });
+    const { bots } = this.state;
+    const told = (this.state.told = (this.state.told ?? 0) + 1);
+    const turn = told / Math.floor(REPEAT_WITHIN / bots.length);
+    const bot = Number.isInteger(turn) && bots[turn % bots.length];
+    if (bot) await (this.repeating = this.client.send(chat, { text: `Saved ${bot.name}.`, bot: { kind: 'saved', bot, all: bots.map((b) => b.id) } }, { kind: 'sync' }).catch(() => undefined));
   }
 
   private async keep() {

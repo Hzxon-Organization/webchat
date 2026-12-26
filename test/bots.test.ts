@@ -134,6 +134,7 @@ test('reads a bot note strictly: a field out of bounds drops the note, and an un
   assert.equal(readBotNote({ kind: 'said', bot: '../..', name: 'Mira' }), undefined);
   assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board: 7 } }), { kind: 'saved', bot: { ...mira, board: 7 } });
   for (const board of [0, -1, 1.5, '7', true]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board } }), { kind: 'saved', bot: mira }, `no board ${board}`);
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: mira, all: [MIRA, 7, '../..'] }), { kind: 'saved', bot: mira, all: [MIRA] });
 });
 
 test('a bot saved with a team reads as a personal one, and what teams used is gone (D-286)', () => {

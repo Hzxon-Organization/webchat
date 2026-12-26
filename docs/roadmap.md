@@ -153,20 +153,6 @@ Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
 
-### K-161: A busy bot makes its agent's chat long, and the page loads all of it
-
-Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
-
-Why: every word of a bot, its notes and its talks are messages in the one chat of the owner and
-their agent, which the page loads whole (D-133). A bot may take 100 turns a day, so a few bots add
-thousands of messages a month, and the Coding agents pane waits for them too.
-
-Scope: measure the Bots page and the Coding agents pane with 10,000 bot messages first. Then load the
-last days, and older ones when someone scrolls, with a `saved` note per bot repeated often enough to
-find.
-
-Done when both panes open in under a second with 10,000 bot messages in the chat.
-
 ### K-169: A run that paused by itself reminds its owner as if they had stopped it
 
 Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).
