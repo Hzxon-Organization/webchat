@@ -294,6 +294,7 @@ describe('Preact in place of React (D-263)', () => {
       assert.doesNotMatch(code, /\bonSelect=/, `${file}: select fires for a selection only, so a moved caret needs selectionchange`);
       assert.doesNotMatch(code, /spellCheck=\{false\}/, `${file}: false removes the attribute, so write spellCheck="false"`);
       assert.doesNotMatch(code, /onChange=\{\((\w+)\) => \w+\(\1\.slice\(/, `${file}: a field keeps what its handler cut, so limit it with maxLength`);
+      assert.doesNotMatch(code, /\{\.\.\.\{[^}]*: ''/, `${file}: Preact sets a true/false attribute as a property, and empty text turns it off, so write true`);
     }
   });
 });
