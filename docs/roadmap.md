@@ -143,21 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-170: A failed turn Claude Code starts on its own can show its last words to a group
-
-Status: Idea. Found on 2026-12-24 by reading the code, while building R-129 (#714). Fix it before `GROUPS.on` turns on.
-
-Why: when the owner's mention in a group fails, the group reads only "I could not answer this time."
-A turn that Claude Code starts on its own after that mention (D-248) has no such rule. When it
-fails, `laterOf` in `agent/claude.ts` passes up to 500 characters of its last words, and
-`Conversations.later` posts them in the conversation's chat, a group too. They can name folders or
-errors of the owner's laptop. Nobody meets this while `GROUPS.on` is false.
-
-Scope: the failure text of such a turn, outside the owner's direct chat.
-
-Done when a test shows that it tells a group no more than a failed mention does, and that the
-owner's direct chat still gets the reason.
-
 ### K-174: Ending a session does not reach a Codex that is still starting
 
 Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.

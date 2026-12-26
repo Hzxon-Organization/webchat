@@ -202,9 +202,8 @@ export class Conversations {
           conversation.begun = true;
           conversation.prompt = words;
         }
-        const direct = mention ? [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id : undefined;
-        if (direct !== undefined && !stop.signal.aborted) await this.client.send(direct, { text: `I could not answer your mention. ${messageOf(error)}` }).catch(() => undefined);
-        await this.say(conversation, 'failed', stop.signal.aborted ? `I stopped, as you asked.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}` : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
+        if (mention && !stop.signal.aborted) await this.failMention(conversation, messageOf(error)).catch(() => undefined);
+        else await this.say(conversation, 'failed', stop.signal.aborted ? `I stopped, as you asked.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}` : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
       } finally {
         turns.stops.delete(stop);
         this.onChange();
@@ -215,6 +214,12 @@ export class Conversations {
     });
     turns.chain = sent;
     return sent;
+  }
+
+  private async failMention(conversation: Conversation, why: string) {
+    const direct = [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id;
+    if (direct !== undefined) await this.client.send(direct, { text: `I could not answer your mention. ${why}` }).catch(() => undefined);
+    await this.say(conversation, 'failed', 'I could not answer this time.');
   }
 
   private async talk(message: OpenedMessage, chat: ConversationDTO) {
@@ -272,7 +277,9 @@ export class Conversations {
     const conversation = this.list.find((c) => c.root === root);
     if (!conversation || conversation.ended) return;
     conversation.last = Date.now();
-    await ('failed' in said ? this.say(conversation, 'failed', said.failed) : this.answerWith(conversation, said.reply, said.options));
+    if (!('failed' in said)) await this.answerWith(conversation, said.reply, said.options);
+    else if (this.client.conversations.get(conversation.chat)?.type === 'direct') await this.say(conversation, 'failed', said.failed);
+    else await this.failMention(conversation, said.failed);
     await this.save();
   }
 
