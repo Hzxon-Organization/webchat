@@ -73,7 +73,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `browserTargets` in `vite.config.ts` keeps iOS 15.4 as the floor; raising it also changes the README line (D-052).
 - Keep the CSP in `server/app.ts`, and the service worker at `Cache-Control: no-cache` (D-009).
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
-- A test that looks for a leaked secret searches for words, never digits: stored rows and prompts hold the time, which spells any few digits sooner or later (K-181).
+- A test that looks for a leaked secret searches for words with a space, or a long piece in the form a row holds, never digits or one short word: the time in stored rows and prompts, and the base64 of ciphertext, keys and ids, spell those sooner or later (K-181, K-409).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
 - A test that only a real Postgres can run reads `WEBCHAT_TEST_DATABASE_URL`: without it the test skips on a laptop and fails on GitHub's runners, where the `test` job starts Postgres 18 for `npm test` (D-235).
