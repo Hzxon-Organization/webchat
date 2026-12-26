@@ -244,7 +244,7 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
   }
 });
 
-test('shows what a Codex turn runs, looks up, calls and thinks as steps, and names the command that runs until it ends (K-164)', async () => {
+test('shows what a Codex turn runs, looks up, calls and thinks as steps, and names the command that runs until it ends (K-164, K-184)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-steps-')));
   const program = path.join(dir, 'codex');
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
@@ -254,13 +254,14 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
     [started, completed].flatMap((fields, i) => (fields ? [{ method: i ? 'item/completed' : 'item/started', params: { item: { type, id, ...started, ...fields }, ...(threadId && { threadId }) } }] : []));
   const command = (id: string, line: string, completed?: object, threadId?: string) => item('commandExecution', id, { command: line, status: 'inProgress', aggregatedOutput: null, exitCode: null }, completed, threadId);
   const thought = (id: string, summary: string[], threadId?: string) => item('reasoning', id, { summary: [], content: [] }, { summary }, threadId);
+  const edit = (id: string, status: string) => item('fileChange', id, { changes: [{ path: path.join(dir, 'gone.js'), kind: { type: 'update' }, diff: '+ never' }], status: 'inProgress' }, { status });
   const heardIn = async (session: string, more: object[]) => {
-    const heard: unknown[] = [];
+    const [heard, own]: unknown[][] = [[], []];
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
-    const watch = { events: ({ kind, title, detail }: SessionEventDTO) => heard.push([kind, title, detail]), about: (a: SessionAboutDTO) => a.doing !== undefined && heard.push(a.doing) };
+    const watch = { events: ({ kind, title, detail }: SessionEventDTO) => heard!.push([kind, title, detail]), text: (t: string) => own!.push(t), about: (a: SessionAboutDTO) => (a.doing !== undefined && heard!.push(a.doing), a.context && own!.push(a.context)) };
     const answer = await withEnv({ FAKE_CODEX_MORE: JSON.stringify(more) }, () => harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, ...watch }));
     assert.deepEqual(answer, { reply: 'It adds.' });
-    return heard;
+    return { heard, own };
   };
   const always = [['plan', 'Plan', '[x] Read\n[~] Fix\n[ ] Test'], ['edit', 'sum.js', '+ fixed']];
   const turns: Record<string, [more: object[], heard: unknown[]]> = {
@@ -277,15 +278,22 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
     'a command with both quotes': [command('c1', `/bin/zsh -lc "echo \\"it's "'$HOME"'`, { status: 'completed', aggregatedOutput: "it's /me" }), ['Running echo', ['command', `echo "it's $HOME"`, "it's /me"], '']],
     'a command with no shell': [command('c1', "rg 'a b' src", { status: 'failed' }), ['Running rg', ['command', "rg 'a b' src", 'failed'], '']],
     'a command that outlives the turn': [command('c1', "/bin/zsh -lc 'npm run dev'"), ['Running npm run dev', ['command', 'npm run dev', undefined], '']],
-    'a subagent, which thinks and runs a command': [
-      [...thought('r2', ['The subagent thinks.'], 'child'), ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }, 'child')],
+    'an edit the owner denied, and one that failed': [[...edit('f2', 'declined'), ...edit('f3', 'failed')], []],
+    'a subagent, which thinks, runs a command and answers': [
+      [
+        ...thought('r2', ['The subagent thinks.'], 'child'),
+        ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }, 'child'),
+        { method: 'item/agentMessage/delta', params: { threadId: 'child', itemId: 'm2', delta: 'The subagent speaks.' } },
+        ...item('agentMessage', 'm2', { text: '' }, { text: 'The subagent speaks.', phase: 'final_answer' }, 'child'),
+        { method: 'thread/tokenUsage/updated', params: { threadId: 'child', tokenUsage: { last: { inputTokens: 300 } } } },
+      ],
       ['Running ls', ['command', 'ls', 'sum.js'], ''],
     ],
   };
   try {
-    const heard: Record<string, unknown[]> = {};
+    const heard: Record<string, unknown> = {};
     for (const [name, [more]] of Object.entries(turns)) heard[name] = await heardIn(`s-${name}`, more);
-    assert.deepEqual(heard, Object.fromEntries(Object.entries(turns).map(([name, [, more]]) => [name, ['', ...always, ...more]])));
+    assert.deepEqual(heard, Object.fromEntries(Object.entries(turns).map(([name, [, more]]) => [name, { heard: ['', ...always, ...more], own: [12000, 'It a', 'It adds.'] }])));
   } finally {
     restore();
     await harness.end?.();

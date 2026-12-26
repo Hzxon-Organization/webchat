@@ -218,23 +218,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
-
-Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
-`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
-
-Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
-with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
-even right after the owner denied it. And a subagent's items come on the same connection under their
-own `threadId`: its message shows as the text the session is writing, and its token count as the
-session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
-
-Scope: an edit's step needs the status `completed`. The text, the last message and the context come
-only from the session's own thread.
-
-Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
-fake sends a subagent's message and token count shows neither.
-
 ### K-187: Codex's own questions and wider access are refused, once Codex turns them on
 
 Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
