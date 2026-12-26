@@ -764,6 +764,7 @@ test('ends what a session left running with `&` when the session ends, and nothi
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-left-')));
   const program = path.join(dir, 'agent');
   const file = path.join(dir, 'left');
+  const ending = path.basename(dir);
   await fs.writeFile(program, `#!/bin/sh\n(nohup '${process.execPath}' -e 'setInterval(() => {}, 1000)' >/dev/null 2>&1 & echo $! >> '${file}')\n`, { mode: 0o755 });
   const harnesses = [claudeHarness(program, dir), codexHarness(program, dir), acpHarness({ agent: ACP_AGENTS[0]!, program, self: [], dataDir: dir })];
   const bench = new LocalBench(harnesses, undefined, dir);
@@ -777,12 +778,12 @@ test('ends what a session left running with `&` when the session ends, and nothi
   };
   try {
     for (const { name } of harnesses) {
-      for (const session of ['s-ends', 's-stays']) {
+      for (const session of [ending, 's-stays']) {
         await assert.rejects(bench.turn({ harness: name, cwd: dir, session, resume: false, message: 'Hi', schema: {}, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false }, own: true }, { signal: new AbortController().signal }), /exited with code 0/);
       }
       const [ends, stays] = (await left()).slice(-2) as [number, number];
       assert.deepEqual([runs(ends), runs(stays)], [true, true], `${name} is gone, and what it started runs on`);
-      await bench.end('s-ends');
+      await bench.end(ending);
       await waitFor(`what ${name} left ends`, () => !runs(ends));
       assert.ok(runs(stays), `${name}: the other session goes on`);
     }
