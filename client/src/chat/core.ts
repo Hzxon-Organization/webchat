@@ -434,6 +434,7 @@ async function openTabs(): Promise<Set<string>> {
 }
 
 async function restoreUnsent(run: number) {
+  const sentHere = new Set(unsent.keys());
   const [entries, open] = await Promise.all([keystore.getUnsent().catch((): StoredUnsent[] => []), openTabs()]);
   const byChat = new Map<number, StoredUnsent[]>();
   for (const entry of entries) {
@@ -448,8 +449,8 @@ async function restoreUnsent(run: number) {
     await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
-    const settled = new Set(store.get().messages[conversationId]?.map((m) => m.clientId));
-    const left = list.filter((entry) => !settled.has(entry.clientId));
+    const settled = new Set(store.get().messages[conversationId]?.flatMap((m) => (m.id > 0 ? [m.clientId] : [])));
+    const left = list.filter((entry) => !settled.has(entry.clientId) && !sentHere.has(entry.clientId));
     for (const entry of list) if (settled.has(entry.clientId)) keystore.deleteUnsent(entry.clientId).catch(() => undefined);
     for (const entry of left) {
       rememberUnsent({ ...entry, tabId });
