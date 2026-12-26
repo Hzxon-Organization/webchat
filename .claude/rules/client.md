@@ -143,6 +143,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
 - Drafts and unsent messages live in IndexedDB, are saved only through `writeAs` in `keystore`, are removed at sign-out, and a retry keeps the client id (D-051, D-350).
 - An unsent message counts as sent only through its send's own answer or `settle` in `chat/core.ts`, which a check-in and each page of history call. Only this account's messages count: another member's can carry the same client id (D-051).
+- From the server's answer to a send, take only `id` and `createdAt`, by name, as `sealAndSend` does: nothing signs that answer. The page keeps the rest as it sealed it. `deliver` hands the answer on as it came, since the agent there opens and checks it (D-016).
 - The open tabs share `docs-seen` and `dismissed`: change them only through `keystore.changeShared`, by what this tab adds, never by the whole list it holds (D-357).
 - The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267). A chat with people keeps only its newest page there, and the server's page replaces it (D-273).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).
