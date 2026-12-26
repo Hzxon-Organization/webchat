@@ -287,6 +287,22 @@ needs a shell and is a question of its own.
 Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
 job's Windows test can show without its empty `codex` file.
 
+### K-373: A Codex patch that fails halfway shows no edit, not even the one it made
+
+Status: Idea. Seen on 2026-12-26 while fixing K-184 (#864), with the real Codex 0.180.0 and a
+stand-in for its model.
+
+Why: Codex writes the files of one patch in turn. When a later file cannot be written, the earlier
+ones stay changed, and the whole patch ends as one `fileChange` with the `status` `failed`. That item
+names every file of the patch and does not say which ones it wrote. A session shows only `completed`
+edits, so the owner sees none of it. With a patch of `sum.js` and a file in a read-only folder,
+`sum.js` was changed and the session showed no edit. Before #864 it showed both files as edited.
+
+Scope: what a `failed` patch of more than one file shows. A step may name only a file that changed.
+
+Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
+file and not the other.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
