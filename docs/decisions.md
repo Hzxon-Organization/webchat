@@ -4579,6 +4579,7 @@ what a page began belongs to the account that began it, and a reload ends all of
 sign-in after a sign-out in the same tab loads the page once more, 10 ms on a laptop in Chrome 159.
 Instead of: a check wherever work waits, which new code would have to repeat; or a reload at the
 sign-out, which needs the network where no service worker keeps the page.
+
 ### D-351: A device opens and saves a doc only for the chat it belongs to
 
 Status: Accepted 2026-12-26 in #840. Fixes K-325. It adds to D-081, D-303 and D-312.

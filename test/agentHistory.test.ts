@@ -1168,9 +1168,6 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       await until(() => keysPut.length);
       await sessionExpired();
       await keyring.adopt(MALLORY, mallorySecrets);
-      changes = { users, conversations: [] };
-      answerStart = () => Response.json({ me: person(MALLORY, mallorySecrets.publicKeys), stamp: '', urgent: [], ...world() });
-      assert.deepEqual(await startChat(noop), { status: 'ready' });
       open();
       await sending;
       assert.deepEqual([posted, [...disk.keys()].filter((key) => key.startsWith('chat:'))], [[], []]);

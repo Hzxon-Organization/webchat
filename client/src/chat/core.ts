@@ -784,15 +784,6 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
 }
 
 const replacing = new Map<number, Promise<void>>();
-const NOT_READY = "This chat's new key is not ready yet. Try again.";
-
-async function whileSignedIn<T>(work: Promise<T>): Promise<T> {
-  const run = generation;
-  const [result] = await Promise.allSettled([work]);
-  if (!running || run !== generation) throw new EncryptionUnavailableError(NOT_READY);
-  if (result.status === 'rejected') throw result.reason;
-  return result.value;
-}
 
 function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
   let pending = replacing.get(conversationId);
@@ -807,19 +798,17 @@ function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
       const members = conversation.members.map((m) => keyRecipient(m.userId));
       try {
         if (keyId) {
-          const { input, key } = await whileSignedIn(keyring.rotateChatKey(conversation, currentLookup(), members, () => api.copyOfOther(conversationId, keyId)));
-          await adoptConversation(await whileSignedIn(api.replaceChatKey(conversationId, input)), { id: conversationId, keyId: input.keyId, key });
+          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, () => api.copyOfOther(conversationId, keyId));
+          await adoptConversation(await api.replaceChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         } else {
           const { input, key } = await keyring.createChatKey(conversation, members);
-          await adoptConversation(await whileSignedIn(api.setChatKey(conversationId, input)), { id: conversationId, keyId: input.keyId, key });
+          await adoptConversation(await api.setChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         }
       } catch (error) {
         if (!(error instanceof ApiError && ['stale_key', 'has_key', 'stale_group'].includes(error.code ?? ''))) throw error;
         await reloadAll();
       }
-    })().finally(() => {
-      if (replacing.get(conversationId) === pending) replacing.delete(conversationId);
-    });
+    })().finally(() => replacing.delete(conversationId));
     replacing.set(conversationId, pending);
   }
   return pending;
@@ -839,9 +828,9 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
       if (retried || !(error instanceof OldKeyCopyError)) throw error;
     }
   }
-  if (retried) throw new EncryptionUnavailableError(NOT_READY);
+  if (retried) throw new EncryptionUnavailableError("This chat's new key is not ready yet. Try again.");
   try {
-    await whileSignedIn(replaceChatKey(conversationId));
+    await replaceChatKey(conversationId);
   } catch (error) {
     if (error instanceof EncryptionUnavailableError || store.get().conversations[conversationId]?.keyId === conversation.keyId) throw error;
   }
@@ -1069,7 +1058,6 @@ function teardown() {
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
-  replacing.clear();
   cursor = 0;
   alertFloor = 0;
   catchUpRounds = 0;
