@@ -196,6 +196,39 @@ describe('a long history (server/db/messages.ts)', () => {
   });
 });
 
+describe('what a check-in answers with (server/db/messages.ts)', () => {
+  test('each new message once and in order, however many, and those of the last 15 seconds again (D-048)', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const sql = await openTestSql();
+    try {
+      const db = await openDb(sql);
+      await sql.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Ann', '', 0), ('bo', 'Bo', '', 0)");
+      await sql.query("INSERT INTO webchat.conversations (type, created_at, updated_at) SELECT 'group', 0, 0 FROM generate_series(1, 3)");
+      await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES (1, 1, 0), (2, 1, 0), (1, 2, 0), (2, 2, 0), (3, 2, 0)');
+      const send = async (count: number, secondsAgo: number) => {
+        const rows = await sql.query<{ id: number; conversation_id: number }>(
+          "INSERT INTO webchat.messages (conversation_id, sender_id, body, created_at) SELECT 1 + n % 3, 2, 'x', $2 FROM generate_series(1, $1::int) n RETURNING id, conversation_id",
+          [count, Date.now() - secondsAgo * 1000],
+        );
+        return rows.filter((m) => m.conversation_id !== 3).map((m) => m.id);
+      };
+      const checkIn = async (cursor: number) => (await db.messagesSince(1, cursor)).map((m) => m.id);
+
+      const missed = await send(1800, 3600);
+      const pages = [await checkIn(0)];
+      while (pages.at(-1)!.length > 0) pages.push(await checkIn(pages.at(-1)!.at(-1)!));
+      assert.deepEqual(pages.map((page) => page.length), [500, 500, 200, 0]);
+      assert.deepEqual(pages.flat(), missed);
+
+      const recent = await send(300, 14);
+      const fresh = await send(300, 0);
+      assert.deepEqual(await checkIn(recent.at(-1)!), [...recent, ...fresh]);
+    } finally {
+      await sql.close();
+    }
+  });
+});
+
 describe('the urgent ring (server/db/rows.ts)', () => {
   test('an agent, which never reads, keeps no urgent message ringing (D-079)', async () => {
     const sql = await openTestSql();
@@ -238,7 +271,7 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265)', () => {
+describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-355)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
@@ -557,16 +590,26 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265)', ()
     },
   ];
 
-  test('a message that commits while a check-in answers with a later one of another chat comes with the next check-in (K-265)', async (t) => {
+  async function lateSend(t: TestContext, earlier = 0) {
     const [me, other] = [await someone(), await someone()];
     const newChat = async () => {
       const key = await firstKey(me, other);
       assert.equal((await call('POST', '/conversations/group', me.cookie, { title: 'Lab', memberIds: [other.id], key })).status, 201);
-      return () => call<MessageDTO>('POST', `/conversations/${key.conversationId}/messages`, me.cookie, { clientId: random(16), envelope: sealed(key.keyId) });
+      return { id: key.conversationId, send: () => call<MessageDTO>('POST', `/conversations/${key.conversationId}/messages`, me.cookie, { clientId: random(16), envelope: sealed(key.keyId) }) };
     };
-    const [sendFirst, sendLater] = [await newChat(), await newChat()];
+    const [quiet, busy] = [await newChat(), await newChat()];
+    const fill = async (count: number) => {
+      const rows = await app.sql.query<{ id: number }>(
+        "INSERT INTO webchat.messages (conversation_id, sender_id, body, created_at) SELECT $1, $2, 'x', $3 FROM generate_series(1, $4::int) RETURNING id",
+        [busy.id, me.id, Date.now(), count],
+      );
+      const ids = rows.map((m) => m.id);
+      await app.sql.query('UPDATE webchat.conversations SET last_event_id = $2, last_message_id = $2 WHERE id = $1', [busy.id, Math.max(...ids)]);
+      return ids;
+    };
+    if (earlier) await fill(earlier);
 
-    const { query, transaction } = app.sql;
+    const { transaction } = app.sql;
     const commit = gate();
     const held: Sql['transaction'] = (work) =>
       transaction(async (tx) => {
@@ -575,26 +618,52 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265)', ()
         return result;
       });
     t.mock.method(app.sql, 'transaction', held, { times: 1 });
-    const sending = sendFirst();
+    const sending = quiet.send();
     await commit.reached;
-    const { data: later } = await sendLater();
+    const { data: later } = await busy.send();
+
+    let seen = { cursor: 0, stamp: '', more: false };
+    const checkIn = async () => {
+      const { data } = await call<SyncResponse>('POST', '/sync', other.cookie, { ...seen, attentive: true, tabId: 'tab' });
+      seen = { more: false, ...data };
+      return data.changed ? data.messages.map((m) => m.id) : [];
+    };
+    return { later, checkIn, hasMore: () => seen.more, fill, commit: async () => (commit.open(), (await sending).data) };
+  }
+
+  test('a message that commits while a check-in answers with a later one of another chat comes with the next check-in (K-265)', async (t) => {
+    const { later, checkIn, commit } = await lateSend(t);
+    const { query } = app.sql;
     t.mock.method(app.sql, 'query', (async (text, params, planName) => {
       const rows = await query(text, params, planName);
-      if (text.includes('msg.created_at >')) await (commit.open(), sending);
+      if (text.includes('msg.created_at >')) await commit();
       return rows;
     }) as Sql['query']);
 
-    let seen = { cursor: 0, stamp: '' };
-    const checkIn = async () => {
-      const { data } = await call<SyncResponse>('POST', '/sync', other.cookie, { ...seen, attentive: true, tabId: 'tab' });
-      seen = data;
-      return data.changed ? data.messages.map((m) => m.id) : [];
-    };
     assert.deepEqual(await checkIn(), [later.id]);
-    const { data: first } = await sending;
+    const first = await commit();
     assert.ok(first.id < later.id, 'the message took its id first and committed last');
     assert.ok((await checkIn()).includes(first.id));
   });
+
+  for (const fresh of [0, 600]) {
+    test(`a message that commits late, after 600 others in 15 seconds, comes with the next check-in beside ${fresh} new ones (K-355)`, async (t) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+      const { later, checkIn, hasMore, commit, fill } = await lateSend(t, 600);
+      do await checkIn();
+      while (hasMore());
+      const late = await commit();
+      assert.ok(late.id < later.id, 'the message took its id first and committed last');
+      const news = fresh ? await fill(fresh) : [];
+
+      const pages = [await checkIn()];
+      while (hasMore()) pages.push(await checkIn());
+      assert.ok(pages[0]!.includes(late.id), 'the late message came');
+      assert.ok(pages.every((page) => page.length <= 500), 'a check-in answers with at most 500');
+      const got = [...new Set(pages.flat())].filter((id) => id > later.id);
+      assert.deepEqual(got, news, 'every new message came, in the order of the ids');
+    });
+  }
 
   test('an agent is removed while its own message is on the way (K-197)', async (t) => {
     const owner = await someone();

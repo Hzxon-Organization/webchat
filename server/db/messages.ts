@@ -173,11 +173,20 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       (
         await sql.query<MessageRow>(
           `SELECT * FROM (
-             SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY id > $2::bigint DESC, id) AS upto FROM (
-               SELECT msg.* FROM webchat.messages msg
-               JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
-               WHERE msg.id > $2::bigint OR msg.created_at > $3
-               ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}
+             SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY place, id DESC) AS upto FROM (
+               SELECT *, ROW_NUMBER() OVER (PARTITION BY id > $2::bigint ORDER BY ABS(id - $2::bigint)) AS place FROM (
+                 (SELECT msg.* FROM webchat.members m
+                  CROSS JOIN LATERAL (
+                    SELECT * FROM webchat.messages WHERE conversation_id = m.conversation_id AND id > $2::bigint
+                    ORDER BY id LIMIT ${SYNC_PAGE_SIZE}
+                  ) msg
+                  WHERE m.user_id = $1 ORDER BY msg.id LIMIT ${SYNC_PAGE_SIZE})
+                 UNION ALL
+                 SELECT msg.* FROM webchat.messages msg
+                 JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
+                 WHERE msg.id <= $2::bigint AND msg.created_at > $3
+               ) near
+               ORDER BY place, id DESC LIMIT ${SYNC_PAGE_SIZE}
              ) top
            ) page WHERE upto - octet_length(COALESCE(envelope, body)) < ${SYNC_PAGE_BYTES}`,
           [userId, cursor, Date.now() - SYNC_OVERLAP_MS],
