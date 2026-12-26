@@ -1162,6 +1162,13 @@ export function serveTests(w: World) {
         await plugin.pollPulls(Date.now() + 8 * DAY);
         assert.deepEqual((await reports(silent.id)).map((r) => r.text), ['I could not run K-7: No words came within 7 days.']);
         const redirected = await stopK7();
+        await plugin.pollPulls(Date.now() + 2 * DAY);
+        await plugin.pollPulls(Date.now() + 3 * DAY);
+        assert.deepEqual(
+          (await reports(redirected.id)).map((r) => [r.run.kind, r.run.note, r.text]),
+          [['paused', 'I am still stopped.', 'I am still stopped on K-7. Tell me what to change, or start the card over.']],
+          'a run its owner stopped says so after a day, once',
+        );
         const words = 'Do not add a table; reuse messages.';
         await w.alice.send(general, { text: words, run: { kind: 'fix', request: redirected.id, note: words, sentAt: Date.now() } });
         await (await checkIn()).handled;
@@ -1220,6 +1227,13 @@ export function serveTests(w: World) {
         assert.deepEqual(await log(formless.pull.head), ['Change sum.test.js', 'chore: Claim K-7'], 'its commits are pushed');
         await plugin.pollPulls();
         assert.deepEqual(await reports(formless.id), [], 'nothing ends it');
+        await plugin.pollPulls(Date.now() + 2 * DAY);
+        await plugin.pollPulls(Date.now() + 3 * DAY);
+        assert.deepEqual(
+          (await reports(formless.id)).map((r) => [r.run.kind, r.run.note, r.text]),
+          [['paused', 'I paused by myself and still wait for you.', 'I paused K-7 by myself and still wait for you. Tell me how to go on, or start the card over.']],
+          'a run that paused by itself says so after a day, once (K-169)',
+        );
         await w.alice.send(general, { text: 'Go on', run: { kind: 'fix', request: formless.id, note: 'Go on.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
         assert.equal((await turns()).at(-1)!.session, formless.turns[0]!.session, 'your reply goes on with the session');

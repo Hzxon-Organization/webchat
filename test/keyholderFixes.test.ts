@@ -293,6 +293,20 @@ test('a run that waits for an earlier draft goes on waiting while GitHub does no
   assert.deepEqual(waiting.unfinished, { overlap }, 'it still waits for draft 1');
 });
 
+test('a run that paused before the agent kept who paused it is still reminded, in the words of a stop (K-169)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/open']);
+  const reports: Array<[string, string | undefined, string]> = [];
+  inside.runs = { cancelled: new Set(), running: [], report: async (_: unknown, reply: { kind: string; note?: string }, text: string) => (reports.push([reply.kind, reply.note, text]), { id: 1 }) };
+  const paused = Date.now();
+  inside.watched = [{ ...draft(1, 'acme/open'), unfinished: { paused, stopped: true } }];
+  const HOUR = 60 * 60_000;
+  await plugin.pollPulls(paused + 23 * HOUR);
+  assert.deepEqual(reports, [], 'not within a day');
+  await plugin.pollPulls(paused + 25 * HOUR);
+  await plugin.pollPulls(paused + 26 * HOUR);
+  assert.deepEqual(reports, [['paused', 'I am still stopped.', 'I am still stopped on K-1. Tell me what to change, or start the card over.']]);
+});
+
 test('a review waits for the next poll while GitHub does not answer for it, and a bot GitHub knows no account for holds up nothing (S-agent-3)', async () => {
   for (const down of ['/collaborators/bo/', '/comments']) {
     const { plugin, inside } = await stubPlugin(['acme/reviewed']);
