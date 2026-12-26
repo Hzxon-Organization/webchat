@@ -392,6 +392,43 @@ test('ending a session ends its Codex that is still starting, and no other sessi
   }
 });
 
+test('a Codex that exits while it starts fails its turn with the reason, and one that only refuses a detail runs it (K-381)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-exit-')));
+  const program = path.join(dir, 'codex');
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: path.join(dir, 'codex.log'), CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_EXIT: '', FAKE_CODEX_REFUSE: '' });
+  const harness = codexHarness(program, dir);
+  try {
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const turn = async (what: string, resume: boolean) => {
+      let about: SessionAboutDTO = {};
+      let outcome: unknown;
+      harness.turn({ cwd: dir, session: 's-1', resume, own: true, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, about: (a) => (about = { ...about, ...a }) }).then((answer) => (outcome = answer), (error: Error) => (outcome = error.message));
+      await waitFor(`the turn is over: ${what}`, () => outcome !== undefined);
+      return { outcome, about };
+    };
+    const details = { model: 'gpt-5.5-codex', skills: 1, hooks: 1, mcp: ['github'], context: 12000, doing: '' };
+    assert.deepEqual(await turn('Codex answers its start', false), { outcome: { reply: 'It adds.' }, about: details });
+    await harness.end!();
+    const lists = { 'skills/list': 'skills', 'hooks/list': 'hooks', 'mcpServerStatus/list': 'mcp' } as const;
+    for (const place of ['initialize', 'thread/start', 'thread/resume', ...Object.keys(lists)]) {
+      setEnv({ FAKE_CODEX_EXIT: place });
+      assert.deepEqual(await turn(`Codex exits at ${place}`, place !== 'thread/start'), { outcome: 'the agent exited with code 3 and no result.', about: {} }, place);
+    }
+    setEnv({ FAKE_CODEX_EXIT: '' });
+    for (const [place, detail] of Object.entries(lists)) {
+      setEnv({ FAKE_CODEX_REFUSE: place });
+      const { [detail]: _, ...known } = details;
+      assert.deepEqual(await turn(`Codex refuses ${place}`, true), { outcome: { reply: 'It adds.' }, about: known }, place);
+      await harness.end!();
+    }
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('asks through Claude Code\'s permission prompt tool, one process for a session, and no rule outlives the turn (D-120)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-ask-')));
   const program = path.join(dir, 'claude');

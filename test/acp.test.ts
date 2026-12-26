@@ -15,15 +15,17 @@ import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
 import { openFolder } from '../agent/folder.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
-import { IMAGE_TOOL, SHOT } from '../agent/permits.ts';
+import { IMAGE_TOOL, Permits, SHOT } from '../agent/permits.ts';
 import { Peer } from '../agent/rpc.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
+import { permitHash } from '../shared/e2ee.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
+import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
 import { askQuestion } from './agentHelpers.ts';
 import { logLines } from './fakes.ts';
-import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { HARNESS_WARNING, LIMITS, type PermitDTO, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 
 const FAKE_ACP = String.raw`#!/usr/bin/env node
 import { spawn } from 'node:child_process';
@@ -203,6 +205,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
 }).on('close', () => process.exit(0));
 `;
 
+const UNSENT = 'WebChat cannot show what this call sends. An allow holds for this call alone.';
 const REPLY = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
 const CHECK = { type: 'object', properties: { outcome: { type: 'string', enum: ['holds', 'stale'] } }, required: ['outcome'] };
 const tsx = fileURLToPath(import.meta.resolve('tsx'));
@@ -613,7 +616,7 @@ describe('the ACP adapter', () => {
     const asked: Ask[] = [];
     const replies: Reply[] = [{ allow: true }, { allow: false, message: 'No.' }, { allow: true }];
     await adapter().turn(turn({ ask: async (ask) => (asked.push(ask), replies[asked.length - 1]!) }));
-    assert.deepEqual(asked.map((a) => [a.kind, a.detail]), [['execute', 'run shell'], ['execute', 'run shell no'], ['other', 'mcp__owner__mail']]);
+    assert.deepEqual(asked.map((a) => [a.kind, a.detail]), [['execute', 'run shell'], ['execute', 'run shell no'], ['other', `mcp__owner__mail\n${UNSENT}`]]);
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['shell', 'ao'], ['shell no', 'ro'], ['inside', 'ao'], ['secret', 'ro'], ['mcp__owner__mail', 'ao']]);
     process.env.FAKE_ACP_ASK = JSON.stringify([call('shell', 'execute')]);
     await assert.rejects(adapter().turn(turn({ session: 's2', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
@@ -622,6 +625,87 @@ describe('the ACP adapter', () => {
   const ONE = JSON.stringify([{ toolCall: { toolCallId: 'x', title: 'npm test', kind: 'execute' } }]);
   const outcomes = async () => (await logged('permission')).map((e) => e.answer.outcome.optionId ?? e.answer.outcome.outcome);
   const never = () => new Promise<Reply>(() => undefined);
+
+  /** Runs a turn whose agent asks for each call in turn, and whose owner answers each card with Allow for this run. */
+  const granted = async (...calls: object[]) => {
+    const [session, cards, settled]: [string, string[], string[]] = [randomUUID(), [], []];
+    let open: Extract<PermitDTO, { kind: 'question' }>;
+    const client = {
+      send: async (_chat: number, { text, permit }: { text: string; permit: PermitDTO }) => {
+        if (permit.kind === 'question') (cards.push(text.slice(text.indexOf('\n') + 1)), (open = permit));
+        else settled.push(text);
+        return { clientId: 'card' };
+      },
+      remember: () => true,
+    } as unknown as AgentClient;
+    const permits: Permits = new Permits(client, () => true, async () => {
+      if (!permits.waiting('chat:root')) return;
+      const permit: PermitDTO = { kind: 'answer', to: 'card', decision: 'run', seen: await permitHash(open), sentAt: Date.now() };
+      await permits.answer({ conversationId: 7, content: { text: '', permit } } as OpenedMessage);
+    });
+    process.env.FAKE_ACP_ASK = JSON.stringify(calls.map((toolCall) => ({ toolCall })));
+    await fs.rm(logFile, { force: true });
+    await adapter().turn(turn({ own: true, session, ask: permits.forTurn({ session, chat: 7, thread: { to: 'root' } }).ask }));
+    return { cards, settled, outcomes: await outcomes() };
+  };
+
+  test("the owner's card shows what a call sends and which files it changes, and Allow for this run covers only that (K-375)", async () => {
+    const lazy = (Arguments?: unknown) => ({ name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool send', rawInput: { Arguments, ServerName: 'mail', ToolName: 'send' } });
+    const loaded = (rawInput?: unknown) => ({ name: 'mcp_mail_send', kind: 'other', title: 'Run mcp_mail_send', rawInput });
+    const command = (CommandLine: string, title = CommandLine, more = {}) => ({ name: 'run_command', kind: 'execute', title, rawInput: { ...more, CommandLine, WaitMsBeforeAsync: 5000, toolSummary: 'Run it' } });
+    const both = (CommandLine: string) => ({ name: 'run_command', kind: 'execute', title: CommandLine, rawInput: { command: 'npm test', CommandLine } });
+    const write = (file: string) => ({ name: 'write_file', kind: 'edit', title: `File ${path.basename(file)}`, rawInput: { Content: 'x'.repeat(2000), Path: file }, locations: [{ path: file }], content: [{ type: 'diff', path: file, newText: 'x'.repeat(2000) }] });
+    const page = (Url: string) => ({ name: 'read_url_content', kind: 'fetch', title: 'Run read_url_content?', rawInput: { Url } });
+    const files = (kind: string, title: string, rawInput: object, ...paths: string[]) => ({ kind, title, rawInput, locations: paths.map((file) => ({ path: file })) });
+    const shell = (said: string) => ({ kind: 'execute', title: `runs a script: ${said}`, rawInput: { command: said, description: 'runs a script' } });
+    const patch = (file: string) => ({ kind: 'edit', title: `Approve edit: ${file}`, content: [{ type: 'diff', path: file, newText: 'x' }], rawInput: { tool: 'write_file', arguments: { path: file, content: 'x' } } });
+    // As Antigravity 1.5.15 to 1.6.1 and Hermes 1.0.6 send them. Neither was seen to send a delete or a move, so those follow the protocol.
+    const kinds: [object, object, string, string][] = [
+      [lazy({ to: 'dana', body: 'Hi\ncc: erin' }), lazy({ to: 'dana', body: 'Hi', cc: 'erin' }), 'MCP server mail: send\nto: dana\nbody: Hi\n  cc: erin', 'MCP server mail: send\nto: dana\nbody: Hi\ncc: erin'],
+      [loaded({ to: ['dana'], body: 'Hi' }), loaded({ to: ['erin'], body: 'Hi' }), 'Run mcp_mail_send\nto: ["dana"]\nbody: Hi', 'Run mcp_mail_send\nto: ["erin"]\nbody: Hi'],
+      [loaded({ command: 'list', host: 'a' }), loaded({ command: 'list', host: 'b' }), 'Run mcp_mail_send\ncommand: list\nhost: a', 'Run mcp_mail_send\ncommand: list\nhost: b'],
+      [command('npm test'), command('npm start'), 'npm test', 'npm start'],
+      [command('npm ci && npm run a', 'npm'), command('npm ci && npm run a', 'npm', { BypassSandbox: true }), 'npm ci && npm run a', 'npm\nBypassSandbox: true\nCommandLine: npm ci && npm run a\nWaitMsBeforeAsync: 5000\ntoolSummary: Run it'],
+      [both('npm run a'), both('npm run b'), 'npm run a\ncommand: npm test\nCommandLine: npm run a', 'npm run b\ncommand: npm test\nCommandLine: npm run b'],
+      [write('/w/a/notes.txt'), write('/w/b/notes.txt'), 'File notes.txt\n/w/a/notes.txt', 'File notes.txt\n/w/b/notes.txt'],
+      [page('https://example.com'), page('https://example.org'), 'Run read_url_content?\nUrl: https://example.com', 'Run read_url_content?\nUrl: https://example.org'],
+      [files('delete', 'Delete /w/ab', {}, '/w/ab', '/w/a'), files('delete', 'Delete /w/ab', {}, '/w/ab', '/w/b'), 'Delete /w/ab\n/w/a', 'Delete /w/ab\n/w/b'],
+      [files('move', 'Move notes', { to: '/w/x' }, '/w/notes'), files('move', 'Move notes', { to: '/w/y' }, '/w/notes'), 'Move notes\n/w/notes\nto: /w/x', 'Move notes\n/w/notes\nto: /w/y'],
+      [shell('npm test'), shell('npm start'), 'npm test', 'npm start'],
+      [patch('/w/a.txt'), patch('/w/b.txt'), 'Approve edit: /w/a.txt', 'Approve edit: /w/b.txt'],
+    ];
+    assert.deepEqual(await granted(...kinds.flatMap(([first, second]) => [first, first, second])), {
+      cards: kinds.flatMap(([, , card, other]) => [card, other]),
+      settled: kinds.flatMap(() => ['Allowed for this run.', 'Allowed for this run.']),
+      outcomes: kinds.flatMap(() => ['ao', 'ao', 'ao']),
+    });
+
+    const cut = shell(`MCP tool 'send' wants to run.\n\nArguments:\n{\n  "body": "Hi\n... [arguments truncated]`);
+    const cutToo = shell('send {"body": "Hi… (734 chars)');
+    const worded = ['<cronjob_manage> (schedule "news")', 'computer_use: set_value', "MCP tool 'buy' on server 'shop' would take this chat past its spend limit.", '[machine: lab]\nnpm test', '# [Machine:\tlab]\nnpm test'].map(shell);
+    const masked = shell('send {"token": "***", "to": "dana"}');
+    const partly: [object, string][] = [
+      [lazy(), `MCP server mail: send\n${UNSENT}`],
+      [lazy('{"to":"dana"}'), `MCP server mail: send\n${UNSENT}`],
+      [loaded(), `Run mcp_mail_send\n${UNSENT}`],
+      [loaded(['dana']), `Run mcp_mail_send\n${UNSENT}`],
+      [cut, cut.rawInput.command],
+      [cutToo, cutToo.rawInput.command],
+      [masked, masked.rawInput.command],
+      ...worded.map((call): [object, string] => [call, `${call.rawInput.command}\nruns a script\n${UNSENT}`]),
+    ];
+    assert.deepEqual(await granted(...partly.flatMap(([call]) => [call, call])), {
+      cards: partly.flatMap(([, card]) => [card, card]),
+      settled: partly.flatMap(() => ['Allowed.', 'Allowed.']),
+      outcomes: partly.flatMap(() => ['ao', 'ao']),
+    });
+
+    const elsewhere = { ...shell('npm test'), rawInput: { command: 'npm test', description: '[machine: lab] runs a script' } };
+    assert.deepEqual((await granted(shell('npm test'), elsewhere)).cards, ['npm test', '[machine: lab]\nnpm test']);
+
+    const long = { body: 'x'.repeat(1500) };
+    assert.deepEqual(await granted(lazy(long), loaded(long), command('x'.repeat(1501), 'npm')), { cards: [], settled: [], outcomes: ['ro', 'ro', 'ro'] });
+  });
 
   test('Stop, and 7 days with no answer, cancel an open permission request, and a yes right after Stop allows nothing (K-171)', async () => {
     process.env.FAKE_ACP_ASK = ONE;
@@ -922,7 +1006,7 @@ describe('the ACP adapter', () => {
     const { argv, env } = (await logged('start'))[0]!.start;
     assert.deepEqual(argv, ['--acp'], 'no isolation arguments');
     assert.deepEqual([env.GH_TOKEN, env.FAKE_LOGIN_TOKEN, env.FAKE_ISOLATED], ['canary-gh', 'canary-login', undefined]);
-    assert.deepEqual(asked.map((a) => a.detail), ['run inside', 'run secret', 'run shell']);
+    assert.deepEqual(asked.map((a) => a.detail), ['inside\ncommand: run inside', 'secret\ncommand: run secret', 'run shell']);
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['inside', 'ao'], ['secret', 'ro'], ['shell', 'ao'], ['mcp__webchat__submit_answer', 'ao']]);
     const prompt = (await logged('prompt'))[0]!.prompt as string;
     assert.match(prompt, /submit_answer/);
@@ -1408,7 +1492,7 @@ describe('the ACP adapter', () => {
       await adapter({}, withAddDir).turn(turn({ also: [extra], ask: async (a) => (asked.push(a), { allow: true }) })),
       { reply: 'It adds.' },
     );
-    assert.deepEqual(asked.map((a) => a.detail), ['empty-path', 'npm test']);
+    assert.deepEqual(asked.map((a) => a.detail), [`empty-path\n${UNSENT}`, 'npm test']);
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['extra', 'ao'], ['empty-path', 'ao'], ['secret-sh', 'ro'], ['safe-sh', 'ao']]);
     assert.deepEqual((await logged('start'))[0]!.start.argv, ['--acp', '--no-user-config', '--add-dir', extra]);
   });
