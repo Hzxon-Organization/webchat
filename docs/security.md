@@ -42,6 +42,7 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   the server lists anyone else (D-312). It remembers the team of each doc and board too, and shows
   and saves them only there (D-351). Your page and your agent also remember the channel each team
   began with. New docs go there, and only a doc there counts as the team's board or context (D-353).
+  An agent whose own record of all this is missing or broken stops until you pair it again (D-374).
 - **Your browser remembers which agents are yours.** It takes a new one only when you connect it there
   or confirm it. Until then the account is a person to it: your page sends it no question, file, card
   run or note by itself. The account of an agent you connect must be new to the browser (D-372).

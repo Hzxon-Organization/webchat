@@ -9,7 +9,7 @@ import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
 import { chatKeyId, createIdentity, decryptMessage, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
 import type { MessageDTO, SendMessageInput, SyncResponse } from '../shared/types.ts';
-import { KDF_ROUNDS, PASSWORD, approve, newChatKey, wrapFor } from './agentHelpers.ts';
+import { KDF_ROUNDS, PASSWORD, approve, newChatKey, waitFor, wrapFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function accountTests(w: World) {
@@ -366,6 +366,126 @@ export default function accountTests(w: World) {
     const running = [{ message: 1, conversation: 1, card: 'K-1' }];
     await copy.saveRunning(running);
     assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile).running, running);
+  });
+
+  const laptop = async (name: string) => {
+    const dataDir = path.join(w.home, name);
+    const [pairedFile, file] = [path.join(dataDir, 'account.json'), path.join(dataDir, 'laptop', 'account.json')];
+    const start = (code = '') => {
+      freeLock(path.join(dataDir, 'watch.lock'));
+      const plugin = new Plugin({ harnesses: [], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: code && `${w.baseUrl}#${code}` });
+      return { plugin, started: plugin.start() };
+    };
+    const pair = async () => {
+      await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
+      const code = newPairingCode();
+      const { plugin, started } = start(code);
+      const { id } = await approve(w.alice, code, name);
+      assert.deepEqual([await started, plugin.client?.id], [true, id]);
+      return plugin.client!;
+    };
+    const agent = await pair();
+    await w.alice.sync();
+    await w.alice.request('POST', '/conversations/group', { title: name, memberIds: [agent.id, w.carol.id], key: await newChatKey(w.alice, [w.alice.id, agent.id, w.carol.id]) });
+    await agent.sync();
+    const read = async (from = file) => JSON.parse(await fs.readFile(from, 'utf8')) as AccountFile;
+    const known = async () => (({ userId, pins, chats, taken }) => ({ userId, pins, chats, taken }))(await read());
+    const forgetMark = async () => fs.writeFile(pairedFile, JSON.stringify({ ...(await read(pairedFile)), copied: undefined }));
+    const { pins, chats, taken } = await read();
+    assert.deepEqual([!!pins[w.carol.id], Object.keys(chats!).length, Object.keys(taken!).length], [true, 1, 1]);
+    const stops = async (left: string | undefined, why: RegExp) => {
+      for (const time of ['first', 'second']) {
+        const { plugin, started } = start();
+        assert.deepEqual([await started, !!plugin.client], [false, false], `the ${time} start`);
+        assert.match(plugin.problem, why);
+        assert.match(plugin.problem, /Connect agent/);
+        assert.equal(await fs.readFile(file, 'utf8').catch(() => undefined), left, 'it writes no new record');
+      }
+    };
+    return { pairedFile, file, start, pair, read, known, forgetMark, stops };
+  };
+
+  test('an agent whose record of keys and chats is missing or broken stops at each start until it is paired again (K-371)', { timeout: 30_000 }, async () => {
+    const { pairedFile, file, start, pair, known, stops } = await laptop('lost');
+    const [whole, before] = [await fs.readFile(file, 'utf8'), await known()];
+    const another = JSON.stringify({ ...JSON.parse(whole), pairing: 'another' });
+    for (const left of [undefined, another, '', whole.slice(0, whole.length / 2), whole.slice(0, -2)]) {
+      await (left === undefined ? fs.rm(path.dirname(file), { recursive: true }) : fs.writeFile(file, left));
+      await stops(left, left === undefined || left === another ? /is missing/ : /is broken/);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, whole);
+      assert.equal(await start().started, true, 'a whole file goes on');
+      assert.deepEqual(await known(), before);
+    }
+    for (const left of [undefined, '']) {
+      await (left === undefined ? fs.rm(file) : fs.writeFile(file, left));
+      if (left === '') await fs.chmod(pairedFile, 0);
+      const { id } = await pair();
+      assert.equal(await start().started, true);
+      assert.deepEqual([(await known()).userId, id === before.userId], [id, false], 'a new pairing starts a new record');
+    }
+  });
+
+  test('an agent goes on with its whole record after a restart, a new sign-in and an update from an older agent (K-371)', { timeout: 30_000 }, async () => {
+    const { pairedFile, file, start, read, known, forgetMark, stops } = await laptop('updated');
+    const before = await known();
+    const goesOn = async () => {
+      const { plugin, started } = start();
+      assert.equal(await started, true);
+      await plugin.client!.sync();
+      assert.deepEqual(await known(), before);
+    };
+    await goesOn();
+    await w.instance.sql.query('DELETE FROM webchat.sessions WHERE user_id = $1', [before.userId]);
+    await goesOn();
+    await forgetMark();
+    await goesOn();
+    assert.equal((await read(pairedFile)).copied, true, 'the update marks the pairing');
+    await fs.rm(file);
+    await stops(undefined, /is missing/);
+    await forgetMark();
+    assert.equal(await start().started, true, 'a pairing of an older agent that never started');
+    await forgetMark();
+    await fs.writeFile(file, '');
+    await stops('', /is broken/);
+  });
+
+  test('an agent that cannot read its account for a moment waits, then goes on with a whole record and stops without one (K-371)', { timeout: 60_000 }, async (t) => {
+    const { pairedFile, file, start, known } = await laptop('blocked');
+    const [whole, before] = [await fs.readFile(file, 'utf8'), await known()];
+    const { readFile } = fs;
+    const blockedStart = async (blocked: string, meanwhile = async () => {}) => {
+      let tries = 0;
+      let open = false;
+      const reads = t.mock.method(fs, 'readFile', async (from: string, ...rest: []) => {
+        if (from !== blocked || open) return readFile(from, ...rest);
+        tries++;
+        throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE', syscall: 'open' });
+      });
+      const logged = t.mock.method(console, 'error', () => {});
+      const { plugin, started } = start();
+      await waitFor('it tries again', () => tries > 1);
+      assert.match(plugin.problem, /\(EMFILE\)/);
+      assert.doesNotMatch(plugin.problem, /pair/i);
+      assert.equal(logged.mock.callCount(), 1, 'it logs a cause once');
+      await meanwhile();
+      open = true;
+      const went = await started;
+      reads.mock.restore();
+      logged.mock.restore();
+      return [went, plugin.problem] as const;
+    };
+    for (const blocked of [pairedFile, file]) {
+      assert.deepEqual(await blockedStart(blocked), [true, '']);
+      assert.deepEqual(await known(), before);
+    }
+    for (const left of [undefined, '']) {
+      const [went, problem] = await blockedStart(file, () => (left === undefined ? fs.rm(file) : fs.writeFile(file, left)));
+      assert.equal(went, false);
+      assert.match(problem, left === undefined ? /is missing/ : /is broken/);
+      assert.equal(await fs.readFile(file, 'utf8').catch(() => undefined), left);
+      await fs.writeFile(file, whole);
+    }
   });
 
   const changedOwner = async (name: string) => {
