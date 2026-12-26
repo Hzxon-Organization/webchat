@@ -214,6 +214,7 @@ describe('the room', () => {
     const asked: Ask[] = [];
     const drink: Ask = { tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Which?', questions: [{ header: 'Drink', question: 'Which?', options: [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }] }] };
     const unshown: Ask = { tool: 'ask_question', kind: 'other', paths: [], detail: 'Which planet?', unshown: true };
+    const once: Ask = { tool: 'send', kind: 'other', paths: [], detail: 'send', once: true };
     work = async (turn) => {
       turn.progress?.('Reading');
       const replies = await Promise.all([
@@ -225,6 +226,7 @@ describe('the room', () => {
       assert.equal(replies[0].allow, false);
       await turn.ask!({ tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true });
       await turn.ask!(unshown);
+      await turn.ask!(once);
       return { note: 'done' };
     };
     await runner();
@@ -232,7 +234,7 @@ describe('the room', () => {
     const result = await room.bench.turn(job(work_), { signal: new AbortController().signal, progress: (s) => sentences.push(s), permit });
     assert.deepEqual(result, { answer: { note: 'done' }, applied: { claudeMd: false, skills: [], noAttribution: false } });
     assert.deepEqual(sentences, ['Reading']);
-    assert.deepEqual(asked, [{ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }, drink, { tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true }, unshown]);
+    assert.deepEqual(asked, [{ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }, drink, { tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true }, unshown, once]);
     assert.deepEqual(calls, ['done'], 'the permit is done once the turn ends');
     assert.equal(room.turns.size, 0);
   });
