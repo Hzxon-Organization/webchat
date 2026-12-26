@@ -32,6 +32,7 @@ docs/decisions.md that explains it.
 - A subtest (`t.test`) does not take its parent's `timeout`: without its own it gets the run's 15 seconds. Give a long one its parent's limit. With a shorter one, a cut-off subtest still runs beside the next and fails it too (K-219).
 - A test parses a stand-in's log only with `logLines` of `test/fakes.ts`: on Linux a read can end inside a line that is still being written, at a multiple of 4,096 bytes (K-189).
 - A test may leave an agent waiting for `watch.lock`, and it tries again every minute until the process ends. So `test/agentSuite.ts` moves its folder away in one step before it deletes it: a folder deleted in place stands for a moment without its lock, and the agent takes it (K-195).
+- `goToSleep` returns before the agent's loop ends, and the loop still saves what it began. So a test that calls `serve` and sleeps waits until its agents are idle, or they write while the suite removes the folder (K-195).
 - The owner names the harness, signed, in each request; the keyholder keeps no default. A request naming none runs on the first linked harness, and a session's replies keep the harness that started it (D-119).
 - Only a harness the owner linked runs (`SetupChoice.linked`), minus the older `off`. After an agent's first start, nothing links itself (D-152).
 - With no harness linked, every request fails with `NONE_LINKED`. Test an empty list apart, since `every` is true for it (D-152).

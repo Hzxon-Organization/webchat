@@ -97,6 +97,8 @@ export default function runnerTests(w: World) {
       assert.match(await second.goToSleep(), /goes to sleep within 15 seconds/);
       await waitFor('the second window sleeps', () => /asleep/.test(second.problem));
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
+      const idle = (window: Plugin) => (window as unknown as { nudge?: AbortController }).nudge?.signal.aborted === false;
+      await waitFor('both windows finish what they began and wait', () => idle(first) && idle(second));
     } finally {
       await first.goToSleep();
       await second.goToSleep();
