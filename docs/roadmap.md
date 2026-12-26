@@ -289,21 +289,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-307: On Windows the agent finds no harness that is an `.exe`
-
-Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
-
-Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
-named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
-an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
-the same function.
-
-Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
-needs a shell and is a question of its own.
-
-Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
-job's Windows test can show without its empty `codex` file.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
