@@ -48,7 +48,7 @@ export interface Watched extends Place {
   harness?: string;
   waiting?: Array<{ report: number; line: string; details: string }>;
   go?: { review?: number; note: string };
-  unfinished?: { paused?: number; reminded?: boolean; stopped?: true; overlap?: Overlap };
+  unfinished?: { paused?: number; reminded?: boolean; stopped?: true; itself?: true; overlap?: Overlap };
   stacked?: number;
   stackedTip?: string;
   decisions?: string[];
