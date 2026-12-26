@@ -6,17 +6,17 @@ permissions:
 jobs:
   image:
     if: github.head_ref == 'claude/k219-image-hang'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         include:
-          - { os: ubuntu-latest, hogs: 0 }
-          - { os: ubuntu-latest, hogs: 8 }
-          - { os: ubuntu-latest, hogs: 20 }
-          - { os: macos-latest, hogs: 8 }
+          - { test: main, hogs: 20 }
+          - { test: fixed, hogs: 20 }
+          - { test: main, hogs: 40 }
+          - { test: fixed, hogs: 40 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,11 +26,10 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - name: Measure each turn, with limits so long that only a hang meets them
+      - if: matrix.test == 'main'
         run: |
-          sed -i.bak "s/R-129)', { timeout: 60_000 }, async (t) =>/R-129)', { timeout: 600_000 }, async (t) =>/" test/agentRunner.ts
-          grep -c "timeout: 600_000 }, async (t)" test/agentRunner.ts
-          for i in $(seq ${{ matrix.hogs }}); do (while :; do :; done) & done
-          SUITE=2 LIMIT=300000 .github/k219/run.sh 60 420 || echo "A run failed."
-          node .github/k219/gaps.mjs k219-out/all.txt
-          kill $(jobs -p) 2>/dev/null || true
+          git fetch -q --depth 1 origin e0eb35cd047162ba9315679f72df4c73f6c61155
+          git show FETCH_HEAD:test/agentRunner.ts > test/agentRunner.ts
+          git diff --stat
+      - name: The run's own limit of 15 seconds, on a busy machine
+        run: HOGS=${{ matrix.hogs }} SUITE=2 .github/k219/run.sh 6 480 || echo "The test failed."
