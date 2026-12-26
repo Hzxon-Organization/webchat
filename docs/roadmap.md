@@ -198,33 +198,17 @@ Scope: what a `failed` patch of more than one file shows. A step may name only a
 Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
 file and not the other.
 
-<<<<<<< HEAD
-### K-381: A Codex that dies while its start reads the details leaves its turn running
-
-Status: Idea. Seen on 2026-12-26 while fixing K-174 (#868), on main at c05528ab with the stand-in
-`codex` of `test/fakes.ts`. Not seen with a real Codex.
-
-Why: `codexAbout` in `agent/codex.ts` turns a failed request into "not known", also when it failed
-because the process ended. The start then counts as good, and the turn is sent to a process that is
-gone. Its end was already told, so nothing fails the turn before the 2 hours of `IDLE_MS`, or Stop. A
-stand-in that exited at `skills/list`, with a start limit of 5 s, left the turn running after 15 s.
-One that exited at `thread/start` failed the turn within a second.
-
-Scope: a start whose process ended fails, wherever it was.
-
-Done when a test whose `codex` exits at `skills/list` shows the turn fail with the exit's reason.
-
 ### K-389: A message that commits after a check-in is lost when the next one comes over 15 seconds later
 
 Status: Idea. Found on 2026-12-26 while K-355 was fixed (#872).
 
 Why: a check-in repeats only the messages of the 15 seconds before it (D-048). A message can take its id
 first and commit after a later one of another chat was already sent. Its reader then gets it only from a
-check-in within 15 seconds of its sending. On Postgres, with the commit of message 3 held until a check-in
-had brought message 4:
+check-in within 15 seconds of its sending. On Postgres, with the commit of a message held until a check-in
+had brought a later one, message 1 came with a check-in 1 s later, and message 3 never came:
 
 ```
-the check-in 1 s later: changed true, messages [1,2]        (the same with messages 1 and 2)
+the check-in 1 s later: changed true, messages [1,2]
 the check-in 16 s later: changed true, messages []
 the one after that: changed false, messages []
 ```
@@ -238,8 +222,6 @@ Scope: how a check-in finds what committed late, in `messagesSince` in `server/d
 Done when a test with a message that commits late and a next check-in a minute later gets that message, and
 a check-in after a long sleep repeats no old message.
 
-=======
->>>>>>> origin/main
 ## Open questions
 
 ### Q-2: One community per deployment?
