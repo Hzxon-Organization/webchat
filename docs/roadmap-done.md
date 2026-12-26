@@ -220,6 +220,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-323: A page serves one account. What it began ends with the sign-out, the next sign-in starts on a fresh page, and a device saves drafts and unsent messages only for the account it holds (D-350) | #842 |
 | K-325: A page shows and saves a doc, a card of a board and a team's context only in the chat they belong to, which the device remembers (D-351) | #840 |
 | K-327: A member's tick on a team's skill names the owner whose approval it takes, and counts only while that person owns the team. After a handover the member ticks the skill again (D-198) | #843 |
+| K-329: A team's new docs go to the channel it began with, and only a doc there counts as its board or its context. The page and the agent remember that channel (D-353) | #846 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

@@ -108,7 +108,7 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
       locks: [],
       title: { id: createdAt, section: 'title', authorId: 2, createdAt, updatedAt: createdAt, envelope: 'title' },
     });
-    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } }, docs: {} }));
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, general: true, keyId: 'k1', members: [] } }, docs: {} }));
     let docs = [listed('theirs', 5)];
     Object.assign(api, {
       bootstrap: async () => ({ docs }),

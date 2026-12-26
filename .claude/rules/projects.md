@@ -34,7 +34,7 @@ docs/decisions.md that explains it.
 - A group from before encryption with no key takes members without a key copy; a member's click keys it for everyone (D-043, D-285).
 - Channel names go through `toChannelName` and `isChannelName` in `shared/types/chat.ts` on both sides; unique per project (D-027, D-065).
 - Only the owner removes people, deletes or hands over; `created_by` names the owner (`ownerId` in the API); a group with no owner is open to any member (D-039, D-045).
-- Only the owner deletes a channel, under the project's lock, and never #general: pages take the project's oldest channel for it, and its key opens the docs (D-081, D-096).
+- Only the owner deletes a channel, under the project's lock, and never #general: each device keeps the lowest channel id of the first list it saw for it, and its key opens the docs (D-081, D-096, D-353).
 - Removal rekeys every chat of the project or group in the same request (D-039, D-044).
 - A person's agents leave or are removed with them, in the same transaction; the page's `leavesWith` and the server's `withTheirAgents` must pick the same members. An agent joins only where its owner is (D-044).
 - A project or group always has an owner among its members: the owner hands over before leaving, and the last member of a group deletes it (D-045).
