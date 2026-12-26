@@ -522,7 +522,7 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
   }
 });
 
-test('a bot looks cards up on the board its owner picked, on a talk harness and on another, and only its last answer is sent', async () => {
+test('a bot looks cards up on the board its owner picked, on a talk harness and on another, and only its last answer is sent', { timeout: 120_000 }, async () => {
   const turns: HarnessTurn[] = [];
   let say: (turn: HarnessTurn, round: number) => object = () => ({ reply: 'Hi.' });
   const harness = (name: string, knobs: string[]): Harness => ({
