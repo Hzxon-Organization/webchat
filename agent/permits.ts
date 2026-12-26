@@ -170,9 +170,9 @@ export class Permits {
       if (total > SHOTS) return SHOT.many;
       this.shots.set(session, total);
       const send = this.paced.then(async () => {
-        const { id, key } = await this.client.uploadFile(chat, png);
+        const { id, key, hash } = await this.client.uploadFile(chat, png);
         const text = `📷 ${caption.slice(0, 300) || 'Image'}`;
-        await this.client.send(chat, { text, file: { id, key, name: 'image.png', type: 'image/png', size: png.length, ...size }, ...note() }, { fileId: id });
+        await this.client.send(chat, { text, file: { id, key, hash, name: 'image.png', type: 'image/png', size: png.length, ...size }, ...note() }, { fileId: id });
       });
       this.paced = send.catch(() => undefined).then(() => sleep(SEND_GAP_MS));
       let late = false;

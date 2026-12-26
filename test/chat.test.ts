@@ -2696,7 +2696,7 @@ describe('chat server', () => {
     const target = await uploadAddress(client, conversationId, sealed.data.length, keep);
     const put = await fetch(new URL(target.url, baseUrl), { method: 'PUT', body: sealed.data });
     assert.equal(put.status, 204);
-    return { id: target.id, key: sealed.key, data: sealed.data };
+    return { id: target.id, key: sealed.key, hash: sealed.hash, data: sealed.data };
   }
   const stored = () => Buffer.concat(fs.readdirSync(filesDir).map((f) => fs.readFileSync(path.join(filesDir, f))));
   const isStored = (id: string) => fs.existsSync(path.join(filesDir, id));
@@ -2715,7 +2715,7 @@ describe('chat server', () => {
     assert.equal(again.status, 403, 'an unsigned address takes nothing');
     const content: MessageContent = {
       text: '📎 report.pdf, 39 bytes',
-      file: { id: file.id, key: file.key, name: 'report.pdf', type: 'application/pdf', size: plain.length },
+      file: { id: file.id, key: file.key, hash: file.hash, name: 'report.pdf', type: 'application/pdf', size: plain.length },
     };
     const sent = await alice.send(directChat.id, content);
     assert.equal(sent.status, 201, JSON.stringify(sent.data));
@@ -2729,7 +2729,7 @@ describe('chat server', () => {
     assert.equal(address.status, 200);
     const download = await fetch(new URL(address.data.url, baseUrl));
     assert.equal(download.headers.get('content-type'), 'application/octet-stream');
-    assert.deepEqual(await decryptFile(file.key, new Uint8Array(await download.arrayBuffer())), plain);
+    assert.deepEqual(await decryptFile(file, new Uint8Array(await download.arrayBuffer())), plain);
 
     const everything = Buffer.concat([stored(), Buffer.from(JSON.stringify(await instance.sql.query('SELECT * FROM webchat.files')))]);
     for (const secret of ['Lab report', 'report.pdf', file.key]) assert.ok(!everything.includes(secret), `the server never holds ${secret}`);
@@ -2743,9 +2743,9 @@ describe('chat server', () => {
     pushService.received.length = 0;
     await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
     const photo = await upload(alice, directChat.id, new Uint8Array([0xff, 0xd8, 0xff, 0xe0]));
-    const name = `${'n'.repeat(LIMITS.fileNameLength - 4)}.jpg`;
+    const name = `${'n'.repeat(LIMITS.photoNameLength - 4)}.jpg`;
     const preview = `data:image/jpeg;base64,${'A'.repeat(LIMITS.previewLength - 23)}`;
-    const file = { id: photo.id, key: photo.key, name, type: 'image/jpeg', size: 4, width: 1600, height: 1200, preview };
+    const file = { id: photo.id, key: photo.key, hash: photo.hash, name, type: 'image/jpeg', size: 2_400_000, width: 1600, height: 1200, preview };
     assert.equal((await alice.send(directChat.id, { text: '📷 Photo', file })).status, 201);
     const pushed = (await waitForPushes(pushService.received, 10)).find((p) => p.path === '/bob-tablet')!;
     const serialized = JSON.stringify(tablet.decrypt(pushed.body));

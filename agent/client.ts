@@ -481,14 +481,14 @@ export class AgentClient {
     const res = await send(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     res?.resume();
     if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload.');
-    return { id, key: sealed.key };
+    return { id, key: sealed.key, hash: sealed.hash };
   }
 
   async downloadFile(file: FileDTO) {
     const { url } = await this.request<{ url: string }>('GET', `/files/${file.id}`);
     const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
-    const plain = await decryptFile(file.key, new Uint8Array(await arrayBuffer(res)));
+    const plain = await decryptFile(file, new Uint8Array(await arrayBuffer(res)));
     if (fileTypeOf(file.name, plain) !== file.type) throw new Error(`${file.name} was refused: its contents do not match its name.`);
     return plain;
   }
@@ -532,10 +532,11 @@ export class AgentClient {
   }
 
   async entryFiles(entry: ContextEntry) {
+    if (!entry.bundle.hash) throw new Error(`${entry.name} has no hash.`);
     const { url } = await this.request<{ url: string }>('GET', `/files/${entry.bundle.id}`);
     const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
-    return unpack(entry, await decryptFile(entry.bundle.key, new Uint8Array(await arrayBuffer(res))));
+    return unpack(entry, await decryptFile(entry.bundle, new Uint8Array(await arrayBuffer(res))));
   }
 
   async sections(doc: DocDTO): Promise<DocSection[]> {

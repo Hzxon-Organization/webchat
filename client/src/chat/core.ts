@@ -980,7 +980,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   try {
     const message = await sendInOrder(conversationId, async () => {
       if (!blob) return send();
-      if (!content.file!.id) await uploadFile(entry, blob);
+      if (!content.file!.hash) await uploadFile(entry, blob);
       try {
         return await send();
       } catch (error) {
@@ -1003,8 +1003,8 @@ export async function sendContent(conversationId: number, content: MessageConten
 }
 
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  const { id, key } = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
-  entry.content.file = { ...entry.content.file!, id, key };
+  const sealed = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
+  entry.content.file = { ...entry.content.file!, ...sealed };
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
@@ -1013,7 +1013,7 @@ export async function uploadSealed(conversationId: number, plain: Uint8Array<Arr
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
-  return { id, key: sealed.key };
+  return { id, key: sealed.key, hash: sealed.hash };
 }
 
 export const uploadAll = (conversationId: number, attachments: Attachment[]) =>

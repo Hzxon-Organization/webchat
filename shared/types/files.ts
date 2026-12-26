@@ -3,6 +3,7 @@
 export interface FileDTO {
   id: string;
   key: string;
+  hash?: string;
   name: string;
   type: string;
   size: number;
@@ -18,6 +19,7 @@ export interface UploadDTO {
 
 export const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
 export const FILE_KEY = /^[A-Za-z0-9_-]{43}$/;
+export const isFileHash = (value: unknown): value is string | undefined => value === undefined || (typeof value === 'string' && FILE_KEY.test(value));
 export const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
 export const ZIP = [[0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x05, 0x06]];
