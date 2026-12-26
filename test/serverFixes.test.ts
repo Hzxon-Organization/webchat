@@ -271,7 +271,7 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-355)', () => {
+describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-355, K-389)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
@@ -623,27 +623,73 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     const { data: later } = await busy.send();
 
     let seen = { cursor: 0, stamp: '', more: false };
-    const checkIn = async () => {
-      const { data } = await call<SyncResponse>('POST', '/sync', other.cookie, { ...seen, attentive: true, tabId: 'tab' });
+    const checkIn = async (told: object = {}) => {
+      const { data } = await call<SyncResponse>('POST', '/sync', other.cookie, { ...seen, ...told, attentive: true, tabId: 'tab' });
       seen = { more: false, ...data };
       return data.changed ? data.messages.map((m) => m.id) : [];
     };
-    return { later, checkIn, hasMore: () => seen.more, fill, commit: async () => (commit.open(), (await sending).data) };
+    return { other, quiet, busy, newChat, later, checkIn, hasMore: () => seen.more, fill, commit: async () => (commit.open(), (await sending).data) };
   }
 
-  test('a message that commits while a check-in answers with a later one of another chat comes with the next check-in (K-265)', async (t) => {
-    const { later, checkIn, commit } = await lateSend(t);
-    const { query } = app.sql;
-    t.mock.method(app.sql, 'query', (async (text, params, planName) => {
-      const rows = await query(text, params, planName);
-      if (text.includes('msg.created_at >')) await commit();
-      return rows;
-    }) as Sql['query']);
+  for (const { during, seconds } of [{ during: true, seconds: 0 }, { during: true, seconds: 60 }, { during: false, seconds: 60 }]) {
+    test(`a message that commits ${during ? 'while' : 'after'} a check-in answers with a later one of another chat comes with the next check-in ${seconds} s later (K-265, K-389)`, async (t) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+      const { later, checkIn, commit } = await lateSend(t);
+      const { query } = app.sql;
+      if (during) {
+        t.mock.method(app.sql, 'query', (async (text, params, planName) => {
+          const rows = await query(text, params, planName);
+          if (text.includes('msg.created_at >')) await commit();
+          return rows;
+        }) as Sql['query']);
+      }
 
-    assert.deepEqual(await checkIn(), [later.id]);
-    const first = await commit();
-    assert.ok(first.id < later.id, 'the message took its id first and committed last');
-    assert.ok((await checkIn()).includes(first.id));
+      assert.deepEqual(await checkIn(), [later.id]);
+      const late = await commit();
+      assert.ok(late.id < later.id, 'the message took its id first and committed last');
+      t.mock.timers.tick(seconds * 1000);
+      assert.ok((await checkIn()).includes(late.id), 'the late message came');
+    });
+  }
+
+  test('a check-in after a long sleep repeats no old message, also when its reader left or joined a chat (K-389)', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const { other, quiet, busy, newChat, checkIn, hasMore, commit, fill } = await lateSend(t);
+    const late = await commit();
+    assert.ok((await checkIn()).includes(late.id));
+
+    t.mock.timers.tick(3_600_000);
+    assert.equal((await call('POST', `/conversations/${quiet.id}/leave`, other.cookie)).status, 204);
+    const news = await fill(3);
+    assert.deepEqual(await checkIn(), news);
+
+    t.mock.timers.tick(3_600_000);
+    await app.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [quiet.id, other.id, Date.now()]);
+    const { data: first } = await (await newChat()).send();
+    assert.deepEqual(await checkIn(), [first.id]);
+
+    const { query } = app.sql;
+    let during: number | undefined;
+    t.mock.method(app.sql, 'query', (async (text, params, planName) => {
+      if (text.includes('msg.created_at >')) during ??= (await busy.send()).data.id;
+      return query(text, params, planName);
+    }) as Sql['query']);
+    t.mock.timers.tick(3_600_000);
+    assert.deepEqual([await checkIn({ stamp: '' }), hasMore()], [[during], true]);
+    t.mock.timers.tick(3_600_000);
+    assert.deepEqual(await checkIn(), [], 'a message of the answer that said more does not come again');
+  });
+
+  test('a fingerprint that a page made up brings each message of its own chats at most once (K-389)', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const { other, quiet, busy, later, checkIn, commit } = await lateSend(t);
+    const late = await commit();
+    await checkIn();
+    t.mock.timers.tick(60_000);
+    for (const stamp of ['', '12345.0', 7, { toString: 1 }, '1:99999999999999999999,x:1']) assert.deepEqual(await checkIn({ stamp }), []);
+    assert.deepEqual(await checkIn({ stamp: `${quiet.id}:0,${busy.id}:0,`.repeat(10_000) }), [late.id, later.id]);
+    assert.equal((await call('POST', `/conversations/${quiet.id}/leave`, other.cookie)).status, 204);
+    assert.deepEqual(await checkIn({ stamp: `${quiet.id}:0,${busy.id}:0` }), [later.id]);
   });
 
   for (const fresh of [0, 600]) {

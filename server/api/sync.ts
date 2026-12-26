@@ -56,7 +56,9 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
       return res.json(body);
     }
 
-    const messages = await db.messagesSince(me.id, cursor);
+    const messagesPart = (fingerprint: string) => fingerprint.split('.')[0]!;
+    const newestIn = (fingerprint: string) => new Map(Array.from(messagesPart(fingerprint).matchAll(/\b(\d{1,10}):(\d{1,10})\b/g), ([, chat, id]) => [Number(chat), Number(id)]));
+    const messages = await db.messagesSince(me.id, cursor, newestIn(typeof input.stamp === 'string' ? input.stamp : ''));
     await markDeliveredFrom(me.id, messages);
     const newStamp = await db.stamp(me.id);
     const [users, projects, conversations, docs] = await Promise.all([
@@ -66,12 +68,13 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
       db.docsFor(me.id),
     ]);
     const newCursor = messages.reduce((max, m) => Math.max(max, m.id), cursor);
-    const messagesPart = (fingerprint: string) => fingerprint.split('.')[0];
     const more = messagesPart(newStamp) !== messagesPart(stamp) || (await db.latestMessageId(me.id)) > newCursor;
+    const answered = newestIn(stamp);
+    for (const m of messages) answered.set(m.conversationId, m.id);
     const now = Date.now();
     const body: SyncResponse = {
       changed: true,
-      stamp: more ? '' : newStamp,
+      stamp: more ? Array.from(answered, (pair) => pair.join(':')).join(',') : newStamp,
       more,
       cursor: newCursor,
       users: users.filter((u) => u.id !== me.id).map((u) => toUserDTO(u, now)),
