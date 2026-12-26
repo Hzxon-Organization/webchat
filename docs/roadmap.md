@@ -143,23 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-174: Ending a session does not reach a Codex that is still starting
-
-Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
-
-Why: `end` in `agent/codex.ts` closes only what `lives` holds, and a Codex enters `lives` once its
-start is over. `endLeft` skips it too, as the agent's own child. Measured with a session ended 1 s
-into a start, and no Stop: a Codex that never answered stayed, with its turn, until the 60 s deadline
-of D-275. One that took 3 s to start ran the whole turn in the ended session, and its process went
-on after it. A turn that already runs ends at once. Only a hand over ends a session with a turn
-open: the new harness got its summary after 60 s, and in the slow case after the old one's answer.
-The page offers a hand over only while no turn runs, so it takes a second page that is behind.
-
-Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts` does.
-
-Done when a test with a `codex` that never answers shows that ending its session during the start
-ends the turn at once and leaves no process, and that another session's start goes on.
-
 ### K-187: Codex's own questions and wider access are refused, once Codex turns them on
 
 Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
@@ -257,6 +240,21 @@ Scope: what a `failed` patch of more than one file shows. A step may name only a
 
 Done when a test whose fake changes the first file of a patch and ends it as `failed` shows that
 file and not the other.
+
+### K-381: A Codex that dies while its start reads the details leaves its turn running
+
+Status: Idea. Seen on 2026-12-26 while fixing K-174 (#868), on main at c05528ab with the stand-in
+`codex` of `test/fakes.ts`. Not seen with a real Codex.
+
+Why: `codexAbout` in `agent/codex.ts` turns a failed request into "not known", also when it failed
+because the process ended. The start then counts as good, and the turn is sent to a process that is
+gone. Its end was already told, so nothing fails the turn before the 2 hours of `IDLE_MS`, or Stop. A
+stand-in that exited at `skills/list`, with a start limit of 5 s, left the turn running after 15 s.
+One that exited at `thread/start` failed the turn within a second.
+
+Scope: a start whose process ended fails, wherever it was.
+
+Done when a test whose `codex` exits at `skills/list` shows the turn fail with the exit's reason.
 
 ## Open questions
 
