@@ -101,7 +101,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
     async stamp(userId: number): Promise<string> {
       const row = await one(
         sql.query<{
-          messages: number;
+          messages: string;
           pointers: number;
           chats: number;
           seats: number;
@@ -119,7 +119,8 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         }>(
           `WITH mine AS (SELECT conversation_id, muted FROM webchat.members WHERE user_id = $1)
            SELECT
-             (SELECT COALESCE(SUM(last_event_id), 0) FROM webchat.conversations WHERE id IN (SELECT conversation_id FROM mine)) AS messages,
+             (SELECT COALESCE(string_agg(id || ':' || last_event_id, ',' ORDER BY id), '') FROM webchat.conversations
+               WHERE id IN (SELECT conversation_id FROM mine)) AS messages,
              (SELECT COUNT(*)::int FROM webchat.conversations
                WHERE id IN (SELECT conversation_id FROM mine) AND key_id IS NOT NULL) AS keyed,
              -- A deleted account keeps its public keys, so it leaves this count for pages to learn it is gone.
@@ -169,7 +170,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         : '';
     },
 
-    messagesSince: async (userId: number, cursor: number) =>
+    messagesSince: async (userId: number, cursor: number, newest = new Map<number, number>()) =>
       (
         await sql.query<MessageRow>(
           `SELECT * FROM (
@@ -185,11 +186,19 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
                  SELECT msg.* FROM webchat.messages msg
                  JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
                  WHERE msg.id <= $2::bigint AND msg.created_at > $3
+                 UNION ALL
+                 SELECT msg.* FROM webchat.members m
+                 JOIN unnest($4::bigint[], $5::bigint[]) AS had (chat, newest) ON had.chat = m.conversation_id
+                 CROSS JOIN LATERAL (
+                   SELECT * FROM webchat.messages WHERE conversation_id = m.conversation_id AND id <= $2::bigint
+                   ORDER BY id DESC LIMIT 1
+                 ) msg
+                 WHERE m.user_id = $1 AND msg.id > had.newest AND msg.created_at <= $3
                ) near
                ORDER BY place, id DESC LIMIT ${SYNC_PAGE_SIZE}
              ) top
            ) page WHERE upto - octet_length(COALESCE(envelope, body)) < ${SYNC_PAGE_BYTES}`,
-          [userId, cursor, Date.now() - SYNC_OVERLAP_MS],
+          [userId, cursor, Date.now() - SYNC_OVERLAP_MS, [...newest.keys()], [...newest.values()]],
         )
       )
         .sort((a, b) => a.id - b.id)

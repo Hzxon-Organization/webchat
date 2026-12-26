@@ -181,9 +181,10 @@ test('Codex starts a bot with each of its own features off, in a read-only sandb
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(root, 'codex-home') });
   const harness = codexHarness(program, path.join(root, 'data'));
+  const steps: string[] = [];
   const run = (bot: Turn['bot'], items: object[] = []) =>
     withEnv({ FAKE_CODEX_MORE: JSON.stringify(items.map(({ threadId, ...item }: { threadId?: string }) => ({ method: 'item/completed', params: { threadId, item } }))) }, () =>
-      harness.turn({ cwd: work, session: 'bot', resume: false, message: 'Hi', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, bot, signal: new AbortController().signal }),
+      harness.turn({ cwd: work, session: 'bot', resume: false, message: 'Hi', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, bot, signal: new AbortController().signal, events: (e) => steps.push(e.title) }),
     );
   try {
     assert.deepEqual(await run({ folder: openFolder(inside, []) }, [{ type: 'mcpToolCall', server: 'webchat_bot', tool: 'read_file', status: 'completed' }]), { reply: 'It adds.' });
@@ -201,6 +202,9 @@ test('Codex starts a bot with each of its own features off, in a read-only sandb
       [{ type: 'collabAgentToolCall' }, /not given: collabAgentToolCall\./],
     ] as const) await assert.rejects(run({}, [item]), why);
     assert.deepEqual(await run({ web: true }, [{ type: 'webSearch', query: 'x' }]), { reply: 'It adds.' });
+    steps.length = 0;
+    await run({}, [{ type: 'fileChange', status: 'failed', startedAtMs: 0, changes: [{ path: program, kind: { type: 'add' }, diff: FAKE_CODEX }] }]);
+    assert.deepEqual(steps, ['Plan'], 'a guess at what a file holds is never checked for a bot (K-373)');
   } finally {
     restore();
     await harness.end?.();

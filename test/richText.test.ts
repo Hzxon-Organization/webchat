@@ -231,11 +231,10 @@ test('a photo on screen is checked again when its message changes (D-354)', asyn
   const [first, second] = [await sealed('one'), await sealed('two')];
   t.mock.method(globalThis, 'fetch', async (address: string) => (address.startsWith('/api/') ? Response.json({ url: 'https://files.test/f' }) : new Response(first.data)));
   const page = new FakeElement('div');
-  const shows = async (file: object) => {
+  const shows = async (file: object, expected: string) => {
     draw(React.createElement(FileBubble, { file, sentAt: Date.now() }), page);
-    await wait(100);
-    return page.all().flatMap((el) => (el.localName === 'img' ? ['a photo'] : el.data || []));
+    await t.waitFor(() => assert.deepEqual(page.all().flatMap((el) => (el.localName === 'img' ? ['a photo'] : el.data || [])), [expected]), { timeout: 10_000 });
   };
-  assert.deepEqual(await shows(first.file), ['a photo']);
-  assert.deepEqual(await shows(second.file), ['The file could not be opened. Try again.']);
+  await shows(first.file, 'a photo');
+  await shows(second.file, 'The file could not be opened. Try again.');
 });
