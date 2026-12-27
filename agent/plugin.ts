@@ -26,7 +26,7 @@ import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, typ
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
-import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
+import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, MAX_DRAFTS, strings } from './drafts.ts';
 import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
@@ -1239,7 +1239,7 @@ export class Plugin {
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
     const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
-    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
+    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, MAX_DRAFTS);
     await this.leftovers(pull, answer.title);
     if (answer.outcome === 'decision') {
       const decision = drafts.find((d) => d.kind === 'D');
@@ -1372,7 +1372,7 @@ export class Plugin {
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
-    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options), at };
+    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, MAX_DRAFTS), ...readOptions(answer.options), at };
   }
 
   private async steer({ root, harness, session }: Conversation, words: string) {
