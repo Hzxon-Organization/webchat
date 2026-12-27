@@ -4930,3 +4930,14 @@ The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so
 either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
 limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
 Instead of: the diff as an uploaded file, which spends the upload quota and expires.
+### D-398: The page refuses every dropped file that no part of it takes
+
+Status: Accepted 2026-12-27 in #894. It adds to D-197 and D-258.
+
+A browser opens a dropped file unless the page prevents both `dragover` and `drop`. `catchFiles` in
+`client/src/drop.ts` does that at `window` for each drag of files that nothing below it took. An
+agent's message box that takes files takes them from its whole pane, the header too, through
+`useFileDrop`, and while files are over the page each such pane says so. Why: a file that misses its
+target must not cost the owner the page, and a pane is easier to hit than a box. Cost: nobody can
+open a file by dropping it on WebChat, and a new place for files must prevent both events itself.
+Instead of: a guard on the agent's pane alone, which leaves the sidebar and the board open to it.

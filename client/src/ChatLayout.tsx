@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChatDoc } from './e2ee/keyring';
+import { catchFiles } from './drop';
 import { lazily } from './lazily';
 import { formatRoute, parseRoute, routeOf } from './route';
 import { desktopApp } from './push';
@@ -108,6 +109,7 @@ function ChatLayout() {
   };
 
   useEffect(fitToVisualViewport, []);
+  useEffect(catchFiles, []);
   useEffect(followHash, []);
   useEffect(() => {
     const timer = setTimeout(() => [AgentsView, BoardView, BotsView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
