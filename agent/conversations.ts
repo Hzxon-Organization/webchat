@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type ForkDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
-import { fence, OWNER, retelling } from './briefs.ts';
+import { fence, OWNER, retelling, type Said } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import type { Place } from './pluginTypes.ts';
@@ -32,6 +32,7 @@ export interface Conversation {
   fetched?: string;
   apart?: true;
   place?: Place;
+  retired?: Place;
   closing?: string;
   working?: boolean;
   last: number;
@@ -55,7 +56,7 @@ export interface Conversation {
   tasks?: true;
   queue?: string[];
   points?: Point[];
-  fork?: ForkDTO & { point?: Point; told?: true };
+  fork?: ForkDTO & { point?: Point; told?: true; anew?: true };
 }
 
 export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void> }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; at?: string }>;
@@ -63,6 +64,7 @@ export type Answerer = (job: { conversation: Conversation; input: string; resume
 export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
 
 const HOUR_MS = 60 * 60_000;
+const POINTS = 200;
 
 type Handover = { harness: string; own?: boolean };
 
@@ -90,7 +92,7 @@ export async function saidIn(client: AgentClient, chat: number, { before, after 
   });
 }
 
-async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO, starts: Set<string>, before?: number): Promise<string[]> {
+async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO, starts: Set<string>, before?: number): Promise<Said[]> {
   const thread: OpenedMessage[] = [];
   while (thread[0]?.clientId !== from) {
     const page = await client.request<MessageDTO[]>('GET', `/conversations/${chat}/messages${before ? `?before=${before}` : ''}`);
@@ -100,18 +102,24 @@ async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO
     const mine = opened.filter(({ security, clientId, content }) => security === 'encrypted' && (clientId === from || (content?.prompt && 'to' in content.prompt && content.prompt.to === from)));
     thread.unshift(...mine.slice(Math.max(0, mine.findIndex((m) => m.clientId === from))));
   }
-  const last = thread.findIndex((m) => m.clientId === at);
+  let shown: OpenedMessage[] = [];
+  for (const message of thread) {
+    const prompt = message.content!.prompt!;
+    const waits = (m: OpenedMessage) => 'queue' in prompt && !!prompt.queue?.includes(m.clientId!);
+    shown = [...shown.filter((m) => !waits(m)), message, ...shown.filter(waits)];
+  }
+  const last = shown.findIndex((m) => m.clientId === at);
   if (thread[0]?.clientId !== from || last < 0) throw new Error('I could not find the answer you forked from. Start a new chat.');
-  const more = thread.slice(last + 1).findIndex((m) => m.content!.prompt!.kind !== 'answer' || starts.has(m.clientId!));
+  const more = shown.slice(last + 1).findIndex((m) => m.content!.prompt!.kind !== 'answer' || starts.has(m.clientId!));
   const root = thread[0].content!.prompt!;
   const said = root.kind === 'prompt' && root.fork ? await saidUpTo(client, chat, root.fork, starts, thread[0].id) : [];
   let joins = false;
-  for (const { clientId, content } of more < 0 ? thread : thread.slice(0, last + 1 + more)) {
+  for (const { clientId, content } of more < 0 ? shown : shown.slice(0, last + 1 + more)) {
     const prompt = content!.prompt!;
     const [answer, card] = prompt.kind === 'answer' ? [true, prompt.card] : [false];
-    if (joins && answer && !card && !starts.has(clientId!)) said.push(said.pop()! + content!.text);
-    else if (answer) said.push(`You: ${content!.text}${card ? `\n\n${card.body}` : ''}`);
-    else if (prompt.kind === 'prompt' || (prompt.kind === 'reply' && !prompt.handover)) said.push(`Your owner: ${content!.text}`);
+    if (joins && answer && !card && !starts.has(clientId!)) said.at(-1)!.text += content!.text;
+    else if (answer) said.push({ who: 'You', text: `${content!.text}${card ? `\n\n${card.body}` : ''}` });
+    else if (prompt.kind === 'prompt' || (prompt.kind === 'reply' && !prompt.handover)) said.push({ who: 'Your owner', text: content!.text, files: prompt.files });
     joins = answer && !card;
   }
   return said;
@@ -255,6 +263,10 @@ export class Conversations {
         if (entry.stop.signal.aborted) throw new Error('Cancelled.');
         conversation.working = true;
         await this.save();
+        if (conversation.fork && !conversation.attachments) {
+          const earlier = (await this.saidBefore(conversation)).flatMap((s) => s.files ?? []);
+          if (earlier.length) words += `\n\n${await this.attach(conversation, earlier, conversation.fork.from)}`;
+        }
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
@@ -393,18 +405,22 @@ export class Conversations {
     for (const [i, part] of answered.entries()) {
       const last = i === answered.length - 1;
       const { clientId } = await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined);
-      if (i === 0 && at) (conversation.points ??= []).push({ id: clientId!, harness: conversation.harness!, own: !!conversation.ownSetup, session: conversation.session, at });
+      if (i === 0 && at) conversation.points = [...(conversation.points ?? []), { id: clientId!, harness: conversation.harness!, own: !!conversation.ownSetup, session: conversation.session, at }].slice(-POINTS);
     }
   }
 
   placeOf(root: string) {
-    return this.list.find((c) => c.root === root)?.place;
+    const conversation = this.list.find((c) => c.root === root);
+    return conversation?.place ?? conversation?.retired;
+  }
+
+  private saidBefore({ chat, fork }: Conversation) {
+    return saidUpTo(this.client, chat, fork!, new Set(this.list.flatMap((c) => c.points ?? []).map((p) => p.id)));
   }
 
   async retell(conversation: Conversation) {
     const fork = conversation.fork!;
-    const starts = new Set(this.list.flatMap((c) => c.points ?? []).map((p) => p.id));
-    const { text, left } = retelling(await saidUpTo(this.client, conversation.chat, fork, starts));
+    const { text, left } = retelling(await this.saidBefore(conversation), fork.anew);
     if (!fork.told) {
       const out = left && ` I left out the ${left === 1 ? 'oldest message, which' : `${left} oldest messages, which`} did not fit.`;
       await this.client.send(conversation.chat, { text: `I could not copy the session of the chat you forked, so I know what we said there and not the steps I took.${out || ''}`, prompt: { kind: 'note', to: conversation.root } });
@@ -421,18 +437,24 @@ export class Conversations {
     return this.client.send(conversation.chat, { text, prompt });
   }
 
-  private async attach(conversation: Conversation, files: FileDTO[]) {
-    conversation.attachments ??= path.join(path.dirname(this.file), 'attachments', conversation.root);
-    await fs.mkdir(conversation.attachments, { recursive: true });
-    const dir = conversation.attachments;
+  private async attach(conversation: Conversation, files: FileDTO[], from?: string) {
+    const all = path.join(path.dirname(this.file), 'attachments');
+    const dir = (conversation.attachments ??= path.join(all, conversation.root));
+    await fs.mkdir(dir, { recursive: true });
     const saved = await Promise.all(
       files.map(async (file) => {
-        const where = path.join(dir, `${file.id.slice(0, 8)}-${path.basename(file.name).replace(/^\.+/, '')}`);
-        await fs.writeFile(where, await this.client.downloadFile(file));
+        const name = `${file.id.slice(0, 8)}-${path.basename(file.name).replace(/^\.+/, '')}`;
+        const where = path.join(dir, name);
+        try {
+          await fs.writeFile(where, (from && (await fs.readFile(path.join(all, from, name)).catch(() => undefined))) || (await this.client.downloadFile(file)));
+        } catch (error) {
+          if (!from) throw error;
+          return `- ${file.name}, which I could not get again`;
+        }
         return `- ${where}`;
       }),
     );
-    return ['Your owner attached these files, saved for you to read:', ...saved].join('\n');
+    return [from ? 'The files your owner attached in the earlier chat, saved again for this one:' : 'Your owner attached these files, saved for you to read:', ...saved].join('\n');
   }
 
   async sweep(now = Date.now()) {
@@ -456,6 +478,7 @@ export class Conversations {
       if (conversation.ended && conversation.place) {
         const { worktree, branch } = conversation.place;
         const left = await this.retire(conversation.place).catch(() => 'unchecked' as const);
+        if (left) conversation.retired = conversation.place;
         delete conversation.place;
         changed = true;
         const said = {

@@ -705,6 +705,12 @@ describe('Where a chat can be forked, in client/src/agents.ts (R-39)', () => {
     assert.deepEqual(points(), [['p1', { edits: 'One', fork: undefined }], ['a1', { fork }], ['a2', undefined], ['p2', { edits: 'Two', fork }], ['a3', undefined], ['p3', undefined]]);
   });
 
+  test('and says when the message had files, which the changed one does not carry', () => {
+    const files = [{ id: 'f1', key: 'k', name: 'spec.pdf', type: 'application/pdf', size: 4 }];
+    const first = { ...chat[0]!, prompt: { ...(chat[0] as { prompt: object }).prompt, files } };
+    assert.deepEqual(points([first, ...chat.slice(1, 4)]), [['p1', { edits: 'One', fork: undefined, files: true }], ...points().slice(1, 3)]);
+  });
+
   test('nowhere for an agent that would start a chat that knows nothing, on a message still on its way, or in a card run', () => {
     assert.ok(points(chat, AGENT_LEVEL.queues).every((p: unknown[]) => p[1] === undefined));
     assert.deepEqual(points([{ ...chat[0]!, id: -1 }]), [['p1', undefined]]);

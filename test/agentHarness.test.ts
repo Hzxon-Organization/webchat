@@ -1467,6 +1467,9 @@ test('forks a Claude Code session at the turn that gave an answer, while the fir
     await withEnv({ FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, () => assert.rejects(turn('s-other', 'Seven', { fork: { session: 's-first', at: two! } }), (e) => !(e instanceof ForkRefused) && (e as Error).message === 'Usage limit reached.'));
     await withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, () => assert.rejects(turn('s-first', 'Eight', { resume: true }), { reply: /Sums add up now/ }));
     assert.equal(points.length, 6, 'an answer with no form has a point too, and a refused fork or a failed turn has none');
+    await withEnv({ FAKE_CLAUDE_FORK: 'exit' }, () => assert.rejects(turn('s-exit', 'Nine', { fork: { session: 's-first', at: two! } }), ForkRefused, 'it closed before it began and said nothing'));
+    await withEnv({ FAKE_CLAUDE_SUBAGENT: '1' }, () => turn('s-first', 'Ten', { resume: true }));
+    assert.deepEqual(await turn('s-ten', 'Eleven', { fork: { session: 's-first', at: points[6]! } }), { reply: 'Yes.' }, "the point is the session's own line, not a subagent's");
   } finally {
     await done();
   }

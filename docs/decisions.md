@@ -5030,7 +5030,7 @@ A person tries the new version in the app and compares it with what the code exp
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
 ### D-401: A chat can work in a worktree of its own
 
-Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420).
 
 A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
 branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
@@ -5051,11 +5051,12 @@ Status: Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
 
 A prompt's `fork` names a chat by its first message, and the last message to keep. The agent takes
 it only for a chat it still holds in the same direct chat; any other gets one sentence and no turn.
-It keeps which turn of which session gave each answer. With the same harness and setup, the new
-session is a copy up to that turn. Otherwise, or when the harness refuses, the first brief holds
-what both said, whole messages, the newest that fit in 100,000 bytes, and a `note` says so once.
-Only a no is a refusal: in Claude Code an end before its `init` line, in Codex an `RpcError`. A chat
-in its own worktree forks into another, which starts as the first is now, uncommitted files too, so
-two chats never write to one copy. The page offers both buttons only through `forkAt`: an older
-agent would start a chat that knows nothing. Why: one wrong turn colors all that follows, and text
-alone loses what the agent read and ran. Cost: files stay as they are.
+It keeps which turn of which session gave each of a chat's last 200 answers. With the same harness
+and setup, the new session is a copy up to that turn. Otherwise, for an older answer or when the
+harness refuses, the first brief quotes what both said, in the page's order and the newest that fit
+in 100,000 bytes, and a `note` says so. Only a no is a refusal: in Claude Code an end before its
+`init` line, in Codex an `RpcError`. Files attached up to there are saved again for the fork. A chat
+in its own worktree forks into another, which starts as the first is now, uncommitted files too, or
+from the branch an ended one left; with both gone, from the default branch, and it says so. The page
+asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors all
+that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.

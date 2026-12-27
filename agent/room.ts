@@ -476,12 +476,12 @@ export class SocketBench implements Bench {
   }
 
   async prepare(job: Parameters<Bench['prepare']>[0]) {
-    const { branch, worktree } = record(await this.call('prepare', job));
+    const { branch, worktree, alike } = record(await this.call('prepare', job));
     const runs = this.room.options.worktrees;
     const rest = typeof branch === 'string' && branch.startsWith(`agent/${job.slug}`) ? branch.slice(`agent/${job.slug}`.length) : undefined;
     if (rest === undefined || !/^(-\d+)?$/.test(rest) || job.taken.includes(branch as string)) throw mismatch();
     if (typeof worktree !== 'string' || !runs || !worktree.startsWith(runs + path.sep) || path.resolve(worktree) !== worktree) throw mismatch();
-    return { branch: branch as string, worktree };
+    return { branch: branch as string, worktree, ...(job.like && alike === true && { alike: true as const }) };
   }
 
   async reopen(job: { dir: string; worktree: string; branch: string; to?: string }) {

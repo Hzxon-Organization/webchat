@@ -29,6 +29,7 @@ const id = flag('--session-id') ?? flag('--resume');
 const kept = (session) => process.env.FAKE_CLAUDE_LOG + '.' + session;
 const heard = resume && fs.existsSync(kept(flag('--resume'))) ? fs.readFileSync(kept(flag('--resume')), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : [];
 if (args.includes('--fork-session')) {
+  if (env('FAKE_CLAUDE_FORK') === 'exit') process.exit(1);
   const at = heard.findIndex((turn) => turn.uuid === flag('--resume-session-at'));
   if (at < 0 || env('FAKE_CLAUDE_FORK') === 'refuse') {
     console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: id, errors: ['No message found with message.uuid of: ' + flag('--resume-session-at')] }));
@@ -192,6 +193,7 @@ for await (const text of lines) {
     continue;
   }
   console.log(JSON.stringify({ type: 'assistant', uuid: hear(randomUUID(), input), message: { content: [{ type: 'tool_use', id: 'form', name: 'StructuredOutput', input: answer }] } }));
+  if (env('FAKE_CLAUDE_SUBAGENT')) console.log(JSON.stringify({ type: 'assistant', uuid: randomUUID(), message: { content: [{ type: 'text', text: 'Read.' }] }, parent_tool_use_id: 'bg1' }));
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }) }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
   // With "hold", that turn never ends. With "fail", it ends with an error. With "subagent", the line is a subagent's, which still works.

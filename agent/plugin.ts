@@ -1194,9 +1194,13 @@ export class Plugin {
     if (starts) {
       if (!hosted || !fetchedBase) throw new Error(NOT_APART);
       const theirs = fork && this.conversations!.placeOf(fork.from);
-      if (theirs) await this.bench.reopen({ dir: hosted.dir, worktree: theirs.worktree, branch: theirs.branch });
-      const made = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip, like: theirs?.worktree });
-      conversation.place = { ...made, base: theirs?.base ?? fetchedBase.ref, tip: theirs?.tip ?? fetchedBase.tip };
+      const { alike, ...made } = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip, like: theirs });
+      const { base, tip } = alike ? theirs! : { base: fetchedBase.ref, tip: fetchedBase.tip };
+      conversation.place = { ...made, base, tip };
+      if (fork && !alike) {
+        fork.anew = true;
+        await this.client!.send(conversation.chat, { text: 'The copy that the chat you forked worked in is gone, and so is its branch, so this chat starts from the default branch.', prompt: { kind: 'note', to: conversation.root } });
+      }
       await this.conversations!.save();
     } else if (conversation.place) await this.bench.reopen({ dir: folder!.dir, worktree: conversation.place.worktree, branch: conversation.place.branch });
     const { place } = conversation;
@@ -1214,7 +1218,7 @@ export class Plugin {
       moved = `Since your last turn, ${branch} moved from ${a} to ${b}. Your scratch copy now holds ${b}, and anything you changed in it is gone. \`git diff ${a} ${b}\` shows what changed: reread what your answer relies on.`;
     }
     const cwd = place?.worktree ?? (own && folder ? folder.dir : scratch!);
-    if (point) moved = forkedNote(cwd, place);
+    if (point) moved = forkedNote(cwd, place, fork!.anew);
     const pulls = await listing;
     const { items, seen } = await seenOf(board);
     const changed = items.filter((c) => conversation.seen?.[c.id]?.hash !== seen[c.id]!.hash).map((c) => c.text);

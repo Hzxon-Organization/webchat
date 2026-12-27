@@ -436,6 +436,7 @@ describe('the room', () => {
 
         const { branch, worktree } = await room.bench.prepare({ dir, slug: 'k-7', taken: [], tip });
         assert.equal(branch, 'agent/k-7');
+        assert.deepEqual([(await room.bench.prepare({ dir, slug: 'k-8', taken: [], tip })).alike, (await room.bench.prepare({ dir, slug: 'k-8', taken: [], tip, like: { worktree, branch } })).alike], [undefined, true]);
         const head = await room.bench.commit({ worktree, message: 'chore: Claim K-7', allowEmpty: true });
         const out = path.join(root, 'work.bundle');
         const made = await room.bench.bundle({ worktree, branch, since: tip, file: out });

@@ -66,7 +66,7 @@ export interface Bench {
   pickFolder(prompt?: string): Promise<string | null>;
   take(dir: string, file: string, base: string, other?: boolean): Promise<void>;
   clone(dir: string, repo: string, file: string, base: string): Promise<void>;
-  prepare(job: { dir: string; slug: string; taken: string[]; tip: string; like?: string }): Promise<{ branch: string; worktree: string }>;
+  prepare(job: { dir: string; slug: string; taken: string[]; tip: string; like?: { worktree: string; branch: string } }): Promise<{ branch: string; worktree: string; alike?: true }>;
   reopen(job: { dir: string; worktree: string; branch: string; to?: string }): Promise<void>;
   retire(job: { worktree: string; branch: string; tip: string }): Promise<'worktree' | 'branch' | undefined>;
   commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }): Promise<string>;
@@ -118,7 +118,20 @@ async function worktreeGitRaw(worktree: string, ...args: string[]) {
     }
   }
   if (!gitDir) throw new Error(`${worktree} is no worktree of ${checkout}.`);
-  return (await exec('git', [`--git-dir=${gitDir}`, `--work-tree=${worktree}`, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args])).stdout;
+  return (await exec('git', [`--git-dir=${gitDir}`, `--work-tree=${worktree}`, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args], { maxBuffer: 64 << 20 })).stdout;
+}
+
+async function copyChanges(from: string, to: string, head: string) {
+  const list = async (...args: string[]) => (await worktreeGitRaw(from, ...args)).split('\0').filter(Boolean);
+  const untracked = await list('ls-files', '-z', '--others', '--exclude-standard');
+  const files = [...(await list('diff-index', '-z', '--name-only', head)), ...untracked];
+  for (const file of files) await fs.rm(path.join(to, file), { recursive: true, force: true });
+  for (const file of files) {
+    await fs.cp(path.join(from, file), path.join(to, file), { recursive: file.endsWith('/'), verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'EACCES' || error.code === 'EPERM') throw new Error(`I could not read \`${file}\` in the copy that the chat you forked works in, so I made no copy of it.`);
+      if (!['ENOENT', 'ENOTDIR', 'ERR_FS_EISDIR'].includes(error.code!)) throw error;
+    });
+  }
 }
 
 const originUrl = (dir: string) => exec('git', ['-C', dir, 'config', '--get', 'remote.origin.url']).then((r) => r.stdout.trim(), () => '');
@@ -248,14 +261,18 @@ export class LocalBench implements Bench {
       const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
       await fs.mkdir(this.worktrees, { recursive: true });
       await fs.writeFile(`${worktree}.checkout`, dir);
-      await git('worktree', 'add', '-q', '-b', branch, worktree, like ? await worktreeGit(like, 'rev-parse', 'HEAD') : tip);
-      if (like) {
-        const status = (await worktreeGitRaw(like, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0').filter(Boolean);
-        const files = status.map((entry) => ({ file: entry.slice(3), gone: entry.slice(0, 2).includes('D') }));
-        for (const { file } of files) await fs.rm(path.join(worktree, file), { recursive: true, force: true });
-        for (const { file, gone } of files) if (!gone) await fs.cp(path.join(like, file), path.join(worktree, file), { recursive: true, verbatimSymlinks: true });
+      const there = !!like && existsSync(like.worktree);
+      const start = there ? await worktreeGit(like.worktree, 'rev-parse', 'HEAD') : like && (await git('rev-parse', '-q', '--verify', `refs/heads/${like.branch}`).then((r) => r.stdout.trim(), () => undefined));
+      await git('worktree', 'add', '-q', '-b', branch, worktree, start ?? tip);
+      if (there) {
+        await copyChanges(like.worktree, worktree, start!).catch(async (error: unknown) => {
+          await git('worktree', 'remove', '--force', worktree);
+          await git('branch', '-q', '-D', branch);
+          await fs.rm(`${worktree}.checkout`);
+          throw error;
+        });
       }
-      return { branch, worktree };
+      return { branch, worktree, ...(start && { alike: true as const }) };
     });
     this.prepared = made.catch(() => undefined);
     return made;
