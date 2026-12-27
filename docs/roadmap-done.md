@@ -266,6 +266,12 @@ finishes an item adds its row (D-237).
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
+| K-458: A draft of a doc's section or a card that a teammate changed since says so, shows what it would change, and saves only on its person's word. It replaced the newer text by itself (D-081) | #935 |
+| K-459: The text of a new section that never reached the server comes back in the next one. It was lost (D-081) | #935 |
+| K-460: A chat stays where its reader is while a reaction or a report comes in. It jumped to the end when the last message was theirs | #935 |
+| K-461: One tab at a time edits a section of a doc, and a second tab can take it over, which starts a new version. Two tabs of one person overwrote each other (D-081) | #935 |
+| K-462: Code in four backticks shows whole, with the three inside it, and three backticks around words in one line no longer turn the rest of the text into code | #935 |
+| K-463: Code in a list keeps its empty lines | #935 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

@@ -36,6 +36,7 @@ Object.assign((globalThis as unknown as { document: object }).document, { getEle
 Object.assign(navigator, { sendBeacon: () => true });
 Object.assign(globalThis, { React, location: { search: '', pathname: '/', reload: noop } });
 
+const preactName = 'preact';
 const PASSWORD = 'correct horse battery';
 const REFUSED = "Error: The server changed this chat's members.";
 const cookies = new Map<string, string>();
@@ -65,11 +66,12 @@ let opened = 0;
 
 async function openTab() {
   const name = ++opened;
-  const [core, members, agent, agents, docs, context, board, account, { keyring }, { channelsOf, generalOf, store }] = await Promise.all(
+  const [core, members, agent, agents, docs, context, board, account, { keyring }, { actions, channelsOf, generalOf, store }] = await Promise.all(
     ['chat/core', 'chat/members', 'chat/agent', 'agents', 'docs', 'context', 'board', 'e2ee/account', 'e2ee/keyring', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const tab = {
-    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, keyring, channelsOf, store,
+    name,
+    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, keyring, channelsOf, store, actions,
     launch: async () => assert.deepEqual(await core.startChat(noop), { status: 'ready' }),
     doc: (id: string) => store.get().docs[id],
     general: (projectId: number): number => generalOf(store.get(), projectId).id,
@@ -290,6 +292,162 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
     const next = await fresh.openNew(id);
     await fresh.saveSection(fresh.doc(id), next.id, { text: TYPED, pos: 2 });
     assert.deepEqual(await readBy(bo, id), [SECRET, TYPED], 'the wrong name was not remembered');
+  });
+});
+
+async function openDocPage(tab: Tab, id: string) {
+  const { render: draw } = await import(preactName);
+  const [{ DocView }, { ConfirmHost }] = await Promise.all(['DocView', 'ConfirmHost'].map((file) => import(`../client/src/components/${file}.tsx?tab=${tab.name}`)));
+  tab.actions.setDocOpen(id);
+  const root = new FakeElement('main');
+  const show = () => draw(React.createElement('div', null, React.createElement(DocView, { doc: tab.doc(id) }), React.createElement(ConfirmHost)), root);
+  show();
+  type Field = FakeElement & { value: string; disabled: boolean };
+  const words = () => root.all().map((el) => el.data).join(' ');
+  const button = (label: string) => root.all().findLast((el) => el.localName === 'button' && [(el as { 'aria-label'?: string })['aria-label'], ...el.all().map((e) => e.data)].includes(label)) as Field | undefined;
+  const box = () => root.all().find((el) => el.localName === 'textarea') as Field | undefined;
+  const shows = (text: string) => until(() => (show(), words().includes(text)));
+  return {
+    box,
+    button,
+    words,
+    shows,
+    press: async (label: string) => {
+      await until(() => (show(), button(label) && !button(label)!.disabled));
+      button(label)!.click();
+    },
+    type: async (text: string) => {
+      await until(box);
+      box()!.value = text;
+      box()!.dispatchEvent(new Event('input'));
+    },
+    close: () => draw(null, root),
+  };
+}
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const editOf = (tab: Tab, id: string, section: { id: string; text: string }, take = false) => tab.beginEditing(tab.doc(id), section.id, section.text, 1, false, () => true, take);
+
+describe('Text typed in a doc is kept, and replaces nothing its person did not see (K-458, K-459, K-461)', () => {
+  test('a draft of a section that a teammate changed since waits for its person, who sees the newer text', async () => {
+    const { tab, id, section } = await withDoc();
+    tab.saveDraft(tab.draftName(id, section.id), TYPED, section.text);
+    const editBo = async (text: string) => {
+      await bo.sync();
+      await bo.editSection(bo.docs.find((d) => d.id === id)!, section.id, () => ({ text, pos: 1 }));
+    };
+    await editBo('We present on Monday.');
+    await tab.hears(() => tab.doc(id).version > 1);
+
+    const page = await openDocPage(tab, id);
+    await page.press('Edit section');
+    await page.shows('This section changed after you wrote your text');
+    assert.equal(page.box()!.value, TYPED);
+    assert.match(page.words(), /We present on Monday\./, 'the newer text shows beside it');
+    await page.type(`${TYPED} Maybe.`);
+    await later(1300);
+    assert.equal(await tab.text(id, section.id), 'We present on Monday.', 'nothing saves by itself');
+    page.close();
+    await later(50);
+    assert.equal(await tab.text(id, section.id), 'We present on Monday.', 'nor when the page closes');
+
+    const again = await openDocPage(tab, id);
+    await again.press('Edit section');
+    await again.shows('This section changed after you wrote your text');
+    assert.equal(again.box()!.value, `${TYPED} Maybe.`);
+    await again.press('Done');
+    await until(async () => (await tab.text(id, section.id)) === `${TYPED} Maybe.`);
+    assert.deepEqual((await tab.sectionHistory(tab.doc(id), section.id)).map((r: { content: { text: string } }) => r.content.text), [`${TYPED} Maybe.`, 'We present on Monday.', SECRET]);
+    again.close();
+    await until(() => !rows.has(`draft:${tab.draftName(id, section.id)}`));
+  });
+
+  test('a draft of a section that nobody changed goes on, and the newer text can take its place', async () => {
+    const { tab, id, section } = await withDoc();
+    tab.saveDraft(tab.draftName(id, section.id), TYPED, section.text);
+    const mine = await editOf(tab, id, section);
+    assert.deepEqual([mine.text, mine.changed], [TYPED, false]);
+    await tab.stopEditing(mine.session);
+
+    tab.saveDraft(tab.draftName(id, section.id), TYPED);
+    const page = await openDocPage(tab, id);
+    await page.press('Edit section');
+    await page.shows('This section changed after you wrote your text');
+    await page.press('Use the newer text');
+    await page.shows('What you wrote here is lost.');
+    await page.press('Use the newer text');
+    await until(() => page.box()?.value === SECRET);
+    assert.doesNotMatch(page.words(), /changed after you wrote/);
+    page.close();
+    await until(() => !rows.has(`draft:${tab.draftName(id, section.id)}`));
+  });
+
+  test('a new section that never reached the server comes back in the next one', async () => {
+    const { tab, id } = await withDoc();
+    const page = await openDocPage(tab, id);
+    await page.press('Add a section');
+    await until(page.box);
+    const online = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    try {
+      await page.type(TYPED);
+      await page.shows('Cannot reach the server.');
+      page.close();
+      await later(50);
+    } finally {
+      globalThis.fetch = online;
+    }
+    const again = await openDocPage(tab, id);
+    await again.press('Go on with your new section');
+    await until(again.box);
+    assert.equal(again.box()!.value, TYPED);
+    await again.press('Done');
+    await until(async () => (await tab.loadSections(tab.doc(id))).length === 2);
+    await until(() => again.button('Add a section') && !again.box());
+    again.close();
+    assert.deepEqual((await tab.loadSections(tab.doc(id))).map((s: { text: string }) => s.text), [SECRET, TYPED]);
+  });
+
+  test('one tab edits a section at a time, and one that takes it over starts a new version', async () => {
+    const { tab, id, section } = await withDoc();
+    const first = await editOf(tab, id, section);
+    await tab.saveSection(tab.doc(id), section.id, { text: 'From my first tab', pos: 1 });
+    const second = await openTab();
+    await second.launch();
+    await second.hears(() => second.doc(id));
+
+    await assert.rejects(editOf(second, id, section), /You are editing this section in another tab or on another device/);
+    await assert.rejects(second.replaceSection(second.doc(id), section.id, { text: 'Restored', pos: 1 }), /in another tab/);
+    await assert.rejects(second.saveSection(second.doc(id), section.id, { text: 'Over it', pos: 1 }), /somewhere else/);
+    await tab.saveSection(tab.doc(id), section.id, { text: 'Still from my first tab', pos: 1 });
+
+    const page = await openDocPage(second, id);
+    await page.press('Edit section');
+    await page.shows('Edit here instead?');
+    await page.press('Edit here');
+    await until(page.box);
+    assert.equal(page.box()!.value, 'Still from my first tab', 'it starts from what the first tab saved');
+    await page.type('From my second tab');
+    await until(async () => (await second.text(id, section.id)) === 'From my second tab');
+    await assert.rejects(tab.saveSection(tab.doc(id), section.id, { text: 'Over the second', pos: 1 }), /somewhere else/);
+    await tab.stopEditing(first.session);
+    await page.type('From my second tab, again');
+    await until(async () => (await second.text(id, section.id)) === 'From my second tab, again');
+    page.close();
+    assert.deepEqual((await second.sectionHistory(second.doc(id), section.id)).map((r: { content: { text: string } }) => r.content.text), ['From my second tab, again', 'Still from my first tab', SECRET]);
+  });
+
+  test('a tab that closes lets go of its section at once', async () => {
+    const { tab, id, section } = await withDoc();
+    await editOf(tab, id, section);
+    const { tabId } = await import(`../client/src/api.ts?tab=${tab.name}`);
+    const second = await openTab();
+    await second.launch();
+    await second.hears(() => second.doc(id));
+    await assert.rejects(editOf(second, id, section), /in another tab/);
+    await fetch('/api/away', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tabId }) });
+    await second.stopEditing((await editOf(second, id, section)).session);
   });
 });
 

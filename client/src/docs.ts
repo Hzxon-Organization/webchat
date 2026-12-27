@@ -4,13 +4,14 @@ import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared
 import { api, ApiError } from './api';
 import { diff } from './diff';
 import { boardDocs, closeBlock, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
-import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
+import { currentLookup, keptDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
 import { actions, generalOf, senderName, store } from './store';
 
 export const newSectionId = () => toBase64Url(randomBytes(8));
 
+export const NEW_SECTION = 'new';
 export const draftName = (docId: string, section: string) => `doc:${docId}:${section}`;
 
 export function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
@@ -75,11 +76,11 @@ export const sectionHistory = async (doc: ChatDoc, section: string) => openRevis
 
 let newest: Editing['session'] | null = null;
 
-export async function startEditing(docId: string, section: string) {
+export async function startEditing(docId: string, section: string, take = false) {
   const session = { docId, section };
   newest = session;
   setEditing(session);
-  await api.lockSection(docId, section).catch(async (err) => {
+  await api.lockSection(docId, section, take).catch(async (err) => {
     await stopEditing(session).catch(() => undefined);
     throw err;
   });
@@ -92,6 +93,7 @@ export interface Editing {
   saved: string;
   text: string;
   isNew: boolean;
+  changed: boolean;
   session: { docId: string; section: string };
 }
 
@@ -102,8 +104,9 @@ export async function beginEditing(
   pos: number,
   isNew: boolean,
   open: () => boolean,
+  take = false,
 ): Promise<(Editing & { card?: Card }) | undefined> {
-  const session = await startEditing(doc.id, section);
+  const session = await startEditing(doc.id, section, take);
   const card = isNew
     ? undefined
     : await boardCards(doc).then(
@@ -114,9 +117,12 @@ export async function beginEditing(
         },
       );
   const saved = card?.text ?? shown;
-  const draft = await loadDraft(draftName(doc.id, section));
+  const draft = await keptDraft(draftName(doc.id, isNew ? NEW_SECTION : section));
   if (!open()) return void stopEditing(session).catch(() => undefined);
-  return { id: section, pos, saved, isNew, session, card, text: draft && draft !== shown ? draft : saved };
+  const text = draft && draft.text !== shown ? draft.text : saved;
+  const typed = (words: string) => (doc.board === 'roadmap' ? keepReviews(words, []) : words);
+  const changed = !isNew && text !== saved && (draft?.base === undefined || typed(draft.base) !== typed(saved));
+  return { id: section, pos, saved, isNew, changed, session, card, text };
 }
 
 export async function stopEditing(session: Editing['session']) {

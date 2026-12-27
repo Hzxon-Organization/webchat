@@ -1108,18 +1108,19 @@ days. Testing two accounts needs two hosts, such as `alice.localhost` and `bob.l
 
 ### D-081: Docs live in a project, keyed by #general, with one editor per section
 
-Status: Accepted 2026-11-04 in #73.
+Status: Accepted 2026-11-04 in #73. Changed in #935 (K-458, K-461).
 
-A project's shared docs (R-020) belong to its #general (D-024), whose key encrypts every doc, so
-D-026 and D-044 cover docs. Only a channel takes a doc. A doc is a title and sections stored as
-revisions sealed under the header `webchat/doc/v1`, which binds chat, key id, author, doc and
-section, so a revision never passes as a message and cannot move. A section's place is a number
-inside its content; a deleted section is a revision marked removed. One person edits a section at a
-time under a lock in `doc_locks`, kept by the editing tab's check-ins and gone 2 minutes after the
-last. A save needs the lock; one editing session replaces one revision. Doc versions and held locks
-join the sync fingerprint (D-021). Why: no merge code, dependency or open connection (D-004).
+A project's docs (R-020) belong to its #general (D-024), whose key encrypts them (D-026, D-044). A
+doc is a title and sections, as revisions sealed under the header `webchat/doc/v1`, which binds
+chat, key id, author, doc and section, so a revision never passes as a message and cannot move. Its
+content holds a section's place; a deleted section is a revision marked removed. One tab edits a
+section at a time under a lock in `doc_locks`, kept by its check-ins and gone when it closes or 2
+minutes after the last. A save needs the lock; one editing session replaces one revision. Another
+tab of its person may take it over. A draft whose section changed since waits for its person. Doc
+versions and held locks join the sync fingerprint (D-021). Why: no merge code or open connection
+(D-004).
 
-Cost: no two editors in a section; a closed tab holds its lock up to 2 minutes; each save reloads
+Cost: no two editors in a section; a tab that dies holds its lock up to 2 minutes; each save reloads
 open copies. The server sees who edits which section and when, and could show an older revision as
 newest (D-020). Docs are Markdown only, exported only as PDF through print.
 

@@ -42,7 +42,7 @@ export function diff(a: string[], b: string[]): DiffItem[] {
   return items.concat(end);
 }
 
-const FENCE = /^[ \t]*(```|~~~)/;
+const FENCE = /^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,})/;
 const PREFIX = /^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)*(?:\[[ xX]\][ \t]+)?/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TICKS = /`+/y;

@@ -13,6 +13,7 @@ export interface StoredIdentity {
 export interface StoredDraft {
   userId: number;
   text: string;
+  base?: string;
 }
 
 export interface SharedRecords {

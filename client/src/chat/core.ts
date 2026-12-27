@@ -1,7 +1,7 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
 import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, dropTabUser, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabUserGone } from '../api';
+import { announceAccountChange, api, ApiError, dropTabUser, newClientId, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabId, tabUserGone } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
@@ -32,10 +32,8 @@ import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '..
 import { sessionUnread } from '../bots';
 import { actions, chatTitle, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
 
-export const newClientId = () =>
-  typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export { newClientId };
 
-const tabId = newClientId();
 const TAB_LOCK = 'webchat-tab:';
 let releaseTabLock: (() => void) | null = null;
 let running = false;
@@ -315,7 +313,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   running = true;
 
   const onAway = () => {
-    sendAwayBeacon(tabId);
+    sendAwayBeacon();
     if (left || !begin) window.webchatDesktop?.keep?.(handOver(meId, cursor, seen));
   };
   window.addEventListener('pagehide', onAway);
@@ -465,13 +463,14 @@ async function restoreUnsent(run: number) {
 
 export const tooLong = (text: string) => (text.length > LIMITS.messageLength ? `This is ${(text.length - LIMITS.messageLength).toLocaleString('en')} characters too long to send in one message.` : undefined);
 
-export async function loadDraft(name: number | string): Promise<string> {
+export async function keptDraft(name: number | string) {
   const draft = await keystore.getDraft(name).catch(() => undefined);
-  return draft?.userId === meId ? draft.text : '';
+  return draft?.userId === meId ? draft : undefined;
 }
+export const loadDraft = async (name: number | string) => (await keptDraft(name))?.text ?? '';
 
-export function saveDraft(name: number | string, text: string) {
-  const write = text.trim() ? keystore.setDraft(name, { userId: meId, text }) : keystore.deleteDraft(name);
+export function saveDraft(name: number | string, text: string, base?: string) {
+  const write = text.trim() ? keystore.setDraft(name, { userId: meId, text, ...(base !== undefined && { base }) }) : keystore.deleteDraft(name);
   write.catch(() => undefined);
 }
 
@@ -1128,7 +1127,7 @@ export async function finishSignOut() {
 }
 
 export async function signOut() {
-  sendAwayBeacon(tabId);
+  sendAwayBeacon();
   oweSignOut();
   await endSession();
   announceAccountChange();

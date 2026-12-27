@@ -3,13 +3,14 @@ import type { DocSection } from '../../../shared/board';
 import { LIMITS } from '../../../shared/types';
 import { ApiError } from '../api';
 import { holdReloadWhile } from '../build';
-import { saveDraft, syncNow } from '../chat';
+import { loadDraft, saveDraft, syncNow } from '../chat';
 import {
   beginEditing,
   draftName,
   lineDiff,
   loadSections,
   markSeen,
+  NEW_SECTION,
   newSectionId,
   replaceSection,
   restoreSection,
@@ -36,6 +37,22 @@ import { confirmAction } from './ConfirmHost';
 
 const saveInOrder = keyedQueue();
 
+export async function openSection(...asked: Parameters<typeof beginEditing>) {
+  try {
+    return await beginEditing(...asked);
+  } catch (err) {
+    if (!(err instanceof ApiError && err.code === 'own_lock')) throw err;
+    const here = await confirmAction({
+      title: 'Edit here instead?',
+      body: 'You are editing this section in another tab or on another device. What you saved there stays in the history.',
+      confirmLabel: 'Edit here',
+      destructive: false,
+    });
+    const [doc, section, shown, pos, isNew, open] = asked;
+    return here ? beginEditing(doc, section, shown, pos, isNew, open, true) : undefined;
+  }
+}
+
 export function DocView({ doc }: { doc: ChatDoc }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
@@ -44,6 +61,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   const [error, setError] = useState('');
   const [editing, setEditingSection] = useState<Editing | null>(null);
   const [historyOf, setHistoryOf] = useState<DocSection | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -57,6 +75,14 @@ export function DocView({ doc }: { doc: ChatDoc }) {
     };
   }, [doc.id, doc.version]);
 
+  useEffect(() => {
+    let live = true;
+    void loadDraft(draftName(doc.id, NEW_SECTION)).then((text) => live && setUnsaved(!!text));
+    return () => {
+      live = false;
+    };
+  }, [doc.id, doc.version, editing]);
+
   const nameOf = (id: number) => (id === meId ? 'You' : senderName(users, id));
   const lockOf = (section: string) => doc.locks.find((l) => l.section === section && l.userId !== meId);
   const list = sections ?? [];
@@ -66,7 +92,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   async function edit(id: string, saved: string, pos: number, isNew = false) {
     setError('');
     try {
-      const section = await beginEditing(doc, id, saved, pos, isNew, () => store.get().docOpen === doc.id);
+      const section = await openSection(doc, id, saved, pos, isNew, () => store.get().docOpen === doc.id);
       if (section) setEditingSection(section);
     } catch (err) {
       setError((err as Error).message);
@@ -166,7 +192,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
           {sections !== null && (
             <button type="button" className="btn btn-secondary doc-add" onClick={() => addAfter(list.length - 1)} disabled={editing !== null}>
               <PlusIcon width={18} height={18} />
-              Add a section
+              {unsaved && !editing ? 'Go on with your new section' : 'Add a section'}
             </button>
           )}
         </article>
@@ -197,26 +223,31 @@ export function SectionEditor({
   const stored = useRef(!editing.isNew);
   const dropped = useRef(false);
   const mounted = useRef(true);
-  const draft = draftName(doc.id, editing.id);
+  const [changed, setChanged] = useState(editing.changed);
+  const asks = useRef(editing.changed);
+  const settle = () => {
+    asks.current = false;
+    setChanged(false);
+  };
+  const keep = (typed: string) => saveDraft(draftName(doc.id, stored.current ? editing.id : NEW_SECTION), typed, asks.current ? undefined : saved.current);
 
   const flush = () =>
     saveInOrder(editing.id, async () => {
       const content = latest.current;
-      if (dropped.current || content === saved.current) return;
+      if (dropped.current || asks.current || content === saved.current) return;
       setStatus('Saving…');
       await saveSection(doc, editing.id, { text: toSave ? toSave(content) : content, pos: editing.pos });
+      if (!stored.current) keep('');
       stored.current = true;
       saved.current = content;
-      if (latest.current === content) {
-        setStatus('Saved');
-        saveDraft(draft, '');
-      }
+      if (latest.current === content) setStatus('Saved');
+      keep(latest.current === content ? '' : latest.current);
     });
 
   function fail(err: unknown) {
     if (err instanceof ApiError && err.code === 'not_locked') {
       void stopEditing(editing.session).catch(() => undefined);
-      onClose('Someone else is editing this section now. What you wrote stays on this device, and comes back when you edit it again.');
+      onClose(`This section is being edited somewhere else now. What you wrote stays on this device, and comes back when you ${stored.current ? 'edit it' : 'add a section'} again.`);
     } else {
       setStatus((err as Error).message);
     }
@@ -225,8 +256,8 @@ export function SectionEditor({
   useEffect(() => holdReloadWhile(() => true), []);
 
   useEffect(() => {
+    keep(text === saved.current ? '' : text);
     if (text === saved.current) return;
-    saveDraft(draft, text);
     const timer = setTimeout(() => flush().catch(fail), 1000);
     return () => clearTimeout(timer);
   }, [text]);
@@ -242,6 +273,7 @@ export function SectionEditor({
   }, []);
 
   async function done() {
+    settle();
     try {
       await flush();
       await stopEditing(editing.session);
@@ -269,13 +301,20 @@ export function SectionEditor({
           removed: true,
         }),
       );
-      saveDraft(draft, '');
+      keep('');
       await stopEditing(editing.session);
       onClose();
       void syncNow();
     } catch (err) {
       fail(err);
     }
+  }
+
+  async function useNewer() {
+    if (!(await confirmAction({ title: 'Use the newer text?', body: 'What you wrote here is lost.', confirmLabel: 'Use the newer text' }))) return;
+    settle();
+    keep('');
+    setText(saved.current);
   }
 
   async function cancel() {
@@ -289,7 +328,7 @@ export function SectionEditor({
           await saveSection(doc, editing.id, { text: editing.saved, pos: editing.pos });
         }
       });
-      saveDraft(draft, '');
+      keep('');
       await stopEditing(editing.session);
       onClose();
       void syncNow();
@@ -312,6 +351,21 @@ export function SectionEditor({
         );
       }}
     >
+      {changed && (
+        <>
+          <Banner
+            status="warning"
+            title="This section changed after you wrote your text"
+            description="Yours is not saved yet. Done puts it in place of the newer one, which stays in the history."
+            endContent={
+              <button type="button" className="btn btn-secondary" onClick={() => void useNewer()}>
+                Use the newer text
+              </button>
+            }
+          />
+          <CodeBlock title="What your text would change" isDiff hasCopyButton={false} code={lineDiff(editing.saved, text)} />
+        </>
+      )}
       <textarea
         className="field-input doc-textarea"
         value={text}

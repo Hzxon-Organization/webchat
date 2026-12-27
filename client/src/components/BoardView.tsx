@@ -60,7 +60,6 @@ import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, te
 import {
   addCard,
   addDrafts,
-  beginEditing,
   createBoard,
   loadCards,
   loadSections,
@@ -112,7 +111,7 @@ import {
 } from './BoardParts';
 import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
-import { SectionEditor, SectionHistory } from './DocView';
+import { openSection, SectionEditor, SectionHistory } from './DocView';
 import { BackIcon, HistoryIcon, PlusIcon } from './icons';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
@@ -491,7 +490,7 @@ function BoardColumnView({
   async function edit(target: ChatDoc, id: string, saved: string, pos: number) {
     onEditing(true);
     try {
-      const begun = await beginEditing(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
+      const begun = await openSection(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
       if (!begun) return onEditing(false);
       const { card, ...section } = begun;
       const lines = card?.reviews.map((r) => r.line) ?? [];

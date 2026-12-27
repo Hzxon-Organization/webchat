@@ -85,6 +85,10 @@ function reloadForAccount() {
 }
 accountChannel?.addEventListener('message', reloadForAccount);
 
+export const newClientId = () =>
+  typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export const tabId = newClientId();
+
 const ANSWER_TIMEOUT_MS = 60_000;
 
 async function request<T>(method: string, path: string, body?: unknown, userId = tabUserId): Promise<T> {
@@ -203,10 +207,10 @@ export const api = {
   docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${encodeURIComponent(docId)}/words`)).map((r) => ({ ...r, docId })),
   sectionHistory: async (docId: string, section: string) =>
     (await request<DocRevisionDTO[]>('GET', sectionPath(docId, section))).map((r) => ({ ...r, docId, section })),
-  lockSection: (docId: string, section: string) => request<void>('POST', `${sectionPath(docId, section)}/lock`),
-  unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`),
+  lockSection: (docId: string, section: string, take = false) => request<void>('POST', `${sectionPath(docId, section)}/lock`, { tabId, ...(take && { take }) }),
+  unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`, { tabId }),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
-    request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope }),
+    request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope, tabId }),
   messages: (conversationId: number, before?: number, { events = false, long = false } = {}) =>
     request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }), ...(long && { long: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
@@ -240,6 +244,6 @@ export const api = {
   removeAgent: (id: number) => request<void>('DELETE', `/agents/${id}`),
 };
 
-export function sendAwayBeacon(tabId: string) {
+export function sendAwayBeacon() {
   navigator.sendBeacon('/api/away', new Blob([JSON.stringify({ tabId })], { type: 'application/json' }));
 }

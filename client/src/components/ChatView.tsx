@@ -270,6 +270,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const pending = useAppState((s) => s.pending);
   const scroller = useRef<HTMLDivElement>(null);
   const restoreFrom = useRef<number | null>(null);
+  const lastKey = useRef<string | number>(undefined);
   const { stick, away, jump } = useFollow(scroller, conversation.id);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [trayFor, setTrayFor] = useState<number | null>(null);
@@ -329,10 +330,14 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    const last = messages.at(-1);
+    const key = last && (last.clientId ?? last.id);
+    const sent = last?.senderId === meId && key !== lastKey.current;
+    lastKey.current = key;
     if (restoreFrom.current !== null) {
       el.scrollTop = el.scrollHeight - restoreFrom.current;
       restoreFrom.current = null;
-    } else if (stick.current || messages.at(-1)?.senderId === meId) {
+    } else if (stick.current || sent) {
       el.scrollTop = el.scrollHeight;
     }
   }, [messages, reactions, meId, hidden]);

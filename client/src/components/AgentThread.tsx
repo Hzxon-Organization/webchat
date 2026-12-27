@@ -455,8 +455,11 @@ export function AgentThread({
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
   };
+  const lastKey = useRef<string | number>(undefined);
   useEffect(() => {
-    if (stick.current || last.senderId === meId) pin();
+    const key = last.clientId ?? last.id;
+    if (stick.current || (last.senderId === meId && key !== lastKey.current)) pin();
+    lastKey.current = key;
   }, [thread.messages.length]);
   const queuedCount = useRef(queued.length);
   useEffect(() => {
