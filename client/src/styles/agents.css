@@ -525,6 +525,7 @@
 }
 
 .agents-main {
+  position: relative;
   --agent-rem: calc(var(--agent-size, 0.875rem) / 0.875);
   font-size: var(--agent-size, 0.875rem);
   flex: 1;

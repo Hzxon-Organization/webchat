@@ -5,6 +5,7 @@ import { answerDrafts, asleep, blockedBy, THREAD_STATE, threadProject, useAgentC
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
+import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
 import { actions, useAppState } from '../store';
 import { onComputer, sendsOnKey, useSlashFocus } from '../viewport';
@@ -90,6 +91,7 @@ export function Box(props: {
     setProblem(refused ? (refused.reason as Error).message : picked.length > room ? `A message carries at most ${LIMITS.promptFiles} files.` : undefined);
     setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
   }
+  const dropArea = useFileDrop(input, `.${styles.pane}, .agents-main`, attach ? add : undefined);
   useAutoGrow(input, text);
   const [tall, setTall] = useState(false);
   useLayoutEffect(() => {
@@ -169,6 +171,7 @@ export function Box(props: {
   }
   return (
     <>
+    {dropArea && createPortal(<p className={styles.drop}>Drop files to attach them</p>, dropArea)}
     {offered.length > 0 && (
       <List isFlush>
         {offered.map((o, i) => (
