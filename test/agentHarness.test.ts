@@ -1509,6 +1509,11 @@ test('forks a Codex thread through the turn that gave an answer, and the first t
     await assert.rejects(turn('s-late', 'Six', { fork: { session: 's-first', at: 'gone' } }), ForkRefused);
     await assert.rejects(turn('s-late', 'Six', { fork: { session: 's-unknown', at: one! } }), ForkRefused, 'a session whose thread it never kept');
     await withEnv({ FAKE_CODEX_EXIT: 'thread/fork' }, () => assert.rejects(turn('s-late', 'Six', { fork: { session: 's-first', at: one! } }), (e) => !(e instanceof ForkRefused)));
+    const terminal = '0199a213-81c0-7800-8aa1-000000000001';
+    await turn(terminal, 'Seven', { resume: 'terminal' });
+    await turn('s-from-terminal', 'Eight', { fork: { session: terminal, at: points.at(-1)! } });
+    const last = await runs();
+    assert.deepEqual([last.findLast((e) => e.method === 'thread/fork')!.params.threadId, last.at(-1)!.heard], [terminal, ['Seven']], "a terminal's thread forks under its own id");
   } finally {
     await done();
   }
