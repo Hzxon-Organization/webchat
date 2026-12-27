@@ -46,6 +46,7 @@ paths:
   - "client/src/components/Alerts.tsx"
   - "client/src/components/AuthScreen.tsx"
   - "client/src/components/Avatar.tsx"
+  - "client/src/components/ChangesDialog.tsx"
   - "client/src/components/ChatView.tsx"
   - "client/src/components/ConfirmAgent.tsx"
   - "client/src/components/ConfirmHost.tsx"

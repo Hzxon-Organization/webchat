@@ -209,7 +209,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces }: { threa
           rail && (
             <>
               {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} machine={agent?.displayName} />
+              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} agent={agent} />
             </>
           )
         }
