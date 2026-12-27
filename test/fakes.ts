@@ -242,7 +242,6 @@ const ask = (method, params) => new Promise((resolve) => {
   send({ id: next++, method, params });
 });
 let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
-let turns = 0;
 // What a thread heard, as the stand-in for Claude Code keeps it.
 const kept = (id) => process.env.FAKE_CODEX_LOG + '.' + id;
 const heardIn = (id) => (fs.existsSync(kept(id)) ? fs.readFileSync(kept(id), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : []);
@@ -327,8 +326,8 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     if (how === 'late') held.end();
     send({ id: message.id, ...(how !== 'bare' && { result: { turnId: how === 'stale' ? 'turn-other' : running } }) });
   } else if (message.method === 'turn/start') {
-    const turn = 'turn-' + ++turns + '-' + process.pid;
     const heard = heardIn(message.params.threadId).map((turn) => turn.input);
+    const turn = 'turn-' + (heard.length + 1);
     fs.appendFileSync(kept(message.params.threadId), JSON.stringify({ id: turn, input: message.params.input[0].text }) + '\\n');
     log({ method: message.method, input: message.params.input[0].text, heard, schema: message.params.outputSchema, thread: message.params.threadId, effort: message.params.effort, pid: process.pid });
     // As Claude's fake does: a check turn changes nothing; with FAKE_CODEX_FILE a work turn leaves that file uncommitted, as Codex's sandbox leaves its work.
