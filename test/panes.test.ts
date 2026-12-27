@@ -43,7 +43,7 @@ const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
 const { SettingsDialog } = await import(settingsDialog);
 const { lazily } = await import(lazilyModule);
 const { startGithub } = await import(githubModule);
-const { LinkHelp } = await import(projectDialogs);
+const { LinkHelp, NewChannelDialog, NewDocDialog } = await import(projectDialogs);
 await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
@@ -61,7 +61,13 @@ const { api } = await import(clientApi);
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const { keyring } = await import(clientKeyring);
 const agentsView = '../client/src/components/AgentsView.tsx';
-const { AgentsView } = await import(agentsView);
+const { AgentsView, RenameChat } = await import(agentsView);
+const newChatDialog = '../client/src/components/NewChatDialog.tsx';
+const { NewChatDialog } = await import(newChatDialog);
+const newProject = '../client/src/components/NewProject.tsx';
+const { NewProject } = await import(newProject);
+const docView = '../client/src/components/DocView.tsx';
+const { RenameDialog } = await import(docView);
 const launcher = '../client/src/components/Launcher.tsx';
 const { Launcher } = await import(launcher);
 const tabStrip = '../client/src/components/Tabs.tsx';
@@ -1335,6 +1341,10 @@ describe('Words typed about a review are not lost without a yes', () => {
         Object.assign(root.all().find((el) => el.localName === field && (el as { type?: string }).type !== 'radio' && (field !== 'input' || (el as { 'aria-label'?: string })['aria-label'] === 'What to change'))!, { value }).dispatchEvent(new Event('input'));
         await settle();
       },
+      async name(value: string) {
+        Object.assign(root.all().find((el) => el.localName === 'input' && !['radio', 'checkbox', 'search'].includes((el as { type?: string }).type ?? ''))!, { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
       async close() {
         root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Close')!.click();
         await settle();
@@ -1383,6 +1393,37 @@ describe('Words typed about a review are not lost without a yes', () => {
     await dialog.click('Discard');
     assert.equal(closed, 1);
   });
+
+  const nothing = () => assert.fail('it closed without a yes');
+  const thread = { conversationId: 9, root: 1, title: 'Fix the login', messages: [{ id: 1, senderId: ME, createdAt: now, text: 'Fix the login', prompt: { kind: 'prompt', repo: 'acme/app' } }] };
+  for (const [name, view] of Object.entries({
+    'New team': (onClose: () => void) => React.createElement(NewChatDialog, { initialMode: 'project', onClose }),
+    'New channel': (onClose: () => void) => React.createElement(NewChannelDialog, { projectId: 5, onClose }),
+    'New doc': (onClose: () => void) => React.createElement(NewDocDialog, { projectId: 5, onClose }),
+    'New project': (onClose: () => void) => React.createElement(NewProject, { agents: [], spaces: [], onPick: () => {}, onClose }),
+    'Rename doc': (onClose: () => void) => React.createElement(RenameDialog, { doc: { id: 'd', name: 'Plan' }, onClose }),
+    'Rename chat': (onClose: () => void) => React.createElement(RenameChat, { thread, onClose }),
+  })) {
+    test(`${name} asks before a typed name goes, and closes at once without one (K-443)`, async (t) => {
+      store.set((s: object) => ({ ...s, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, users: {}, conversations: {} }));
+      let closed = 0;
+      let close = () => void closed++;
+      const empty = page(view(() => close()), t);
+      await settle();
+      await empty.close();
+      assert.equal(closed, 1);
+
+      close = nothing;
+      const typed = page(view(() => close()), t);
+      await settle();
+      await typed.name('Thesis');
+      await typed.close();
+      assert.match(typed.text(), /Discard what you typed\?/);
+      close = () => void closed++;
+      await typed.click('Discard');
+      assert.equal(closed, 2);
+    });
+  }
 });
 
 describe('Sessions from your terminal in the Ask your agent form, in client/src/components/AgentsView.tsx', () => {

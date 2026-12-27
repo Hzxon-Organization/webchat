@@ -40,6 +40,7 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
+import { closeTyped } from './ConfirmHost';
 import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, ClockIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
@@ -206,11 +207,11 @@ export function AgentsView() {
   );
 }
 
-function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }) {
+export function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }) {
   const title = threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
   const [name, setName] = useState(title);
   return (
-    <Dialog title="Rename chat" onClose={onClose}>
+    <Dialog title="Rename chat" onClose={() => void closeTyped(name !== title, onClose)}>
       <form
         className={styles.rename}
         onSubmit={(e) => {

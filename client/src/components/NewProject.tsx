@@ -10,6 +10,7 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Select } from '../ui/Select';
+import { closeTyped } from './ConfirmHost';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
 import styles from './NewProject.module.css';
 
@@ -87,7 +88,7 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
   return (
     <Dialog
       title="New project"
-      onClose={onClose}
+      onClose={() => void closeTyped(!!name.trim() && !sent, onClose)}
       busy={busy}
       footer={
         <button type="button" className="btn btn-primary" disabled={busy || !!sent || !name.trim() || !picked.length} onClick={() => void create()}>
