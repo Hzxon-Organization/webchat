@@ -3,6 +3,7 @@ import type { ProjectDTO } from '../../../shared/types';
 import { codeTitle, sessionCodes, short, THREAD_STATE, threadProject, useAgentThreads } from '../agents';
 import type { Route } from '../route';
 import { activeAtOf, generalOf, loudUnreadOf, store, useAppState, type Start } from '../store';
+import { commandKey } from '../viewport';
 import { offered } from '../tabs';
 import { useModal } from '../ui/Dialog';
 import { BackIcon, BoardIcon, BotIcon, HashIcon, PlusIcon, PullRequestIcon } from './icons';
@@ -140,7 +141,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const { key } = event;
-    const command = event.metaKey || event.ctrlKey;
+    const command = commandKey(event);
     const caretAtEnd = event.currentTarget.selectionStart === query.length;
     if (command && key.toLowerCase() === 't') onClose();
     else if (command && /^[1-9]$/.test(key)) {

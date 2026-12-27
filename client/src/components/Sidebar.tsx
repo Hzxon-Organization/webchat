@@ -56,6 +56,7 @@ import {
 } from './icons';
 import { receiptState } from './receipts';
 import styles from './Sidebar.module.css';
+import { commandKey, onMac } from '../viewport';
 import { confirmAction } from './ConfirmHost';
 import type { SettingsSection } from './SettingsDialog';
 
@@ -82,8 +83,6 @@ const updatedSince = (d: ChatDoc, meId: number | undefined, docsSeen: State['doc
 
 const urgentIn = (urgent: State['urgent'], meId: number | undefined, c: ChatConversation) =>
   urgent.some((m) => m.conversationId === c.id) || (c.unread > 0 && !!c.lastMessage?.urgent && c.lastMessage.senderId !== meId);
-
-const COMMAND = /Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
 
 const GearIcon = () => (
   <svg
@@ -219,8 +218,9 @@ export function Sidebar(props: SidebarProps) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'k' || !commandKey(event) || event.altKey || event.shiftKey) return;
       event.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
       setSearching(true);
       searchRef.current?.focus();
     };
@@ -501,12 +501,12 @@ function ProjectList(props: {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (!commandKey(event) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key === 'b') showRoute({ kind: 'board', id: project.id });
-      else if (key === 'g' && configured) showRoute({ kind: 'github', id: project.id });
-      else return;
+      const kind = key === 'b' ? 'board' : key === 'g' && configured ? 'github' : undefined;
+      if (!kind) return;
       event.preventDefault();
+      if (!document.querySelector('dialog[open]')) showRoute({ kind, id: project.id });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -534,8 +534,8 @@ function ProjectList(props: {
             type="button"
             className={`side-row ${boardOpen ? 'is-active' : ''}`}
             aria-current={boardOpen || undefined}
-            aria-keyshortcuts="Meta+B Control+B"
-            title={`Board (${COMMAND}B)`}
+            aria-keyshortcuts={onMac() ? 'Meta+B' : 'Control+B'}
+            title={`Board (${onMac() ? '⌘' : 'Ctrl+'}B)`}
             onClick={() => actions.setBoardOpen(project.id)}
           >
             <BoardIcon width={18} height={18} />
@@ -547,8 +547,8 @@ function ProjectList(props: {
               type="button"
               className={`side-row ${githubOpen ? 'is-active' : ''}`}
               aria-current={githubOpen || undefined}
-              aria-keyshortcuts="Meta+G Control+G"
-              title={`Pull requests (${COMMAND}G)`}
+              aria-keyshortcuts={onMac() ? 'Meta+G' : 'Control+G'}
+              title={`Pull requests (${onMac() ? '⌘' : 'Ctrl+'}G)`}
               onClick={() => actions.setGithubOpen(project.id)}
             >
               <PullRequestIcon width={18} height={18} />

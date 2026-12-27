@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-428: Shortcuts of the sidebar act where they should not
-
-Status: Ready.
-
-Why: Ctrl+B on a Mac moves the cursor in a text box, but WebChat opens the board, though R-119 gave
-it Cmd+B there. Either key also leaves a window with typed text, such as a review, without asking.
-
-Scope: `onKey` in `client/src/components/Sidebar.tsx`.
-
-Done when Ctrl+B on a Mac and any shortcut under an open window do nothing.
-
 ### K-429: Escape in a picker closes the card around it
 
 Status: Ready.

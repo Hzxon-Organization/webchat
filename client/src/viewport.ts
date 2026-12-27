@@ -63,6 +63,11 @@ export function fitToVisualViewport(): () => void {
 
 export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
+export const onMac = () => /Mac/.test(navigator.userAgent);
+
+// Ctrl with a letter moves the cursor in a Mac's text box.
+export const commandKey = (event: { metaKey: boolean; ctrlKey: boolean }) => (onMac() ? event.metaKey : event.ctrlKey);
+
 export const sendsOnKey = (event: KeyboardEvent) =>
   event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { HARNESS_WARNING, type AgentQuestion, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
 import { holdReloadWhile } from '../build';
@@ -126,13 +126,16 @@ export const DECISIONS = [
   ['deny', 'Deny it', 'It goes on without it, or stops if it cannot.'],
 ] as const;
 
-function useNumberKeys<T>(options: ReadonlyArray<T> | false | undefined, onPick: (option: T) => void) {
+function useNumberKeys<T>(card: RefObject<Element | null>, options: ReadonlyArray<T> | false | undefined, onPick: (option: T) => void) {
   const focused = useContext(PaneFocus);
   useEffect(() => {
     if (!options || !focused) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('textarea, input') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const at = target.closest('dialog');
+      const home = card.current?.closest('dialog');
+      if (at ? at !== home : !home && document.querySelector('dialog[open]')) return;
       const option = options[Number(e.key) - 1];
       if (option) onPick(option);
     };
@@ -196,11 +199,12 @@ export function QuestionCard<T extends string>({
 }) {
   const [picked, setPicked] = useState<T>();
   const [skipped, setSkipped] = useState(false);
-  useNumberKeys(!answered && !skipped && !isDisabled && options, (o) => setPicked(o[0]));
+  const card = useRef<HTMLDivElement>(null);
+  useNumberKeys(card, !answered && !skipped && !isDisabled && options, (o) => setPicked(o[0]));
   if (skipped) return null;
   if (answered) return <Answered text={options.find((o) => o[0] === picked)?.[1]} />;
   return (
-    <div className="qcard" role="group" aria-label="Your agent asks">
+    <div ref={card} className="qcard" role="group" aria-label="Your agent asks">
       <QuestionHead keys={options.length} />
       {text && <p className="qtext">{text}</p>}
       <div className="qopts" role="radiogroup" aria-label="Your answer">
@@ -235,7 +239,7 @@ export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }
   const { picked, own } = given[at]!;
   const set = (next: { picked?: string[]; own?: string }) => setGiven((all) => all.map((g, i) => (i === at ? { ...g, ...next } : g)));
   const pick = (label: string) => set(multi ? { picked: picked.includes(label) ? picked.filter((l) => l !== label) : [...picked, label] } : { picked: [label], own: '' });
-  useNumberKeys(!answered && !isDisabled && options, (o) => {
+  useNumberKeys(list, !answered && !isDisabled && options, (o) => {
     pick(o.label);
     list.current?.querySelectorAll('button')[options.indexOf(o)]?.focus();
   });

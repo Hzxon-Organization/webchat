@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, test } from 'node:test';
+import { beforeEach, describe, test, type TestContext } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FakeElement } from './fakeBrowser.ts';
+import { FakeElement, local } from './fakeBrowser.ts';
 import { rows as disk } from './fakeDisk.ts';
 
 Object.assign(globalThis, { React });
@@ -27,8 +27,8 @@ const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
 const alertsModule = '../client/src/components/Alerts.tsx';
 const { actions, store } = await import(clientStore);
-const { AgentAsks, QuestionForm } = await import(agentAsks);
-const { Rail } = await import(sidebar);
+const { AgentAsks, QuestionCard, QuestionForm } = await import(agentAsks);
+const { Rail, Sidebar } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, MAX_AGENT_LEVEL } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
@@ -48,6 +48,8 @@ await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
 const { Toasts } = await import(alertsModule);
+const tabStrip = '../client/src/components/Tabs.tsx';
+const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
 const { SessionLists } = await import(terminalSessions);
 
@@ -1060,5 +1062,91 @@ describe('A chat forked from the page, in client/src/components/AgentThread.tsx 
     draw(null, root);
     const { kind, fork, repo, harness, worktree, model, effort, mode } = prompt;
     assert.deepEqual({ kind, fork, repo, harness, worktree, model, effort, mode }, { kind: 'prompt', fork: { from: 'd', at: 'a1' }, repo: 'acme/app', harness: 'Codex', worktree: true, model: 'gpt-5.5', effort: 'high', mode: 'plan' });
+  });
+});
+
+describe('Shortcuts that work anywhere in the window', () => {
+  const page = globalThis as unknown as { dispatchEvent: (event: Event) => boolean; document: object };
+  const press = async (key: string, mods: object, target?: object) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+    if (target) Object.defineProperty(event, 'target', { value: target });
+    page.dispatchEvent(event);
+    await new Promise(setImmediate);
+    return event.defaultPrevented;
+  };
+  const onSystem = (t: TestContext, userAgent: string, open: object[] = []) => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent });
+    Object.assign(page.document, { querySelector: () => open[0] ?? null });
+    t.after(() => {
+      Reflect.deleteProperty(navigator, 'userAgent');
+      if (before) Object.defineProperty(navigator, 'userAgent', before);
+      Reflect.deleteProperty(page.document, 'querySelector');
+    });
+  };
+
+  test("the sidebar's shortcuts take Cmd on a Mac and Ctrl elsewhere, and do nothing under an open window (K-428)", async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    Object.assign(globalThis, { Element: FakeElement });
+    store.set((s: object) => ({ ...s, tab: 'projects', boardOpen: null, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }], unread: 0 } }, activeId: 9 }));
+    const root = new FakeElement('main');
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    draw(React.createElement(Sidebar, {}), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+
+    assert.equal(await press('b', { ctrlKey: true }), false, 'Ctrl+B moves the cursor on a Mac');
+    assert.equal(store.get().boardOpen, null);
+    open.push({});
+    assert.equal(await press('b', { metaKey: true }), true);
+    assert.equal(store.get().boardOpen, null, 'a window stays open');
+    open.pop();
+    await press('b', { metaKey: true });
+    assert.equal(store.get().boardOpen, 5);
+  });
+
+  test('the tab keys of the desktop app take Cmd on a Mac, and switch no tab under an open window (K-428)', async (t) => {
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    const root = new FakeElement('header');
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { ResizeObserver: Watcher });
+    local.clear();
+    draw(React.createElement(TabStrip), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const launched = () => root.all().some((el) => el.localName === 'dialog');
+
+    assert.equal(await press('t', { ctrlKey: true }), false, 'Ctrl+T swaps two letters on a Mac');
+    open.push({});
+    assert.equal(await press('t', { metaKey: true }), true);
+    assert.equal(launched(), false, 'nothing opens over a window');
+    open.pop();
+    await press('t', { metaKey: true });
+    assert.equal(launched(), true);
+  });
+
+  test('a number key answers no question behind an open window (K-428)', async (t) => {
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    const root = new FakeElement('main');
+    const answered: unknown[] = [];
+    draw(React.createElement(QuestionCard, { options: [['once', 'Allow it'], ['deny', 'Deny it']], onAnswer: (value: string) => answered.push(value) }), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const picked = () => root.all().filter((el) => String((el as { 'aria-checked'?: unknown })['aria-checked']) === 'true').length;
+    const outside = { closest: () => null };
+
+    open.push({});
+    await press('1', {}, outside);
+    await press('1', {}, { closest: (selector: string) => (selector === 'dialog' ? open[0] : null) });
+    assert.equal(picked(), 0);
+    open.pop();
+    await press('1', {}, outside);
+    assert.equal(picked(), 1);
   });
 });
