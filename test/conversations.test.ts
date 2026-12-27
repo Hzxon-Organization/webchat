@@ -633,6 +633,7 @@ test('a scheduled run starts its chat once, also when the agent hears of it agai
     end();
     while (conversations.busy) await new Promise(setImmediate);
     assert.deepEqual(conversations.activeScheduled, []);
+    await conversations.save();
     const restarted = make();
     await restarted.load();
     await restarted.due('d-1', CHAT, task);
