@@ -170,6 +170,40 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-425: A pause that cannot be reported closes the draft pull request
+
+Status: Ready.
+
+Why: when a run pauses while the server restarts, its report fails. The agent takes that as a failed
+run, ends the session and closes the draft, though a pause keeps both (D-136).
+
+Scope: `execute` in `agent/runs.ts`.
+
+Done when the run stays paused and its owner gets the report later.
+
+### K-426: A crash while the agent saves can lose every chat's session
+
+Status: Ready.
+
+Why: `conversations.json` is written in place. A crash in the middle leaves half a file, and the
+next start reads it as no sessions at all.
+
+Scope: `save` in `agent/conversations.ts` writes as the other state files do, with `writeState`. The
+files of Codex and the ACP agents do the same.
+
+Done when a kill in the middle of a save loses nothing saved before.
+
+### K-427: A link or connect request is lost while the server restarts
+
+Status: Ready.
+
+Why: the agent deletes the request's file before it sends it. When the send fails, the terminal said
+to approve it in WebChat, and nothing shows there.
+
+Scope: `sendAsks` in `agent/plugin.ts`.
+
+Done when the request shows once the server is back.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
