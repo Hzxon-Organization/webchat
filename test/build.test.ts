@@ -114,6 +114,33 @@ describe('A page the service worker served from the device (D-273)', () => {
   });
 });
 
+describe('A pane whose address is a hash, in client/src/build.ts (K-417)', () => {
+  // A browser jumps inside the page, and loads nothing, when an address differs from the one it has only after the #.
+  const browser = (at: string) => {
+    const tab = { at: new URL(at, 'http://chat.test'), loads: 0 };
+    const before = (url: URL) => url.href.split('#')[0];
+    const replace = (to: string) => {
+      const next = new URL(to, tab.at);
+      if (!next.hash || before(next) !== before(tab.at)) tab.loads++;
+      tab.at = next;
+    };
+    return Object.assign(tab, { location: { replace, reload: () => tab.loads++ } });
+  };
+
+  for (const [pane, address] of [['the Bots page', '/#/bots'], ['a grid of sessions', '/#/grid/g1/0/a/']] as const) {
+    test(`loads the new version on ${pane}, at the same address`, async () => {
+      const tab = browser(address);
+      Object.assign(globalThis, { fetch: async () => new Response(page('B')), location: tab.location });
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+      const { noteBuild, setReloadTarget } = await import(`${clientBuild}?hash=${encodeURIComponent(address)}`);
+      setReloadTarget(() => address);
+      for (const build of ['deploy-1', 'deploy-2']) noteBuild(new Response(null, { headers: { 'x-webchat-build': build } }));
+      await settle();
+      assert.deepEqual([tab.loads, tab.at.pathname + tab.at.hash], [1, address]);
+    });
+  }
+});
+
 describe("The build name of a server without one in its settings (D-040)", () => {
   test('changes when only the service worker changes, so tabs update it (K-36)', () => {
     const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-build-'));
