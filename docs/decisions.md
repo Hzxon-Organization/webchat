@@ -4919,3 +4919,14 @@ the newest value of each field on its own. An empty title brings back the first 
 Why: all three have to reach the owner's other devices, and the server must read none of them, so
 it learns only that a message was sent. Cost: each change is one more message in the chat's history.
 Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
+
+### D-397: Sealed `changes`, `changeList` and `patch` carry what a chat changed
+
+Status: Accepted 2026-12-27 in #896.
+
+The owner's `changes` asks for a chat's list of changed files, or with `file` for one diff. The
+agent answers with `changeList` or `patch`, and an agent that does so sets `AGENT_LEVEL.changes`.
+The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so one message holds
+either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
+limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
+Instead of: the diff as an uploaded file, which spends the upload quota and expires.
