@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, listsSessions, MAX_AGENT_
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -346,6 +346,50 @@ test("a session's group in the sidebar follows its state, and a merged pull requ
   for (const [group, states] of Object.entries(groups)) for (const state of states) assert.equal(threadGroup({ state }, false), group, state);
   assert.equal(threadGroup({ state: 'draft' }, true), 'settled');
   assert.equal(threadGroup({ state: 'waiting' }, true), 'waiting', 'what waits for the owner never hides');
+});
+
+describe('The search in the Coding agents sidebar (R-33)', () => {
+  const chat = (root: string, title: string, at: number, ...said: Array<[number, string, object?]>) => [
+    { ...say(ME, { kind: 'prompt', sentAt: 1 }, root, at), text: title },
+    ...said.map(([from, text, prompt]) => ({ ...say(from, { kind: from === ME ? 'reply' : 'answer', to: root, ...prompt }, undefined, at), text })),
+  ];
+  const find = (query: string, ...chats: object[][]) => {
+    const { threads, lines } = searchThreads(threadsOf(chats.flat(), ME, AGENT, {}, 100), query, new Map([['b', 'WEB-7']]));
+    return { roots: threads.map((t: { root: string }) => t.root), lines };
+  };
+
+  test('titles and codes come first, then text, each with the newest chat first', () => {
+    const old = chat('a', 'Cookies on Safari', 10);
+    const text = chat('b', 'Fix the build', 40, [AGENT, 'The COOKIE expires too early.']);
+    const newer = chat('c', 'Why is login slow?', 50, [AGENT, 'It reads a cookie twice.']);
+    const both = chat('d', 'Set a cookie', 30, [AGENT, 'The cookie is set.']);
+    const { roots, lines } = find('cookie', old, text, newer, both);
+    assert.deepEqual(roots, ['d', 'a', 'c', 'b']);
+    assert.deepEqual([...lines.keys()], ['c', 'b'], 'a title needs no line');
+    assert.deepEqual(find('web-7 fix', old, text, newer, both), { roots: ['b'], lines: new Map() }, 'a code');
+    assert.deepEqual(find('biscuit', old, text, newer, both), { roots: [], lines: new Map() });
+  });
+
+  test('a line holds the words as they were written, from the newest message with them', () => {
+    const talk = chat('a', 'Why?', 10, [AGENT, 'An old lock file.'], [ME, 'Which one?'], [AGENT, `${'Look here. '.repeat(20)}Delete the Lock\n  file${' and go on'.repeat(50)}`], [AGENT, 'Done.', { card: { kind: 'K', title: 'x', body: '' } }]);
+    const { message, before, match, after } = find('lock file', talk).lines.get('a');
+    assert.equal(message, (talk[3] as { id: number }).id);
+    assert.deepEqual([before, match], ['…here. Delete the ', 'Lock\n  file']);
+    assert.ok(after.startsWith(' and go on') && after.length < 200, 'a long answer gives one short line');
+    assert.equal(find('which', talk).lines.get('a').before, '', 'nothing was cut');
+  });
+
+  test('a word far down a long first message shows in a line, since the list cuts the title', () => {
+    const { roots, lines } = find('walrus', chat('a', `Read this log.\n${'ok '.repeat(200)}walrus`, 10));
+    assert.deepEqual([roots, lines.get('a').match], [['a'], 'walrus']);
+  });
+
+  test('a message that waits in the queue counts, and signs in the words are only signs', () => {
+    const held = chat('a', 'Why?', 10, [ME, 'Also try f(x) = [a.b]']);
+    assert.equal(threadsOf(held, ME, AGENT, {}, 100)[0].queued.length, 1);
+    assert.equal(find('F(x) = [a.b]', held).lines.get('a').match, 'f(x) = [a.b]');
+    assert.deepEqual(find('a?b', held).roots, []);
+  });
 });
 
 describe('A harness row in shared/types.ts (D-152)', () => {
