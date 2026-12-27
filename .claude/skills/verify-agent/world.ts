@@ -21,7 +21,7 @@ interface World {
   env: Record<string, string>;
 }
 
-const USAGE = 'usage: world.ts up | agent <folder> desktop [code] | agent <folder> connect|status|sleep|wake | doctor <folder> | say <folder> FAKE_NAME=value';
+const USAGE = 'usage: world.ts up | agent <folder> desktop [code] | agent <folder> connect|status | doctor <folder> | say <folder> FAKE_NAME=value';
 const root = path.resolve(import.meta.dirname, '../../..');
 const [command, folder = '', ...args] = process.argv.slice(2);
 const worldFile = (dir: string) => path.join(dir, 'world.json');
@@ -131,8 +131,10 @@ async function up() {
     }
     await database?.drop();
     fs.rmSync(dir, { recursive: true, maxRetries: 5 });
-    const left = execSync('ps axww -o pid=,command=', { encoding: 'utf8' }).split('\n').filter((line) => line.includes(dir));
-    console.log(left.length ? `Still running:\n${left.join('\n')}` : 'Stopped. No process, database or folder is left.');
+    // `e` adds each process's environment. A shell that only names the folder has another home there.
+    const all = execFileSync('/bin/ps', ['axwwe', '-o', 'pid=,command='], { env: {}, encoding: 'utf8', maxBuffer: Infinity });
+    const left = all.split('\n').filter((line) => line.includes(` HOME=${dir}/`)).map((line) => parseInt(line));
+    console.log(left.length ? `Still running: process ${left.join(', ')}.` : 'Stopped. No process, database or folder is left.');
     process.exit(left.length ? 1 : 0);
   }
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void down());
@@ -175,7 +177,7 @@ async function say(dir: string) {
 }
 
 async function agent(dir: string) {
-  if (!args[0] || !['desktop', 'connect', 'status', 'sleep', 'wake'].includes(args[0])) throw new Error(USAGE);
+  if (!args[0] || !['desktop', 'connect', 'status'].includes(args[0])) throw new Error(USAGE);
   const world = await guard(dir);
   const old = args[0] === 'desktop' && agentOf(dir);
   if (old) throw new Error(`An agent runs already, as process ${old.pid}. Stop it first.`);

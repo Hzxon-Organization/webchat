@@ -8,7 +8,7 @@ request, works, and moves the card. The repository is a local one, and `gh` is a
 ## Drive it
 
 1. Press **New team**, and add Bob and the agent. On **Board** press **New bug**, and write a title
-   and details.
+   and details. Once the board has a card, **New bug** is in the menu of **New card in Inbox**.
 2. Say the draft that the check gives back, with your exact title and details, then press **Check
    card** and **Done**:
    `FAKE_CLAUDE_COMMIT=0 'FAKE_CLAUDE_ANSWER={"reply":"Clear.","drafts":[{"kind":"issue","title":"...","body":"...","sources":{"files":["README.md"],"decisions":[],"cards":[],"pulls":[]},"verdict":"clear"}]}'`
@@ -16,7 +16,7 @@ request, works, and moves the card. The repository is a local one, and `gh` is a
    **Mark ready**, **Run with your agent** and **Start**.
 4. While it says "Editing sum.js", look at the board as Bob, then press **Stop** as Alice.
 5. Clear the hold, and tell it what to change.
-6. Run a second card, press **Stop**, then **Start over**.
+6. Make and run a second card, as in steps 1 to 3. Press **Stop**, then **Start over**.
 
 ## It works when
 
@@ -34,3 +34,4 @@ request, works, and moves the card. The repository is a local one, and `gh` is a
 - A hold ends by itself after a minute, and the run then finishes.
 - In the new card form, the picker's tabs are cut off (K-413). Pick Claude Code under **Ask your
   agent** first, since the form starts with your last pick.
+- **Run with your agent** takes your last pick from any page too: look at the harness beside **Start**.
