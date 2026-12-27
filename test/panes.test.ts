@@ -92,6 +92,16 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
   });
 });
 
+test('a narrow window cuts off no button, placeholder or word (K-444, K-445, K-446)', () => {
+  const board = fs.readFileSync('client/src/styles/board.css', 'utf8');
+  const agents = fs.readFileSync('client/src/styles/agents.css', 'utf8');
+  assert.match(board, /\n  \.board-head \{\n    flex-wrap: wrap;\n  \}/);
+  assert.match(board, /\n\.peek-title \{[^}]*overflow-wrap: anywhere;/);
+  assert.match(fs.readFileSync('client/src/components/BoardView.module.css', 'utf8'), /\.heading \{[^}]*overflow-wrap: anywhere;/);
+  assert.match(agents, /\n\.composer-row\.agents-pill textarea:focus \{\n  min-width: 110px;/);
+  assert.match(agents, /\n  \.agents-pill \.model-button \{\n    position: static;\n  \}\n\n  \.agents-pill \.model-picker \{\n    right: 0;\n    max-width: 100%;\n  \}/);
+});
+
 test('one ask for terminal sessions shows the list of each coding agent that answered it, and says which one could not be read (R-36)', () => {
   const list = (id: number, to: string, harness: string, title?: string) => ({ ...message(id, AGENT, `l${id}`, undefined as never), sessionList: { to, repo: 'acme/app', harness, sessions: title ? [{ id: `s${id}`, title, at: now }] : [], ...(!title && { failed: true }) } });
   const shows = (...lists: object[]) => {
@@ -121,16 +131,6 @@ test("a permission card keeps its lines and wraps a long path, in a run's panel 
     const rule = css.slice(css.indexOf(`\n${card} {`)).split('}')[0];
     assert.match(rule!, /overflow-wrap: anywhere;\n  white-space: pre-wrap;/, card);
   }
-});
-
-test('a narrow window cuts off no button, placeholder or word (K-444, K-445, K-446)', () => {
-  const board = fs.readFileSync('client/src/styles/board.css', 'utf8');
-  const agents = fs.readFileSync('client/src/styles/agents.css', 'utf8');
-  assert.match(board, /\n  \.board-head \{\n    flex-wrap: wrap;\n  \}/);
-  assert.match(board, /\n\.peek-title \{[^}]*overflow-wrap: anywhere;/);
-  assert.match(fs.readFileSync('client/src/components/BoardView.module.css', 'utf8'), /\.heading \{[^}]*overflow-wrap: anywhere;/);
-  assert.match(agents, /\n\.composer-row\.agents-pill textarea:focus \{\n  min-width: 110px;/);
-  assert.match(agents, /\n  \.agents-pill \.model-button \{\n    position: static;\n  \}\n\n  \.agents-pill \.model-picker \{\n    right: 0;\n    max-width: 100%;\n  \}/);
 });
 
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
