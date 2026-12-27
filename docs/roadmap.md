@@ -170,6 +170,67 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-465: An answer is lost when the server restarts as a turn ends
+
+Status: Ready.
+
+Why: the agent sends the answer of a chat once. When the server cannot be reached at that moment,
+the answer and the note that it failed both get lost, and the page says that the agent works, for
+good. Each deploy can cause it. Card runs keep and resend theirs (K-425).
+
+Scope: `turn`, `later` and `recover` in `agent/conversations.ts`.
+
+Done when the answer comes once the server is back, once and in its place, after a restart of the
+agent too.
+
+### K-466: A card can be claimed only once in a repository without WebChat's workflow
+
+Status: Ready.
+
+Why: the agent marks a card with a tag, `claim/K-7`. Only `.github/workflows/claim-tag.yml` of this
+repository deletes it when the pull request closes, so in any other repository a card that was run
+once refuses every later run.
+
+Scope: `claim` and `release` in `agent/keep.ts`, and where `agent/plugin.ts` stops watching a pull
+request.
+
+Done when a card whose pull request closed runs again, and one whose pull request is open does not.
+
+### K-467: A file attached to the first question is dropped when its download fails
+
+Status: Ready.
+
+Why: the turn fails, and the owner says to try again. The agent then gets the words of both messages
+and not the file, and nobody says so.
+
+Scope: `turn` in `agent/conversations.ts`.
+
+Done when the next turn gets the file, or says that it could not.
+
+### K-468: The agent works from old code after a default branch gets a new name
+
+Status: Ready.
+
+Why: the agent's copy of a repository learns the default branch once and never forgets a branch that
+is gone. After `main` becomes `trunk`, each chat and card starts from the last `main`, with no
+warning. A branch whose name is now a folder of branches stops every fetch.
+
+Scope: `fetch` in `agent/keep.ts`.
+
+Done when the next chat starts from `trunk`.
+
+### K-469: A chat's copy breaks when its owner moves the folder
+
+Status: Ready.
+
+Why: the copy is a worktree of the folder, and Git finds it by the folder's old path. After the
+owner connects the new path, Git says `not a git repository` in the copy, and opening the pull
+request fails with a reason that is wrong.
+
+Scope: `reopen` in `agent/bench.ts`.
+
+Done when the chat goes on in its copy, and its pull request opens.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
