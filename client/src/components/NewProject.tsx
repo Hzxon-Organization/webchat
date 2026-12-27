@@ -10,8 +10,8 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Select } from '../ui/Select';
-import { closeTyped } from './ConfirmHost';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
+import { closeTyped } from './ConfirmHost';
 import styles from './NewProject.module.css';
 
 export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onPick: (ids: string[]) => void; onClose: () => void }) {
