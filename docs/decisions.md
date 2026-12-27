@@ -4931,3 +4931,17 @@ agent's message box that takes files takes them from its whole pane, the header 
 target must not cost the owner the page, and a pane is easier to hit than a box. Cost: nobody can
 open a file by dropping it on WebChat, and a new place for files must prevent both events itself.
 Instead of: a guard on the agent's pane alone, which leaves the sidebar and the board open to it.
+
+### D-402: The agents sidebar searches the text of agent chats on the device
+
+Status: Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
+
+`searchThreads` in `client/src/agents.ts` looks for the typed words as one phrase, in any letter case,
+in what the page already holds: first in the code and the first 50 characters of the title, then in
+each message, from the newest back. A chat found by its text shows a line of that message, cut
+around the match, as plain text. Opening it scrolls there and stays until the reader scrolls. While
+a chat's history is not all in, the list says that older messages are not searched yet. Why: the
+server cannot read the chats and must not learn the words. With 5,000 messages, 5.2 million
+characters, the search itself takes about 4 ms. Cost: only one match for each chat, and nothing in
+the agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
+Instead of: a stored index, which is more to keep sealed; search on the server, which rule 1 forbids.
