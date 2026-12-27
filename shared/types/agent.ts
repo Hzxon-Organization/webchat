@@ -1,6 +1,6 @@
 import { type PublicKeysDTO, type UserDTO } from './account.js';
 
-export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, worktrees: 4194304, changes: 8388608, terminals: 33554432 } as const;
+export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, steers: 262144, forks: 524288, schedules: 1048576, resumes: 2097152, worktrees: 4194304, changes: 8388608, publishes: 16777216, terminals: 33554432 } as const;
 
 export const MAX_AGENT_LEVEL = 2 ** 26;
 
@@ -16,9 +16,14 @@ export const readsBoards = (level: number) => (level & AGENT_LEVEL.botBoards) !=
 export const takesRunControls = (level: number) => (level & AGENT_LEVEL.runControls) !== 0;
 export const switchesSetup = (level: number) => (level & AGENT_LEVEL.switches) !== 0;
 export const asksAnywhere = (level: number) => (level & AGENT_LEVEL.anywhere) !== 0;
+export const takesSchedules = (level: number) => (level & AGENT_LEVEL.schedules) !== 0;
 export const queuesReplies = (level: number) => (level & AGENT_LEVEL.queues) !== 0;
+export const forksChats = (level: number) => (level & AGENT_LEVEL.forks) !== 0;
+export const resumesLater = (level: number) => (level & AGENT_LEVEL.resumes) !== 0;
+export const steersTurns = (level: number) => (level & AGENT_LEVEL.steers) !== 0;
 export const worksApart = (level: number) => (level & AGENT_LEVEL.worktrees) !== 0;
 export const showsChanges = (level: number) => (level & AGENT_LEVEL.changes) !== 0;
+export const publishesBranches = (level: number) => (level & AGENT_LEVEL.publishes) !== 0;
 
 export interface TerminalSessionDTO {
   id: string;
@@ -31,6 +36,8 @@ export const mentions = (text: string, name: string) => new RegExp(`(^|[^\\w@])@
 export const WATCH_HANDED = 'Someone else pushed to it · I only wait for its merge or close';
 
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;
+
+export const RESUME_WITHIN_MS = 8 * 24 * 60 * 60_000;
 
 export const setupWords = (c: SetupChoice) => [c.claudeMd && 'your CLAUDE.md', ...c.skills, c.noAttribution && 'no AI attribution', c.own?.length && `your own setup in your ${c.own.join(' and ')} sessions`].filter(Boolean).join(', ') || 'nothing of your Claude setup';
 

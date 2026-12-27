@@ -55,11 +55,9 @@ export class FakeElement extends EventTarget {
   }
   showModal() {}
   close() {}
+  focus() {}
   click() {
     this.dispatchEvent(new Event('click'));
-  }
-  get scrollHeight() {
-    return this.all().filter((el) => el.innerHTML).length;
   }
   all(): FakeElement[] {
     return this.childNodes.flatMap((child) => [child, ...child.all()]);

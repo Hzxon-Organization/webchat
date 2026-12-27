@@ -8,7 +8,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
-import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
+import { MODEL_NAME, readAbout, readChangeList, readEfforts, readEvents, readMessage, readPatch, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits, NoForm } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
@@ -59,6 +59,7 @@ function readLater(raw: unknown): Later | undefined {
   if (event) return { kind: 'event', event };
   const about = note.kind === 'about' ? readAbout(note.about) : undefined;
   if (about) return { kind: 'about', about };
+  if (note.kind === 'began') return { kind: 'began' };
   if (note.kind === 'answer') return { kind: 'answer', answer: note.answer };
   if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }) };
 }
@@ -484,6 +485,12 @@ export class SocketBench implements Bench {
     await this.call('reopen', job);
   }
 
+  async retire(job: { worktree: string; branch: string; tip: string }) {
+    const kept = (await this.call<unknown>('retire', job)) ?? undefined;
+    if (kept !== undefined && kept !== 'worktree' && kept !== 'branch') throw mismatch();
+    return kept;
+  }
+
   async commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }) {
     const head = await this.call<unknown>('commit', job);
     if (typeof head !== 'string' || !SHA.test(head)) throw mismatch();
@@ -548,6 +555,18 @@ export class SocketBench implements Bench {
     return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
   }
 
+  async steer(harness: string, session: string, text: string) {
+    await this.call('steer', { harness, session, text });
+  }
+
+  async changeList(dir: string, to: string) {
+    return readChangeList((await this.call<Record<string, unknown> | null>('changeList', { dir, to })) ?? undefined);
+  }
+
+  async patch(dir: string, to: string, file: string) {
+    return readPatch((await this.call<Record<string, unknown> | null>('patch', { dir, to, file })) ?? undefined);
+  }
+
   async end(session?: string) {
     if (this.room.runner) await this.call('end', { session });
     if (session) this.room.laters.delete(session);
@@ -605,6 +624,10 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.changes(String(params.dir));
         case 'files':
           return bench.files(String(params.dir));
+        case 'changeList':
+          return bench.changeList(String(params.dir), String(params.to));
+        case 'patch':
+          return bench.patch(String(params.dir), String(params.to), String(params.file));
         case 'pickFolder':
           return bench.pickFolder(typeof params.prompt === 'string' ? params.prompt : undefined);
         case 'take':
@@ -621,6 +644,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.prepare(params as Parameters<Bench['prepare']>[0]);
         case 'reopen':
           return bench.reopen(params as Parameters<Bench['reopen']>[0]);
+        case 'retire':
+          return bench.retire(params as Parameters<Bench['retire']>[0]);
         case 'commit':
           return bench.commit(params as Parameters<Bench['commit']>[0]);
         case 'bundle': {
@@ -663,6 +688,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
             turns.delete(id);
           }
         }
+        case 'steer':
+          return bench.steer(String(params.harness), String(params.session), String(params.text));
         case 'end':
           return bench.end(params.session as string | undefined);
         default:

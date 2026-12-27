@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, listsSessions, MAX_AGENT_LEVEL, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, listsSessions, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, steersTurns, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -253,6 +253,75 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([group(...paused, note(ME, 'r1')), group(...stopped, note(ME, 'r1'))], ['settled', 'settled']);
   });
 
+  test('a pinned chat stands first in its group and never settles by itself (R-35, D-403)', () => {
+    const pin = (to: string, pinned: boolean) => ({ ...say(ME, {}), prompt: null, mark: { to, pinned } });
+    const chat = (root: string) => [say(ME, { kind: 'prompt', sentAt: 1 }, root), say(AGENT, { kind: 'answer', to: root })];
+    const messages = [...chat('i1'), ...chat('i2'), ...chat('i3')];
+    const order = (...notes: object[]) => pinnedFirst(threadsOf([...messages, ...notes], ME, AGENT, {}, 100)).map((t: { root: string }) => t.root);
+    assert.deepEqual(order(), ['i3', 'i2', 'i1']);
+    assert.deepEqual(order(pin('i1', true)), ['i1', 'i3', 'i2'], 'the others stay newest first');
+    assert.deepEqual(order(pin('i1', true), pin('i1', false)), ['i3', 'i2', 'i1']);
+    const old = chat('i4');
+    const group = (merged: boolean, ...notes: object[]) => {
+      const [thread] = threadsOf([...old, ...notes], ME, AGENT, {}, id + THREAD_TTL_MS + 1);
+      return [thread.state, threadGroup(thread, merged)];
+    };
+    assert.deepEqual(group(false), ['ended', 'settled']);
+    assert.deepEqual(group(true, pin('i4', true)), ['ended', 'done'], 'after its day, and once its pull request merged');
+    assert.deepEqual(group(false, pin('i4', true), pin('i4', false)), ['ended', 'settled']);
+    assert.deepEqual(group(false, pin('i4', true), { ...say(ME, {}), prompt: null, dismissed: { to: 'i4' } }), ['ended', 'settled'], 'its owner still settles it');
+  });
+
+  test('a snoozed chat stands in Settled until its time, or until a turn that needs its owner (R-35, D-403)', () => {
+    const UNTIL = 5_000;
+    const snooze = (until: number, to = 'z1') => ({ ...say(ME, {}), prompt: null, mark: { to, until } });
+    const settle = (undo = false) => ({ ...say(ME, {}), prompt: null, dismissed: { to: 'z1', ...(undo && { undo: true }) } });
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'z1');
+    const answer = say(AGENT, { kind: 'answer', to: 'z1' });
+    const at = (now: number, ...messages: object[]) => {
+      const [thread] = threadsOf(messages, ME, AGENT, {}, now);
+      return [threadGroup(thread, false, now), snoozedUntil(thread, now)];
+    };
+    const [snoozed, back] = [UNTIL - 1, UNTIL];
+    assert.deepEqual(at(snoozed, prompt, answer, snooze(UNTIL)), ['settled', UNTIL]);
+    assert.deepEqual(at(back, prompt, answer, snooze(UNTIL)), ['done', undefined]);
+    assert.deepEqual(at(snoozed, prompt, answer, snooze(UNTIL), snooze(0)), ['done', undefined], 'its owner ends it');
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL)), ['settled', UNTIL], 'while the agent works, too');
+
+    const later = id + 3 * THREAD_TTL_MS;
+    assert.deepEqual([at(later - 1, prompt, answer, snooze(later)), at(later, prompt, answer, snooze(later))], [['settled', later], ['done', undefined]], 'one that ended during the snooze comes back to Done');
+    assert.deepEqual([at(back, prompt, answer, settle(), snooze(UNTIL)), at(back, prompt, answer, snooze(UNTIL), settle())], [['done', undefined], ['settled', undefined]], 'the newest of a snooze and a settle counts');
+    assert.deepEqual(at(snoozed, prompt, answer, snooze(UNTIL), settle(), settle(true)), ['done', undefined]);
+
+    const permit = (senderId: number, fields: object, clientId: string) => ({ ...say(senderId, {}, clientId), prompt: null, permit: fields });
+    const ask = permit(AGENT, { kind: 'question', to: 'z1' }, 'z2');
+    const reply = () => say(ME, { kind: 'reply', to: 'z1', sentAt: 2 });
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL), ask), ['waiting', undefined], 'the agent asks');
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL), say(AGENT, { kind: 'answer', to: 'z1' })), ['done', undefined], 'it answers');
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL), say(AGENT, { kind: 'failed', to: 'z1' })), ['done', undefined], 'it fails');
+    assert.deepEqual(at(snoozed, prompt, answer, snooze(UNTIL), reply()), ['working', undefined], 'the owner replies');
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL), reply()), ['working', undefined], 'and queues a reply');
+    assert.deepEqual(at(snoozed, prompt, answer, snooze(UNTIL), say(ME, { kind: 'publish', to: 'z1', title: 'Fix it', sentAt: 4 })), ['working', undefined], 'and opens a pull request');
+    assert.deepEqual(at(snoozed, prompt, ask, snooze(UNTIL), permit(ME, { kind: 'answer', to: 'z2' }, 'z3')), ['waiting', undefined], 'and answers a question');
+    assert.deepEqual(at(snoozed, prompt, snooze(UNTIL), say(AGENT, { kind: 'note', to: 'z1' }), say(AGENT, { kind: 'events', to: 'z1', events: [{ kind: 'text', title: 'Still here' }] })), ['settled', UNTIL], 'its steps leave it');
+    assert.deepEqual(at(later, prompt, snooze(UNTIL), say(AGENT, { kind: 'answer', to: 'z1' })), ['settled', undefined], 'a newer turn settles after its day again');
+
+    const request = { ...say(ME, {}, 'z4'), prompt: null, run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    const run = (senderId: number, kind: string) => ({ ...say(senderId, {}), prompt: null, run: { kind, request: request.id } });
+    const reported = (...kinds: string[]) => at(snoozed, request, snooze(UNTIL, 'z4'), ...kinds.map((kind) => run(AGENT, kind)));
+    for (const kind of ['progress', 'note', 'fixing', 'merged', 'ended', 'stale']) assert.deepEqual(reported(kind), ['settled', UNTIL], kind);
+    assert.deepEqual([reported('done'), reported('failed'), reported('review'), reported('paused')], [['done', undefined], ['done', undefined], ['waiting', undefined], ['waiting', undefined]]);
+    assert.deepEqual(at(snoozed, request, run(AGENT, 'done'), snooze(UNTIL, 'z4'), run(ME, 'fix')), ['working', undefined], 'the owner asks for a fix');
+  });
+
+  test("a snooze's three choices are in the owner's local time (R-35, D-403)", () => {
+    const choices = (...now: [number, number, number, number]) => snoozeChoices(new Date(...now).getTime()).map((c: { until: number }) => c.until);
+    const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+    assert.deepEqual(choices(2026, 11, 23, 9), [local(23, 18), local(24, 9), local(28, 9)], 'a Wednesday morning');
+    assert.deepEqual(choices(2026, 11, 28, 16), [local(28, 19), local(29, 9), local(35, 9)], 'from 15:00, later today is three hours on; a Monday names the next one');
+    assert.deepEqual(choices(2026, 11, 27, 23), [local(28, 2), local(28, 9), local(28, 9)], 'late on a Sunday it passes midnight');
+  });
+
   test("only the owner's marks count, and each field keeps its newest value (R-31)", () => {
     const mark = (senderId: number, fields: object) => ({ ...say(senderId, {}), prompt: null, mark: { to: 'm1', ...fields } });
     const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'm1');
@@ -265,6 +334,17 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(read(mark(ME, { title: 'Login', until: 500 }), mark(ME, { title: '', until: 0 })).mark, { title: '', until: 0 });
     const plain = read();
     assert.deepEqual([marked.state, marked.last, marked.messages], [plain.state, plain.last, plain.messages], 'a mark is no turn');
+  });
+
+  test("the owner's name for a chat is its title on every device, and an empty one brings its first message back (R-32)", () => {
+    const name = (to: string, title: string) => ({ ...say(ME, {}), prompt: null, mark: { to, title } });
+    const prompt = { ...say(ME, { kind: 'prompt', sentAt: 1 }, 'n1'), text: 'Why is login slow?' };
+    const title = (...messages: object[]) => threadTitle(threadsOf(messages, ME, AGENT, {}, 100)[0]);
+    assert.equal(title(prompt, name('n1', 'Login')), 'Login');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', 'Slow login')), 'Slow login', 'the newest name');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', '')), 'Why is login slow?');
+    const request = { ...say(ME, {}, 'n2'), prompt: null, text: 'Run K-7: Sums', run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    assert.equal(title(request, name('n2', 'Mine')), 'K-7: Sums', "a run keeps its card's title");
   });
 
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
@@ -594,5 +674,359 @@ describe('A prompt that asks for a worktree (R-27)', () => {
     assert.equal(AGENT_LEVEL.worktrees, 4194304);
     assert.equal(worksApart(AGENT_LEVEL.worktrees), true);
     assert.equal(worksApart(AGENT_LEVEL.queues), false);
+  });
+});
+
+describe('A chat in its own worktree, in client/src/agents.ts (R-28)', () => {
+  test('the line about work that stays reaches its thread, and leaves an ended chat ended', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', worktree: true, sentAt: 1 }, 'w1', 1);
+    const answer = say(AGENT, { kind: 'answer', to: 'w1' }, 'w2', 2);
+    const kept = say(AGENT, { kind: 'note', to: 'w1' }, 'w3', 2 + THREAD_TTL_MS + 1);
+    const [thread] = threadsOf([prompt, answer, kept], ME, AGENT, {}, kept.createdAt + 1);
+    assert.deepEqual([thread.messages.at(-1), thread.state, thread.last], [kept, 'ended', 2]);
+  });
+});
+
+describe('A chat that asks to publish its branch (R-47)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search', ...extra });
+
+  test('a publish keeps to, sentAt and a title of up to 120 characters', () => {
+    assert.deepEqual(read({ repo: 'team/app' }), { kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search' });
+    assert.equal(read({ title: 'x'.repeat(120) })?.kind, 'publish');
+  });
+
+  test('a publish without a valid to, sentAt or title is refused', () => {
+    for (const bad of [{ to: undefined }, { to: '' }, { to: 'x'.repeat(65) }, { sentAt: undefined }, { sentAt: 0 }, { sentAt: '2' }, { title: undefined }, { title: '' }, { title: '  ' }, { title: 7 }, { title: 'x'.repeat(121) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  });
+
+  test('an answer keeps a valid pull, drops an invalid one, and reads as before without it', () => {
+    const card = { kind: 'K', title: 'Bug', body: 'Details' };
+    const pull = { repo: 'team/app', number: 7 };
+    const answer = (extra: object) => readPrompt({ kind: 'answer', to: 'p1', ...extra });
+    assert.deepEqual(answer({ pull: { ...pull, url: 'x' } }), { kind: 'answer', to: 'p1', pull });
+    assert.deepEqual(answer({ card, pull, queue: ['q1'] }), { kind: 'answer', to: 'p1', card, pull, queue: ['q1'] });
+    for (const bad of [{ repo: 'team', number: 7 }, { repo: 'team/..', number: 7 }, { repo: 'team/app', number: 0 }, { repo: 'team/app', number: 1.5 }, { repo: 'team/app', number: '7' }, { number: 7 }, 'team/app#7', null]) assert.deepEqual(answer({ pull: bad }), { kind: 'answer', to: 'p1' }, JSON.stringify(bad));
+    assert.deepEqual(answer({}), { kind: 'answer', to: 'p1' });
+  });
+
+  test('AGENT_LEVEL.publishes is its own bit', () => {
+    assert.equal(AGENT_LEVEL.publishes, 16777216);
+    assert.equal(publishesBranches(AGENT_LEVEL.publishes), true);
+    assert.equal(publishesBranches(AGENT_LEVEL.changes), false);
+    assert.ok(AGENT_LEVEL.publishes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A chat whose branch is published, in client/src/agents.ts (R-48)', () => {
+  test("a press shows Working, and its answer's pull request stays the chat's through later answers", () => {
+    const pull = { repo: 'team/app', number: 7 };
+    const said = [say(ME, { kind: 'prompt', repo: 'team/app', worktree: true, sentAt: 1 }, 'w1', 1), say(AGENT, { kind: 'answer', to: 'w1' }, 'w2', 2), say(ME, { kind: 'publish', to: 'w1', title: 'Fix it', sentAt: 3 }, 'w3', 3)];
+    const read = (...more: typeof said) => threadsOf([...said, ...more], ME, AGENT, {}, 9)[0]!;
+    assert.deepEqual([read().state, read().messages.length, threadPull(read())], ['working', 3, undefined]);
+    assert.equal(threadsOf(said, ME, AGENT, { w3: 'failed' }, 9)[0]!.state, 'unsent');
+    const forged = say(AGENT, { kind: 'publish', to: 'w1', title: 'Fix it', sentAt: 3 }, 'w4', 4);
+    assert.equal(threadsOf([...said.slice(0, 2), forged], ME, AGENT, {}, 9)[0]!.state, 'answered', 'only the owner presses it');
+    const opened = say(AGENT, { kind: 'answer', to: 'w1', pull }, 'w5', 5);
+    const later = read(opened, say(AGENT, { kind: 'answer', to: 'w1' }, 'w6', 6));
+    assert.deepEqual([later.state, later.messages.length, threadPull(later)], ['answered', 5, pull], 'an answer of its own does not take the link away');
+  });
+});
+
+describe('A prompt that names a fork point (R-38)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'prompt', sentAt: 1, ...extra });
+  const id = 'a'.repeat(64);
+
+  test('a prompt keeps a fork with two ids of up to 64 characters, and nothing else in it', () => {
+    assert.deepEqual(read({ fork: { from: id, at: 'm7', more: 1 } }), { kind: 'prompt', sentAt: 1, fork: { from: id, at: 'm7' } });
+  });
+
+  test('a prompt drops the whole fork when an id is bad, and a reply never carries it', () => {
+    const long = 'a'.repeat(65);
+    for (const fork of [null, 'p1', {}, { from: 'p1' }, { at: 'm7' }, { from: '', at: 'm7' }, { from: 'p1', at: '' }, { from: long, at: 'm7' }, { from: 'p1', at: long }, { from: 7, at: 'm7' }]) assert.deepEqual(read({ fork }), { kind: 'prompt', sentAt: 1 }, JSON.stringify(fork));
+    assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, fork: { from: 'p1', at: 'm7' } }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.forks is its own bit', () => {
+    assert.equal(AGENT_LEVEL.forks, 524288);
+    assert.equal(forksChats(AGENT_LEVEL.forks), true);
+    assert.equal(forksChats(AGENT_LEVEL.queues), false);
+    assert.ok(AGENT_LEVEL.forks < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A chat that a schedule starts (R-45)', () => {
+  const schedule = (senderId: number, content: object) => ({ ...say(senderId, {}), prompt: null, schedule: { id: 's1', sentAt: 1, ...content } });
+  const set = () => schedule(ME, { at: '09:00', days: [1], text: 'Check.', repo: 'team/app', project: 4, harness: 'claude' });
+  const due = (senderId = AGENT) => say(senderId, { kind: 'due', schedule: 's1', at: 5 }, 'due1');
+  const threads = (...messages: object[]) => threadsOf(messages, ME, AGENT, {}, 100);
+
+  test('a prompt keeps a well-formed due', () => {
+    assert.deepEqual(readPrompt({ kind: 'due', schedule: 's1', at: 5, to: 'p1' }), { kind: 'due', schedule: 's1', at: 5 });
+    for (const bad of [{ schedule: '' }, { schedule: 'x'.repeat(65) }, { schedule: undefined }, { at: 0 }, { at: '5' }]) assert.equal(readPrompt({ kind: 'due', schedule: 's1', at: 5, ...bad }), undefined, JSON.stringify(bad));
+  });
+
+  test("a due from the owner's agent starts a chat that its answer follows", () => {
+    const [thread] = threads(set(), due());
+    assert.deepEqual([thread.root, thread.kind, thread.state, thread.repo, thread.project, thread.harness], ['due1', 'question', 'working', 'team/app', 4, 'claude']);
+    assert.equal(canSendNow(thread, { prompt: { kind: 'reply', to: 'due1', sentAt: 1 } }, AGENT_LEVEL.steers, [{ name: 'claude', knobs: ['steers'] }]), true);
+    const [answered] = threads(set(), due(), say(AGENT, { kind: 'answer', to: 'due1' }));
+    assert.equal(answered.state, 'answered');
+  });
+
+  test('its chat runs what the agent held, not a change that got lost (R-46)', () => {
+    const lost = schedule(ME, { sentAt: 2, at: '09:00', days: [1], text: 'Check.', repo: 'team/other', mode: 'plan' });
+    const list = (sentAt: number, senderId = AGENT) => ({ ...say(senderId, {}), prompt: null, scheduleState: [{ id: 's1', sentAt }] });
+    const task = (...messages: object[]) => threads(...messages, due())[0].task;
+    assert.equal(task(set(), lost, list(1)).repo, 'team/app');
+    assert.equal(task(set(), lost, list(1), list(2)).repo, 'team/other');
+    assert.equal(task(set(), lost, list(1, ME)).repo, 'team/other', 'and only its own agent says what it holds');
+  });
+
+  test('a removed schedule keeps the chats it started', () => {
+    assert.equal(threads(set(), due(), schedule(ME, { remove: true })).length, 1);
+  });
+
+  test('a due shows nothing with an unknown schedule, one the owner did not send, or another sender', () => {
+    assert.deepEqual(threads(due()), []);
+    assert.deepEqual(threads(schedule(ME, { remove: true }), due()), []);
+    assert.deepEqual(threads(schedule(AGENT, { repo: 'team/app' }), due()), []);
+    assert.deepEqual(threads(set(), due(3)), []);
+    assert.deepEqual(threads(set(), due(ME)), []);
+  });
+
+  test('AGENT_LEVEL.schedules is its own bit', () => {
+    assert.equal(AGENT_LEVEL.schedules, 1048576);
+    assert.equal(takesSchedules(AGENT_LEVEL.schedules), true);
+    assert.equal(takesSchedules(AGENT_LEVEL.changes), false);
+  });
+});
+
+describe('A reply that names its start time (R-43)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, ...extra });
+
+  test('a reply keeps a startAt, in the past or far ahead', () => {
+    for (const startAt of [1, 4102444800000]) assert.deepEqual(read({ startAt }), { kind: 'reply', to: 'p1', sentAt: 2, startAt });
+  });
+
+  test('a reply drops a startAt that is not a whole number above zero, and a prompt never carries it', () => {
+    for (const startAt of [0, -1, 1.5, NaN, Infinity, '5', null, true]) assert.deepEqual(read({ startAt }), { kind: 'reply', to: 'p1', sentAt: 2 }, String(startAt));
+    assert.deepEqual(readPrompt({ kind: 'prompt', sentAt: 1, startAt: 5 }), { kind: 'prompt', sentAt: 1 });
+  });
+
+  test('AGENT_LEVEL.resumes is its own bit', () => {
+    assert.equal(AGENT_LEVEL.resumes, 2097152);
+    assert.equal(resumesLater(AGENT_LEVEL.resumes), true);
+    assert.equal(resumesLater(AGENT_LEVEL.schedules), false);
+    assert.ok(AGENT_LEVEL.resumes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A reply that joins the running turn (R-49)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'steer', to: 'p1', message: 'r1', sentAt: 2, ...extra });
+  const events = (extra: object) => readPrompt({ kind: 'events', to: 'p1', events: [], ...extra });
+  const id = 'a'.repeat(64);
+
+  test('a steer keeps to, message and sentAt, and no text', () => {
+    assert.deepEqual(read({ message: id, text: 'again' }), { kind: 'steer', to: 'p1', message: id, sentAt: 2 });
+  });
+
+  test('a steer without both ids and a time is refused', () => {
+    for (const bad of [{ to: undefined }, { to: '' }, { to: 'x'.repeat(65) }, { message: undefined }, { message: '' }, { message: 'x'.repeat(65) }, { message: 7 }, { sentAt: undefined }, { sentAt: 0 }, { sentAt: '2' }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  });
+
+  test('events keep a took of up to 64 characters, drop any other, and read as before without it', () => {
+    assert.deepEqual(events({ took: id }), { kind: 'events', to: 'p1', events: [], took: id });
+    for (const took of [undefined, '', 'a'.repeat(65), 7, null]) assert.deepEqual(events({ took }), { kind: 'events', to: 'p1', events: [] }, String(took));
+  });
+
+  test('AGENT_LEVEL.steers is its own bit', () => {
+    assert.equal(AGENT_LEVEL.steers, 262144);
+    assert.equal(steersTurns(AGENT_LEVEL.steers), true);
+    assert.equal(steersTurns(AGENT_LEVEL.queues), false);
+    assert.ok(AGENT_LEVEL.steers < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A queued message that its owner sends into the running turn (R-50)', () => {
+  const step = (title: string) => ({ kind: 'command', title, at: 1 });
+  const events = (events: object[], took?: string) => say(AGENT, { kind: 'events', to: 'p1', events, ...(took && { took }) });
+  const steer = (message: string) => say(ME, { kind: 'steer', to: 'p1', message, sentAt: 1 });
+  const reply = (clientId: string, extra: object = {}) => say(ME, { kind: 'reply', to: 'p1', sentAt: 1, ...extra }, clientId);
+  const ids = (list?: { clientId: string }[]) => list?.map((m) => m.clientId);
+  const read = (messages: object[], pending = {}) => threadsOf(messages, ME, AGENT, pending, 100)[0];
+
+  test('takes its place among the steps at the moment the turn took it, and the rest of the queue waits on', () => {
+    const [prompt, before, r1, r2] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), events([step('one')]), reply('r1'), reply('r2')];
+    const [more, order, took, after] = [events([step('two')]), steer('r2'), events([], 'r2'), events([step('three')])];
+    const thread = read([prompt, before, r1, r2, more, order, took, after]);
+    assert.equal(thread.state, 'working');
+    assert.deepEqual([ids(thread.messages), ids(thread.queued)], [['p1', 'r2'], ['r1']]);
+    assert.deepEqual([thread.messages[1].id, thread.messages[1].createdAt], [took.id, took.createdAt], 'between the steps before it and those after it');
+    const answer = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a1');
+    const next = read([prompt, before, r1, r2, more, order, took, after, answer]);
+    assert.deepEqual([ids(next.messages), next.queued], [['p1', 'r2', 'a1', 'r1'], undefined], 'the turn that took it answers it, and the other is next');
+  });
+
+  test('a turn takes a message before its own first step', () => {
+    const [prompt, r1, r2] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1'), reply('r2')];
+    const thread = read([prompt, r1, r2, say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1', 'r2'] }, 'a1'), steer('r2'), events([], 'r2')]);
+    assert.deepEqual([ids(thread.messages), thread.queued], [['p1', 'a1', 'r1', 'r2'], undefined]);
+  });
+
+  test('is on its way from the press until the next word of the agent, so one that no turn took can be sent again', () => {
+    const [prompt, r1, order] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1'), steer('r1')];
+    assert.deepEqual(read([prompt, r1]).steered, undefined);
+    assert.deepEqual(read([prompt, r1, order]).steered, ['r1']);
+    assert.deepEqual(read([prompt, r1, order], { [order.clientId]: 'failed' }).steered, undefined, 'the order did not leave the page');
+    const missed = read([prompt, r1, order, events([step('one')])]);
+    assert.deepEqual([missed.steered, ids(missed.queued)], [undefined, ['r1']]);
+    const refused = read([prompt, r1, order, events([])]);
+    assert.deepEqual([refused.steered, ids(refused.queued), refused.state], [undefined, ['r1'], 'working'], 'a refusal is a word with no step');
+    assert.deepEqual(read([prompt, r1, order, say(AGENT, { kind: 'failed', to: 'p1', queue: ['r1'] })]).steered, undefined);
+  });
+
+  test('a took from anyone but the agent, or of a message that does not wait, changes nothing', () => {
+    const [prompt, r1] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1')];
+    const forged = say(ME, { kind: 'events', to: 'p1', events: [], took: 'r1' });
+    for (const message of [forged, events([], 'r9')]) assert.deepEqual([ids(read([prompt, r1, message]).messages), ids(read([prompt, r1, message]).queued)], [['p1'], ['r1']]);
+  });
+
+  test('shows its button only for plain words, in a chat whose own harness steers, on an agent that does', () => {
+    const harnesses = [{ name: 'Claude Code', knobs: ['own'] }, { name: 'Codex', knobs: ['own', 'steers'] }];
+    const [codex, claude, unnamed] = ['Codex', 'Claude Code', undefined].map((harness) => read([say(ME, { kind: 'prompt', sentAt: 1, harness }, 'p1')]));
+    const level = AGENT_LEVEL.steers | AGENT_LEVEL.queues;
+    const shows = (thread: object, message: object = reply('r1'), protocol = level) => canSendNow(thread, message, protocol, harnesses);
+    assert.equal(shows(codex), true);
+    assert.equal(shows(claude), false, 'also when another linked harness can');
+    assert.equal(shows(unnamed), false);
+    assert.equal(shows(codex, reply('r1'), AGENT_LEVEL.queues), false, 'an older agent ignores the order');
+    assert.equal(canSendNow(codex, reply('r1'), level, undefined), false, 'before the agent said what it has');
+    assert.equal(shows({ ...codex, state: 'asking' }), false);
+    assert.equal(shows(codex, reply('r1', { files: [{ id: 'f' }] })), false);
+    assert.equal(shows(codex, reply('r1', { card: { kind: 'K', title: '', body: '' } })), false);
+    for (const own of [{ mode: 'plan' }, { model: 'gpt-5.5-mini' }, { effort: 'high' }]) assert.equal(shows(codex, reply('r1', own)), false, 'the running turn keeps the ones it began with');
+  });
+});
+
+describe('A chat that waits for the reset of its limit (R-44)', () => {
+  const [NOW, HOUR, DAY] = [1_800_000_000_000, 60 * 60_000, 24 * 60 * 60_000];
+  const RESET = NOW + 3 * DAY;
+  const at = (ms: number) => ms / 1000;
+  const mine = (prompt: object, clientId: string, ms: number) => say(ME, { to: 'p1', sentAt: ms, ...prompt }, clientId, ms);
+  const theirs = (prompt: object, ms: number) => say(AGENT, { to: 'p1', ...prompt }, undefined, ms);
+  const about = (limits: object, ends: object, more: object = {}) => theirs({ kind: 'events', events: [], about: { limits, ends, ...more } }, NOW - 2);
+  const failed = [say(ME, { kind: 'prompt', sentAt: NOW - 3 }, 'p1', NOW - 3), about({ session: 40, week: 100 }, { session: at(NOW + HOUR), week: at(RESET) }), theirs({ kind: 'failed' }, NOW - 1)];
+  const wait = mine({ kind: 'reply', startAt: RESET }, 'w1', NOW);
+  const read = (messages: object[], now = NOW + 1, pending = {}) => threadsOf(messages, ME, AGENT, pending, now)[0];
+  const ids = (list: { clientId: string }[] = []) => list.map((m) => m.clientId);
+
+  test('offers the time when every limit that is used up has reset, and only after a turn that failed', () => {
+    const offer = (limits: object, ends: object, more: object = {}, state = 'failed', now = NOW) => limitResets({ state, about: { limits, ends, ...more } }, now);
+    assert.equal(limitResets(read(failed), NOW), RESET);
+    assert.equal(offer({ session: 100, week: 100 }, { session: at(NOW + HOUR), week: at(RESET) }), RESET, 'the later of the two');
+    assert.equal(offer({ session: 100, week: 60 }, { session: at(NOW + HOUR), week: at(RESET) }), NOW + HOUR);
+    assert.equal(offer({ session: 100, week: 100 }, { session: at(NOW + HOUR) }), undefined, 'one of them does not say when');
+    assert.equal(offer({ session: 99, week: 99 }, { session: at(NOW + HOUR), week: at(RESET) }), undefined, 'it failed for another reason');
+    assert.equal(offer({ session: 100 }, { session: at(NOW) }), undefined, 'the reset has passed');
+    assert.equal(offer({ week: 100 }, { week: at(NOW + 8 * DAY) }), NOW + 8 * DAY);
+    assert.equal(offer({ week: 100 }, { week: at(NOW + 8 * DAY + 1000) }), undefined, 'longer than the agent keeps it');
+    assert.equal(offer({ fable: 100 }, { fable: at(RESET) }, { model: 'claude-opus-5-5' }), undefined, 'the limit of another model');
+    assert.equal(offer({ fable: 100 }, { fable: at(RESET) }, { model: 'claude-fable-5-2' }), RESET);
+    for (const state of ['answered', 'working', 'later', 'ended', 'unsent']) assert.equal(offer({ week: 100 }, { week: at(RESET) }, {}, state), undefined, state);
+    assert.equal(limitResets({ state: 'failed' }, NOW), undefined, 'a coding agent that says nothing of its limits');
+  });
+
+  test('waits with its message below the chat, does not end after a day, and goes on when the agent says it started', () => {
+    for (const now of [NOW + 1, RESET - 1, RESET + 2 * DAY]) {
+      const thread = read([...failed, wait], now);
+      assert.deepEqual([thread.state, startsAt(thread, NOW), ids(thread.queued)], ['later', RESET, ['w1']]);
+      assert.equal(threadGroup(thread, false, now), 'working', 'it needs nothing of its owner');
+      assert.equal(canSendNow({ ...thread, harness: 'Codex', state: 'working' }, wait, AGENT_LEVEL.steers, [{ name: 'Codex', knobs: ['steers'] }]), false);
+    }
+    const took = theirs({ kind: 'events', events: [], took: 'w1' }, RESET + 1);
+    const started = read([...failed, wait, took], RESET + HOUR);
+    assert.deepEqual([started.state, started.queued, started.last], ['working', undefined, RESET + 1]);
+    assert.deepEqual([started.messages.at(-1).clientId, started.messages.at(-1).createdAt], ['w1', RESET + 1], 'the time it works counts from there');
+    const again = read([...failed, wait, took, theirs({ kind: 'failed' }, RESET + 2)], RESET + 3);
+    assert.deepEqual([again.state, limitResets(again, RESET + 3)], ['failed', undefined]);
+    const next = theirs({ kind: 'events', events: [], about: { limits: { week: 100 }, ends: { week: at(RESET + DAY) } } }, RESET + 2);
+    assert.equal(limitResets(read([...failed, wait, took, next, theirs({ kind: 'failed' }, RESET + 3)], RESET + 4), RESET + 4), RESET + DAY, 'the next time');
+  });
+
+  test('Stop, a refusal and a new message end the wait, and one that was not sent can be sent again', () => {
+    const stop = mine({ kind: 'cancel' }, 's1', NOW + 1);
+    assert.deepEqual([read([...failed, wait, stop]).state, ids(read([...failed, wait, stop]).queued)], ['later', ['w1']], 'until the agent says it stopped');
+    const stopped = read([...failed, wait, stop, theirs({ kind: 'failed' }, NOW + 2)]);
+    assert.deepEqual([stopped.state, stopped.queued, ids(stopped.messages).slice(-3, -1)], ['failed', undefined, ['w1', 's1']]);
+    const replaced = read([...failed, wait, mine({ kind: 'reply' }, 'r1', NOW + 1)]);
+    assert.deepEqual([replaced.state, replaced.queued, ids(replaced.messages).slice(-2)], ['working', undefined, ['w1', 'r1']]);
+    const moved = read([...failed, wait, mine({ kind: 'reply', startAt: RESET + HOUR }, 'w2', NOW + 1)]);
+    assert.deepEqual([moved.state, startsAt(moved, NOW), ids(moved.queued)], ['later', RESET + HOUR, ['w2']]);
+    const unsent = read([...failed, wait], NOW + 1, { w1: 'failed' });
+    assert.deepEqual([unsent.state, unsent.queued, ids(unsent.messages).at(-1)], ['unsent', undefined, 'w1']);
+  });
+
+  test('promises a start only once the agent has fetched the message', () => {
+    const line = (fetched: number, online: boolean, now = NOW + 1, message: object = { ...wait, id: 50 }) =>
+      laterLine(read([...failed, message], now), { members: [{ userId: ME, lastDeliveredId: 50, lastReadId: 50 }, { userId: AGENT, lastDeliveredId: fetched, lastReadId: 0 }] }, online, now);
+    for (const online of [true, false]) {
+      assert.match(line(49, online), /more than 10 minutes, your agent will ask you to send it again/);
+      assert.doesNotMatch(line(49, online), /until|starts/i);
+      assert.match(line(50, online), /^Waits until .* this starts once it wakes\.$/);
+    }
+    assert.match(line(49, false, RESET + 1), /isn’t answering.*10 minutes/, 'its time does not change that');
+    assert.match(line(50, true, NOW + 1, { ...wait, id: -1 }), /10 minutes/, 'the server does not have it yet');
+    assert.deepEqual([line(50, true, RESET), line(50, false, RESET)], ['Starting…', 'Your machine isn’t answering, so this starts once it does.']);
+  });
+
+  test('a page that has not loaded the steps of the chat shows no time that has passed, and the message above its answer', () => {
+    assert.equal(startsAt(read([...failed, wait], RESET), RESET), undefined);
+    const note = theirs({ kind: 'failed', queue: ['w1'] }, NOW + 5);
+    const [answer, more] = [theirs({ kind: 'answer' }, RESET + 2), theirs({ kind: 'answer' }, RESET + 3)];
+    const kinds = (thread: { messages: { clientId?: string; prompt: { kind: string } }[] }) => thread.messages.slice(2).map((m) => m.prompt.kind);
+    const answered = read([...failed, wait, note, answer, more], RESET + 4);
+    assert.deepEqual([answered.state, answered.queued, kinds(answered)], ['answered', undefined, ['failed', 'reply', 'answer']]);
+    const wentOn = read([...failed, wait, answer, mine({ kind: 'reply' }, 'r1', RESET + 5)], RESET + 6);
+    assert.deepEqual([wentOn.state, kinds(wentOn)], ['working', ['reply', 'answer', 'reply']]);
+    const own = read([...failed, wait, theirs({ kind: 'answer' }, NOW + 5), theirs({ kind: 'answer', queue: ['w1'] }, NOW + 6)]);
+    assert.deepEqual([own.state, ids(own.queued)], ['later', ['w1']], 'only the last part of a long answer names it');
+  });
+
+  test('goes on waiting through what the agent says meanwhile, as long as it names the message', () => {
+    const says = (kind: string, queue?: string[]) => theirs({ kind, ...(queue && { queue }) }, NOW + 5);
+    for (const kind of ['answer', 'failed']) assert.deepEqual([read([...failed, wait, says(kind, ['w1'])]).state, ids(read([...failed, wait, says(kind, ['w1'])]).queued)], ['later', ['w1']]);
+    const publish = mine({ kind: 'publish', title: 'Sums' }, 'u1', NOW + 2);
+    const publishing = read([...failed, wait, publish]);
+    assert.deepEqual([publishing.state, ids(publishing.queued)], ['working', ['w1']]);
+    assert.equal(read([...failed, wait, publish, says('failed', ['w1'])]).state, 'later');
+    const both = read([...failed, wait, publish, mine({ kind: 'reply' }, 'r1', NOW + 3), says('answer', ['r1'])]);
+    assert.deepEqual([both.state, ids(both.queued), both.messages.at(-1).clientId], ['working', [], 'r1'], 'a queued message goes first');
+  });
+});
+
+describe('Whether a chat takes a reply, in client/src/agents.ts (R-30)', () => {
+  const awake = { protocol: AGENT_LEVEL.answers | AGENT_LEVEL.queues, online: true, lastSeen: 1 };
+  const block = (state: string, { kind = 'question', agent = awake, pending = {}, ...more }: Record<string, any> = {}) => replyBlock({ kind, state, messages: [{ text: 'Go' }], ...more }, agent, pending);
+
+  test('a chat that waits for its owner takes one, and a working one queues it while there is room', () => {
+    for (const state of ['answered', 'failed', 'unsent', 'waiting', 'later', 'working']) assert.equal(block(state), '', state);
+    for (const state of ['draft', 'waiting', 'paused', 'planned']) assert.equal(block(state, { kind: 'card' }), '', state);
+    assert.match(block('working', { queued: Array(5).fill({}) }), /queue is full/);
+  });
+
+  test('any other says why not', () => {
+    assert.match(block('working', { kind: 'card' }), /still works/, 'a run that works takes a reply only after its turn, or never');
+    assert.match(block('working', { agent: { ...awake, protocol: AGENT_LEVEL.answers } }), /still works/);
+    assert.match(block('asking'), /asks you something/);
+    assert.match(block('ended'), /ended after a day/);
+    for (const state of ['done', 'stale']) assert.match(block(state, { kind: 'card' }), /has finished/, state);
+    assert.match(block('unfinished', { kind: 'card' }), /Start it again/);
+    assert.match(block('unsent', { kind: 'card' }), /was not sent/);
+    assert.match(block('answered', { agent: { ...awake, online: false } }), /asleep/);
+    assert.match(block('answered', { agent: { ...awake, protocol: 0 } }), /too old/);
+    const messages = [{ text: 'Go' }, { clientId: 'c1', prompt: { kind: 'cancel' } }];
+    assert.match(block('working', { messages }), /is stopping/, 'Stop drops what is queued');
+    assert.match(block('later', { messages }), /is stopping/);
+    assert.equal(block('working', { messages, pending: { c1: 'failed' } }), '');
   });
 });

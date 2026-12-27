@@ -83,11 +83,18 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
   messages are an agent's board traffic, its notes for its owner's pane (a run's progress, how a
-  question ended, an answer to a setup request), or batches of an agent session's steps (not what
-  they say), which chats each person muted, which fixed size a message was padded to, and when each
+  question ended, an answer to a setup request), or batches of an agent session's steps and its
+  answers on what a chat changed (when each was sent and its padded size, never what they say, a
+  path or a line of code; D-400), which chats each person muted, which fixed size a message was padded to, and when each
   device holds an event stream open, which tells it nothing but when to check in (D-201), and, at
   sign-in, which account a browser signed in to last (D-306). It also keeps which account a browser's
   push subscription belongs to, after a sign-out or a deleted account too (D-140).
+- **When a scheduled task runs, or a chat goes on at a limit's reset.** Your agent starts both
+  itself. The server sees when, so over some days it can tell the time you set, and a chat that goes
+  on with no message from you hints at when your limit resets. It never sees what the task or the
+  message is (D-410, D-421). It could hold back your pause or your Stop, and then the task or the
+  chat still runs. The list shows that pause as not saved, and the chat says "Stopping…" until it
+  starts.
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
   has, who edited which section and when, who edits one now, and each section's padded size. It
   never sees a title or text. It could hide the newest edits, as it could hold back messages. On the
@@ -166,13 +173,14 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act
-  as the agent in WebChat and replace its program. The agent works with your own GitHub login, so it
-  reaches what you reach, and its pull requests are yours. The server knows which accounts are agents
-  and whose, the names of the repositories the laptop has a folder for (never where), when the agent
-  is online, and what the laptop can do. It sees a run as messages like any other. Pairing shows it
-  public keys and proofs, never the code. It also shows whether the agent names an account it
-  replaces. The server learns which one when you approve, because your page then removes that
-  agent. The name is sealed under the code, so the server cannot choose it.
+  as the agent in WebChat, add a task to those you scheduled and replace its program. The agent
+  works with your own GitHub login, so it reaches what you reach, and its pull requests are yours.
+  The server knows which accounts are agents and whose, the names of the repositories the laptop has
+  a folder for (never where), when the agent is online, and what the laptop can do. It sees a run as
+  messages like any other. Pairing shows it public keys and proofs, never the code. It also shows
+  whether the agent names an account it replaces. The server learns which one when you approve,
+  because your page then removes that agent. The name is sealed under the code, so the server cannot
+  choose it.
 - **Your browser believes the first list of your agents.** That is the first one it sees after this
   update, or on a new device. After that it asks before it takes another account as yours, once in
   each other browser that already has a record. The account and the name in that question come from
@@ -181,6 +189,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   again. Then that browser has forgotten it. Another browser, or another tab open at that moment,
   forgets it when the server lists it as removed, so one that never sees that list still takes it as
   yours. The ids of your agents stay on the device after you sign out (D-372).
+- **See changes can start one kind of program that a repository names.** The agent looks at what a
+  chat changed without hooks, external diffs, text converters or fetches. A clean filter still runs,
+  also one from the repository's own `.git/config`, since Git cannot compare a file on disk without
+  it. `git status` in that folder runs it too (D-400).
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and

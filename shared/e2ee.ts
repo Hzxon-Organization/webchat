@@ -33,6 +33,8 @@ import {
   type PullCardDTO,
   type PullChecks,
   type PromptDTO,
+  type ScheduleDTO,
+  type ScheduledTaskDTO,
   type WorkspaceDTO,
   WORKSPACE_ID,
   type SessionEventDTO,
@@ -363,6 +365,8 @@ export interface MessageContent {
   changes?: { to: string; file?: string; sentAt: number };
   changeList?: { to: string; branch: string; base: string; files: { path: string; added?: number; removed?: number }[]; more?: number };
   patch?: { to: string; text: string; cut?: true };
+  schedule?: ScheduleDTO;
+  scheduleState?: ScheduledTaskDTO[];
   bot?: BotNoteDTO;
 }
 
@@ -462,6 +466,11 @@ const CARD_ID = /^[DRKQ]-\d{1,6}$/;
 const REPORT_KINDS: ReadonlyArray<RunReport['kind']> = ['claimed', 'done', 'failed', 'fixing', 'review', 'ended', 'nocopy', 'stale', 'decision', 'merged', 'closed', 'draft', 'progress', 'paused', 'planned', 'note', 'overlap', 'reverted'];
 const short = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : undefined);
 
+function readPullRef(raw: unknown): { pull?: { repo: string; number: number } } {
+  const pull = raw as { repo?: unknown; number?: unknown } | null | undefined;
+  return typeof pull?.repo === 'string' && isRepoName(pull.repo) && isId(pull.number) ? { pull: { repo: pull.repo, number: pull.number } } : {};
+}
+
 export function readOptions(raw: unknown): { options?: string[] } {
   const options = Array.isArray(raw) ? [...new Set(raw.flatMap((o) => short(o, 200)?.trim() || []))].slice(0, 4) : [];
   return options.length > 1 ? { options } : {};
@@ -510,8 +519,8 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
   if (raw.more === true) run.more = true;
   const branch = short(raw.branch, LIMITS.branchLength);
   if (branch) run.branch = branch;
-  const pull = raw.pull as { repo?: unknown; number?: unknown } | undefined;
-  if (typeof pull?.repo === 'string' && isRepoName(pull.repo) && isId(pull.number)) run.pull = { repo: pull.repo, number: pull.number };
+  const { pull } = readPullRef(raw.pull);
+  if (pull) run.pull = pull;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
   if (card) run.card = card;
   const decisions = Array.isArray(raw.decisions) ? raw.decisions.filter((d): d is string => typeof d === 'string' && CARD_ID.test(d) && d.startsWith('D-')) : [];
@@ -539,13 +548,24 @@ function readQueue(raw: unknown): { queue?: string[] } {
   return queue.length ? { queue } : {};
 }
 
+function readFork(raw: unknown): { fork?: { from: string; at: string } } {
+  const fork = raw as { from?: unknown; at?: unknown } | null | undefined;
+  const from = short(fork?.from, 64);
+  const at = short(fork?.at, 64);
+  return from && at ? { fork: { from, at } } : {};
+}
+
 export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO | undefined {
   if (raw?.kind === 'prompt') {
     const repo = typeof raw.repo === 'string' && isRepoName(raw.repo) ? raw.repo : undefined;
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(raw.worktree === true && (repo || workspace) && { worktree: true as const }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(raw.worktree === true && (repo || workspace) && { worktree: true as const }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code), ...readFork(raw.fork) };
+  }
+  if (raw?.kind === 'due') {
+    const schedule = short(raw.schedule, 64);
+    return schedule && isId(raw.at) ? { kind: 'due', schedule, at: raw.at } : undefined;
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -554,7 +574,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const harness = short(handover?.harness, LIMITS.harnessFieldLength);
     const summary = short(handover?.summary, LIMITS.messageLength);
     const own = typeof handover?.own === 'boolean' ? handover.own : undefined;
-    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }) } : undefined;
+    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }), ...(isId(raw.startAt) && { startAt: raw.startAt }) } : undefined;
   }
   if (raw.kind === 'summary') {
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
@@ -565,13 +585,23 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
   if (raw.kind === 'nocopy' || raw.kind === 'note') return { kind: raw.kind, to };
   if (raw.kind === 'events') {
     const about = readAbout(raw.about);
-    return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }) };
+    const took = short(raw.took, 64);
+    return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }), ...(took && { took }) };
   }
   if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
+  if (raw.kind === 'steer') {
+    const message = short(raw.message, 64);
+    return message && isId(raw.sentAt) ? { kind: 'steer', to, message, sentAt: raw.sentAt } : undefined;
+  }
+  if (raw.kind === 'publish') {
+    const title = short(raw.title, 120);
+    return isId(raw.sentAt) && title?.trim() ? { kind: 'publish', to, sentAt: raw.sentAt, title } : undefined;
+  }
   if (raw.kind !== 'answer') return;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
   const queue = readQueue(raw.queue);
-  return card ? { kind: 'answer', to, card, ...queue } : { kind: 'answer', to, ...readOptions(raw.options), ...queue };
+  const pull = readPullRef(raw.pull);
+  return card ? { kind: 'answer', to, card, ...pull, ...queue } : { kind: 'answer', to, ...readOptions(raw.options), ...pull, ...queue };
 }
 
 export const MODEL_NAME = /^[\w.:[\]-]{1,64}$/;
@@ -636,7 +666,7 @@ function readChanges(raw: Record<string, unknown> | undefined): MessageContent['
   if (isPath(file)) return { to, file, sentAt };
 }
 
-function readChangeList(raw: Record<string, unknown> | undefined): MessageContent['changeList'] {
+export function readChangeList(raw: Record<string, unknown> | undefined): MessageContent['changeList'] {
   const to = short(raw?.to, 64);
   const branch = short(raw?.branch, LIMITS.branchLength);
   const base = short(raw?.base, LIMITS.branchLength);
@@ -650,7 +680,7 @@ function readChangeList(raw: Record<string, unknown> | undefined): MessageConten
   if (jsonBytes(list) <= LIMITS.fileListBytes) return list;
 }
 
-function readPatch(raw: Record<string, unknown> | undefined): MessageContent['patch'] {
+export function readPatch(raw: Record<string, unknown> | undefined): MessageContent['patch'] {
   const to = short(raw?.to, 64);
   const text = raw?.text;
   if (to && typeof text === 'string' && jsonBytes(text) <= LIMITS.patchBytes) return { to, text, ...(raw!.cut === true && { cut: true }) };
@@ -1001,6 +1031,27 @@ function readMark(raw: Record<string, unknown> | undefined): MessageContent['mar
   if (to && Object.keys(fields).length) return { to, ...fields };
 }
 
+function readSchedule(raw: Record<string, unknown> | undefined): MessageContent['schedule'] {
+  const id = short(raw?.id, 64);
+  const sentAt = raw?.sentAt;
+  if (!id || !isId(sentAt)) return;
+  if (raw!.remove === true) return { id, sentAt, remove: true };
+  const { at, days, repo, project } = raw!;
+  const text = short(raw!.text, LIMITS.messageLength);
+  if (typeof at !== 'string' || !DAILY.test(at) || !text || typeof repo !== 'string' || !isRepoName(repo)) return;
+  if (!Array.isArray(days) || !days.length || new Set(days).size !== days.length || !days.every((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)) return;
+  const harness = short(raw!.harness, LIMITS.harnessFieldLength);
+  return { id, sentAt, at, days, text, repo, ...(isId(project) && { project }), ...(harness && { harness }), ...readControls(raw!), ...(raw!.asks === true && { asks: true }), ...(raw!.events === true && { events: true }), ...(raw!.paused === true && { paused: true }) };
+}
+
+function readScheduleState(raw: unknown): ScheduledTaskDTO[] | undefined {
+  if (!Array.isArray(raw)) return;
+  return (raw as Array<Record<string, unknown> | null>).slice(0, LIMITS.schedules).flatMap((task) => {
+    const id = short(task?.id, 64);
+    return id ? [{ id, ...(isId(task!.sentAt) && { sentAt: task!.sentAt }), ...(isId(task!.next) && { next: task!.next }), ...(isId(task!.skipped) && { skipped: task!.skipped }) }] : [];
+  });
+}
+
 function readContent(value: unknown): MessageContent {
   const raw = value as {
     text?: unknown;
@@ -1034,6 +1085,8 @@ function readContent(value: unknown): MessageContent {
     changes?: Record<string, unknown>;
     changeList?: Record<string, unknown>;
     patch?: Record<string, unknown>;
+    schedule?: Record<string, unknown>;
+    scheduleState?: unknown;
     bot?: Record<string, unknown>;
   } | null;
   if (typeof raw?.text !== 'string') throw new TamperedMessageError('malformed content');
@@ -1106,6 +1159,10 @@ function readContent(value: unknown): MessageContent {
   if (changeList) content.changeList = changeList;
   const patch = readPatch(raw.patch);
   if (patch) content.patch = patch;
+  const schedule = readSchedule(raw.schedule);
+  if (schedule) content.schedule = schedule;
+  const scheduleState = readScheduleState(raw.scheduleState);
+  if (scheduleState) content.scheduleState = scheduleState;
   const bot = readBotNote(raw.bot);
   if (bot) content.bot = bot;
   return content;

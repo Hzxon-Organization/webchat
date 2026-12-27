@@ -47,6 +47,10 @@ jobs:
             echo "::error file=docs/decisions.md::Two Status lines, so a merge kept both sides: $(echo $doubled)"
             status=1
           fi
+          if ! grep -oE '^\| [A-Z]-[0-9]+' docs/roadmap-done.md | cut -c3- | sort -c -t- -k1,1 -k2,2n; then
+            echo "::error file=docs/roadmap-done.md::A row goes where its id sorts, by letter and then number (D-237)."
+            status=1
+          fi
           exit $status
       - name: Check whether anything but the docs changed since the last tested commit
         id: changed

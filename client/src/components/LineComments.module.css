@@ -1,0 +1,29 @@
+@layer app {
+  .field {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+  }
+
+  .field > :first-child {
+    width: 100%;
+  }
+
+  .lost {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .lost p {
+    margin: 0;
+  }
+
+  .lost code {
+    white-space: pre-wrap;
+  }
+}

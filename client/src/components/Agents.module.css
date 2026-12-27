@@ -62,6 +62,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .rename {
+    display: grid;
+    gap: 16px;
+  }
+
   .foundRow {
     flex-wrap: wrap;
     row-gap: 0;
@@ -115,7 +120,8 @@
     position: absolute;
     inset-block: 0;
     right: 4px;
-    margin-block: auto;
+    display: flex;
+    align-items: center;
   }
 
   @media (hover: hover) {
@@ -123,11 +129,15 @@
       padding-right: 40px;
     }
 
+    .settleRow:is(:hover, :has(:focus-visible, [aria-expanded='true'])) > :first-child {
+      padding-right: calc(8px + 32px * var(--actions));
+    }
+
     .settleRow > :last-child {
       z-index: 1;
     }
 
-    .settleRow:not(:hover, :has(:focus-visible)) > :last-child {
+    .settleRow:not(:hover, :has(:focus-visible, [aria-expanded='true'])) > :last-child {
       opacity: 0;
     }
   }
@@ -149,7 +159,7 @@
     }
 
     .settleRow[data-swiped] > :first-child {
-      transform: translateX(-44px);
+      transform: translateX(calc(-12px - 32px * var(--actions)));
     }
   }
 

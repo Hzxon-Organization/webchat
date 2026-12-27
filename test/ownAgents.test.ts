@@ -435,3 +435,20 @@ describe("Which accounts a browser takes as the user's own agents (K-367)", () =
     assert.deepEqual([tab.own(), tab.asked(), tab.state().users[BOS].agentOwner], [[LAPTOP], [], BO]);
   });
 });
+
+describe('The form of a new agent chat (R-28)', () => {
+  test('offers a copy of its own only for an agent whose level says that it works apart', async () => {
+    const form = async (protocol: number) => {
+      users = [...people, { ...mine, protocol, agentRepos: [{ repo: 'team/app', online: true, lastSeen: 1, protocol }] }];
+      const tab = await openTab();
+      tab.actions.startSession({ repo: 'team/app', agent: LAPTOP });
+      const shown = tab.shows();
+      await closeTabs();
+      return shown;
+    };
+    assert.match(await form(EVERY_LEVEL), /Where the agent works.*Your folder.*Its own copy/s);
+    const older = await form(EVERY_LEVEL - AGENT_LEVEL.worktrees);
+    assert.match(older, /Ask in app/);
+    assert.doesNotMatch(older, /Where the agent works/);
+  });
+});

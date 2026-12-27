@@ -72,7 +72,7 @@ export function doingOf(open: Map<string, SessionEventDTO>) {
   return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
 }
 
-export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string; reply?: string };
+export type Later = { kind: 'began' } | { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string; reply?: string };
 
 export interface Turn {
   cwd: string;
@@ -118,6 +118,8 @@ export interface Harness {
   found(ask?: { skipModels?: boolean }): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;
   apply(choice: SetupChoice): Promise<void>;
   turn(turn: Turn): Promise<unknown>;
+  /** Resolves once the session's running turn has the message, and rejects when no turn took it. */
+  steer?(session: string, text: string): Promise<void>;
   sessions?(cwd: string): Promise<TerminalSessionDTO[]>;
   end?(session?: string): Promise<void>;
 }

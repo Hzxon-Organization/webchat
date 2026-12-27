@@ -300,7 +300,7 @@ export function serveTests(w: World) {
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
         const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot', 'sessions'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
-        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot', 'sessions'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
+        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot', 'sessions', 'steers'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         const dynamicModels = [
           { value: 'default', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -359,19 +359,19 @@ export function serveTests(w: World) {
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
         const tools = WALLED ? AGENT_LEVEL.botTools : 0;
-        const level = 57343 + AGENT_LEVEL.queues + tools;
-        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies and, on a Mac, gives them tools');
+        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.publishes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools;
+        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, takes schedules and, on a Mac, gives them tools');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, level);
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'a turn of Codex takes a message');
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, level, 'Codex takes cards, asks, runs own setups and runs bots too');
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + tools, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools, 'with none linked the agent still answers settings, and its owner can pause its tasks');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -405,7 +405,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await lkLinked(), ['Claude Code']);
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, level);
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);
@@ -794,7 +794,7 @@ export function serveTests(w: World) {
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         await fs.mkdir(path.join(project, 'src'), { recursive: true });
         await fs.writeFile(path.join(project, 'src', 'sum.ts'), '');
-        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Hi."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_COMMANDS: 'review,init' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'Hi.'));
+        const hi = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Hi."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_COMMANDS: 'review,init' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'Hi.'));
         await w.alice.sync();
         const filesAsk = await w.alice.send(direct, { text: 'Files', files: { repo: 'acme/app', sentAt: Date.now() } });
         await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
@@ -804,6 +804,34 @@ export function serveTests(w: World) {
         assert.equal(to, filesAsk.clientId);
         assert.ok(files.indexOf('src/') < files.indexOf('src/sum.ts') && files.includes('README.md'), 'folders and files, the shallowest first');
         assert.deepEqual(commands['Claude Code'], ['review', 'init']);
+
+        const changesOf = async (to: string, file?: string, from = w.alice, chat = direct) => {
+          const asked = await from.send(chat, { text: 'Changes', changes: { to, ...(file && { file }), sentAt: Date.now() } });
+          await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+          const answer = (await w.alice.sync()).find((m) => m.senderId === agent.id && (m.content?.changeList ?? m.content?.patch)?.to === asked.clientId);
+          return answer && { kind: answer.kind, text: answer.content!.text, list: answer.content!.changeList, patch: answer.content!.patch?.text };
+        };
+        await fs.writeFile(path.join(project, 'src', 'sum.ts'), 'export {};\n');
+        await fs.appendFile(path.join(project, '.git', 'info', 'exclude'), '.claude/\n');
+        const statusBefore = (await git(project, 'status', '--porcelain')).stdout;
+        const changed = (await changesOf(hi))!;
+        assert.deepEqual([changed.kind, changed.text, changed.list!.branch, changed.list!.base, changed.list!.files], ['events', '1 changed files', 'main', 'origin/main', [{ path: 'src/sum.ts', added: 1, removed: 0 }]], 'a question shows its folder, quietly');
+        assert.deepEqual(await changesOf(hi, 'src/sum.ts').then((d) => [d!.kind, /^\+export \{\};$/m.test(d!.patch!)]), ['events', true], 'and one file\'s diff');
+        for (const file of ['README.md', '../app.git/config', path.join(w.home, 'gitconfig')]) assert.deepEqual(await changesOf(hi, file), { kind: 'events', text: 'That file is not among the changes now. Refresh the list.', list: undefined, patch: '' }, 'a file outside the list gets no content');
+        assert.equal(await changesOf(hi, undefined, w.carol, general), undefined, 'someone else gets no answer');
+        assert.equal(await changesOf(hi, undefined, w.alice, general), undefined, 'and neither does Alice outside her chat with the agent');
+        const unfollowed = /^I no longer follow this chat, so I cannot tell what it changed\. A run that failed, or whose pull request was closed, leaves its work on its branch\.$/;
+        assert.match((await changesOf('no-chat'))!.text!, unfollowed);
+        const inner = path.join(project, 'src', 'inner');
+        await sh('git', ['init', '-q', inner]);
+        assert.equal((await changesOf(hi, 'src/inner/'))!.text, 'This is a Git repository of its own, so what changed in it does not show here.');
+        await fs.rm(inner, { recursive: true });
+        const index = path.join(project, '.git', 'index');
+        const indexWas = await fs.readFile(index);
+        await fs.writeFile(index, 'junk');
+        for (const file of [undefined, 'src/sum.ts']) assert.equal((await changesOf(hi, file))!.text, 'Git could not read this folder, so I cannot tell what changed in it. Run git status there to see why.', 'a Git that fails never reads as no change');
+        await fs.writeFile(index, indexWas);
+        assert.equal((await git(project, 'status', '--porcelain')).stdout, statusBefore, 'the view changes nothing');
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [] });
@@ -828,7 +856,7 @@ export function serveTests(w: World) {
         await (await checkIn()).handled;
         const request: RunRequest = { kind: 'request', card: 'K-7', title: 'Sums are off by one', docId: board.id, section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: brief };
         await freeClaims();
-        const current = (await w.alice.send(direct, { text: 'Run K-7 with Claude Code', run: request })).id;
+        const { id: current, clientId: currentRoot } = await w.alice.send(direct, { text: 'Run K-7 with Claude Code', run: request });
         await (await checkIn()).handled;
         const cardTurn = await lastTurn();
         assert.ok(cardTurn.args.includes('--restricted') && cardTurn.cwd.startsWith(worktree.slice(0, worktree.lastIndexOf(path.sep))), 'a card run stays restricted');
@@ -839,6 +867,14 @@ export function serveTests(w: World) {
         assert.deepEqual(await watching(), [3], 'the draft from the direct chat is watched on');
         assert.equal((await reportsOn(old)).at(-1), 'I stopped watching acme/app#2: its request is not in your direct chat with me, so the pane cannot show you its reviews.');
         assert.ok(!(await reportsOn(current)).some((text) => text?.startsWith('I stopped')), 'the other draft says nothing');
+
+        const ran = (await changesOf(currentRoot!))!;
+        assert.deepEqual([ran.kind, ran.list!.branch.startsWith('agent/k-7-sums'), ran.list!.base, ran.list!.files.map((f) => f.path)], ['events', true, 'origin/main', ['sum.test.js']], 'a card run shows its worktree');
+        assert.match((await changesOf(currentRoot!, 'sum.test.js'))!.patch!, /^\+/m);
+        const runTree = (JSON.parse(await fs.readFile(pullsFile, 'utf8')) as Array<{ worktree: string }>).at(-1)!.worktree;
+        await fs.rename(runTree, `${runTree}.away`);
+        assert.deepEqual(await changesOf(currentRoot!).then((gone) => [gone!.text, gone!.list!.files]), ['This run’s worktree is gone. Its pull request holds what it changed.', []]);
+        await fs.rename(`${runTree}.away`, runTree);
 
         const second = new Plugin({ ...options, code: '', dataDir });
         void second.start().catch(() => undefined);
@@ -862,13 +898,15 @@ export function serveTests(w: World) {
           await waitFor('the agent offers a clone', async () => (seen ||= (await reportsOn(id)).includes(`I have no copy of ${repo} on this machine.`)));
         };
         const clone = (from: AgentClient, chat: number, id: number, repo: string) => from.send(chat, { text: `Clone ${repo}`, run: { kind: 'clone', request: id, repo, sentAt: Date.now() } });
-        const unlinked = await inDirect('acme/other');
+        const { id: unlinked, clientId: unlinkedRoot } = await w.alice.send(direct, { text: 'Run K-7 with Claude Code', run: { ...request, repo: 'acme/other', sentAt: Date.now() } });
         const waits = (await checkIn()).handled;
         await offered(unlinked, 'acme/other');
+        assert.equal((await changesOf(unlinkedRoot!))!.text, 'This run has not begun its work yet, so it has changed nothing. Refresh once it has.');
         await clone(w.alice, direct, unlinked, 'acme/other');
         await (await checkIn()).handled;
         await waits;
         assert.deepEqual(await reportsOn(unlinked), ['I could not run K-7: None of your teams links acme/other, so I do not clone it.']);
+        assert.match((await changesOf(unlinkedRoot!))!.text!, unfollowed, 'a run that failed');
         const webRun = await inDirect('acme/web');
         const webWaits = (await checkIn()).handled;
         await offered(webRun, 'acme/web');
@@ -951,6 +989,7 @@ export function serveTests(w: World) {
         await forget(w.alice, direct);
         await (await checkIn()).handled;
         assert.deepEqual(plugin.client!.repos, []);
+        assert.match((await changesOf(hi))!.text!, /^That folder is no longer connected on this machine/);
         await plugin.client!.sync();
         await w.alice.sync();
         assert.deepEqual(w.alice.users.get(agent.id)?.agentRepos, []);

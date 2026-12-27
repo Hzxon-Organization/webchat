@@ -505,7 +505,7 @@ export function onIncoming(message: ChatMessage) {
     markRead(message.conversationId);
     return;
   }
-  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList || message.fileList || message.workspaces) return;
+  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList || message.fileList || message.changeList || message.patch || message.workspaces) return;
   if (message.security === 'failed') return;
 
   const conversation = state.conversations[message.conversationId];
@@ -932,6 +932,8 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     fileList: null,
     changeList: null,
     patch: null,
+    schedule: entry.content.schedule ?? null,
+    scheduleState: null,
     workspaces: null,
     board: entry.content.board ?? null,
     ask: entry.content.ask ?? null,

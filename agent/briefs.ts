@@ -235,17 +235,27 @@ export function talkRules(main?: { ref: string }) {
   ];
 }
 
-export function promptBrief(input: string, board: Board | undefined, repo: string | undefined, pulls: string, own = false, main?: { ref: string; tip: string }, full?: boolean) {
+export function promptBrief(input: string, board: Board | undefined, repo: string | undefined, pulls: string, own = false, main?: { ref: string; tip: string }, full?: boolean, place?: { branch: string; base: string; tip: string }) {
   const texts = [...(board?.decisions ?? []), ...(board?.cards ?? [])].map((d) => d.text);
   const view = boardBrief(texts, input, `The board of ${board?.project}: the decisions the team holds, then the roadmap cards`, full);
   const header = [
     ...(repo && own
       ? [
-          `Your owner asks you this through WebChat, about ${repo}. You run in their own copy of it, with their own`,
-          'setup, as in their terminal: what you change stays in their working tree, and WebChat pushes nothing.',
+          ...(place
+            ? [
+                `Your owner asks you this through WebChat, about ${repo}. You run with their own setup, as in their`,
+                `terminal, in a separate copy of their folder: a Git worktree on the branch ${place.branch}, which`,
+                `left ${place.base} at ${place.tip.slice(0, 7)}. You may commit there, but never push: WebChat pushes that branch`,
+                'when your owner presses Open a pull request. Files that Git ignores, such as .env and node_modules, are',
+                'not in the copy, and any you make there are deleted with it.',
+              ]
+            : [
+                `Your owner asks you this through WebChat, about ${repo}. You run in their own copy of it, with their own`,
+                'setup, as in their terminal: what you change stays in their working tree, and WebChat pushes nothing.',
+              ]),
           ...(main
             ? [
-                'Their copy may be on a branch with work not yet merged. Check a draft against',
+                `${place ? 'That branch may be behind by now' : 'Their copy may be on a branch with work not yet merged'}. Check a draft against`,
                 `${main.ref} at ${main.tip.slice(0, 7)}, fetched just now: read it with \`git show ${main.ref}:<path>\` or \`git diff ${main.ref}\`.`,
               ]
             : []),
@@ -275,6 +285,16 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
     ...(view.named.length ? ['', fence('The board items your owner names', view.named)] : []),
     ...(texts.length ? ['', view.part] : []),
     ...(pulls ? ['', pulls] : []),
+  ].join('\n');
+}
+
+export function describeBrief(title: string, base: string) {
+  return [
+    `Your owner pressed Open a pull request, with the title "${title}". Everything in your copy is committed. In`,
+    `reply, write the description of the pull request: what \`git log ${base}..HEAD\` and \`git diff ${base}...HEAD\``,
+    'change and why, in the form this repository asks for. WebChat posts your reply on GitHub word for word, so write',
+    'nothing else in it, and nothing that only your owner may read. Then WebChat pushes the branch and opens the draft:',
+    'change, commit and push nothing in this turn. From now on add commits, and never amend or rebase these.',
   ].join('\n');
 }
 

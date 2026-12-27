@@ -1,5 +1,5 @@
 import { keyFingerprint, openPicks, openReplaces, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
-import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
+import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type ScheduleDTO, type SetupChoice, type UserDTO } from '../../../shared/types';
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
@@ -34,14 +34,14 @@ export function askClone(conversationId: number, repo: string, waiting: { reques
   return sendContent(conversationId, { text: pick === 'checkout' ? `Use my folder for ${repo}` : `Clone ${repo}`, ...asked }, false);
 }
 
-export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace, attachments = [] }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string; attachments?: Attachment[] } = {}) {
+export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace, worktree, attachments = [] }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string; worktree?: true; attachments?: Attachment[] } = {}) {
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
   const files = await uploadAll(conversationId, attachments);
   const approver = project && store.get().projects[project]?.ownerId;
   const skills = approver ? tickedSkills(store.get(), project, approver) : [];
   const code = sessionCodes(store.get())?.next(project, workspace);
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills, approver }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills, approver }), ...(repo && { repo }), ...(workspace && { workspace }), ...(worktree && { worktree }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
   return clientId;
 }
 
@@ -75,6 +75,12 @@ export async function askFiles(agentId: number, where: { repo?: string; workspac
   return clientId;
 }
 
+export function askChanges(conversationId: number, to: string, file?: string) {
+  const clientId = newClientId();
+  void sendContent(conversationId, { text: file ? `Show the changes in ${file}` : 'Show what this chat changed', changes: { to, ...(file && { file }), sentAt: Date.now() } }, false, clientId);
+  return clientId;
+}
+
 export function answerAsk(conversationId: number, to: string, request: Extract<AskDTO, { step: 'request' }>, step: 'approve' | 'decline') {
   const sentAt = Date.now();
   const ask: AskDTO = step === 'decline' ? { kind: request.kind, step, to, sentAt } : request.kind === 'link' ? { kind: 'link', step, to, sentAt } : { kind: 'connect', step, to, sentAt, repo: request.repo, folder: request.folder };
@@ -95,7 +101,15 @@ export async function tellAgent(conversationId: number, to: string, kind: 'reply
   return sendContent(conversationId, { text: text.trim(), prompt }, false);
 }
 
-export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover'>>;
+export function sendNow(conversationId: number, to: string, message: string) {
+  return sendContent(conversationId, { text: 'Send it into the running turn', prompt: { kind: 'steer', to, message, sentAt: Date.now() } }, false);
+}
+
+export function askPublish(conversationId: number, to: string, title: string, text: string) {
+  return sendContent(conversationId, { text, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
+}
+
+export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover' | 'startAt'>>;
 
 export function noteAdded(conversationId: number, to: string, draft: string, card: string) {
   return sendContent(conversationId, { text: `Added ${card} to the board.`, added: { to, draft, card } }, false);
@@ -109,6 +123,18 @@ export function noteSettled(conversationId: number, to: string, title: string, o
   return sendContent(conversationId, { text: `${on ? 'Settled' : 'Unsettled'} ${title}.`, dismissed: { to, ...(!on && { undo: true as const }) } }, false);
 }
 
+export function noteRenamed(conversationId: number, to: string, title: string) {
+  return sendContent(conversationId, { text: title ? `Renamed the chat to ${title}.` : "Removed the chat's name.", mark: { to, title } }, false);
+}
+
+export function notePinned(conversationId: number, to: string, pinned: boolean) {
+  return sendContent(conversationId, { text: `${pinned ? 'Pinned' : 'Unpinned'} the chat.`, mark: { to, pinned } }, false);
+}
+
+export function noteSnoozed(conversationId: number, to: string, until: number) {
+  return sendContent(conversationId, { text: until ? 'Snoozed the chat.' : "Ended the chat's snooze.", mark: { to, until } }, false);
+}
+
 export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
 }
@@ -120,6 +146,10 @@ export async function noteUse(agentId: number, team: number, skill: string, on: 
 
 export async function tellBots(agentId: number, order: BotCommand, text: string) {
   await sendContent(await startDirectChat(agentId), { text, bot: { ...order, sentAt: Date.now() } }, false);
+}
+
+export async function tellSchedule(agentId: number, schedule: ScheduleDTO, text: string) {
+  await sendContent(await startDirectChat(agentId), { text, schedule }, false);
 }
 
 export function sendCardNote(conversationId: number, card: CardNoteDTO, text: string) {

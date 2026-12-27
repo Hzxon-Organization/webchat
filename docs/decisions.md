@@ -1,7 +1,7 @@
 # Decisions
 
-Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit an entry in place, as
-step 3 of "How to work here" in AGENTS.md says (D-163).
+Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit an entry in place
+(D-163).
 
 ### D-001: Audience and product direction
 
@@ -60,7 +60,8 @@ one stream that rings them to check in, so this section's intervals are now only
 Status: Accepted 2026-11-01 in 74d53ff. Changed in #340: the Vercel function is gone (D-171).
 
 `npm start` runs the Express app in one Node process, which also serves the built client. Work that
-can finish after the response, such as sending pushes, runs in the same process.
+can finish after the response, such as sending pushes, runs in the same process. A test of that work
+awaits `backgroundDone`, never a sleep: a push that lands later passes a test that none was sent.
 
 Cost: one process serves every route and the page, so a crash stops both.
 
@@ -1237,36 +1238,39 @@ status (D-100). Why: a username allow list trusts the server (K-42, K-45).
 Cost: the owner vouches for card and decisions by clicking; a teammate's text runs with the agent's
 GitHub login. The `agent` column of migration 13 is unused. A teammate's agent was R-029, which was dropped.
 
-### D-090: Documents say the current state, and an area's rules load with its code
+### D-090: Documents say the current state, and none repeats what a check says
 
 Status: Accepted 2026-11-05 in #97. Changed in #463: D-203 fixes the status words and adds `Instead of:`. Changed in #465 (K-93): every entry was cut to the 12 lines, and the entry says how they count.
 
-AGENTS.md holds only what the code cannot say: where the knowledge lives, the commands, the rules
-that must hold, and the process. It has no map of the code. The constraints of each area live in
-`.claude/rules/<area>.md` behind a `paths` filter, one line per constraint ending in its decision
-number, so Claude Code loads them when the area's files are edited. A decision entry states the
-decision as it stands, why, and the cost, in at most 12 lines, the status line among them and blank
-lines not; a change rewrites the entry and git keeps the history. A finished roadmap item becomes
-one row in the Done table and its entry goes. The pull request template asks how the change was
-tested and how to undo it. Why: on 2026-11-05 the three documents an agent was told to read came to
-about 55,000 tokens, and entries narrated every pull request, so agents met several truths.
+AGENTS.md holds only what no check catches. A constraint of an area is a type, a test or a row of
+`test/boundaries.test.ts`, whose failure says what to do instead. No rule file repeats it: in a
+blinded trial on 2026-12-27, 134 KB of them, a skill and a long AGENTS.md scored no better than 2 KB
+on two tasks, three runs each. The trial could not judge the skill (D-395), so it stays. A line
+comes back when such a trial shows that it helps, or, in AGENTS.md, when a mistake costs much, shows
+late and no check can catch it. A decision entry states the decision as it stands, why, and the
+cost, in at most 12 lines, the status line among them and blank lines not; a change rewrites the
+entry and git keeps the history. A finished roadmap item becomes one row in the Done table and its
+entry goes. Why: text that nothing runs goes stale unseen, and each file read lengthens the turn.
 
-Cost: how a decision changed is in git history, not in the entry. A rules file and the log can drift
-apart, and the doc-ids check reads neither the rules files nor the 12 lines.
+Cost: how a decision changed is in git history, not in the entry. The trial finds only large effects,
+and covered no desktop, bot or release work.
 
 ### D-091: The rules that a test can state have one
 
 Status: Accepted 2026-11-05 in #98. Rules 2, 4 and 5 added in #495 (K-115).
 
-Rules 2 to 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails `npm
-test`. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`, so an edit, a reorder or
-a removal fails and a new migration appends the line the failure prints. It fails on `req.query`
-outside a comment under `server/`, and on a `MessageMeta` or `DocMeta` field a sealed envelope does
-not sign. `test/rings.test.ts` fails a stream frame other than `ring`. `test/chat.test.ts` fails when
-a bootstrap changed after a test and its stamp did not, on a key copy for one person too many or
-too few, on a message before a removal's new key, and on a push payload over 3,000 bytes or with
-content. `test/github.test.ts` fails any `/api/github` answer with a token. Rule 1 needs judgment,
-so it stays prose. Why: a rule in prose depends on a reader (D-090).
+Breaking a rule that a test can state fails `npm test`. `test/rules.test.ts` keeps one SHA-256 per
+entry of `MIGRATIONS`, so an edit, a reorder or a removal fails and a new migration appends the line
+the failure prints. It fails on `req.query` outside a comment under `server/`, and on a
+`MessageMeta` or `DocMeta` field a sealed envelope does not sign. `test/rings.test.ts` fails a
+stream frame other than `ring`. `test/chat.test.ts` fails when a bootstrap changed after a test and
+its stamp did not, on a key copy for one person too many or too few, on a message before a removal's
+new key, and on a push payload over 3,000 bytes or with content. `test/github.test.ts` fails any
+`/api/github` answer with a token. That the server never sees what users write needs judgment, so it
+stays prose. Why: a rule in prose depends on a reader (D-090). Entries name eight rules by number: 1
+the server never sees what users write, 2 signed fields, 3 migrations only grow, 4 the stream has no
+content, 5 a chat key goes to exactly the members, 6 the URL API reads queries, 7 the push payload,
+8 the GitHub token stays on the server.
 
 Cost: these test cases, not every future change. The stamp check sees only what the chat tests
 write, and misses a change undone within one test. The hash skips comments and spacing, so a change
@@ -1275,7 +1279,7 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256). Changed in #906: a chat's branch too, on its owner's press (D-409).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
@@ -1285,7 +1289,8 @@ bundle it accepted or as a restack's merge (D-256), never forced and with git ho
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
 failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
-lets through (D-105). Why: one program for every laptop.
+lets through (D-105). Why: one program for every laptop. A chat's own branch is pushed the same way,
+when its owner presses for it (D-409).
 
 Cost: a teammate's card runs with the owner's GitHub login, whatever that login reaches, and a
 harness could push with it too; the owner reviews the draft. A Claude Code plugin no longer hosts
@@ -1410,20 +1415,19 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them.
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421).
 
-The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
-in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
-project and, unless it links none, one of its repositories. Replies, cancels, answers and failures
-name the prompt's signed client id. The agent heeds only its owner's prompts, replies and cancels,
-signed within 10 minutes, once each (D-089, K-47). Each conversation is one session of its harness
-(D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
-branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
-own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the
-session until a hand over (D-156), or repeats the first brief after a first turn with no answer.
-Replies sent while a turn runs queue one at a time up to `LIMITS.queuedReplies`; each answer or
-failure names the waiting client ids in `queue`, Stop and restarts drop them, and 24 idle hours end
-a conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
+The owner talks with their agent in the direct chat, or by a mention elsewhere, where only prompts
+count (D-169). A prompt's sealed `prompt` names the project and one of its repositories, if it links
+any; replies, cancels, answers and failures name its signed client id. The agent heeds only its
+owner's, signed within 10 minutes, once each (D-089, K-47), and starts a chat only for a task they
+scheduled (D-410). Each chat is one session of its harness (D-119). Own setup runs it in the owner's
+own folder (D-207), or in a worktree of it if the prompt asks (D-401). A restricted one gets a
+scratch copy (D-094), never a worktree, whose `.git` it would share; without a folder, an empty one
+(D-103). Only a chat's own branch is pushed, on a signed `publish` (D-409). A reply resumes the
+session until a hand over (D-156), or repeats the first brief if no answer came. Replies during a
+turn queue (`LIMITS.queuedReplies`); Stop and restarts drop them. 24 idle hours end a chat where no
+reply waits for a limit (D-421). Why: the owner asks from a phone. Cost: an answer waits up to 15 s.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
@@ -2296,7 +2300,7 @@ have 12px corners, with a 4px corner where a run of messages starts, and the tim
 end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
 D-083. A round box reads as the one place to type, as in the phone chat apps students know.
 
-Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` names.
+Cost: an exception to "every corner uses `--radius`", which D-083 states.
 
 ### D-160: A verified mark stays on the device
 
@@ -2412,12 +2416,12 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257).
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257). Changed in #906: it also pushes a chat's branch (D-409).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
-pull request from a card run is its owner's. The agent still pushes only the run's `agent/*`
-branch, never forced, and marks ready or merges only on its owner's words (D-257). Why: one
+pull request from a card run or a chat is its owner's. The agent still pushes only the `agent/*`
+branch of that run, or of a chat whose owner pressed for it (D-409), never forced, and marks ready or merges only on its owner's words (D-257). Why: one
 sign-in fewer at setup, and the agent reaches exactly what its owner reaches, as their own harness
 does.
 
@@ -2816,13 +2820,14 @@ Status: Accepted 2026-12-03 in #401. Changed in #666: the page shows all of them
 
 A team's Pull requests page and badge show the pull requests of the repositories it links (D-050),
 and a team that links none shows a banner. Without the GitHub App no team can link, so the page
-shows all of the user's. Each poll reads every open one, up to 300 a repository, and the 30 finished
-ones that changed last, with GitHub's count. Show more reads the next 30 with the viewer's token,
-and the server keeps none of those. The page opens on All; For you leaves the user's own and those
-they approved or are asked to review. Why: other teams' work mixed in, and one search of 30 hid an
-open pull request once 30 others changed. Cost: a poll asks GitHub at least twice per repository, and
-reads at most 10 an account. A repository no team links shows nowhere. Instead of: a search, which
-ends at 1,000 results; keeping them all on the server, which each check of the page would then load.
+shows all of the user's. Each poll reads every open one, up to 300 a repository, and then the 30
+finished ones that changed last, with GitHub's count: one that merges in between is in both lists,
+never in neither. Show more reads the next 30 with the viewer's token, and the server keeps none of
+those. The page opens on All; For you leaves the user's own and those they approved or are asked to
+review. Why: other teams' work mixed in, and one search of 30 hid an open pull request once 30
+others changed. Cost: a poll asks GitHub at least twice per repository, and reads at most 10 an
+account. A repository no team links shows nowhere. Instead of: a search, which ends at 1,000
+results; keeping them all on the server, which each check of the page would then load.
 
 ### D-190: The box shows how much of the plan's limits is used
 
@@ -3085,15 +3090,16 @@ Instead of: a scan model, which needs a trigger, a second model and a tool-less 
 
 ### D-207: An own-setup turn checks against the fetched default branch
 
-Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157.
+Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-401).
 
-A conversation in the owner's own setup still works in their folder as it stands. Each turn now
-fetches the repository's default branch into that folder's `refs/remotes` only, as a restricted
-turn does, and the first brief names that ref and commit to check a draft against. Nothing moves
-the owner's branch or files. Why: with the sandbox off, every check of a draft, Check again too,
-read whatever branch the checkout held, and its verdict gates the card with no override (D-194).
-Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may still
-read the working tree, since the brief only names the ref.
+A conversation in the owner's own setup works in their folder as it stands, or in a worktree of it
+(D-401). Each turn fetches the repository's default branch into that folder's `refs/remotes` only,
+as a restricted turn does, and the first brief names that ref and commit to check a draft against. A
+chat's worktree starts at that commit, and a project's folder is fetched only for that start.
+Nothing moves the owner's branch or files. Why: with the sandbox off, every check of a draft, Check
+again too, read whatever branch the checkout held, and its verdict gates the card with no override
+(D-194). Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may
+still read the working tree, since the brief only names the ref.
 
 ### D-208: A check may name a file of the code as related
 
@@ -3125,9 +3131,9 @@ Instead of: treating a missing feed file as no update in the app, which still le
 Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone. Changed in
 #886: it covers starting the program at all, and Hermes.
 
-Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one in
-the app. No test, script or agent starts a real one to test WebChat, not even for its version. An
-agent that is paired looks for them by itself, so run one for a test only as D-395 does.
+Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one
+in the app (D-406). No test, script or agent starts a real one to test WebChat, not even for its
+version. An agent that is paired looks for them by itself, so run one for a test only as D-395 does.
 `npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
 (#487, #503, #505). D-206 and D-216 keep what it measured, and `test/boardFixture.ts` keeps its
 small board for D-212. Why: it ran on whatever login Claude Code had, a personal subscription too,
@@ -3631,11 +3637,10 @@ Status: Accepted 2026-12-19 in #600.
 
 A code comment states only what the code cannot say and we cannot change: how a browser, vendor,
 platform or protocol behaves, such as Safari's 16px zoom or GitHub's API limits. Our own reasons
-live in a decision, a line of `.claude/rules/` or a name; a surprise in our own code is fixed in
-the code. The pull request that made this deleted about 7,700 comment lines and kept about 185.
-Why: a comment on our own choices drifts from the code it explains, and the rules files and this
-log already hold the reasons. Cost: code no longer points at the decision behind it, so a reader
-greps the area's rules file for the symbol instead.
+live in a decision, a test or a name; a surprise in our own code is fixed in the code. The pull
+request that made this deleted about 7,700 comment lines and kept about 185. Why: a comment on our
+own choices drifts from the code it explains, and this log already holds the reasons. Cost: code no
+longer points at the decision behind it, so a reader greps this log for the symbol instead.
 Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
 
 ### D-243: Cmd+T opens a launcher bar
@@ -4568,11 +4573,12 @@ Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
 
 On Windows too the app runs `webchat-agent.mjs` on its own Electron and ships no second Node. The
 agent's `desktop` command sets `windowsHide` on each program it starts, through Node's channel
-`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open while
-it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness, which
-inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to 113 MB.
-Cost: Node documents the channel, not that a listener may change the options, so
-`test/packaged.test.ts` looks for windows in the desktop job. A program that a harness starts
+`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open
+while it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness,
+which inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to
+113 MB. Cost: Node documents the channel, not that a listener may change the options, so
+`test/packaged.test.ts` looks for windows in the desktop job. No pull request runs that job, so run
+it by hand after a change to how the agent starts or is started. A program that a harness starts
 detached, or in a window of its own, still opens one, as before.
 Instead of: `windowsHide` in each call, which a new call would forget.
 
@@ -4903,16 +4909,16 @@ each command's folder, which owners' settings can turn off.
 
 ### D-395: A skill proves the agent by acting as its owner, on stand-ins
 
-Status: Accepted 2026-12-27 in #886. It adds to D-210.
+Status: Accepted 2026-12-27 in #886. It adds to D-210. Changed 2026-12-27: `world.ts` moved to `test/`.
 
-`.claude/skills/verify-agent/` starts a server, a page and an agent of its own, and says how to
-drive them in a headless browser: which steps an owner takes, and what shows that each worked. The
-agent gets a home, a login shell and a PATH of its own, so each coding agent's name leads to a
-stand-in or to nothing. `world.ts` checks that the way `desktop` settles its PATH, and starts no
-agent otherwise. Why: the tests run the agent without its page, so nothing showed that it all works
-for its owner. Cost: a stand-in repeats only what somebody wrote down, so a change in a real program
-shows only to a person, from the list in `features/README.md`. The pages also need care when the
-app's words change.
+`test/world.ts` starts a server, a page and an agent of its own, and the skill `verify-agent` says
+how to drive them in a headless browser: which steps an owner takes, and what shows that each
+worked. The agent gets a home, a login shell and a PATH of its own, so each coding agent's name
+leads to a stand-in or to nothing. `world.ts` checks that the way `desktop` settles its PATH, and
+starts no agent otherwise. Why: the tests run the agent without its page, so nothing showed that it
+all works for its owner. Cost: a stand-in repeats only what somebody wrote down, so a change in a
+real program shows only to a person, from the list in `features/README.md`. The pages also need care
+when the app's words change.
 Instead of: a real coding agent for each harness, which uses its owner's login and money.
 
 ### D-396: A sealed mark note carries a chat's name, pin and snooze
@@ -4977,3 +4983,155 @@ the server cannot read the chats and must not learn the words. With 5,000 messag
 characters, the search itself takes about 4 ms. Cost: one match for each chat, and nothing in the
 agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
 Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
+
+### D-404: A chat asks its agent to publish its branch with a signed `publish`
+
+Status: Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
+
+The owner's `publish` names the chat by its first message's client id and carries the title of the
+pull request, at most 120 characters. An `answer` may name the pull request the agent opened, as a
+repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. Both are sealed
+`prompt` content. Why: the server must not learn the title, and an older message reads as before.
+Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
+Instead of: the pull request's address, which the reader can build from the two.
+
+### D-403: A pin keeps a chat out of Settled, and a snooze ends at its time or at a turn for the owner
+
+Status: Accepted 2026-12-27 in #902, for R-35. It adds to D-247, D-253 and D-396.
+
+A pinned chat stands first in its group, except in a search, and settles only by hand. A snoozed one
+stands in Settled with its time. `threadsOf` drops the snooze when the agent answers, asks or fails,
+and when the owner replies, answers or settles; progress, steps and a merge leave it. Of a settle and
+a snooze the newest counts. A chat whose snooze ended stays in Done until a newer turn, like an
+unsettled one. Each page reads its own clock, with one timer for the nearest end. The choices are
+local: 18:00 today or three hours on, whichever is later, 9:00 tomorrow, and 9:00 next Monday. Pin,
+Snooze and Rename share a menu beside Settle. Why: a chat of the whole week sank, and one that can
+wait stayed in the way. Cost: late in the evening "later today" passes midnight; the menu shows it.
+Instead of: a button for each, which leaves a row at 375 pixels no room for its title.
+
+### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
+
+Status: Accepted 2026-12-27 in #901, for R-45.
+
+The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
+tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
+prompt. `threadsOf` shows it only from the chat's own agent and only for an id the owner sent a
+schedule with; a later removal keeps the chat. Why: the server must not read a task, and an agent
+must not start a chat for one its owner never set. An agent that does this sets
+`AGENT_LEVEL.schedules`. Cost: a device shows the chat only once it holds the schedule's message.
+
+### D-406: After a coding agent's update, its owner checks what a stand-in cannot show
+
+Status: Accepted 2026-12-27. It adds to D-210 and D-395.
+
+A person tries the new version in the app and compares it with what the code expects:
+- Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
+  (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
+  Bash tool, that a `cd` holds for one command (D-392), and `entrypoint` `cli` of a terminal (D-213).
+- Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
+  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
+  `turn/steer`: its fields, a refusal once the turn has ended (D-408), and source kind `cli` (D-213).
+- Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
+- Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
+Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
+### D-407: A list of messages stays at its end by itself
+
+Status: Accepted 2026-12-27. It adds to D-259.
+
+`useFollow` watches the size of the list and of each row, so a card, an image or late colors keep the
+reader at the newest message, and no component says that it grew. What grows within 100 ms of a click
+in the list was opened by the reader: it stays where they look, and the button to the newest message
+shows. Why: a component that loads late had to send an event, and its author forgot. Cost: something
+that loads by itself just after a click can leave the reader above the end. Instead of: the event.
+
+### D-401: A chat can work in a worktree of its own
+
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
+
+A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
+branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
+of the chat's first words>`, saves it on the conversation, and runs every turn there, in the owner's
+own setup (D-165). The page offers it only for a folder with a GitHub repository, to an agent whose
+level names `AGENT_LEVEL.worktrees`, sent only when a linked harness runs own setup. A folder with
+no Git, no GitHub repository or no commit gets one sentence and no turn. When the chat ends, the
+worktree goes only if it is still on its branch with nothing uncommitted or untracked, and the
+branch only if it has no commit of its own; a note in the chat says where work stays. Why: two chats
+on one repository overwrote each other, and a chat changed files its owner was editing. Cost: files
+Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
+deleted with a clean copy, unnamed. A project's other folders stay shared.
+Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.
+
+### D-400: The agent shows a chat's changes only from a list it computes again
+
+Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
+
+"See changes" asks with `changes`, and `to` picks the folder: a run's worktree, a chat's own copy
+or the connected folder. `Bench.patch` computes the list of `Bench.changes` again and gives a diff only
+for a path in it, inside that folder. Git runs without hooks, locks, external diffs, converters,
+fetches or a submodule's settings, for 30 seconds at most, and the agent reads a new file itself, a
+link as a link. A Git that fails gets words, never an empty list. Both answers are kind `events`.
+Why: a review needs no editor, and a page must never name a file to read. Cost: two messages a look,
+no counts where a clone lacks old versions, and a clean filter runs, also one from the repository's
+own `.git/config`: Git cannot compare a working file without it, and `git status` runs it too.
+Instead of: a path as the page sends it, which reads any file; `--no-index`, which follows links.
+
+### D-409: A chat publishes its branch on its owner's press
+
+Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167.
+
+The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
+(D-401), take the branch into its keep, have one turn of the session write the description, push,
+and open a draft. It runs once, between turns, and never while a background task or a turn of Claude
+Code's own runs (D-248). The branch and the repository come from the place saved with the worktree,
+never from a message or the harness, and a folder that now names another repository stops it. The
+work is in the keep before that turn, so nothing the turn does is pushed; its text becomes the body
+and nothing else. GitHub says which pull request is the branch's: an open one gets the commits, and
+a merged or closed one is followed by a new draft. The keep's branch moves only once GitHub took a
+push, so a refused commit can be rewritten. When the chat ends, `Bench.retire` treats the branch as
+any other. Why: a chat's good code needed the owner's terminal. Cost: every file that Git does not
+ignore goes along. Instead of: the number kept on disk, which a crash would lose.
+
+### D-408: A queued message joins the running turn only when the coding agent says it did
+
+Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
+
+The owner's `steer` names a waiting reply of plain words: one with a file, a card, or its own mode,
+model or effort needs its own turn. The agent takes it off the queue only once Codex names the
+running turn as its holder, and tells the page with `took`. A refusal, or no answer in 10 seconds,
+leaves it queued and sends empty `events`. A turn that ended holds its answer until then, or until
+Stop. After a restart the chat names all the messages the turn worked on, and a first turn's next
+prompt holds them. Only a harness with the knob `steers` has the button: Codex. Why: a reply that
+leaves the queue first is lost when the turn ends at that moment. Cost: a yes after the 10 seconds
+is answered twice. Instead of: stop the turn and ask again, which throws its work away.
+
+### D-410: A signed schedule is the order for each of its runs
+
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
+
+The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
+mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
+no new signature, exactly as signed, in a worktree of its own (D-401) or not at all. It looks at its
+clock right after each check-in, so a pause that waits on the server counts first, and offline it
+starts nothing. A missed time runs once, within that day or 5 minutes, and a late chat says so; an
+older one is skipped. A run waits while the task's last chat works, or `LIMITS.scheduledRuns` (3)
+scheduled chats do, not counting those that wait for their owner: more could hit the send limit and
+lose an answer. `scheduleState` names the version of each task the agent holds, so no lost change or
+file shows as saved. The tasks end with the agent's account (D-236). Why: nobody is there to sign
+when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
+stops it. Instead of: a timer, which could start a task before its pause came.
+
+### D-421: A chat goes on when its usage limit resets, if its owner says so
+
+Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410.
+
+After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
+when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
+`reply` with `startAt`. The agent refuses a time that has passed or is over 8 days away, and keeps
+the reply on the conversation, outside the queue, also through a restart. It looks right after each
+check-in, as for schedules, and starts at most `LIMITS.scheduledRuns` (3) such chats then, since one
+limit stops them all. The chat is saved without the reply first, so it starts once, and `took` tells
+the page. Any Stop or new message drops it, whatever the clock of its device says, and one over 10
+minutes late if it is signed later. It ends with the agent's account (D-236). The page promises a
+start only once the agent has the reply. Nothing tries again. Why: a limit often resets at night.
+Cost: the server sees a chat go on with no message, which hints at the reset, and could hold back a
+Stop; only Claude Code reports limits. Instead of: trying again by itself, unasked.

@@ -560,6 +560,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let done!: () => void;
       const over = new Promise<void>((resolve) => (done = resolve));
       live.unprompted = { over, done };
+      live.later({ kind: 'began' });
     }
     for (const event of claudeEvents(output, live.real, live.open)) live.later({ kind: 'event', event });
     const about = claudeAbout(output, live.model);

@@ -22,6 +22,9 @@ export function formatTime(ts: number) {
 
 export const formatSince = (ts: number) => (startOfDay(ts) === startOfDay(Date.now()) ? formatTime(ts) : new Date(ts).toLocaleDateString());
 
+export const formatUntil = (ts: number) =>
+  startOfDay(ts) === startOfDay(Date.now()) ? formatTime(ts) : new Date(ts).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
 export function formatListTime(ts: number): string {
   const days = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / DAY);
   if (days === 0) return formatTime(ts);

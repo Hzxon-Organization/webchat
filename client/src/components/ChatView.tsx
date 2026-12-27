@@ -337,16 +337,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     }
   }, [messages, reactions, meId, hidden]);
 
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   async function showOlder() {
     const el = scroller.current;
     if (!el) return;
