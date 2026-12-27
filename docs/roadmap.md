@@ -170,41 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-448: The next button on a card deletes the words right under its status
-
-Status: Ready.
-
-Why: a line under `Status:` with no empty line between counts as part of the status. The card shows
-no text, an `After:` there holds nothing back, and Mark ready writes a new status over all of it.
-
-Scope: `readCard` in `shared/board.ts`. A proposal in a repository may still wrap its status.
-
-Done when such a line is the card's text, and every button keeps it.
-
-### K-449: Two files of a team's skill can be one file on a Mac
-
-Status: Ready.
-
-Why: a skill may hold `SKILL.md` and `skill.md`. Its owner reads both in the review (D-364), but on
-a disk that takes the two names as one, the second is written over the first, and the agent follows
-words that the review showed under another name.
-
-Scope: `teamContext` in `agent/plugin.ts`.
-
-Done when such a skill does not load on that machine, and the agent says so.
-
-### K-450: A new chat key opens the old one without a look at its maker's keys
-
-Status: Ready.
-
-Why: before a page makes the next key it opens its copy of the last one, and does not ask whether
-the keys of the person who shared it are the pinned ones. A dishonest server could put bytes of its
-own in the link to older messages. It learns no key.
-
-Scope: `rotateChatKey` in `client/src/e2ee/keyring.ts`.
-
-Done when it asks `Keyring.pinned` first and refuses otherwise.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

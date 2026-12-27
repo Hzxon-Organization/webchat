@@ -173,6 +173,15 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(chip(found('clear', [])), undefined, 'a clear check shows nothing');
   });
 
+  test('a line right under the status is text of the card, which its buttons keep (K-448)', () => {
+    const text = '### R-1: Export\n\nStatus: Idea.\nAdd a button.\nAfter: R-9';
+    const me = { id: 1, username: 'ann', displayName: 'Ann' };
+    const card = cardOf({ ...section('a', text), openedBy: 1, words: [{ id: 1, authorId: 1, text }] }, [1], { 1: 'ann' });
+    assert.deepEqual([card.status, card.body, card.after], ['Idea', 'Add a button.\nAfter: R-9', ['R-9']]);
+    assert.equal(moved(card, 'ready', me), '### R-1: Export\n\nStatus: Ready.\n\nAdd a button.\nAfter: R-9');
+    assert.equal(parseCard(section('a', withStatus(text, 'Running: Ann'))).status, 'Running: Ann');
+  });
+
   test('a card without the heading is titled by its first line and has no number', () => {
     const card = parseCard(section('a', '\n## Just a note\n\nStatus: Open.\nBody'));
     assert.deepEqual([card.kind, card.number, card.title, card.status], [null, null, 'Just a note', '']);

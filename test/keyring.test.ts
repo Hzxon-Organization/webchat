@@ -31,6 +31,7 @@ interface Keyring {
   forget: () => Promise<void>;
   chatKey: (conversation: Conversation, keysOf: KeyLookup) => Promise<CryptoKey> | null;
   remember: (conversationId: number, keyId: string, key: CryptoKey) => Promise<void>;
+  rotateChatKey: (conversation: Conversation & Pick<ConversationDTO, 'type'>, keysOf: KeyLookup, members: Array<{ id: number; name: string; keys: PublicKeysDTO }>) => Promise<{ input: { link: { previousKeyId: string } } }>;
   open: (message: MessageDTO, conversation: ConversationDTO, keysOf: KeyLookup) => Promise<Opened>;
   reopen: (conversations: Record<number, ConversationDTO>, keysOf: KeyLookup) => Promise<Opened[]>;
 }
@@ -112,6 +113,15 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
   test('refuses to open a chat key that the changed keys wrapped, so nothing is sent under it', async () => {
     const conversation = await keyedBySwappedKeys();
     await assert.rejects(keyring.chatKey(conversation, keysOf)!, EncryptionUnavailableError);
+  });
+
+  test('makes no next key while the changed keys wrapped the last one, so it links to nothing they chose (K-450)', async () => {
+    const conversation = { ...(await keyedBySwappedKeys()), type: 'group' as const };
+    const next = () => keyring.rotateChatKey(conversation, keysOf, [{ id: ME, name: 'Me', keys: mine.publicKeys }]);
+    await assert.rejects(next(), /security code/);
+    await keyring.trust(user(OTHER, swapped.publicKeys));
+    await keyring.checkKeys([user(OTHER, swapped.publicKeys)]);
+    assert.equal((await next()).input.link.previousKeyId, conversation.keyId);
   });
 
   test('refuses a chat key that somebody outside the chat made (D-015)', async () => {

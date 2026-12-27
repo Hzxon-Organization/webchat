@@ -1517,15 +1517,22 @@ export class Plugin {
       entries.map(async (entry) => {
         const base = path.join(entry.skill ? path.join(team, 'skills') : files, entry.name);
         const single = !entry.skill && entry.files.length === 1 && entry.files[0]!.path === entry.name;
+        let made = false;
         try {
-          for (const file of await client.entryFiles(entry)) {
+          const parts = await client.entryFiles(entry);
+          await fs.mkdir(path.dirname(base), { recursive: true, mode: 0o700 });
+          if (!single) await fs.mkdir(base, { mode: 0o700 });
+          made = !single;
+          for (const file of parts) {
             const target = single ? base : path.join(base, file.path);
             if (!within(target, root)) throw new Error('a path leaves its folder');
             await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-            await fs.writeFile(target, file.data, { mode: 0o600 });
+            // On a Mac's or a Windows disk two names that differ only in case are one file.
+            await fs.writeFile(target, file.data, { mode: 0o600, flag: 'wx' });
           }
           return { entry, ok: true };
         } catch {
+          if (made) await fs.rm(base, { recursive: true, force: true });
           return { entry, ok: false };
         }
       }),
