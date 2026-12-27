@@ -61,7 +61,7 @@ import type {
   UploadDTO,
   UserDTO,
 } from '../shared/types.ts';
-import { LIMITS, toChannelName } from '../shared/types.ts';
+import { AGENT_LEVEL, LIMITS, toChannelName } from '../shared/types.ts';
 import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
@@ -651,6 +651,18 @@ describe('chat server', () => {
     await bob.bootstrap();
     assert.equal((await bob.sync(true)).changed, true);
     assert.equal((await bob.sync(true)).changed, false);
+  });
+
+  test('a check-in keeps a level below MAX_AGENT_LEVEL, and stores 0 for one at the limit (R-27)', async () => {
+    const stored = async (protocol: number) => {
+      assert.equal((await bob.request('POST', '/sync', { protocol, repos: [], attentive: true, tabId: 'level' })).status, 200);
+      const [row] = await instance.sql.query<{ protocol: number }>('SELECT protocol FROM webchat.users WHERE id = $1', [bob.id]);
+      return row!.protocol;
+    };
+    const level = AGENT_LEVEL.worktrees | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
+    assert.equal(await stored(level), level);
+    assert.equal(await stored(2 ** 25), 0);
+    await bob.request('POST', '/sync', { tabId: 'level' });
   });
 
   test('a new chat needs its key wrapped for every member', async () => {
