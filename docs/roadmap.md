@@ -170,6 +170,43 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-455: A pause or a removal that reaches the agent late does not count
+
+Status: Ready.
+
+Why: an owner pauses or removes a scheduled task, or puts a bot to sleep, just after their laptop
+fell asleep. When it wakes more than 10 minutes later, the agent drops the order as too old and
+starts the task at its time.
+
+Scope: `Schedules.handle` in `agent/schedules.ts`, `Bots.handle` in `agent/bots.ts` and `fromOwner`
+in `agent/plugin.ts`. A late order that starts something must stay refused (D-102).
+
+Done when an order that only stops something counts however late it comes, and an older one never
+undoes a newer one.
+
+### K-456: A folder with very many changed files stops the agent's runner
+
+Status: Ready.
+
+Why: in a folder with about 70,000 new files that Git does not ignore, a chat fails with `The runner
+went away.` before its turn starts, each time, and every other turn that runs then fails with it.
+
+Scope: `changes` in `agent/bench.ts`. The keyholder keeps 1,000 names of the list, but gets all of
+them in one line, which may hold 4 MB.
+
+Done when the runner sends only the names that the keyholder keeps.
+
+### K-457: A message to a bot that comes late gets no answer and no reason
+
+Status: Ready.
+
+Why: an owner writes to a bot just after their laptop fell asleep. When it wakes more than 10
+minutes later, the bot says nothing. A coding agent says that it skipped the message.
+
+Scope: `Bots.handle` in `agent/bots.ts`.
+
+Done when the bot says so too.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
