@@ -140,6 +140,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
   };
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     const { key } = event;
     const command = commandKey(event);
     const caretAtEnd = event.currentTarget.selectionStart === query.length;

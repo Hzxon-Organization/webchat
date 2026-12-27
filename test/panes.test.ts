@@ -62,6 +62,8 @@ const clientKeyring = '../client/src/e2ee/keyring.ts';
 const { keyring } = await import(clientKeyring);
 const agentsView = '../client/src/components/AgentsView.tsx';
 const { AgentsView } = await import(agentsView);
+const launcher = '../client/src/components/Launcher.tsx';
+const { Launcher } = await import(launcher);
 const tabStrip = '../client/src/components/Tabs.tsx';
 const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
@@ -1409,5 +1411,32 @@ describe('Sessions from your terminal in the Ask your agent form, in client/src/
     machine.dispatchEvent(new Event('change'));
     await settle();
     assert.ok(offer(), 'the second machine was not asked yet');
+  });
+});
+
+describe('The launcher of the desktop app, in client/src/components/Launcher.tsx', () => {
+  test('the Enter that ends a composed word opens no row (K-433)', async (t) => {
+    const root = new FakeElement('main');
+    const opened: string[] = [];
+    let keyDown = (_event: object) => {};
+    const { createElement } = React;
+    Object.assign(globalThis, {
+      React: {
+        ...React,
+        createElement: (type: unknown, props: { onKeyDown?: typeof keyDown } | null, ...children: unknown[]) => {
+          if (type === 'input' && props?.onKeyDown) keyDown = props.onKeyDown;
+          return (createElement as (...args: unknown[]) => unknown)(type, props, ...children);
+        },
+      },
+    });
+    t.after(() => Object.assign(globalThis, { React }));
+    draw(createElement(Launcher, { tabKeys: [], onOpen: (pick: { title: string }) => opened.push(pick.title), onClose: () => undefined }), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const enter = (isComposing: boolean) => keyDown({ key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, currentTarget: { selectionStart: 0 }, nativeEvent: { isComposing }, preventDefault: () => undefined });
+    enter(true);
+    assert.deepEqual(opened, []);
+    enter(false);
+    assert.deepEqual(opened, ['New session']);
   });
 });

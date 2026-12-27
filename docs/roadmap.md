@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-433: Enter that ends a composed word opens a row of the launcher
-
-Status: Ready.
-
-Why: in the desktop app, a person who types Japanese or Chinese presses Enter to take a word, and
-the launcher opens the row under it.
-
-Scope: `client/src/components/Launcher.tsx`.
-
-Done when that Enter only takes the word.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
