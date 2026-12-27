@@ -551,7 +551,7 @@ export class Plugin {
   private async fileAsk(filed: Filed) {
     const dir = path.join(this.options.dataDir, 'asks');
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
+    await writeState(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
   }
 
   async requestLink(name: string) {
@@ -579,14 +579,14 @@ export class Plugin {
   private async sendFiledAsks() {
     const dir = path.join(this.options.dataDir, 'asks');
     const chat = this.ownerChat();
-    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const names = (await fs.readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith('.json'));
     if (!names.length || chat === undefined) return;
     const asks = (this.setup.asks ??= {});
     const now = Date.now();
     for (const [id, ask] of Object.entries(asks)) if (now - ask.at > 60 * 60_000) delete asks[id];
     for (const name of names) {
       const file = path.join(dir, name);
-      const filed = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null')) as Filed | null;
+      const filed = await readState<Filed | null>(file, null);
       const drop = () => fs.rm(file, { force: true });
       if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) {
         await drop();

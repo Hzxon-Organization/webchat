@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { textHash } from '../shared/e2ee.ts';
 import { briefText, heldDecisions, LIMITS, type CardDraftDTO, type RunReport, type RunRequest } from '../shared/types.ts';
 import type { NoForm } from './answer.ts';
+import { ApiError } from './api.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage, TakenRequest } from './client.ts';
 
@@ -16,7 +18,7 @@ export interface RunResult {
   slip?: NoForm;
 }
 
-export type Owed = RunResult | { kind: 'failed'; note: string };
+export type Owed = (RunResult | { kind: 'failed'; note: string }) & { id: string; at: number };
 
 export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string[]; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
 
@@ -24,6 +26,8 @@ export const REQUEST_TTL_MS = 10 * 60_000;
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const OWED_MS = 7 * 24 * 60 * 60_000;
+const refused = (error: unknown) => error instanceof ApiError && [400, 403, 404, 413].includes(error.status);
 const cardOf = (run: RunRequest) => `${run.docId}/${run.section}`;
 
 export class Runs {
@@ -129,20 +133,23 @@ export class Runs {
     await this.tell(taken, result);
   }
 
-  private async tell(taken: TakenRequest, owed: Owed) {
+  private async tell(taken: TakenRequest, result: RunResult | Owed | { kind: 'failed'; note: string }) {
+    const owed: Owed = 'id' in result ? result : { ...result, id: randomUUID(), at: Date.now() };
     const others = () => this.client.running.filter((t) => t.message !== taken.message);
     this.telling.add(taken.message);
     try {
       await this.client.saveRunning([...others(), { ...taken, owed }]);
-      const told = await this.send(taken, owed).then(() => true, () => false);
-      if (told) await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || !t.owed));
+      const settled = await this.send(taken, owed).then(() => true, (error: unknown) => refused(error) || Date.now() - owed.at > OWED_MS);
+      if (settled) await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || !t.owed));
     } finally {
       this.telling.delete(taken.message);
     }
   }
 
   private async send(taken: TakenRequest, owed: Owed) {
-    if (owed.kind === 'failed') return void (await this.report(taken, { kind: 'failed', note: owed.note }, `I could not run ${taken.card}: ${owed.note}`));
+    let sent = 0;
+    const nextId = () => `${owed.id}-${sent++}`;
+    if (owed.kind === 'failed') return void (await this.report(taken, { kind: 'failed', note: owed.note }, `I could not run ${taken.card}: ${owed.note}`, nextId));
     const { kind = 'done', branch, pull, note, card, drafts = [], waits, options, slip } = owed;
     const text = {
       done: `I finished ${taken.card} on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}.${note ? ` ${note}` : ''}`,
@@ -152,14 +159,14 @@ export class Runs {
       planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
       overlap: `${taken.card} waits for ${waits}: ${note}. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];
-    await this.report(taken, { kind, branch, pull, card, waits, options, ...(note && { note }) }, text);
-    for (const draft of drafts) await this.report(taken, { kind: 'draft', card: draft }, `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`);
+    await this.report(taken, { kind, branch, pull, card, waits, options, ...(note && { note }) }, text, nextId);
+    for (const draft of drafts) await this.report(taken, { kind: 'draft', card: draft }, `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`, nextId);
   }
 
-  async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
+  async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string, nextId: () => string = randomUUID) {
     const said = parts(text, LIMITS.docSectionLength);
     const last = said.pop()!;
-    for (const part of said) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message, more: true } });
-    return this.client.send(taken.conversation, { text: last, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } });
+    for (const part of said) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message, more: true } }, { clientId: nextId() });
+    return this.client.send(taken.conversation, { text: last, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } }, { clientId: nextId() });
   }
 }

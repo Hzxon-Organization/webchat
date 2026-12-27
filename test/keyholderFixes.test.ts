@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import { ApiError } from '../agent/api.ts';
 import { LocalBench, type Bench } from '../agent/bench.ts';
 import { AgentClient, type OpenedMessage, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
@@ -145,6 +146,35 @@ test('a pause the server never hears keeps its draft, and is told after a restar
   await restarted.resend();
   await restarted.resend();
   assert.deepEqual([failed, said, client.running], [[], ['paused'], []]);
+});
+
+test('a report cut off halfway repeats no part, and one the server refuses is not sent again (K-425)', async () => {
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const card = { kind: 'D' as const, title: 'Pick one', body: 'Which?' };
+  const heard = new Map<string, string>();
+  let tries = 0;
+  let fails: Error | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = JSON.parse(JSON.stringify(running))),
+    send: async (_chat: number, { run }: { run: { kind: string } }, { clientId }: { clientId: string }) => {
+      assert.match(clientId, /^[\w-]{1,64}$/);
+      if (++tries >= 2 && fails) throw fails;
+      heard.set(clientId, run.kind);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }), undefined, async () => undefined);
+  const decision = { kind: 'decision' as const, branch: '', card, drafts: [card, card] };
+  fails = new Error('Cannot reach the server.');
+  await runs.done(taken, decision);
+  assert.deepEqual([[...heard.values()], client.running.length], [['decision'], 1]);
+  fails = undefined;
+  await runs.resend();
+  assert.deepEqual([[...heard.values()], client.running], [['decision', 'draft', 'draft'], []]);
+
+  fails = new ApiError(404, 'Chat not found.');
+  await runs.done(taken, decision);
+  assert.deepEqual(client.running, []);
 });
 
 test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
