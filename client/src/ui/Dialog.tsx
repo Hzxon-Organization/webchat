@@ -16,6 +16,15 @@ type Props = {
   className?: string;
 };
 
+const open: Array<{ typed: () => boolean; close: () => void }> = [];
+
+/** Back over a dialog with typed text closes the top dialog as Escape does, which asks first. */
+export function holdBack() {
+  if (!open.some((dialog) => dialog.typed())) return false;
+  open.at(-1)!.close();
+  return true;
+}
+
 export function useModal(ref: RefObject<HTMLDialogElement | null>) {
   useEffect(() => {
     const dialog = ref.current!;
@@ -40,6 +49,13 @@ export function Dialog(props: Props) {
   };
 
   useModal(ref);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const entry = { typed: () => typed.current, close: () => latest.current() };
+    open.push(entry);
+    return () => void open.splice(open.indexOf(entry), 1);
+  }, []);
 
   const style = { '--width': `${props.width ?? 440}px`, '--max-height': props.maxHeight ?? 'min(680px, 85dvh)' } as CSSProperties;
   return (

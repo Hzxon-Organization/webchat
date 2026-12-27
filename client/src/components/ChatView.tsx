@@ -103,6 +103,10 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const project = useAppState((s) => (conversation.projectId === null ? undefined : s.projects[conversation.projectId]));
   const [showCodes, setShowCodes] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
+  const closeSearch = (event: { currentTarget: Element }) => {
+    event.currentTarget.closest('section')!.querySelector<HTMLElement>('[data-search]')?.focus();
+    setQuery(null);
+  };
   useEffect(() => setQuery(null), [conversation.id]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [dropped, setDropped] = useState<File | null>(null);
@@ -169,7 +173,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
             <IconButton
               variant="ghost"
               label="Search this chat"
-             
+              data-search
               onClick={() => setQuery((q) => (q === null ? '' : null))}
               icon={<SearchIcon />}
             />
@@ -231,10 +235,10 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
+              onKeyDown={(e) => e.key === 'Escape' && closeSearch(e)}
             />
           </label>
-          <IconButton variant="ghost" label="Close search" onClick={() => setQuery(null)} icon={<CloseIcon />} />
+          <IconButton variant="ghost" label="Close search" onClick={closeSearch} icon={<CloseIcon />} />
         </div>
       )}
       <MessageList conversation={conversation} filter={query?.trim().toLowerCase() ?? ''} onShowCodes={() => setShowCodes(true)} onReply={setReplyTo} />

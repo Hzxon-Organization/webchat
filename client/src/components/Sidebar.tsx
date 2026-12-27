@@ -251,7 +251,11 @@ export function Sidebar(props: SidebarProps) {
         aria-label={tab === 'projects' ? 'Search channels and docs' : 'Search chats'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && toggleSearch()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.currentTarget.closest('aside')!.querySelector<HTMLElement>('[data-search]')?.focus();
+          toggleSearch();
+        }}
       />
     </label>
   );
@@ -281,7 +285,7 @@ interface SideProps extends SidebarProps {
 }
 
 const SearchButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button type="button" className="btn btn-icon" aria-label={label} title={label} onClick={onClick}>
+  <button type="button" data-search className="btn btn-icon" aria-label={label} title={label} onClick={onClick}>
     <SearchIcon width={18} height={18} />
   </button>
 );
