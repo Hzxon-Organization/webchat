@@ -671,6 +671,23 @@ export function serveTests(w: World) {
         assert.ok((await lastTurn()).input.includes('Edited again.'), 'the reply carries the edited fields');
         await w.alice.sync();
 
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        const manyDrafts = JSON.stringify({
+          reply: 'Drafted all of them.',
+          drafts: Array.from({ length: 22 }, (_, i) => ({
+            kind: 'idea',
+            title: `Batch idea ${i + 1}`,
+            body: `Details ${i + 1}.`,
+            sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] },
+            verdict: 'clear',
+          })),
+        });
+        const batched = await withEnv({ FAKE_CLAUDE_ANSWER: manyDrafts, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id }, 'Draft 22 ideas.'));
+        const batchDrafts = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'answer' && (m.content.prompt as { to: string }).to === batched && m.content.prompt.card);
+        assert.equal(batchDrafts.length, 20, 'a chat reply carries up to 20 drafts and trims any beyond 20');
+        assert.equal((batchDrafts[0]!.content!.prompt as { card: CardDraftDTO }).card.title, 'Batch idea 1');
+        assert.equal((batchDrafts[19]!.content!.prompt as { card: CardDraftDTO }).card.title, 'Batch idea 20');
+
         await endSessions();
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const controlled = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, model: 'claude-sonnet-5-5', effort: 'xhigh', mode: 'plan' }, 'Plan it.'));
