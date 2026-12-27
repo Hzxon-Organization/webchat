@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -384,5 +384,43 @@ describe('Session codes in client/src/agents.ts (R-121)', () => {
     for (const bad of ['web-7', 'WEB-0', 'TOOLONGXX-1', 'WEB 7', 7]) assert.equal(code(readPrompt({ kind: 'prompt', sentAt: 1, code: bad })), undefined, String(bad));
     const run = { kind: 'request', card: 'R-1', title: 't', docId: 'd', section: 's', runtime: 2 };
     assert.equal(code(readRun({ ...run, code: 'MAD-12' })), 'MAD-12');
+  });
+});
+
+describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', () => {
+  test('an answer, an answer with a card and a failed keep a valid queue and drop bad entries', () => {
+    const ok64 = 'a'.repeat(64);
+    const tooLong = 'b'.repeat(65);
+    const card = { kind: 'K', title: 'Bug', body: 'Details' };
+
+    assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1', queue: ['q1', 'q2'] }), { kind: 'answer', to: 'p1', queue: ['q1', 'q2'] });
+    assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1', options: ['Yes', 'No'], queue: ['q1'] }), { kind: 'answer', to: 'p1', options: ['Yes', 'No'], queue: ['q1'] });
+    assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1', card, queue: ['q1', 'q2'] }), { kind: 'answer', to: 'p1', card, queue: ['q1', 'q2'] });
+    assert.deepEqual(readPrompt({ kind: 'failed', to: 'p1', queue: ['q1', 'q2'] }), { kind: 'failed', to: 'p1', queue: ['q1', 'q2'] });
+
+    assert.deepEqual(
+      readPrompt({ kind: 'answer', to: 'p1', queue: [ok64, tooLong, '', 42, null, 'q2', ok64, 'q3', 'q4', 'q5', 'q6'] }),
+      { kind: 'answer', to: 'p1', queue: [ok64, 'q2', 'q3', 'q4', 'q5'] },
+      'drops overlong, empty, non-string, repeated and sixth ids',
+    );
+    assert.equal(LIMITS.queuedReplies, 5);
+
+    for (const bad of ['q1', 7, {}, [], ['', tooLong, 9]]) {
+      assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1', queue: bad }), { kind: 'answer', to: 'p1' }, `answer drops ${JSON.stringify(bad)}`);
+      assert.deepEqual(readPrompt({ kind: 'failed', to: 'p1', queue: bad }), { kind: 'failed', to: 'p1' }, `failed drops ${JSON.stringify(bad)}`);
+    }
+  });
+
+  test('an answer and a failed without queue read as before, and AGENT_LEVEL.queues fits under MAX_AGENT_LEVEL', () => {
+    const card = { kind: 'K', title: 'Bug', body: 'Details' };
+    assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1' }), { kind: 'answer', to: 'p1' });
+    assert.deepEqual(readPrompt({ kind: 'answer', to: 'p1', card }), { kind: 'answer', to: 'p1', card });
+    assert.deepEqual(readPrompt({ kind: 'failed', to: 'p1' }), { kind: 'failed', to: 'p1' });
+
+    const allBits = Object.values(AGENT_LEVEL).reduce((sum, bit) => sum + bit, 0);
+    assert.ok(allBits < MAX_AGENT_LEVEL, 'every level bit fits below MAX_AGENT_LEVEL');
+    assert.equal(new Set(Object.values(AGENT_LEVEL)).size, Object.values(AGENT_LEVEL).length, 'every level has its own bit');
+    assert.equal(queuesReplies(AGENT_LEVEL.queues), true);
+    assert.equal(queuesReplies(allBits ^ AGENT_LEVEL.queues), false);
   });
 });
