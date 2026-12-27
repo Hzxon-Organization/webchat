@@ -609,3 +609,37 @@ test("a chat publishes only on its owner's signed press, once, within 10 minutes
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a scheduled run starts its chat once, also when the agent hears of it again after a crash (R-46)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const ran: string[] = [];
+  let end!: () => void;
+  const works = new Promise<void>((resolve) => (end = resolve));
+  const steered: string[] = [];
+  const make = () => new Conversations(client, file, async ({ conversation }) => (ran.push(conversation.root), await works, { reply: 'Done.' }), undefined, undefined, undefined, undefined, undefined, undefined, async ({ root }, words) => void steered.push(root, words));
+  const tell = (clientId: string, text: string, prompt: object) => conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
+  const conversations = make();
+  const task = { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it.', repo: 'acme/app' };
+  try {
+    await conversations.due('d-1', CHAT, task);
+    await conversations.due('d-1', CHAT, task);
+    void tell('p-1', 'Hi', { kind: 'prompt' });
+    while (ran.length < 2) await new Promise(setImmediate);
+    assert.deepEqual([ran, conversations.activeRoots, conversations.activeScheduled], [['d-1', 'p-1'], ['d-1', 'p-1'], ['d-1']]);
+    void tell('r-1', 'And the docs.', { kind: 'reply', to: 'd-1' });
+    await tell('s-1', '', { kind: 'steer', to: 'd-1', message: 'r-1' });
+    assert.deepEqual(steered, ['d-1', 'And the docs.'], 'its running turn takes a queued message, as in any chat');
+    end();
+    while (conversations.busy) await new Promise(setImmediate);
+    assert.deepEqual(conversations.activeScheduled, []);
+    await conversations.save();
+    const restarted = make();
+    await restarted.load();
+    await restarted.due('d-1', CHAT, task);
+    assert.equal(restarted.busy, false);
+    assert.deepEqual(ran, ['d-1', 'p-1']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

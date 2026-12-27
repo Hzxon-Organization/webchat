@@ -767,8 +767,18 @@ describe('A chat that a schedule starts (R-45)', () => {
   test("a due from the owner's agent starts a chat that its answer follows", () => {
     const [thread] = threads(set(), due());
     assert.deepEqual([thread.root, thread.kind, thread.state, thread.repo, thread.project, thread.harness], ['due1', 'question', 'working', 'team/app', 4, 'claude']);
+    assert.equal(canSendNow(thread, { prompt: { kind: 'reply', to: 'due1', sentAt: 1 } }, AGENT_LEVEL.steers, [{ name: 'claude', knobs: ['steers'] }]), true);
     const [answered] = threads(set(), due(), say(AGENT, { kind: 'answer', to: 'due1' }));
     assert.equal(answered.state, 'answered');
+  });
+
+  test('its chat runs what the agent held, not a change that got lost (R-46)', () => {
+    const lost = schedule(ME, { sentAt: 2, at: '09:00', days: [1], text: 'Check.', repo: 'team/other', mode: 'plan' });
+    const list = (sentAt: number, senderId = AGENT) => ({ ...say(senderId, {}), prompt: null, scheduleState: [{ id: 's1', sentAt }] });
+    const task = (...messages: object[]) => threads(...messages, due())[0].task;
+    assert.equal(task(set(), lost, list(1)).repo, 'team/app');
+    assert.equal(task(set(), lost, list(1), list(2)).repo, 'team/other');
+    assert.equal(task(set(), lost, list(1, ME)).repo, 'team/other', 'and only its own agent says what it holds');
   });
 
   test('a removed schedule keeps the chats it started', () => {

@@ -7,6 +7,7 @@ import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
+import type { Task } from './schedules.ts';
 
 export const CONVERSATION_TTL_MS = 24 * 60 * 60_000;
 
@@ -23,6 +24,7 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
+  scheduled?: true;
   place?: Place & { repo?: string };
   closing?: string;
   working?: boolean;
@@ -110,6 +112,10 @@ export class Conversations {
 
   get activeRoots() {
     return [...this.turns.entries()].filter(([, t]) => t.queue.length > 0).map(([root]) => root);
+  }
+
+  get activeScheduled() {
+    return this.activeRoots.filter((root) => this.list.some((c) => c.root === root && c.scheduled));
   }
 
   get isTalking() {
@@ -221,6 +227,14 @@ export class Conversations {
       return this.turn(conversation, conversation.prompt, undefined, undefined, undefined, undefined, message.clientId ?? undefined);
     }
     return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined, undefined, isPlainReply(prompt) ? text : undefined);
+  }
+
+  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task) {
+    if (this.list.some((c) => c.root === root)) return;
+    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
+    this.list.push(conversation);
+    await this.save();
+    void this.turn(conversation, text);
   }
 
   private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string, publish?: string, words?: string) {

@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
+import type { Task } from './schedules';
 import { otherMemberId, useAppState, type State } from './store';
 
 export const THREAD_TTL_MS = 24 * 60 * 60_000;
@@ -18,6 +19,7 @@ export interface Thread {
   harness?: string;
   project?: number;
   messages: ChatMessage[];
+  task?: Task;
   state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking';
   last: number;
   progress?: string;
@@ -187,7 +189,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   const asked = new Map<string, Thread>();
   const waiting = new Map<Thread, ChatMessage[]>();
   const nextQueue = new Map<Thread, string[]>();
-  const schedules = new Map<string, Extract<NonNullable<ChatMessage['schedule']>, { at: string }>>();
+  const tasks: Task[] = [];
+  let held: ScheduledTaskDTO[] = [];
   const advance = (thread: Thread) => {
     const q = nextQueue.get(thread);
     if (!q) return;
@@ -271,7 +274,11 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       continue;
     }
     if (message.schedule && !('remove' in message.schedule) && message.senderId === meId) {
-      schedules.set(message.schedule.id, message.schedule);
+      tasks.push(message.schedule);
+      continue;
+    }
+    if (message.scheduleState && message.senderId === agentId) {
+      held = message.scheduleState;
       continue;
     }
     if (message.board?.kind === 'proposal') {
@@ -322,9 +329,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       continue;
     }
     if (prompt.kind === 'due') {
-      const task = schedules.get(prompt.schedule);
+      const sent = tasks.filter((t) => t.id === prompt.schedule);
+      const task = sent.find((t) => held.some((h) => h.id === t.id && h.sentAt === t.sentAt)) ?? sent.at(-1);
       if (task && message.senderId === agentId && message.clientId) {
-        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: task.repo, harness: task.harness, project: task.project, messages: [message], state: 'working', last: message.createdAt, added: {} });
+        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: task.repo, harness: task.harness, project: task.project, messages: [message], task, state: 'working', last: message.createdAt, added: {} });
       }
       continue;
     }

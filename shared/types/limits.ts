@@ -64,6 +64,7 @@ export const LIMITS = {
   promptFiles: 10,
   queuedReplies: 5,
   schedules: 20,
+  scheduledRuns: 3,
   uploadsPerMonth: UPLOADS_PER_MONTH,
   storedBytes: STORED_BYTES,
   uploadsPerPerson: UPLOADS_PER_MONTH / 4,

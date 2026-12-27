@@ -1415,20 +1415,19 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #910: the running turn may take a queued reply (D-408).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408).
 
-The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
-in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
-links none, one of its repositories; replies, cancels, answers and failures name its signed client
-id. The agent heeds only its owner's, signed within 10 minutes, once each (D-089, K-47). Each
-conversation is one session of its harness (D-119). Own setup runs it in the owner's folder as it
-stands (D-207), or in a worktree of that folder when the prompt says `worktree` (D-401). A
-restricted one gets a scratch copy (D-094), never a worktree, whose `.git` it would share; no folder
-runs in an empty one (D-103). Nothing is pushed but the branch of a chat's own worktree, on its
-owner's signed `publish` (D-409). A reply resumes the session until a hand over
-(D-156), or repeats the first brief after a turn with no answer. Replies sent while a turn runs
-queue up to `LIMITS.queuedReplies`; Stop and restarts drop them, and 24 idle hours end a
-conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
+The owner talks with their agent in the direct chat, or by a mention in a group or channel, where
+only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it links none,
+one of its repositories; replies, cancels, answers and failures name its signed client id. The agent
+heeds only its owner's, signed within 10 minutes, once each (D-089, K-47), and starts a chat only
+for a task they scheduled (D-410). Each chat is one session of its harness (D-119). Own setup runs
+it in the owner's folder as it stands (D-207), or in a worktree of it if the prompt asks (D-401). A
+restricted one gets a scratch copy (D-094), never a worktree, whose `.git` it would share; without a
+folder, an empty one (D-103). Only a chat's own branch is pushed, on its owner's signed `publish`
+(D-409). A reply resumes the session until a hand over (D-156), or repeats the first brief if no
+answer came. Replies during a turn queue up to `LIMITS.queuedReplies`; Stop and restarts drop them,
+and 24 idle hours end it. Why: the owner asks from a phone. Cost: an answer waits up to 15 s.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
@@ -5098,3 +5097,19 @@ Stop. After a restart the chat names all the messages the turn worked on, and a 
 prompt holds them. Only a harness with the knob `steers` has the button: Codex. Why: a reply that
 leaves the queue first is lost when the turn ends at that moment. Cost: a yes after the 10 seconds
 is answered twice. Instead of: stop the turn and ask again, which throws its work away.
+
+### D-410: A signed schedule is the order for each of its runs
+
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
+
+The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
+mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
+no new signature, exactly as signed, in a worktree of its own (D-401) or not at all. It looks at its
+clock right after each check-in, so a pause that waits on the server counts first, and offline it
+starts nothing. A missed time runs once, within that day or 5 minutes, and a late chat says so; an
+older one is skipped. A run waits while the task's last chat works, or `LIMITS.scheduledRuns` (3)
+scheduled chats do, not counting those that wait for their owner: more could hit the send limit and
+lose an answer. `scheduleState` names the version of each task the agent holds, so no lost change or
+file shows as saved. The tasks end with the agent's account (D-236). Why: nobody is there to sign
+when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
+stops it. Instead of: a timer, which could start a task before its pause came.
