@@ -9,6 +9,7 @@ import {
   draftName,
   lineDiff,
   loadSections,
+  lostName,
   markSeen,
   NEW_SECTION,
   newSectionId,
@@ -229,7 +230,9 @@ export function SectionEditor({
     asks.current = false;
     setChanged(false);
   };
-  const keep = (typed: string) => saveDraft(draftName(doc.id, stored.current ? editing.id : NEW_SECTION), typed, asks.current ? undefined : saved.current);
+  const nameOfDraft = () => draftName(doc.id, stored.current ? editing.id : NEW_SECTION);
+  const baseOfDraft = () => (asks.current ? undefined : saved.current);
+  const keep = (typed: string) => saveDraft(nameOfDraft(), typed, baseOfDraft());
 
   const flush = () =>
     saveInOrder(editing.id, async () => {
@@ -247,6 +250,7 @@ export function SectionEditor({
   function fail(err: unknown) {
     if (err instanceof ApiError && err.code === 'not_locked') {
       void stopEditing(editing.session).catch(() => undefined);
+      if (!dropped.current) saveDraft(lostName(nameOfDraft()), latest.current, baseOfDraft());
       onClose(`This section is being edited somewhere else now. What you wrote stays on this device, and comes back when you ${stored.current ? 'edit it' : 'add a section'} again.`);
     } else {
       setStatus((err as Error).message);

@@ -4,7 +4,7 @@ import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared
 import { api, ApiError } from './api';
 import { diff } from './diff';
 import { boardDocs, closeBlock, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
-import { currentLookup, keptDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
+import { currentLookup, keptDraft, openDocs, saveDraft, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
 import { actions, generalOf, senderName, store } from './store';
@@ -13,6 +13,7 @@ export const newSectionId = () => toBase64Url(randomBytes(8));
 
 export const NEW_SECTION = 'new';
 export const draftName = (docId: string, section: string) => `doc:${docId}:${section}`;
+export const lostName = (draft: string) => `${draft}:lost`;
 
 export function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
   const chat = store.get().conversations[doc.conversationId]!;
@@ -97,6 +98,14 @@ export interface Editing {
   session: { docId: string; section: string };
 }
 
+async function takeDraft(name: string) {
+  const [kept, lost] = await Promise.all([keptDraft(name), keptDraft(lostName(name))]);
+  if (!lost || (kept && kept.text !== lost.text)) return kept;
+  if (!kept) saveDraft(name, lost.text, lost.base);
+  saveDraft(lostName(name), '');
+  return kept ?? lost;
+}
+
 export async function beginEditing(
   doc: ChatDoc,
   section: string,
@@ -117,7 +126,7 @@ export async function beginEditing(
         },
       );
   const saved = card?.text ?? shown;
-  const draft = await keptDraft(draftName(doc.id, isNew ? NEW_SECTION : section));
+  const draft = await takeDraft(draftName(doc.id, isNew ? NEW_SECTION : section));
   if (!open()) return void stopEditing(session).catch(() => undefined);
   const text = draft && draft.text !== shown ? draft.text : saved;
   const typed = (words: string) => (doc.board === 'roadmap' ? keepReviews(words, []) : words);
@@ -185,7 +194,7 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
       await api.lockSection(doc.id, 'title');
       break;
     } catch (err) {
-      if (!(err instanceof ApiError && err.code === 'locked')) throw err;
+      if (!(err instanceof ApiError && (err.code === 'locked' || err.code === 'own_lock'))) throw err;
       if (tries === 10) throw new Error('Someone is adding a card to this column. Try again in a moment.');
       await new Promise((resolve) => setTimeout(resolve, 500));
     }

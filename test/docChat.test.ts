@@ -438,6 +438,54 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
     assert.deepEqual((await second.sectionHistory(second.doc(id), section.id)).map((r: { content: { text: string } }) => r.content.text), ['From my second tab, again', 'Still from my first tab', SECRET]);
   });
 
+  test('what is typed in a tab whose section another tab took comes back, whatever that tab writes', async () => {
+    const { tab, id, section } = await withDoc();
+    const first = await openDocPage(tab, id);
+    await first.press('Edit section');
+    await until(first.box);
+    const other = await openTab();
+    await other.launch();
+    await other.hears(() => other.doc(id));
+    const second = await openDocPage(other, id);
+    await second.press('Edit section');
+    await second.press('Edit here');
+    await until(second.box);
+    await first.type(TYPED);
+    await first.shows('comes back when you edit it again');
+    await second.type('From my second tab');
+    await until(async () => (await other.text(id, section.id)) === 'From my second tab');
+    await second.press('Done');
+    await until(() => second.button('Add a section') && !second.box());
+    await first.press('Edit section');
+    await until(first.box);
+    assert.equal(first.box()!.value, TYPED);
+    await first.shows('This text changed after you wrote yours');
+    await first.press('Done');
+    await until(async () => (await tab.text(id, section.id)) === TYPED);
+    await until(() => first.button('Add a section') && !first.box());
+    await first.press('Edit section');
+    await until(first.box);
+    assert.equal(first.box()!.value, TYPED);
+    assert.doesNotMatch(first.words(), /This text changed/, 'and only once');
+    await first.press('Cancel');
+    first.close();
+    second.close();
+  });
+
+  test('a new card waits while another tab of the same person adds one', async () => {
+    const tab = await signedIn();
+    const { id } = await tab.createBoard(await tab.createProject('Cards', [bo.id]), 'decisions');
+    await tab.hears(() => tab.doc(id));
+    const second = await openTab();
+    await second.launch();
+    await second.hears(() => second.doc(id));
+    const adding = await second.startEditing(id, 'title');
+    const made = addCard(tab, id, draftOf('D', SECRET));
+    await later(100);
+    await second.stopEditing(adding);
+    assert.match((await made).id, /^D-/);
+  });
+
   test('a tab that closes lets go of its section at once', async () => {
     const { tab, id, section } = await withDoc();
     await editOf(tab, id, section);
