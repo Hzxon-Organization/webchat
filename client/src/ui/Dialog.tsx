@@ -29,6 +29,22 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>) {
   }, [ref]);
 }
 
+// Capture runs before the handler of a dialog around the popup, wherever the focus is.
+export function useEscape(box: RefObject<Element | null>, onClose: () => void) {
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (box.current?.contains(document.activeElement)) opener?.focus();
+      onClose();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
+}
+
 export function Dialog(props: Props) {
   const { title, onClose, children, footer, headerEnd, busy, flush, phoneFullscreen, className } = props;
   const ref = useRef<HTMLDialogElement>(null);
@@ -55,7 +71,7 @@ export function Dialog(props: Props) {
       // Chrome skips a second cancel without a click in between and closes anyway, and Escape is not
       // a click, so Escape is caught here before it becomes a cancel.
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
         close();

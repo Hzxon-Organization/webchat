@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-429: Escape in a picker closes the card around it
-
-Status: Ready.
-
-Why: with the model picker, the permissions menu or the list of files open in a card's window,
-Escape closes the card too.
-
-Scope: `client/src/ui/Dialog.tsx` and what opens inside it.
-
-Done when the first Escape closes only what is on top.
-
 ### K-430: A message that fails to send replaces the next one typed
 
 Status: Ready.

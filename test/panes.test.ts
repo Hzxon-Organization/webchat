@@ -32,7 +32,7 @@ const { Rail, Sidebar } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, MAX_AGENT_LEVEL } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
-const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
+const { modelName, offered, effortsOf, ModelButton, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
 const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
@@ -48,6 +48,10 @@ await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
 const { Toasts } = await import(alertsModule);
+const dialogModule = '../client/src/ui/Dialog.tsx';
+const { Dialog } = await import(dialogModule);
+const sessionControls = '../client/src/components/SessionControls.tsx';
+const { SetupButton } = await import(sessionControls);
 const tabStrip = '../client/src/components/Tabs.tsx';
 const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
@@ -1148,5 +1152,56 @@ describe('Shortcuts that work anywhere in the window', () => {
     open.pop();
     await press('1', {}, outside);
     assert.equal(picked(), 1);
+  });
+});
+
+describe('Escape in a window with something open on top, in client/src/ui/Dialog.tsx', () => {
+  const escape = () => Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test('closes only the permissions menu or the model picker, and the window at the next press (K-429)', async (t) => {
+    const { document } = globalThis as unknown as { document: EventTarget & { activeElement?: null } };
+    const root = new FakeElement('main');
+    let closed = 0;
+    const picker = { list: [{ name: 'Claude Code', models: ['claude-opus-5-0'] }], value: { harness: 'Claude Code' }, onPick: () => undefined, onEffort: () => undefined };
+    const popups = [
+      ['setup-menu', React.createElement(SetupButton, { own: true, mode: 'auto', onMode: () => undefined })],
+      ['model-picker', React.createElement(ModelButton, picker)],
+    ] as const;
+    for (const [name, popup] of popups) {
+      draw(React.createElement(Dialog, { title: 'New task', onClose: () => closed++ }, popup), root);
+      t.after(() => draw(null, root));
+      const shown = () => root.all().some((el) => String((el as { class?: string }).class).includes(name));
+      root.all().find((el) => el.localName === 'button' && 'aria-expanded' in el)!.click();
+      await settle();
+      assert.equal(shown(), true, name);
+      const dialog = root.all().find((el) => el.localName === 'dialog')!;
+      const before = closed;
+      const press = async () => {
+        const event = escape();
+        document.dispatchEvent(event);
+        dialog.dispatchEvent(Object.defineProperty(event, 'type', { value: 'keydown' }));
+        await settle();
+      };
+      await press();
+      assert.deepEqual([shown(), closed - before], [false, 0], name);
+      await press();
+      assert.equal(closed - before, 1, name);
+      draw(null, root);
+    }
+  });
+
+  test('a list that took the key keeps the window open (K-429)', async (t) => {
+    const root = new FakeElement('main');
+    let closed = 0;
+    draw(React.createElement(Dialog, { title: 'New task', onClose: () => closed++ }), root);
+    t.after(() => draw(null, root));
+    const dialog = root.all().find((el) => el.localName === 'dialog')!;
+    const taken = escape();
+    taken.preventDefault();
+    dialog.dispatchEvent(taken);
+    assert.equal(closed, 0);
+    dialog.dispatchEvent(escape());
+    assert.equal(closed, 1);
   });
 });

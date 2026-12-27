@@ -367,6 +367,7 @@ export function AgentThread({
       if (document.querySelector('dialog[open]') !== dlg) return;
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         setQuote(null);
         window.getSelection()?.removeAllRanges();
       } else if (event.key === '>' || event.key === 'q') {
@@ -374,8 +375,8 @@ export function AgentThread({
         applyQuote(quote.text);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [quote]);
   const { stick, away, jump } = useFollow(list, `${thread.conversationId}:${thread.root}`);
   const [notNow, setNotNow] = useState(false);
