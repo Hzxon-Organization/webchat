@@ -1475,7 +1475,14 @@ describe('The urgent alert, in client/src/components/Alerts.tsx', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(modal, ['dialog']);
     const escape = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
-    root.all().find((el) => el.localName === 'dialog')!.dispatchEvent(escape);
+    const alert = root.all().find((el) => el.localName === 'dialog')!;
+    alert.dispatchEvent(escape);
     assert.equal(escape.defaultPrevented, true);
+    Object.assign(alert, { isConnected: true, open: true }).dispatchEvent(new Event('close'));
+    assert.deepEqual(modal, ['dialog'], 'it is open still');
+    Object.assign(alert, { open: false }).dispatchEvent(new Event('close'));
+    assert.deepEqual(modal, ['dialog', 'dialog'], 'the browser closed it, so it opens again');
+    Object.assign(alert, { isConnected: false }).dispatchEvent(new Event('close'));
+    assert.equal(modal.length, 2, 'one that left the page stays closed');
   });
 });

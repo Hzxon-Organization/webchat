@@ -33,6 +33,11 @@ function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
       aria-labelledby="urgent-title"
       aria-describedby="urgent-body"
       onCancel={(event) => event.preventDefault()}
+      // Chrome closes a modal dialog on a second Back or Escape even when its cancel event is prevented.
+      onClose={() => {
+        const box = dialog.current;
+        if (box?.isConnected && !box.open) box.showModal();
+      }}
       onKeyDown={(event) => event.key === 'Escape' && event.preventDefault()}
     >
       <div className="urgent-card">
