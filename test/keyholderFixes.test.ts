@@ -147,6 +147,30 @@ test('a pause the server never hears keeps its draft, and is told after a restar
   assert.deepEqual([failed, said, client.running], [[], ['paused'], []]);
 });
 
+test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
+  const { plugin, inside, dataDir } = await stubPlugin([]);
+  inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } };
+  let down = true;
+  const sent: string[] = [];
+  const client = boardClient([]);
+  inside.client = {
+    ...client,
+    send: async (_chat: number, _content: object, options?: { clientId: string }) => {
+      sent.push(options?.clientId ?? '');
+      if (down) throw new Error('Cannot reach the server.');
+      return { clientId: options?.clientId };
+    },
+  };
+  await plugin.requestLink('Fake');
+  const asks = path.join(dataDir, 'asks');
+  await assert.rejects(plugin.sendAsks(), /Cannot reach/);
+  assert.equal((await fs.readdir(asks)).length, 1);
+  down = false;
+  await Promise.all([plugin.sendAsks(), plugin.sendAsks()]);
+  assert.deepEqual([sent.length, new Set(sent).size], [2, 1], 'the server can tell the second try from a new request');
+  assert.deepEqual(await fs.readdir(asks), []);
+});
+
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
   const { inside, dataDir } = await stubPlugin([]);
   for (let trial = 0; trial < 50; trial++) {

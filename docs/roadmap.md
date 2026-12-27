@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-427: A link or connect request is lost while the server restarts
-
-Status: Ready.
-
-Why: the agent deletes the request's file before it sends it. When the send fails, the terminal said
-to approve it in WebChat, and nothing shows there.
-
-Scope: `sendAsks` in `agent/plugin.ts`.
-
-Done when the request shows once the server is back.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

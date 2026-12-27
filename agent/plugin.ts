@@ -570,7 +570,13 @@ export class Plugin {
     return `Asked your agent's owner to connect ${repo ? `${repo} in ` : ''}${shown(dir)}. They approve it in WebChat under Coding agents, within 10 minutes; nothing changes until then. The agent must be running: see \`webchat-agent status\`.`;
   }
 
-  async sendAsks() {
+  private asking: Promise<void> = Promise.resolve();
+
+  sendAsks() {
+    return (this.asking = this.asking.catch(() => undefined).then(() => this.sendFiledAsks()));
+  }
+
+  private async sendFiledAsks() {
     const dir = path.join(this.options.dataDir, 'asks');
     const chat = this.ownerChat();
     const names = await fs.readdir(dir).catch(() => [] as string[]);
@@ -581,17 +587,24 @@ export class Plugin {
     for (const name of names) {
       const file = path.join(dir, name);
       const filed = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null')) as Filed | null;
-      await fs.rm(file, { force: true });
-      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) continue;
+      const drop = () => fs.rm(file, { force: true });
+      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) {
+        await drop();
+        continue;
+      }
       const what = filed.kind === 'link' ? this.harnesses.find((h) => h.name === filed.harness && !this.isLinked(h))?.name : filed.kind === 'connect' ? await this.connectable(filed) : undefined;
-      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
+      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) {
+        await drop();
+        continue;
+      }
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
           ? [`Link ${what} on this machine? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
           : [`Connect ${what ? `${what} in ` : ''}${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', ...(what && { repo: what }), folder: shown(filed.dir) }];
-      const sent = await this.client!.send(chat, { text, ask });
+      const sent = await this.client!.send(chat, { text, ask }, { clientId: path.basename(name, '.json') });
       asks[sent.clientId!] = { kind: filed.kind, what, ...(filed.kind === 'connect' && { dir: filed.dir }), at: now } as Asked;
       await this.keepSetup();
+      await drop();
     }
   }
 
