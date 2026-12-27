@@ -34,7 +34,7 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   dismissed: 'review dismissed',
 };
 
-const githubLink = (label: string, href: string | null) =>
+export const githubLink = (label: string, href: string | null) =>
   href && (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {label}
@@ -213,7 +213,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
 
 const CHANGES: Partial<Record<PullFileDTO['status'], string>> = { added: 'New', removed: 'Deleted', renamed: 'Renamed', copied: 'Copied' };
 
-const FileDiff = memo(function FileDiff({ path, patch, url, room }: { path: string; patch: string; url: string; room: Room }) {
+export const FileDiff = memo(function FileDiff({ path, patch, url, room, cut: sent }: { path: string; patch: string; url?: string; room: Room; cut?: boolean }) {
   const [{ rows, took, cut, alone }] = useState(() => {
     const start = { ...patchStart(patch, room.left), alone: room.left === PAGE_ROOM };
     room.left -= start.took;
@@ -228,12 +228,13 @@ const FileDiff = memo(function FileDiff({ path, patch, url, room }: { path: stri
   return (
     <>
       <DiffTable rows={rows} file={path} className={styles.diff} />
-      {cut && (
+      {cut && url && (
         <p className={styles.muted}>
           {alone ? 'The rest is on ' : 'The other open files leave no room for the rest. Close one and open this again, or see it on '}
           {githubLink('GitHub', url)}.
         </p>
       )}
+      {(cut || sent) && !url && <p className={styles.muted}>{cut && !alone ? 'The other open files leave no room for the rest. Close one and open this again.' : 'This diff is too long to show whole, so it is cut here.'}</p>}
     </>
   );
 });
@@ -260,21 +261,7 @@ function LoadedFile({ file, url, room }: { file: PullFileDTO; url: string; room:
   );
 }
 
-function FileRow({
-  file,
-  loaded,
-  url,
-  room,
-  waiting,
-  onOpen,
-}: {
-  file: PullDetailsDTO['files']['list'][number];
-  loaded: PullFileDTO | undefined;
-  url: string;
-  room: Room;
-  waiting: ReactNode;
-  onOpen: () => void;
-}) {
+export function FileRow({ path, added, removed, tag, onOpen, children }: { path: string; added?: number; removed?: number; tag?: ReactNode; onOpen: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -286,14 +273,14 @@ function FileRow({
         onClose={() => setOpen(false)}
         trigger={
           <>
-            <code className={styles.grow}>{file.path}</code>
-            {loaded && CHANGES[loaded.status]}
-            <span className={styles.added}>+{file.additions}</span>
-            <span className={styles.deleted}>−{file.deletions}</span>
+            <code className={styles.grow}>{path}</code>
+            {tag}
+            {added !== undefined && <span className={styles.added}>+{added}</span>}
+            {removed !== undefined && <span className={styles.deleted}>−{removed}</span>}
           </>
         }
       >
-        {open && (loaded ? <LoadedFile file={loaded} url={url} room={room} /> : waiting)}
+        {open && children}
       </Collapsible>
     </li>
   );
@@ -357,13 +344,10 @@ export function Files({ details, onReload }: { details: PullDetailsDTO; onReload
       <h3>Files changed · {details.files.total}</h3>
       <ul className={styles.rows}>
         {files.map((file, i) => (
-          <FileRow
-            key={`${head} ${file.path}`}
-            file={file}
-            loaded={diff?.files[i]}
-            url={url}
-            room={room}
-            waiting={
+          <FileRow key={`${head} ${file.path}`} path={file.path} added={file.additions} removed={file.deletions} tag={diff?.files[i] && CHANGES[diff.files[i].status]} onOpen={() => !diff && void load(1)}>
+            {diff?.files[i] ? (
+              <LoadedFile file={diff.files[i]} url={url} room={room} />
+            ) : (
               problem ||
               (busy ? (
                 <p className={styles.muted}>Loading…</p>
@@ -372,9 +356,8 @@ export function Files({ details, onReload }: { details: PullDetailsDTO; onReload
                   Show the diff
                 </button>
               ))
-            }
-            onOpen={() => !diff && void load(1)}
-          />
+            )}
+          </FileRow>
         ))}
       </ul>
       {(diff || wanted > 1) && problem}

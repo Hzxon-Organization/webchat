@@ -5042,3 +5042,17 @@ on one repository overwrote each other, and a chat changed files its owner was e
 Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
 deleted with a clean copy, unnamed. A project's other folders stay shared.
 Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.
+
+### D-400: The agent shows a chat's changes only from a list it computes again
+
+Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
+
+"See changes" asks with `changes`, and `to` picks the folder: a run's worktree, a chat's own copy
+or the connected folder. `Bench.patch` computes the list of `Bench.changes` again and gives a diff only
+for a path in it, inside that folder. Git runs without hooks, locks, external diffs, converters,
+fetches or a submodule's settings, for 30 seconds at most, and the agent reads a new file itself, a
+link as a link. A Git that fails gets words, never an empty list. Both answers are kind `events`.
+Why: a review needs no editor, and a page must never name a file to read. Cost: two messages a look,
+no counts where a clone lacks old versions, and a clean filter runs, also one from the repository's
+own `.git/config`: Git cannot compare a working file without it, and `git status` runs it too.
+Instead of: a path as the page sends it, which reads any file; `--no-index`, which follows links.

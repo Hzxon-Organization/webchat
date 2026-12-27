@@ -1,6 +1,8 @@
-import { Fragment, useMemo } from 'react';
-import { folderName, useAgentChats, type Thread } from '../agents';
+import { Fragment, useMemo, useState } from 'react';
+import { showsChanges, type UserDTO } from '../../../shared/types';
+import { blockedBy, folderName, UPDATE, useAgentChats, type Thread } from '../agents';
 import { BranchIcon } from './AgentThread';
+import { ChangesDialog } from './ChangesDialog';
 import { BotIcon, FolderIcon } from './icons';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
@@ -25,7 +27,10 @@ const Bar = ({ used, ran }: { used: number; ran?: number }) => (
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-export function SessionDetails({ thread, folder, machine }: { thread: Thread; folder?: string; machine?: string }) {
+export function SessionDetails({ thread, folder, agent }: { thread: Thread; folder?: string; agent?: UserDTO }) {
+  const [viewing, setViewing] = useState(false);
+  const machine = agent?.displayName;
+  const blocked = blockedBy(agent) || (showsChanges(agent!.protocol) ? '' : UPDATE);
   const { plan, changed } = useMemo(() => {
     const events = (thread.steps ?? []).flatMap((s) => s.events);
     return {
@@ -38,6 +43,8 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
   const asked = thread.messages[0]!.prompt;
   const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
+  const place = folder ? folderName(folder) : thread.repo;
+  const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
@@ -62,6 +69,15 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
             <ListItem key={file} label={file} />
           ))}
         </List>
+      )}
+      {where && (
+        <div className={styles.stack1}>
+          <button type="button" className="btn btn-secondary sm" disabled={!!blocked} onClick={() => setViewing(true)}>
+            See changes
+          </button>
+          {blocked && <p className={styles.muted}>{blocked}</p>}
+          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} onClose={() => setViewing(false)} />}
+        </div>
       )}
       <div className={styles.stack1}>
         <p className={styles.strong}>{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</p>
