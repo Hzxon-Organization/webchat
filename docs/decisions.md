@@ -1267,7 +1267,10 @@ stream frame other than `ring`. `test/chat.test.ts` fails when a bootstrap chang
 its stamp did not, on a key copy for one person too many or too few, on a message before a removal's
 new key, and on a push payload over 3,000 bytes or with content. `test/github.test.ts` fails any
 `/api/github` answer with a token. That the server never sees what users write needs judgment, so it
-stays prose. Why: a rule in prose depends on a reader (D-090).
+stays prose. Why: a rule in prose depends on a reader (D-090). Entries name eight rules by number: 1
+the server never sees what users write, 2 signed fields, 3 migrations only grow, 4 the stream has no
+content, 5 a chat key goes to exactly the members, 6 the URL API reads queries, 7 the push payload,
+8 the GitHub token stays on the server.
 
 Cost: these test cases, not every future change. The stamp check sees only what the chat tests
 write, and misses a change undone within one test. The hash skips comments and spacing, so a change
