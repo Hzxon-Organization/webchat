@@ -5,8 +5,11 @@ import {
   blockedBy,
   folderName,
   ownAgents,
+  pinnedFirst,
   seatFor,
   short,
+  snoozeChoices,
+  snoozedUntil,
   STARTING,
   THREAD_STATE,
   threadCard,
@@ -25,7 +28,7 @@ import {
   sessionCodes,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadRest, noteLink, noteRenamed, noteSettled, saveDraft } from '../chat';
+import { askAgent, loadChat, loadRest, noteLink, notePinned, noteRenamed, noteSettled, noteSnoozed, saveDraft } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
@@ -34,12 +37,13 @@ import { Banner } from '../ui/Banner';
 import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
-import { Menu, MenuItem } from '../ui/Menu';
+import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
-import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PencilIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { ProjectTile } from './Avatar';
+import { formatUntil } from './format';
 import { pickInTabs } from './Tabs';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks, PaneFocus } from './AgentAsks';
@@ -365,6 +369,32 @@ function FoldHeader({ name, count, open, onClick }: { name: string; count: numbe
   );
 }
 
+function useSnoozeEnds(threads: Thread[]) {
+  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? Infinity));
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => {
+    if (next === Infinity) return;
+    const draw = () => setDrawn(Date.now());
+    const timer = setTimeout(draw, next - Date.now());
+    // A timer can stand still while the computer sleeps.
+    document.addEventListener('visibilitychange', draw);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', draw);
+    };
+  }, [next, drawn]);
+}
+
+function SnoozeItems({ onPick }: { onPick: (until: number) => void }) {
+  return (
+    <MenuGroup title="Snooze">
+      {snoozeChoices().map(({ label, until }) => (
+        <MenuItem key={label} label={label} description={formatUntil(until)} onClick={() => onPick(until)} />
+      ))}
+    </MenuGroup>
+  );
+}
+
 function AgentsSidebar({
   threads: all,
   spaces,
@@ -412,8 +442,9 @@ function AgentsSidebar({
     const teams = agentTeams(projects, meId, agents.map((a) => a.id)).map((p) => p.id);
     return new Map(all.map((t) => [t.root, homeOf(threadProject(t, docs, conversations), t.workspace, teams, folderProjects)]));
   }, [all, docs, conversations, projects, meId, agents, folderProjects]);
+  useSnoozeEnds(all);
   const groups: Record<ReturnType<typeof threadGroup>, Thread[]> = { waiting: [], working: [], done: [], settled: [] };
-  for (const t of shown) {
+  for (const t of q ? shown : pinnedFirst(shown)) {
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
     groups[group].push(t);
   }
@@ -442,6 +473,7 @@ function AgentsSidebar({
 
   const row = (t: Thread, start?: ReactNode, end?: ReactNode, settle?: boolean) => {
     const pull = pullOf(t);
+    const until = snoozedUntil(t);
     const line = lines?.get(t.root);
     const pane = panes?.indexOf(t.root) ?? -1;
     const home = homes.get(t.root)!;
@@ -462,7 +494,8 @@ function AgentsSidebar({
           {codes?.get(t.root) && <span className={styles.code}>{codes.get(t.root)} </span>}
           {threadTitle(t)}
         </span>
-        {end ?? (pull && <PullMark pull={pull} />)}
+        {t.mark?.pinned && <PinIcon width={13} height={13} className="agents-row-end" role="img" aria-hidden={undefined} aria-label="Pinned" />}
+        {end ?? (until ? <span className="agents-row-end">Until {formatUntil(until)}</span> : pull && <PullMark pull={pull} />)}
         {pane >= 0 && (
           <span className={styles.paneMark} title={`In pane ${pane + 1}`}>
             {pane + 1}
@@ -477,14 +510,14 @@ function AgentsSidebar({
         )}
       </button>
     );
-    const renames = t.kind !== 'card';
+    const pinned = !!t.mark?.pinned;
     const title = codeTitle(codes?.get(t.root), t);
     return (
       <div
         key={t.root}
         className={styles.settleRow}
         data-swiped={swiped === t.root || undefined}
-        style={{ '--actions': +renames + +(settle !== undefined) } as React.CSSProperties}
+        style={{ '--actions': settle === undefined ? 1 : 2 } as React.CSSProperties}
         onTouchStart={(e) => (touch.current = e.touches.length > 1 ? null : { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
         onTouchEnd={(e) => {
           if (!touch.current || e.touches.length) return;
@@ -496,14 +529,18 @@ function AgentsSidebar({
       >
         {button}
         <span>
-          {renames && <IconButton variant="ghost" size="sm" label={`Rename ${title}`} icon={<PencilIcon width={16} height={16} />} onClick={() => (setSwiped(null), onRename(t))} />}
+          <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label={`More for ${title}`} icon={<MoreIcon width={16} height={16} />} />}>
+            {t.kind !== 'card' && <MenuItem label="Rename" icon={<PencilIcon />} onClick={() => (setSwiped(null), onRename(t))} />}
+            <MenuItem label={pinned ? 'Unpin' : 'Pin'} icon={<PinIcon />} onClick={() => (setSwiped(null), void notePinned(t.conversationId, t.root, !pinned))} />
+            <SnoozeItems onPick={(end) => (setSwiped(null), void noteSnoozed(t.conversationId, t.root, end))} />
+          </Menu>
           {settle !== undefined && (
             <IconButton
               variant="ghost"
               size="sm"
-              label={`${settle ? 'Settle' : 'Unsettle'} ${title}`}
+              label={`${settle ? 'Settle' : until ? 'End the snooze of' : 'Unsettle'} ${title}`}
               icon={settle ? <CheckIcon width={16} height={16} /> : <ResetIcon width={16} height={16} />}
-              onClick={() => (setSwiped(null), void noteSettled(t.conversationId, t.root, title, settle))}
+              onClick={() => (setSwiped(null), void (until ? noteSnoozed(t.conversationId, t.root, 0) : noteSettled(t.conversationId, t.root, title, settle)))}
             />
           )}
         </span>

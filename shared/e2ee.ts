@@ -574,7 +574,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const harness = short(handover?.harness, LIMITS.harnessFieldLength);
     const summary = short(handover?.summary, LIMITS.messageLength);
     const own = typeof handover?.own === 'boolean' ? handover.own : undefined;
-    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }) } : undefined;
+    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }), ...(isId(raw.startAt) && { startAt: raw.startAt }) } : undefined;
   }
   if (raw.kind === 'summary') {
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
