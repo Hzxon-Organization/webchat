@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, LIMITS, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -23,16 +23,18 @@ import {
   sessionCodes,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadRest, noteLink, noteSettled, saveDraft } from '../chat';
+import { askAgent, loadChat, loadRest, noteLink, noteRenamed, noteSettled, saveDraft } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState, type Start } from '../store';
 import { Banner } from '../ui/Banner';
+import { Dialog } from '../ui/Dialog';
+import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
-import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PencilIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { ProjectTile } from './Avatar';
@@ -75,6 +77,7 @@ export function AgentsView() {
   const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
+  const [renaming, setRenaming] = useState<Thread>();
   const begun = useAppState((s) => s.agentStart);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
 
@@ -86,7 +89,7 @@ export function AgentsView() {
   const gridded = grid && wide;
   const shown = thread || gridded ? 'thread' : brief ? 'brief' : begun ? 'new' : null;
   const [width, setWidth] = useState(300);
-  const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} />;
+  const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} onRename={setRenaming} />;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -111,6 +114,7 @@ export function AgentsView() {
         selected={thread?.root ?? (brief ? '' : 'new')}
         panes={wide ? grid?.panes : undefined}
         wide={wide}
+        onRename={setRenaming}
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
         onSettings={() => setDialog('settings')}
@@ -182,11 +186,34 @@ export function AgentsView() {
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <AgentSetup onClose={() => setDialog(null)} />}
+      {renaming && <RenameChat thread={renaming} onClose={() => setRenaming(undefined)} />}
     </section>
   );
 }
 
-const SessionPane = memo(function SessionPane({ thread, agent, spaces }: { thread: Thread; agent: UserDTO | undefined; spaces: Spaces }) {
+function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }) {
+  const title = threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
+  const [name, setName] = useState(title);
+  return (
+    <Dialog title="Rename chat" onClose={onClose}>
+      <form
+        className={styles.rename}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name !== title) void noteRenamed(thread.conversationId, thread.root, name.trim());
+          onClose();
+        }}
+      >
+        <Field label="Name" description="Leave it empty to show the first message." value={name} maxLength={LIMITS.docTitleLength} onChange={setName} onFocus={(e) => e.currentTarget.select()} data-autofocus />
+        <button type="submit" className="btn btn-primary">
+          Save
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+
+const SessionPane = memo(function SessionPane({ thread, agent, spaces, onRename }: { thread: Thread; agent: UserDTO | undefined; spaces: Spaces; onRename: (thread: Thread) => void }) {
   const meId = useAppState((s) => s.me?.id);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -202,6 +229,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces }: { threa
         card={card}
         rail={rail}
         onRail={() => setRail(!rail)}
+        onRename={() => onRename(thread)}
       />
       <AgentThread
         thread={thread}
@@ -228,6 +256,7 @@ function ThreadHead({
   card,
   rail,
   onRail,
+  onRename,
 }: {
   thread: Thread;
   agent: UserDTO | undefined;
@@ -236,6 +265,7 @@ function ThreadHead({
   card: ReturnType<typeof threadCard>;
   rail: boolean;
   onRail: () => void;
+  onRename: () => void;
 }) {
   const projects = useAppState((s) => s.projects);
   const project = projects[card?.projectId ?? thread.project ?? -1];
@@ -255,6 +285,7 @@ function ThreadHead({
         {code && <span className={styles.code}>{code}</span>}
         <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
+      {thread.kind !== 'card' && <IconButton variant="ghost" size="sm" label="Rename" icon={<PencilIcon width={16} height={16} />} onClick={onRename} />}
       <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail ? ' is-on' : ''}`} label={card ? 'Show or hide the card and details' : 'Show or hide details'} aria-pressed={rail} icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />
     </header>
   );
@@ -335,6 +366,7 @@ function AgentsSidebar({
   selected,
   panes,
   wide,
+  onRename,
   onNew,
   onConnect,
   onSettings,
@@ -346,6 +378,7 @@ function AgentsSidebar({
   selected: string;
   panes: string[] | undefined;
   wide: boolean;
+  onRename: (thread: Thread) => void;
   onNew: (at?: Start) => void;
   onConnect: () => void;
   onSettings: () => void;
@@ -405,7 +438,6 @@ function AgentsSidebar({
     const folder = home.startsWith('f:') ? folderProjects.find((w) => `f:${w.id}` === home) : undefined;
     const button = (
       <button
-        key={t.root}
         type="button"
         className="agents-row"
         aria-current={selected === t.root || undefined}
@@ -424,13 +456,14 @@ function AgentsSidebar({
         )}
       </button>
     );
-    if (settle === undefined) return button;
+    const renames = t.kind !== 'card';
     const title = codeTitle(codes?.get(t.root), t);
     return (
       <div
         key={t.root}
         className={styles.settleRow}
         data-swiped={swiped === t.root || undefined}
+        style={{ '--actions': +renames + +(settle !== undefined) } as React.CSSProperties}
         onTouchStart={(e) => (touch.current = e.touches.length > 1 ? null : { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
         onTouchEnd={(e) => {
           if (!touch.current || e.touches.length) return;
@@ -441,13 +474,18 @@ function AgentsSidebar({
         }}
       >
         {button}
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label={`${settle ? 'Settle' : 'Unsettle'} ${title}`}
-          icon={settle ? <CheckIcon width={16} height={16} /> : <ResetIcon width={16} height={16} />}
-          onClick={() => (setSwiped(null), void noteSettled(t.conversationId, t.root, title, settle))}
-        />
+        <span>
+          {renames && <IconButton variant="ghost" size="sm" label={`Rename ${title}`} icon={<PencilIcon width={16} height={16} />} onClick={() => (setSwiped(null), onRename(t))} />}
+          {settle !== undefined && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label={`${settle ? 'Settle' : 'Unsettle'} ${title}`}
+              icon={settle ? <CheckIcon width={16} height={16} /> : <ResetIcon width={16} height={16} />}
+              onClick={() => (setSwiped(null), void noteSettled(t.conversationId, t.root, title, settle))}
+            />
+          )}
+        </span>
       </div>
     );
   };

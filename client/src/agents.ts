@@ -321,7 +321,7 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
 
-export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.messages[0]!.text);
+export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
 
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;

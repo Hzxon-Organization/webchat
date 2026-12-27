@@ -267,6 +267,17 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([marked.state, marked.last, marked.messages], [plain.state, plain.last, plain.messages], 'a mark is no turn');
   });
 
+  test("the owner's name for a chat is its title on every device, and an empty one brings its first message back (R-32)", () => {
+    const name = (to: string, title: string) => ({ ...say(ME, {}), prompt: null, mark: { to, title } });
+    const prompt = { ...say(ME, { kind: 'prompt', sentAt: 1 }, 'n1'), text: 'Why is login slow?' };
+    const title = (...messages: object[]) => threadTitle(threadsOf(messages, ME, AGENT, {}, 100)[0]);
+    assert.equal(title(prompt, name('n1', 'Login')), 'Login');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', 'Slow login')), 'Slow login', 'the newest name');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', '')), 'Why is login slow?');
+    const request = { ...say(ME, {}, 'n2'), prompt: null, text: 'Run K-7: Sums', run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    assert.equal(title(request, name('n2', 'Mine')), 'K-7: Sums', "a run keeps its card's title");
+  });
+
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
     const seat = { repo: 'team/app', online: true, lastSeen: 5, protocol: 2 };
     const agent = (extra: object) => ({ id: AGENT, online: true, lastSeen: 5, protocol: 2, agentRepos: [seat], ...extra });
