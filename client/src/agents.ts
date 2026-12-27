@@ -27,6 +27,7 @@ export interface Thread {
   about?: SessionAboutDTO;
   code?: string;
   settle?: { on: boolean; at: number };
+  mark?: Omit<NonNullable<ChatMessage['mark']>, 'to'>;
   queued?: ChatMessage[];
 }
 
@@ -203,6 +204,12 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const thread = threads.get(message.dismissed.to);
       if (thread) thread.settle = { on: !message.dismissed.undo, at: message.createdAt };
       if (thread?.kind === 'proposal' && thread.state === 'draft' && !message.dismissed.undo) thread.state = 'ended';
+      continue;
+    }
+    if (message.mark && message.senderId === meId) {
+      const { to, ...fields } = message.mark;
+      const thread = threads.get(to);
+      if (thread) thread.mark = { ...thread.mark, ...fields };
       continue;
     }
     if (message.board?.kind === 'proposal') {
