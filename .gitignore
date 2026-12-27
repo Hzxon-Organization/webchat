@@ -7,7 +7,6 @@ data/
 !.env.example
 
 .claude/*
-!.claude/rules/
 !.claude/skills/
 
 .ds-sync/

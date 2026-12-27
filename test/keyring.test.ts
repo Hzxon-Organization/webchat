@@ -114,6 +114,12 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     await assert.rejects(keyring.chatKey(conversation, keysOf)!, EncryptionUnavailableError);
   });
 
+  test('refuses a chat key that somebody outside the chat made (D-015)', async () => {
+    await keyring.trust(user(OTHER, swapped.publicKeys));
+    const conversation = { ...(await keyedBySwappedKeys()), members: [member(ME)] };
+    await assert.rejects(keyring.chatKey(conversation, keysOf)!, /not created by a member/);
+  });
+
   test('shows a message signed with the changed keys as failed, not as encrypted', async () => {
     const { message, conversation } = await signedBy(swapped);
     const opened = await keyring.open(message, conversation, keysOf);

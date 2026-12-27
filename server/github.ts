@@ -242,6 +242,7 @@ query PullHead($owner: String!, $name: String!, $number: Int!) {
 
 const REVIEW_MUTATION =
   'mutation Review($id: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) { addPullRequestReview(input: { pullRequestId: $id, commitOID: $commit, event: $event, body: $body }) { clientMutationId } }';
+// GitHub says UNSTABLE also when every required check passed, so it never means that none is required.
 const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
 
 const VERDICTS: Record<string, PullDetailsDTO['reviews'][number]['state']> = {

@@ -1,8 +1,7 @@
 # Roadmap
 
-Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit an entry in place, as
-step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows of
-[roadmap-done.md](roadmap-done.md) (D-237).
+Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit an entry in place
+(D-163). Finished items are rows of [roadmap-done.md](roadmap-done.md) (D-237).
 
 ## Running
 
@@ -273,11 +272,11 @@ open for 26. The wait is 16% of the time they were open, and 3 waited more than 
 gain is small while the owner is at the screen. It grows when they are away or more sessions run
 at once.
 
-What stands in the way: a green run does not show that a change keeps the product's promises.
-Rule 1 of AGENTS.md has no check, and the tests cover only the cases they name (D-091). A change
-people can see is judged by eye, from its screenshots. Main needs no approval (D-205) and the
-server deploys the newest push that passed (D-211), so the go is the only stop before people get
-the change.
+What stands in the way: a green run does not show that a change keeps the product's promises. That
+the server never sees what users write has no check, and the tests cover only the cases they name
+(D-091). A change people can see is judged by eye, from its screenshots. Main needs no approval
+(D-205) and the server deploys the newest push that passed (D-211), so the go is the only stop
+before people get the change.
 
 The question: should a class of changes queue once its checks pass, with the owner's review after
 and a revert when one is wrong? The narrowest class is Markdown alone, which already skips

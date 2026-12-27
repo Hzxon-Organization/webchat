@@ -1,7 +1,7 @@
 # Hosting WebChat
 
 For the owner, who hosts WebChat on their own server. Users read the [README](../README.md). Local
-development is in [AGENTS.md](../AGENTS.md), under Commands. [.env.example](../.env.example) lists
+development is in the README too, under Contributing. [.env.example](../.env.example) lists
 every setting.
 
 WebChat needs Node.js 26, the version `engines` in `package.json` pins. `npm run build && npm start`

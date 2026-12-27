@@ -22,6 +22,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check the title, which becomes the squash commit, and that only Release Please sets the version (D-055)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PULL: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          types='feat|fix|docs|test|chore|ci|build|perf|refactor|style|revert'
+          if [ ${#TITLE} -gt 50 ] || ! grep -qE "^($types)(\([a-z0-9-]+\))?!?: [A-Z].*[^.]$" <<< "$TITLE"; then
+            echo "::error::Title it like 'fix(push): Drop a subscription with bad keys': a type, a capital, at most 50 characters and no final period."
+            exit 1
+          fi
+          if [[ $BRANCH != release-please--* ]] && gh pr diff "$PULL" --name-only | grep -xE 'CHANGELOG\.md|\.release-please-manifest\.json'; then
+            echo "::error::Release Please writes these files."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
