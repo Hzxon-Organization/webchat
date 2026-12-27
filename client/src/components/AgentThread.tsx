@@ -1,9 +1,9 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, asleep, blockedBy, ENDED, isCancel, isStopping, QUEUE_FULL, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, isCancel, isStopping, QUEUE_FULL, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
+import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
@@ -24,6 +24,7 @@ import { Markdown } from './Markdown';
 import { OverlapWait } from './OverlapChoices';
 import { DECISIONS, PaneFocus, QuestionCard, QuestionForm } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
+import { useHarnessPick } from './HarnessPicker';
 import { Controls, Summary, type Choice } from './SessionControls';
 import { SessionSteps, WorkedFor } from './SessionSteps';
 
@@ -401,6 +402,7 @@ export function AgentThread({
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const canQueue = thread.kind === 'question' && !inForm && !!seat && queuesReplies(seat.protocol);
   const queued = thread.queued ?? [];
+  const { list: harnesses } = useHarnessPick(canQueue ? agent : undefined, true);
   const queueFull = working && canQueue && queued.length >= LIMITS.queuedReplies;
   const [choice, setChoice] = useState<Choice>({});
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
@@ -668,7 +670,8 @@ export function AgentThread({
         )}
         {queued.map((message, i) => {
           const status = message.clientId ? pending[message.clientId] : undefined;
-          const time = status === 'sending' ? 'Sending…' : status === 'failed' ? 'Not sent' : 'Queued';
+          const steered = thread.steered?.includes(message.clientId ?? '');
+          const time = status === 'sending' || steered ? 'Sending…' : status === 'failed' ? 'Not sent' : 'Queued';
           return (
             <div key={message.clientId ?? message.id} data-message={message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
               <div className="bubble-line">
@@ -678,6 +681,19 @@ export function AgentThread({
                   <span className="bubble-meta">{time}</span>
                 </div>
               </div>
+              {!status && !steered && !stopping && canQueue && canSendNow(thread, message, seat.protocol, harnesses) && (
+                <div className="agents-draft-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary sm"
+                    title="Your agent takes it into the work it does now"
+                    disabled={!!blocked}
+                    onClick={() => void sendNow(thread.conversationId, thread.root, message.clientId!)}
+                  >
+                    Send now
+                  </button>
+                </div>
+              )}
               {status === 'failed' && (
                 <div className="send-failed-row">
                   <button className="send-failed" onClick={() => retryMessage(message)}>

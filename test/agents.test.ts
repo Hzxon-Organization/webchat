@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEV
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -833,6 +833,67 @@ describe('A reply that joins the running turn (R-49)', () => {
     assert.equal(steersTurns(AGENT_LEVEL.steers), true);
     assert.equal(steersTurns(AGENT_LEVEL.queues), false);
     assert.ok(AGENT_LEVEL.steers < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A queued message that its owner sends into the running turn (R-50)', () => {
+  const step = (title: string) => ({ kind: 'command', title, at: 1 });
+  const events = (events: object[], took?: string) => say(AGENT, { kind: 'events', to: 'p1', events, ...(took && { took }) });
+  const steer = (message: string) => say(ME, { kind: 'steer', to: 'p1', message, sentAt: 1 });
+  const reply = (clientId: string, extra: object = {}) => say(ME, { kind: 'reply', to: 'p1', sentAt: 1, ...extra }, clientId);
+  const ids = (list?: { clientId: string }[]) => list?.map((m) => m.clientId);
+  const read = (messages: object[], pending = {}) => threadsOf(messages, ME, AGENT, pending, 100)[0];
+
+  test('takes its place among the steps at the moment the turn took it, and the rest of the queue waits on', () => {
+    const [prompt, before, r1, r2] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), events([step('one')]), reply('r1'), reply('r2')];
+    const [more, order, took, after] = [events([step('two')]), steer('r2'), events([], 'r2'), events([step('three')])];
+    const thread = read([prompt, before, r1, r2, more, order, took, after]);
+    assert.equal(thread.state, 'working');
+    assert.deepEqual([ids(thread.messages), ids(thread.queued)], [['p1', 'r2'], ['r1']]);
+    assert.deepEqual([thread.messages[1].id, thread.messages[1].createdAt], [took.id, took.createdAt], 'between the steps before it and those after it');
+    const answer = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a1');
+    const next = read([prompt, before, r1, r2, more, order, took, after, answer]);
+    assert.deepEqual([ids(next.messages), next.queued], [['p1', 'r2', 'a1', 'r1'], undefined], 'the turn that took it answers it, and the other is next');
+  });
+
+  test('a turn takes a message before its own first step', () => {
+    const [prompt, r1, r2] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1'), reply('r2')];
+    const thread = read([prompt, r1, r2, say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1', 'r2'] }, 'a1'), steer('r2'), events([], 'r2')]);
+    assert.deepEqual([ids(thread.messages), thread.queued], [['p1', 'a1', 'r1', 'r2'], undefined]);
+  });
+
+  test('is on its way from the press until the next word of the agent, so one that no turn took can be sent again', () => {
+    const [prompt, r1, order] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1'), steer('r1')];
+    assert.deepEqual(read([prompt, r1]).steered, undefined);
+    assert.deepEqual(read([prompt, r1, order]).steered, ['r1']);
+    assert.deepEqual(read([prompt, r1, order], { [order.clientId]: 'failed' }).steered, undefined, 'the order did not leave the page');
+    const missed = read([prompt, r1, order, events([step('one')])]);
+    assert.deepEqual([missed.steered, ids(missed.queued)], [undefined, ['r1']]);
+    const refused = read([prompt, r1, order, events([])]);
+    assert.deepEqual([refused.steered, ids(refused.queued), refused.state], [undefined, ['r1'], 'working'], 'a refusal is a word with no step');
+    assert.deepEqual(read([prompt, r1, order, say(AGENT, { kind: 'failed', to: 'p1', queue: ['r1'] })]).steered, undefined);
+  });
+
+  test('a took from anyone but the agent, or of a message that does not wait, changes nothing', () => {
+    const [prompt, r1] = [say(ME, { kind: 'prompt', sentAt: 1 }, 'p1'), reply('r1')];
+    const forged = say(ME, { kind: 'events', to: 'p1', events: [], took: 'r1' });
+    for (const message of [forged, events([], 'r9')]) assert.deepEqual([ids(read([prompt, r1, message]).messages), ids(read([prompt, r1, message]).queued)], [['p1'], ['r1']]);
+  });
+
+  test('shows its button only for plain words, in a chat whose own harness steers, on an agent that does', () => {
+    const harnesses = [{ name: 'Claude Code', knobs: ['own'] }, { name: 'Codex', knobs: ['own', 'steers'] }];
+    const [codex, claude, unnamed] = ['Codex', 'Claude Code', undefined].map((harness) => read([say(ME, { kind: 'prompt', sentAt: 1, harness }, 'p1')]));
+    const level = AGENT_LEVEL.steers | AGENT_LEVEL.queues;
+    const shows = (thread: object, message: object = reply('r1'), protocol = level) => canSendNow(thread, message, protocol, harnesses);
+    assert.equal(shows(codex), true);
+    assert.equal(shows(claude), false, 'also when another linked harness can');
+    assert.equal(shows(unnamed), false);
+    assert.equal(shows(codex, reply('r1'), AGENT_LEVEL.queues), false, 'an older agent ignores the order');
+    assert.equal(canSendNow(codex, reply('r1'), level, undefined), false, 'before the agent said what it has');
+    assert.equal(shows({ ...codex, state: 'asking' }), false);
+    assert.equal(shows(codex, reply('r1', { files: [{ id: 'f' }] })), false);
+    assert.equal(shows(codex, reply('r1', { card: { kind: 'K', title: '', body: '' } })), false);
+    for (const own of [{ mode: 'plan' }, { model: 'gpt-5.5-mini' }, { effort: 'high' }]) assert.equal(shows(codex, reply('r1', own)), false, 'the running turn keeps the ones it began with');
   });
 });
 

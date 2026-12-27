@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, LIMITS, mentions, queuesReplies, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -29,6 +29,8 @@ export interface Thread {
   settle?: { on: boolean; at: number };
   mark?: Omit<NonNullable<ChatMessage['mark']>, 'to'>;
   queued?: ChatMessage[];
+  /** Queued messages that their owner sent into the running turn, until the agent says more. */
+  steered?: string[];
 }
 
 export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }> = {
@@ -329,7 +331,13 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (prompt.kind === 'events') {
       const thread = threads.get(prompt.to);
       if (thread && message.senderId === agentId) {
-        if (prompt.events.length) advance(thread);
+        if (prompt.events.length || prompt.took) advance(thread);
+        delete thread.steered;
+        const taken = prompt.took && waiting.get(thread)?.find((m) => m.clientId === prompt.took);
+        if (taken) {
+          waiting.set(thread, waiting.get(thread)!.filter((m) => m !== taken));
+          thread.messages.push({ ...taken, id: message.id, createdAt: message.createdAt });
+        }
         (thread.steps ??= []).push({ id: message.id, at: message.createdAt, events: prompt.events });
         if (prompt.about) thread.about = { ...thread.about, ...prompt.about };
         if (prompt.events.length && thread.kind === 'question' && (thread.state === 'answered' || thread.state === 'failed')) thread.state = 'working';
@@ -337,8 +345,13 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       continue;
     }
     const thread = threads.get(prompt.to);
-    const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone' || prompt.kind === 'publish';
+    const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone' || prompt.kind === 'publish' || prompt.kind === 'steer';
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
+    if (prompt.kind === 'steer') {
+      if (pending[message.clientId ?? ''] !== 'failed') (thread.steered ??= []).push(prompt.message);
+      continue;
+    }
+    if (!fromMe) delete thread.steered;
     if (prompt.kind !== 'note') wake(thread);
     if (prompt.kind === 'reply' && !prompt.handover && (thread.state === 'working' || thread.state === 'asking')) {
       const list = waiting.get(thread) ?? [];
@@ -380,6 +393,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (t.state !== 'asking') delete t.ask;
   }
   return [...threads.values()].map((t) => (t.kind === 'question' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
+}
+
+export function canSendNow(thread: Thread, { prompt }: ChatMessage, protocol: number, harnesses: { name: string; knobs?: string[] }[] | undefined) {
+  return isPlainReply(prompt) && thread.state === 'working' && steersTurns(protocol) && !!harnesses?.find((h) => h.name === thread.harness)?.knobs?.includes('steers');
 }
 
 export function threadProject(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
