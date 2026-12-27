@@ -711,6 +711,24 @@ describe('chat server', () => {
     assert.equal((await alice.request('DELETE', `/conversations/${created.data.id}`)).status, 204);
   });
 
+  test('the largest changeList and patch each seal into one message that the server takes (R-25)', async () => {
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    const changeList = { to: 'x'.repeat(64), branch: '', base: '', files: [] as { path: string }[] };
+    while (bytes(changeList) + 600 <= LIMITS.fileListBytes) changeList.files.push({ path: 'x'.repeat(LIMITS.pathLength) });
+    changeList.files.push({ path: 'x' });
+    changeList.files.at(-1)!.path = 'x'.repeat(1 + LIMITS.fileListBytes - bytes(changeList));
+    assert.equal(bytes(changeList), LIMITS.fileListBytes);
+    const patch = { to: 'x'.repeat(64), text: 'x'.repeat(LIMITS.patchBytes - 2), cut: true as const };
+    for (const field of [{ changeList }, { patch }]) {
+      const sent = await alice.send(directChat.id, { text: 'x'.repeat(100), ...field }, false, 'sync');
+      assert.equal(sent.status, 201);
+      const opened = await decryptContent(alice.chatKeys.get(directChat.id)!.key, alice.identity!.publicKeys.sign, { conversationId: directChat.id, senderId: alice.id, urgent: false, clientId: sent.data.clientId!, kind: 'sync' }, sent.data.envelope!);
+      assert.deepEqual({ changeList: opened.changeList, patch: opened.patch }, { changeList: undefined, patch: undefined, ...field });
+      // the migration tests replay old checks that refuse a `sync` row
+      await instance.sql.query('DELETE FROM webchat.messages WHERE id = $1', [sent.data.id]);
+    }
+  });
+
   test('messages are stored and relayed only as ciphertext, and the recipient decrypts them', async () => {
     const plain = await alice.request('POST', `/conversations/${directChat.id}/messages`, {
       body: 'plain text',

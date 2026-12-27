@@ -222,6 +222,40 @@ describe('end-to-end encryption', () => {
     for (const mark of [{ to: 'p1' }, { to: 'p1', title: 7, pinned: 'yes' }, { title: 'No chat' }]) assert.equal(await open(mark), undefined);
   });
 
+  test("a chat's changes ask, its list and a patch keep each well-formed field (R-25)", async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
+    const open = async (fields: object) =>
+      decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Changes.', ...fields }));
+    const longPath = 'x'.repeat(LIMITS.pathLength + 1);
+
+    assert.deepEqual(await open({}), { text: 'Changes.' }, 'a message without the fields reads as before');
+
+    for (const changes of [{ to: 'p1', sentAt: 1 }, { to: 'p1', file: 'src/a b.ts', sentAt: 1 }]) assert.deepEqual((await open({ changes })).changes, changes);
+    for (const changes of [{ sentAt: 1 }, { to: 'p1' }, { to: 'p1', sentAt: 1, file: longPath }, { to: 'p1', sentAt: 1, file: 'a\nb' }, { to: 'p1', sentAt: 1, file: 'a\0b' }, { to: 'p1', sentAt: 1, file: '' }]) {
+      assert.equal((await open({ changes })).changes, undefined, JSON.stringify(changes));
+    }
+
+    const list = { to: 'a1', branch: 'claude/x', base: 'main', files: [{ path: 'a.ts', added: 3, removed: 0 }, { path: 'logo.png' }], more: 2 };
+    const readList = async (changeList: object) => (await open({ changeList })).changeList;
+    assert.deepEqual(await readList(list), list);
+    assert.deepEqual(await readList({ to: 'a1', branch: '', base: '', files: [] }), { to: 'a1', branch: '', base: '', files: [] });
+    for (const bad of [{ to: undefined }, { branch: undefined }, { base: 1 }, { files: 'a.ts' }]) assert.equal(await readList({ ...list, ...bad }), undefined, JSON.stringify(bad));
+    const badFiles = [null, { path: longPath }, { path: 'a\nb' }, { path: 'b', added: 1.5 }, { path: 'c', removed: -1 }, { path: 'd', added: '2' }];
+    assert.deepEqual((await readList({ ...list, files: [...badFiles, ...list.files] }))!.files, list.files, 'a bad file is left out');
+    const { more: _, ...noMore } = list;
+    for (const more of [1.5, -1, '2']) assert.deepEqual(await readList({ ...list, more }), noMore, `a bad count: ${more}`);
+    // 100 paths of 200 bytes pass the limit in bytes, though not in characters.
+    assert.equal(await readList({ ...list, files: Array.from({ length: 100 }, () => ({ path: 'é'.repeat(100) })) }), undefined, 'over the limit');
+
+    const readPatch = async (patch: object) => (await open({ patch })).patch;
+    const largest = 'x'.repeat(LIMITS.patchBytes - 2);
+    for (const patch of [{ to: 'a2', text: '@@ -1 +1 @@\n-a\n+b\n' }, { to: 'a2', text: largest, cut: true }]) assert.deepEqual(await readPatch(patch), patch);
+    assert.deepEqual(await readPatch({ to: 'a2', text: '', cut: 'yes' }), { to: 'a2', text: '' });
+    for (const patch of [{ text: 'x' }, { to: 'a2' }, { to: 'a2', text: `${largest}x` }, { to: 'a2', text: '\n'.repeat(LIMITS.patchBytes / 2) }]) assert.equal(await readPatch(patch), undefined);
+  });
+
   test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();

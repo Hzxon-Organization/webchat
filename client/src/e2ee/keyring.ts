@@ -59,6 +59,8 @@ interface Opened {
   setupState: MessageContent['setupState'] | null;
   sessionList: MessageContent['sessionList'] | null;
   fileList: MessageContent['fileList'] | null;
+  changeList: MessageContent['changeList'] | null;
+  patch: MessageContent['patch'] | null;
   workspaces: MessageContent['workspaces'] | null;
   board: MessageContent['board'] | null;
   ask: MessageContent['ask'] | null;
@@ -136,6 +138,8 @@ const openedFrom = (content: MessageContent): Opened => ({
   setupState: content.setupState ?? null,
   sessionList: content.sessionList ?? null,
   fileList: content.fileList ?? null,
+  changeList: content.changeList ?? null,
+  patch: content.patch ?? null,
   workspaces: content.workspaces ?? null,
   board: content.board ?? null,
   ask: content.ask ?? null,
@@ -425,7 +429,7 @@ export const keyring = {
   },
 
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, mark: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
+    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, mark: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, changeList: null, patch: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
     if (message.kind === 'github') {
       const card = readGithubCard(message.body);
       return card

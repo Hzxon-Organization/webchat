@@ -44,6 +44,16 @@
     min-width: 0;
   }
 
+  .rows li > details {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .diff {
+    margin: 4px 0;
+    font-size: var(--code-size, 0.75rem);
+  }
+
   .grow {
     flex: 1;
     min-width: 0;
