@@ -279,7 +279,7 @@ test("a chat publishes only on its owner's signed press, once, within 10 minutes
   const press = (id: string, more: object = {}, prompt: object = {}) => ({ id: 1, conversationId: CHAT, senderId: OWNER, clientId: id, security: 'encrypted', content: { text: 'Open it', prompt: { kind: 'publish', to: 'p-1', title: 'Fix it', sentAt: Date.now(), ...prompt } }, ...more }) as unknown as OpenedMessage;
   const place = { branch: 'agent/fix', worktree: '/copies/fix', base: 'origin/main', tip: 'a'.repeat(40), repo: 'acme/app' };
   const known = { chat: CHAT, session: 's', answered: true, last: Date.now(), place };
-  await fs.writeFile(file, JSON.stringify([{ ...known, root: 'p-1' }, { ...known, root: 'p-2', place: undefined }, { ...known, root: 'p-3', answered: false }, { ...known, root: 'p-4', ended: true }]));
+  await fs.writeFile(file, JSON.stringify([{ ...known, root: 'p-1' }, { ...known, root: 'p-2', place: undefined }, { ...known, root: 'p-3', answered: false }, { ...known, root: 'p-4', ended: true }, { ...known, root: 'p-6', place: { ...place, repo: undefined } }]));
   const ran: Array<string | undefined> = [];
   let during = async () => {};
   const conversations = new Conversations(told, file, async ({ publish }) => {
@@ -293,9 +293,9 @@ test("a chat publishes only on its owner's signed press, once, within 10 minutes
     for (const more of [{ senderId: 9 }, { security: 'plain' }, { conversationId: 8 }]) await conversations.handle(press('forged', more));
     assert.deepEqual([ran, taken()], [[], []], 'nobody else can press it');
     await conversations.handle(press('old', {}, { sentAt: Date.now() - 11 * 60_000 }));
-    for (const to of ['p-2', 'p-3', 'p-4', 'p-5']) await conversations.handle(press(`to-${to}`, {}, { to }));
+    for (const to of ['p-2', 'p-3', 'p-4', 'p-5', 'p-6']) await conversations.handle(press(`to-${to}`, {}, { to }));
     const own = 'Only a chat that works in its own copy, and has answered there, can open a pull request.';
-    assert.deepEqual(taken().map(([text]) => text), ['I got this more than 10 minutes after you sent it, so I skipped it. Reply to ask again.', own, own, 'This conversation ended after a day with no reply. Start a new one.', 'I no longer know this conversation. Start a new one.']);
+    assert.deepEqual(taken().map(([text]) => text), ['I got this more than 10 minutes after you sent it, so I skipped it. Reply to ask again.', own, own, 'This conversation ended after a day with no reply. Start a new one.', 'I no longer know this conversation. Start a new one.', 'This chat’s copy is older than my pull requests, so I pushed nothing. Push its branch `agent/fix` from your terminal.']);
     assert.deepEqual(ran, []);
 
     during = async () => {

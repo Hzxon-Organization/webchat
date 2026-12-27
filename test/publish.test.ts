@@ -65,7 +65,7 @@ async function chat(name: string) {
     remember: (id: string) => !handled.has(id) && !!handled.add(id),
   } as unknown as AgentClient;
   const turns: Turn[] = [];
-  const does = { work: async (_cwd: string): Promise<unknown> => undefined, reply: 'Done.' };
+  const does = { work: async (_cwd: string, _turn: Turn): Promise<unknown> => undefined, reply: 'Done.' };
   const harness = {
     name: 'Fake',
     asks: false,
@@ -75,13 +75,13 @@ async function chat(name: string) {
     apply: async () => undefined,
     async turn(turn: Turn) {
       turns.push(turn);
-      await does.work(turn.cwd);
+      await does.work(turn.cwd, turn);
       return { reply: does.reply };
     },
   } as unknown as Harness;
   const bench = new LocalBench([harness], undefined, dataDir);
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: root, bench });
-  const inside = plugin as unknown as { client: unknown; harnesses: unknown; setup: unknown; folders: unknown; permits: unknown; conversations: Conversations; converse: Answerer };
+  const inside = plugin as unknown as { client: unknown; harnesses: unknown; setup: unknown; folders: unknown; spaces: Map<string, object>; permits: unknown; conversations: Conversations; converse: Answerer };
   inside.client = client;
   inside.harnesses = await bench.harnesses();
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Fake'], own: ['Fake'] } };
@@ -95,14 +95,14 @@ async function chat(name: string) {
     await plugin.handle({ id: ++id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
     return sent.slice(at);
   };
-  const run = async (work: (cwd: string) => Promise<unknown>, first = false) => {
+  const run = async (work: typeof does.work, first?: object) => {
     Object.assign(does, { work, reply: 'Done.' });
-    const [answer] = await say(first ? { kind: 'prompt', repo: 'acme/app', own: true, worktree: true } : { kind: 'reply', to: 'p-1' }, 'Fix the sums');
+    const [answer] = await say(first ? { kind: 'prompt', own: true, worktree: true, ...first } : { kind: 'reply', to: 'p-1' }, 'Fix the sums');
     does.work = async () => undefined;
     assert.equal(answer!.text, 'Done.');
   };
   return {
-    origin, evil, project, sent, turns, does, say, run, inside, bench,
+    origin, evil, project, bundles: path.join(dataDir, 'bundles'), sent, turns, does, say, run, inside, bench,
     press: async (title = 'fix: Add the sums') => {
       const [said, ...more] = await say({ kind: 'publish', to: 'p-1', title });
       assert.deepEqual(more, []);
@@ -119,6 +119,9 @@ async function chat(name: string) {
 }
 
 const BRANCH = 'agent/fix-the-sums';
+const FIRST = { repo: 'acme/app' };
+const FAILED = 'I could not finish the pull request. This chat’s work stays in its copy. ';
+const TAKEN = `${FAILED}GitHub already has a branch \`${BRANCH}\` with commits that are not from this chat, so I pushed nothing.`;
 const write = (file: string, message?: string) => async (cwd: string) => {
   await fs.writeFile(path.join(cwd, file), `${file}\n`);
   if (!message) return;
@@ -128,7 +131,7 @@ const write = (file: string, message?: string) => async (cwd: string) => {
 
 test("a press opens a draft with the chat's commits, a second press adds to it, and no Git hook runs (R-48)", { timeout: 60_000 }, async () => {
   const c = await chat('opens');
-  await c.run(write('one.js', 'feat: One'), true);
+  await c.run(write('one.js', 'feat: One'), FIRST);
   assert.doesNotMatch(c.turns[0]!.message, /pushes? nothing/);
   await c.run(write('two.js'));
 
@@ -161,7 +164,7 @@ test("a press opens a draft with the chat's commits, a second press adds to it, 
 
 test('a press on a chat with no changes says so, runs no turn and pushes nothing (R-48)', { timeout: 60_000 }, async () => {
   const c = await chat('nothing');
-  await c.run(async () => undefined, true);
+  await c.run(async () => undefined, FIRST);
   const said = await c.press();
   assert.deepEqual([said.text, said.prompt], ['This chat’s branch holds no changes, so I pushed nothing.', { kind: 'answer', to: 'p-1' }]);
   assert.deepEqual([c.turns.length, await c.pulls(), await c.at(c.origin, 'branch', '--list', 'agent/*')], [1, [], '']);
@@ -171,20 +174,22 @@ test("nothing a turn does picks the repository, the remote or the branch, and an
   const c = await chat('own');
   await c.run(async (cwd) => {
     await write('one.js', 'feat: One')(cwd);
-    await git(cwd, 'remote', 'set-url', 'origin', 'https://github.com/evil/app.git');
     await git(cwd, 'config', 'remote.origin.pushurl', 'https://github.com/evil/app.git');
     await git(cwd, 'config', `branch.${BRANCH}.merge`, 'refs/heads/main');
-  }, true);
+  }, FIRST);
   await c.gh({ open: [{ number: 66, headRefName: BRANCH, headRefOid: (await git(c.copy, 'rev-parse', 'HEAD')).stdout.trim(), state: 'OPEN', isCrossRepository: true }] });
 
   await git(c.copy, 'switch', '-q', '-c', 'main-2');
   const left = await c.press();
   assert.equal(left.prompt.kind, 'failed');
-  assert.match(left.text, /^I could not finish the pull request\. This chat’s work stays in its copy\. The copy left `agent\/fix-the-sums`, the only branch I push for this chat\.$/);
+  assert.equal(left.text, `${FAILED}The copy left \`${BRANCH}\`, the only branch I push for this chat.`);
   assert.deepEqual([await c.pulls(), await c.at(c.origin, 'branch', '--list', '*agent*', 'main-2')], [[], '']);
 
   await git(c.copy, 'switch', '-q', BRANCH);
-  c.does.work = write('late.js', 'feat: Late');
+  c.does.work = async (cwd) => {
+    await write('late.js', 'feat: Late')(cwd);
+    assert.deepEqual(await fs.readdir(c.bundles), [], 'the work left the reach of the turn before it began');
+  };
   assert.equal((await c.press()).text, 'I opened the draft pull request acme/app#1.');
   assert.deepEqual([(await c.pulls()).map((p) => p.head), await c.repos()], [[BRANCH], 'acme/app\n']);
   assert.equal(await c.at(c.evil, 'for-each-ref'), '');
@@ -194,29 +199,128 @@ test("nothing a turn does picks the repository, the remote or the branch, and an
 
 test('a press never forces, and says what failed while the work stays in the copy (R-48)', { timeout: 60_000 }, async () => {
   const c = await chat('fails');
-  await c.run(write('one.js', 'feat: One'), true);
+  await c.run(write('one.js', 'feat: One'), FIRST);
+  const theirs = async () => {
+    const made = await c.at(c.origin, 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'Theirs');
+    await c.at(c.origin, 'update-ref', `refs/heads/${BRANCH}`, made);
+    return made;
+  };
+  const mate = await theirs();
+  assert.equal((await c.press()).text, TAKEN, 'a teammate’s chat took the name first');
+  assert.deepEqual([c.turns.length, await c.at(c.origin, 'rev-parse', BRANCH)], [1, mate]);
+  await c.at(c.origin, 'update-ref', '-d', `refs/heads/${BRANCH}`);
+
+  c.does.work = theirs;
+  const raced = await c.press();
+  assert.match(raced.text, /The push failed: .*rejected/s);
+  assert.equal(await c.at(c.origin, 'log', '-1', '--format=%s', BRANCH), 'Theirs');
+  await c.at(c.origin, 'update-ref', '-d', `refs/heads/${BRANCH}`);
+  c.does.work = async () => undefined;
+
+  c.does.reply = ' \n';
+  assert.equal((await c.press()).text, `${FAILED}The session wrote no description for the draft, so I pushed nothing.`);
+  assert.equal(await c.at(c.origin, 'branch', '--list', 'agent/*'), '');
+  c.does.reply = 'It adds the sums.';
+
   process.env.FAKE_GH_DOWN = 'create';
   const refused = await c.press();
-  assert.deepEqual([refused.text, refused.prompt], ['I could not finish the pull request. This chat’s work stays in its copy. The branch is pushed, but GitHub opened no pull request: HTTP 502: Server Error', { kind: 'failed', to: 'p-1' }]);
+  assert.deepEqual([refused.text, refused.prompt], [`${FAILED}The branch is pushed, but GitHub opened no pull request: HTTP 502: Server Error`, { kind: 'failed', to: 'p-1' }]);
   process.env.FAKE_GH_DOWN = '';
   assert.equal((await c.press()).text, 'I opened the draft pull request acme/app#1.', 'the next press opens it');
 
-  const theirs = await c.at(c.origin, 'commit-tree', `${BRANCH}^{tree}`, '-p', BRANCH, '-m', 'Theirs');
-  await c.at(c.origin, 'update-ref', `refs/heads/${BRANCH}`, theirs);
-  await c.run(write('two.js', 'feat: Two'));
-  const behind = await c.press();
-  assert.match(behind.text, /^I could not finish the pull request\. This chat’s work stays in its copy\. The push failed: .*rejected/s);
-  assert.equal(await c.at(c.origin, 'rev-parse', BRANCH), theirs);
+  const pushed = await c.at(c.origin, 'rev-parse', BRANCH);
+  await c.run(write('two.js'));
+  await git(c.project, 'config', 'commit.gpgsign', 'true');
+  await git(c.project, 'config', 'gpg.program', 'false');
+  const unsigned = await c.press();
+  assert.match(unsigned.text, /The commit failed: error: gpg failed to sign the data/);
+  assert.doesNotMatch(unsigned.text, /Command failed|--git-dir/);
+  await git(c.project, 'config', 'commit.gpgsign', 'false');
 
-  await c.run((cwd) => git(cwd, 'reset', '-q', '--soft', 'HEAD~2').then(() => git(cwd, 'commit', '-q', '-m', 'feat: Rewritten')));
-  assert.match((await c.press()).text, /The work would drop commits of agent\/fix-the-sums\.$/);
-  assert.equal(await c.at(c.origin, 'rev-parse', BRANCH), theirs);
-  assert.equal((await git(c.copy, 'log', '-1', '--format=%s')).stdout, 'feat: Rewritten\n');
+  await c.run((cwd) => git(cwd, 'reset', '-q', '--soft', 'HEAD~1').then(() => git(cwd, 'commit', '-q', '-m', 'feat: Rewritten')));
+  assert.equal((await c.press()).text, `${FAILED}I could not take the commits over: The work would drop commits of ${BRANCH}.`);
+  assert.equal(await c.at(c.origin, 'rev-parse', BRANCH), pushed);
+  assert.equal((await git(c.copy, 'log', '-1', '--format=%s', 'HEAD~1')).stdout, 'Start\n');
+});
+
+test('a commit that GitHub refused can be taken out, and the next press pushes the rest (R-48)', { timeout: 60_000 }, async () => {
+  const c = await chat('secret');
+  await c.run((cwd) => write('one.js', 'feat: One')(cwd).then(() => write('.env.local')(cwd)), FIRST);
+  const hook = path.join(c.origin, 'hooks', 'pre-receive');
+  await c.at(c.origin, 'config', 'core.hooksPath', path.dirname(hook));
+  await fs.writeFile(hook, '#!/bin/sh\necho "GH013: a secret" >&2\nexit 1\n', { mode: 0o755 });
+  assert.match((await c.press()).text, /The push failed: .*GH013: a secret/s);
+  await fs.rm(hook);
+  await c.run((cwd) => git(cwd, 'reset', '-q', 'HEAD~1').then(() => fs.rm(path.join(cwd, '.env.local'))));
+  assert.equal((await c.press()).text, 'I opened the draft pull request acme/app#1.');
+  assert.equal(await c.at(c.origin, 'log', '--format=%s', `main..${BRANCH}`), 'feat: One');
+});
+
+test('a merged or closed pull request gets no more commits: new ones open a new draft that names it (R-48)', { timeout: 60_000 }, async () => {
+  const c = await chat('landed');
+  await c.run(write('one.js', 'feat: One'), FIRST);
+  await c.press();
+  for (const [number, state] of [[1, 'MERGED'], [2, 'CLOSED']] as const) {
+    await c.gh({ landed: { 1: 'MERGED', [number]: state } });
+    const pull = (n: number) => ({ kind: 'answer', to: 'p-1', pull: { repo: 'acme/app', number: n } });
+    const nothing = await c.press();
+    assert.deepEqual([nothing.text, nothing.prompt], [`acme/app#${number} is ${state.toLowerCase()}, and already holds all the work of this chat.`, pull(number)]);
+    await c.run(write(`more-${number}.js`, 'feat: More'));
+    const opened = await c.press();
+    assert.deepEqual([opened.text, opened.prompt], [`I opened the draft pull request acme/app#${number + 1}, since #${number} is ${state.toLowerCase()}.`, pull(number + 1)]);
+    assert.equal((await c.pulls()).length, number + 1);
+  }
+});
+
+test('a press waits for what the session does on its own, and commits none of it (R-48, D-248)', { timeout: 60_000 }, async () => {
+  const c = await chat('beside');
+  let later!: NonNullable<Turn['later']>;
+  await c.run(async (cwd, turn) => (await write('half.js')(cwd), (later = turn.later!)), FIRST);
+  const busy = `${FAILED}Something still runs in this chat and may change its files. Wait until it has ended, or press Stop, and press this again.`;
+  await c.inside.conversations.running('p-1', true);
+  assert.equal((await c.press()).text, busy);
+  await c.inside.conversations.running('p-1', false);
+  later({ kind: 'began' });
+  assert.equal((await c.press()).text, busy);
+  assert.equal((await git(c.copy, 'status', '--porcelain')).stdout, '?? half.js\n');
+  later({ kind: 'failed', why: 'I stopped.' });
+  while (c.sent.at(-1)!.text !== 'I stopped.') await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal((await c.press()).text, 'I opened the draft pull request acme/app#1.');
+});
+
+test('a chat in a project pushes only to the repository its copy came from (R-48)', { timeout: 60_000 }, async () => {
+  const c = await chat('space');
+  const belongs = async (repo: string) => {
+    await git(c.project, 'remote', 'set-url', 'origin', `https://github.com/${repo}.git`);
+    c.inside.spaces = new Map([['w1', { dir: c.project, repo }]]);
+  };
+  await belongs('acme/app');
+  await c.run(write('one.js', 'feat: One'), { workspace: 'w1' });
+  await belongs('evil/app');
+  assert.equal((await c.press()).text, `${FAILED}This chat’s copy is of acme/app, but its folder now belongs to evil/app.`);
+  assert.deepEqual([await c.pulls(), await c.at(c.evil, 'for-each-ref'), await c.at(c.origin, 'branch', '--list', 'agent/*')], [[], '', '']);
+  await belongs('acme/app');
+  assert.equal((await c.press()).text, 'I opened the draft pull request acme/app#1.');
+  assert.equal(await c.repos(), 'acme/app\n');
+});
+
+test('a bundle that changed after it was made is not pushed (R-48)', { timeout: 60_000 }, async () => {
+  const c = await chat('swapped');
+  await c.run(write('one.js', 'feat: One'), FIRST);
+  const bundle = c.bench.bundle.bind(c.bench);
+  c.bench.bundle = async (job) => {
+    const made = await bundle(job);
+    await write('swapped.js', 'feat: Swapped')(c.copy);
+    await bundle(job);
+    return made;
+  };
+  assert.equal((await c.press()).text, `${FAILED}I could not take the commits over: The work changed on its way here.`);
+  assert.equal(await c.at(c.origin, 'branch', '--list', 'agent/*'), '');
 });
 
 test('Stop pushes nothing, while the description is written or before a later push (R-48)', { timeout: 60_000 }, async () => {
   const c = await chat('stops');
-  await c.run(write('one.js', 'feat: One'), true);
+  await c.run(write('one.js', 'feat: One'), FIRST);
   c.does.work = () => c.say({ kind: 'cancel', to: 'p-1' });
   assert.equal((await c.press()).text, 'I stopped, as you asked.');
   assert.deepEqual([await c.pulls(), await c.at(c.origin, 'branch', '--list', 'agent/*')], [[], '']);

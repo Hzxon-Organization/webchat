@@ -59,6 +59,7 @@ function readLater(raw: unknown): Later | undefined {
   if (event) return { kind: 'event', event };
   const about = note.kind === 'about' ? readAbout(note.about) : undefined;
   if (about) return { kind: 'about', about };
+  if (note.kind === 'began') return { kind: 'began' };
   if (note.kind === 'answer') return { kind: 'answer', answer: note.answer };
   if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }) };
 }

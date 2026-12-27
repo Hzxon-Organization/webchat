@@ -95,8 +95,8 @@ export async function tellAgent(conversationId: number, to: string, kind: 'reply
   return sendContent(conversationId, { text: text.trim(), prompt }, false);
 }
 
-export function askPublish(conversationId: number, to: string, title: string, pull?: { repo: string; number: number }) {
-  return sendContent(conversationId, { text: pull ? `Push new commits to ${pull.repo}#${pull.number}` : `Open a pull request: ${title}`, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
+export function askPublish(conversationId: number, to: string, title: string, text: string) {
+  return sendContent(conversationId, { text, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
 }
 
 export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover'>>;

@@ -566,7 +566,7 @@ export function AgentThread({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open the draft on GitHub
+                      {message.run ? 'Open the draft on GitHub' : 'Open the pull request on GitHub'}
                     </a>
                   )}
             </>

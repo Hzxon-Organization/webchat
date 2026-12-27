@@ -1285,12 +1285,12 @@ The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
 `worktrees` in the agent's home, never inside the owner's folder, where Claude Code would load that
 folder's `CLAUDE.md` too, from whatever branch it is on (K-113), and pushes only that run's `agent/*` branch, from a
-bundle it accepted or as a restack's merge (D-256), never forced and with git hooks off. A chat's own
-branch goes the same way, when its owner presses for it (D-409). Its draft opens on an empty claim commit
+bundle it accepted or as a restack's merge (D-256), never forced and with git hooks off. Its draft opens on an empty claim commit
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
 failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
-lets through (D-105). Why: one program for every laptop.
+lets through (D-105). Why: one program for every laptop. A chat's own branch is pushed the same way,
+when its owner presses for it (D-409).
 
 Cost: a teammate's card runs with the owner's GitHub login, whatever that login reaches, and a
 harness could push with it too; the owner reviews the draft. A Claude Code plugin no longer hosts
@@ -5050,11 +5050,13 @@ Instead of: a worktree for every chat, which hides the owner's uncommitted work 
 Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167.
 
 The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
-(D-401), bundle its branch, have one turn of the session write the description, push, and open a
-draft. It runs once, between turns. The bundle is made before that turn, so nothing the turn does is
-pushed. The repository is the one the worktree was made from, kept on the conversation, and the turn's
-text becomes the draft's body and nothing else. GitHub says which pull request is the branch's: an
-open one gets the new commits with no turn, and a merged or closed one is followed by a new draft.
-When the chat ends, `Bench.retire` treats the branch as any other: its commits stay. Why: a chat's
-good code needed the owner's terminal. Cost: untracked files go along, and a rewritten commit is
-refused. Instead of: the number kept on disk, which a crash after GitHub's answer would lose.
+(D-401), take the branch into its keep, have one turn of the session write the description, push,
+and open a draft. It runs once, between turns, and never while a background task or a turn of Claude
+Code's own runs (D-248). The branch and the repository come from the place saved with the worktree,
+never from a message or the harness, and a folder that now names another repository stops it. The
+work is in the keep before that turn, so nothing the turn does is pushed; its text becomes the body
+and nothing else. GitHub says which pull request is the branch's: an open one gets the commits, and
+a merged or closed one is followed by a new draft. The keep's branch moves only once GitHub took a
+push, so a refused commit can be rewritten. When the chat ends, `Bench.retire` treats the branch as
+any other. Why: a chat's good code needed the owner's terminal. Cost: every file that Git does not
+ignore goes along. Instead of: the number kept on disk, which a crash would lose.

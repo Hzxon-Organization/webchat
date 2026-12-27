@@ -668,16 +668,17 @@ describe("A session's details in client/src/components/SessionDetails.tsx (R-28)
   test('offer a pull request only for a chat in its own copy, with an agent that can open one, between turns (R-48)', async () => {
     const sessionDetails = '../client/src/components/SessionDetails.tsx';
     const { SessionDetails } = await import(sessionDetails);
-    const shown = ({ worktree = true, state = 'answered', protocol = AGENT_LEVEL.answers | AGENT_LEVEL.publishes, online = true, more = [] as object[] } = {}) =>
-      renderToStaticMarkup(React.createElement(SessionDetails, { repo: 'team/app', agent: { displayName: 'Laptop', protocol, online, lastSeen: 1 }, thread: { state, messages: [{ text: 'Fix it', prompt: { kind: 'prompt', ...(worktree && { worktree }) } }, ...more], about: { branch: 'agent/fix-it' } } }));
+    const shown = ({ worktree = true, state = 'answered', protocol = AGENT_LEVEL.answers | AGENT_LEVEL.publishes, online = true, more = [] as object[], tasks = [] as string[] } = {}) =>
+      renderToStaticMarkup(React.createElement(SessionDetails, { repo: 'team/app', agent: { displayName: 'Laptop', protocol, online, lastSeen: 1 }, thread: { state, messages: [{ text: 'Fix it', prompt: { kind: 'prompt', ...(worktree && { worktree }) } }, ...more], about: { branch: 'agent/fix-it', tasks } } }));
     assert.match(shown(), /<button[^>]*>Open a pull request<\/button>/);
     assert.doesNotMatch(shown(), /disabled/);
     for (const other of [{ worktree: false }, { protocol: AGENT_LEVEL.answers }, { state: 'ended' }]) assert.doesNotMatch(shown(other), /pull request/, JSON.stringify(other));
     assert.match(shown({ state: 'working' }), /disabled.*Wait until your agent has answered\./);
     assert.match(shown({ online: false }), /disabled.*Your agent is asleep/);
+    assert.match(shown({ tasks: ['npm test'] }), /disabled.*Wait until what runs in the background has ended, or press Stop\./);
     const more = [{ text: 'Opened.', prompt: { kind: 'answer', pull: { repo: 'team/app', number: 7 } } }];
-    assert.match(shown({ more }), /href="https:\/\/github\.com\/team\/app\/pull\/7"[^>]*>team\/app#7<.*Push new commits/);
+    assert.match(shown({ more }), /href="https:\/\/github\.com\/team\/app\/pull\/7"[^>]*>team\/app#7<.*Publish new commits/);
     assert.match(shown({ more, state: 'ended' }), /team\/app#7/);
-    assert.doesNotMatch(shown({ more, state: 'ended' }), /Push new commits/);
+    assert.doesNotMatch(shown({ more, state: 'ended' }), /Publish new commits/);
   });
 });

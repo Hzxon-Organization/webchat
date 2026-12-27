@@ -23,7 +23,7 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
-  place?: Place & { repo: string };
+  place?: Place & { repo?: string };
   closing?: string;
   working?: boolean;
   last: number;
@@ -181,9 +181,11 @@ export class Conversations {
     if (prompt.kind === 'publish') {
       const refused = this.turns.get(conversation.root)?.queue.length
         ? 'I am still at work in this chat, so I pushed nothing. Press it again once I have answered.'
-        : conversation.place && conversation.answered
-          ? undefined
-          : 'Only a chat that works in its own copy, and has answered there, can open a pull request.';
+        : !conversation.place || !conversation.answered
+          ? 'Only a chat that works in its own copy, and has answered there, can open a pull request.'
+          : conversation.place.repo
+            ? undefined
+            : `This chat’s copy is older than my pull requests, so I pushed nothing. Push its branch \`${conversation.place.branch}\` from your terminal.`;
       if (refused) return this.say(conversation, 'failed', refused, undefined, this.waiting(conversation));
       return this.turn(conversation, '', undefined, undefined, undefined, undefined, message.clientId ?? undefined, prompt.title);
     }
