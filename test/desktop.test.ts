@@ -290,6 +290,26 @@ test('a code or a quit that comes while the app still looks for another agent le
   }
 });
 
+test('two codes in a row leave the agent of the second, also while the one before them is slow to stop (K-438)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k438-slow-'));
+  const socket = path.join(dir, 'k.sock');
+  const program = `const fs = require('fs'), net = require('net'); net.createServer((s) => s.end()).listen(process.argv[1]); fs.appendFileSync(process.argv[2], process.env.WEBCHAT_PAIRING + '\\n'); process.on('SIGTERM', () => setTimeout(() => process.exit(), 200));`;
+  const said = path.join(dir, 'said');
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, socket, said], socket: () => socket, account: await paired(dir) });
+  const heard = async (code: string) => {
+    while (!(await fs.readFile(said, 'utf8').catch(() => '')).split('\n').includes(code)) await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  try {
+    await agent.start('one');
+    await heard('one');
+    assert.deepEqual(await Promise.all([agent.pair('two'), agent.pair('three')]), [false, true]);
+    await heard('three');
+    assert.equal(await fs.readFile(said, 'utf8'), 'one\nthree\n');
+  } finally {
+    await agent.stop();
+  }
+});
+
 test('an update whose script does not download fails, and one that does runs whole (K-437)', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k437-desktop-'));
   const bin = path.join(dir, 'bin');

@@ -9,6 +9,7 @@ export class AppAgent {
   private child?: ChildProcess;
   private stopped = false;
   private stops = 0;
+  private leaving = Promise.resolve();
   private timer?: NodeJS.Timeout;
 
   constructor(private readonly options: { argv: string[]; socket: () => string; account: string; env?: NodeJS.ProcessEnv; cwd?: string; restartMs?: number }) {}
@@ -63,10 +64,11 @@ export class AppAgent {
     clearTimeout(this.timer);
     const child = this.child;
     this.child = undefined;
-    if (!child) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      child.once('exit', () => resolve());
-      child.kill();
-    });
+    if (child)
+      this.leaving = new Promise((resolve) => {
+        child.once('exit', () => resolve());
+        child.kill();
+      });
+    return this.leaving;
   }
 }
