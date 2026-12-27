@@ -314,7 +314,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       continue;
     }
     const thread = threads.get(prompt.to);
-    const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone';
+    const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone' || prompt.kind === 'publish';
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
     if (prompt.kind !== 'note') wake(thread);
     if (prompt.kind === 'reply' && !prompt.handover && (thread.state === 'working' || thread.state === 'asking')) {
@@ -324,10 +324,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       thread.last = Math.max(thread.last, message.createdAt);
       continue;
     }
-    if (prompt.kind === 'reply') flush(thread);
+    if (prompt.kind === 'reply' || prompt.kind === 'publish') flush(thread);
     else if (!(prompt.kind === 'answer' && prompt.card)) advance(thread);
     const previous = thread.messages.at(-1)!;
-    const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
+    const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card && !m.prompt.pull;
     if (part(message) && part(previous) && thread.state !== 'working') thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
     if (prompt.kind !== 'note') thread.last = Math.max(thread.last, message.createdAt);
@@ -335,7 +335,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       thread.harness = prompt.handover.harness;
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };
     }
-    if (prompt.kind === 'reply' || prompt.kind === 'clone') thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'working';
+    if (prompt.kind === 'reply' || prompt.kind === 'clone' || prompt.kind === 'publish') thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'working';
     else if (prompt.kind === 'answer') {
       if (prompt.queue?.length) {
         thread.state = 'working';
@@ -367,12 +367,14 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
 
-export function threadPull(t: Thread) {
-  const run = t.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
-  return run && 'pull' in run ? run.pull : undefined;
-}
-
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
+
+const pullIn = (m: ChatMessage) => (m.run && 'pull' in m.run ? m.run.pull : m.prompt?.kind === 'answer' ? m.prompt.pull : undefined);
+
+export function threadPull(t: Thread) {
+  const last = t.messages.findLast(pullIn);
+  return last && pullIn(last);
+}
 
 const TITLE_SHOWN = 50;
 const [LINE_BEFORE, LINE_AFTER] = [18, 120];

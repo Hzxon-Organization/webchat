@@ -726,7 +726,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
   const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
   const notes: Later[] = [];
   const turn = (over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session: 's-later', resume: false, message: 'Run the tests in the background', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, later: (note) => notes.push(note), ...over });
-  const shown = () => notes.map((n) => (n.kind === 'event' ? ['event', n.event.label ?? n.event.title] : n.kind === 'about' ? ['about', n.about.tasks] : n.kind === 'answer' ? ['answer', n.answer] : ['failed', n.why]));
+  const shown = () => notes.map((n) => (n.kind === 'event' ? ['event', n.event.label ?? n.event.title] : n.kind === 'about' ? ['about', n.about.tasks] : n.kind === 'answer' ? ['answer', n.answer] : n.kind === 'failed' ? ['failed', n.why] : [n.kind]));
   try {
     await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
     assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}' }, () => turn()), { reply: 'Started.' }, "the owner's turn ends at its own answer");
@@ -734,6 +734,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     assert.deepEqual(shown(), [
       ['event', 'Background command "Run the tests" completed (exit code 0)'],
       ['about', []],
+      ['began'],
       ['event', 'test.log'],
       ['answer', { reply: 'The tests pass.' }],
     ]);
@@ -754,7 +755,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Watching."}', FAKE_CLAUDE_LATER: 'hold' }, () => turn({ session: 's-hold' }));
     await waitFor('the turn of its own starts', () => notes.some((n) => n.kind === 'event'));
     await harness.end?.('s-hold');
-    assert.deepEqual(shown(), [['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
+    assert.deepEqual(shown(), [['began'], ['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
 
     notes.length = 0;
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started one."}', FAKE_CLAUDE_LATER: 'subagent' }, () => turn({ session: 's-subagent' }));

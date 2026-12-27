@@ -289,7 +289,12 @@ export default function runnerTests(w: World) {
         });
         return said;
       };
+      const { unprompted } = plugin as unknown as { unprompted: Set<string> };
+      const began: string[] = [];
+      const add = unprompted.add.bind(unprompted);
+      unprompted.add = (to) => (began.push(to), add(to));
       const [started, ...rest] = await later();
+      assert.deepEqual([began.length, unprompted.size], [1, 0], 'the keyholder knows while such a turn runs, and pushes nothing beside it (D-409)');
       assert.deepEqual([started, rest.map(([, text]) => text).join('')], [['answer', 'Started.'], long], 'a turn Claude Code starts on its own, after the answer even when it ends at once');
       assert.deepEqual(await later({ ...own, FAKE_CLAUDE_MISFIT: '1' }), [['answer', 'Started.'], ['failed', 'Claude stopped without an answer.']], 'a form that was always wrong, in a turn of its own');
       const secret = 'ENOENT: /Users/owner/.webchat/secret.';

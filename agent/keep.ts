@@ -8,7 +8,6 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 export const MAX_BUNDLE = 512 * 1024 * 1024;
-const ZERO = '0'.repeat(40);
 const AGENT = { GIT_AUTHOR_NAME: 'WebChat agent', GIT_AUTHOR_EMAIL: 'agent@webchat.invalid', GIT_COMMITTER_NAME: 'WebChat agent', GIT_COMMITTER_EMAIL: 'agent@webchat.invalid' };
 
 export const repoHome = (dataDir: string, repo: string) => path.join(dataDir, 'repos', repo.replace('/', '__'));
@@ -118,7 +117,6 @@ export class Keep {
       const old = await this.git(repo, ['rev-parse', '--verify', '-q', ref]).catch(() => '');
       if (!(await this.can(repo, ['merge-base', '--is-ancestor', since, head]))) throw new Error(`The work does not start from ${since}.`);
       if (old && !(await this.can(repo, ['merge-base', '--is-ancestor', old, head]))) throw new Error(`The work would drop commits of ${branch}.`);
-      await this.git(repo, ['update-ref', ref, head, old || ZERO]);
       return head;
     });
   }
@@ -147,8 +145,19 @@ export class Keep {
     });
   }
 
-  push(repo: string, branch: string) {
-    return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]));
+  /** Whether GitHub's branch holds commits that `head` lacks. */
+  foreign(repo: string, branch: string, head: string) {
+    return this.locked(repo, async () => {
+      const theirs = (await this.git(repo, ['ls-remote', 'origin', `refs/heads/${branch}`])).split('\t')[0];
+      return !!theirs && !(await this.can(repo, ['merge-base', '--is-ancestor', theirs, head]));
+    });
+  }
+
+  push(repo: string, branch: string, head: string) {
+    return this.locked(repo, async () => {
+      await this.git(repo, ['push', '-q', 'origin', `${head}:refs/heads/${branch}`]);
+      await this.git(repo, ['update-ref', `refs/heads/${branch}`, head]);
+    });
   }
 
   restack(repo: string, branch: string, head: string, tip: string, base: string) {
