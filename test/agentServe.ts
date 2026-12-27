@@ -784,6 +784,7 @@ export function serveTests(w: World) {
           return answer && { kind: answer.kind, text: answer.content!.text, list: answer.content!.changeList, patch: answer.content!.patch?.text };
         };
         await fs.writeFile(path.join(project, 'src', 'sum.ts'), 'export {};\n');
+        await fs.appendFile(path.join(project, '.git', 'info', 'exclude'), '.claude/\n');
         const statusBefore = (await git(project, 'status', '--porcelain')).stdout;
         const changed = (await changesOf(hi))!;
         assert.deepEqual([changed.kind, changed.text, changed.list!.branch, changed.list!.base, changed.list!.files], ['events', '1 changed files', 'main', 'origin/main', [{ path: 'src/sum.ts', added: 1, removed: 0 }]], 'a question shows its folder, quietly');
