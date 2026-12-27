@@ -53,6 +53,7 @@ interface Opened {
   prompt: PromptDTO | null;
   added: MessageContent['added'] | null;
   dismissed: MessageContent['dismissed'] | null;
+  mark: MessageContent['mark'] | null;
   link: MessageContent['link'] | null;
   use: MessageContent['use'] | null;
   setupState: MessageContent['setupState'] | null;
@@ -129,6 +130,7 @@ const openedFrom = (content: MessageContent): Opened => ({
   prompt: content.prompt ?? null,
   added: content.added ?? null,
   dismissed: content.dismissed ?? null,
+  mark: content.mark ?? null,
   link: content.link ?? null,
   use: content.use ?? null,
   setupState: content.setupState ?? null,
@@ -423,7 +425,7 @@ export const keyring = {
   },
 
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
+    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, mark: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
     if (message.kind === 'github') {
       const card = readGithubCard(message.body);
       return card
