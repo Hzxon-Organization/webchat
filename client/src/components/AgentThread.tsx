@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, resumesLater, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, forkAt, isCancel, isStopping, laterLine, limitResets, NO_ANSWER, QUEUE_FULL, startAt, THREAD_STATE, threadProject, threadTitle, useAgentChat, useAgentThreads, type ForkPoint, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
+import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadDraft, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
@@ -55,6 +55,10 @@ function matchFiles(files: string[], query: string) {
 
 const ONE_LINE = 40;
 
+// A send can fail after its box closed and another one with the name opened.
+const restorers = new Map<string, (failed: string, files: Attachment[]) => void>();
+const before = (failed: string, typed: string) => [failed, typed].filter((text) => text.trim()).join('\n\n');
+
 export function Box(props: {
   name: string;
   placeholder: string;
@@ -79,15 +83,16 @@ export function Box(props: {
   editRef.current = edit;
   useEffect(() => void (first && edit(first)), []);
   const long = tooLong(text);
-  const canSend = props.canSend && !long;
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const tooMany = attached.length > LIMITS.promptFiles;
+  const canSend = props.canSend && !long && !tooMany;
   const input = useRef<HTMLTextAreaElement>(null);
   useSlashFocus(input, useContext(PaneFocus));
   const picker = useRef<HTMLInputElement>(null);
-  const [attached, setAttached] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState<string>();
   async function add(picked: File[]) {
     const room = LIMITS.promptFiles - attached.length;
-    const results = await Promise.allSettled(picked.slice(0, room).map(prepareFile));
+    const results = await Promise.allSettled(picked.slice(0, Math.max(0, room)).map(prepareFile));
     const refused = results.find((r) => r.status === 'rejected');
     setProblem(refused ? (refused.reason as Error).message : picked.length > room ? `A message carries at most ${LIMITS.promptFiles} files.` : undefined);
     setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
@@ -104,11 +109,20 @@ export function Box(props: {
     const sent = attached;
     edit('');
     setAttached([]);
-    onSend(text, sent).catch(() => {
-      edit(text);
-      setAttached(sent);
+    onSend(text, sent).catch(async () => {
+      const restore = restorers.get(name);
+      if (restore) restore(text, sent);
+      else saveDraft(name, before(text, await loadDraft(name)));
     });
   }
+  useEffect(() => {
+    const restore = (failed: string, files: Attachment[]) => {
+      editRef.current(before(failed, textRef.current));
+      setAttached((now) => [...files, ...now]);
+    };
+    restorers.set(name, restore);
+    return () => void (restorers.get(name) === restore && restorers.delete(name));
+  }, [name]);
   const [caret, setCaret] = useState(0);
   useEffect(() => {
     const onCaret = () => document.activeElement === input.current && setCaret(input.current!.selectionStart);
@@ -180,7 +194,7 @@ export function Box(props: {
         ))}
       </List>
     )}
-    {problem && <Banner status="warning" title={problem} />}
+    {(problem || tooMany) && <Banner status="warning" title={problem ?? `A message carries at most ${LIMITS.promptFiles} files.`} />}
     {long && <Banner status="warning" title={long} />}
     {attached.map((a, i) => (
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
@@ -415,12 +429,16 @@ export function AgentThread({
   };
   const stop = () =>
     void (request ? cancelRun(request) : tellAgent(thread.conversationId, thread.root, 'cancel', 'Stop'));
+  const notSent = (error: unknown) => {
+    actions.addToast({ conversationId: null, title: 'Message not sent', body: (error as Error).message });
+    throw error;
+  };
   const send = (text: string, attachments?: Attachment[]) =>
     request
       ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
       : inForm
         ? inForm(text, choice)
-        : tellAgent(thread.conversationId, thread.root, 'reply', text, working ? {} : choice, attachments);
+        : tellAgent(thread.conversationId, thread.root, 'reply', text, working ? {} : choice, attachments).catch(notSent);
   const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
@@ -432,7 +450,7 @@ export function AgentThread({
   const begun = thread.messages[0]!.prompt;
   const startFork = async (text: string, attachments: Attachment[]) => {
     const { harness, workspace } = thread;
-    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }));
+    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }).catch(notSent));
   };
   const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {

@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-430: A message that fails to send replaces the next one typed
-
-Status: Ready.
-
-Why: while a message with a file uploads to the agent, its owner types the next. When the upload
-fails, the box gets the first message back and the second is gone.
-
-Scope: `send` of `Box` in `client/src/components/AgentThread.tsx`.
-
-Done when both texts are in the box after a failure.
-
 ### K-431: Escape loses the typed words of a review
 
 Status: Ready.

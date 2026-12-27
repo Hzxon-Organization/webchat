@@ -1205,3 +1205,97 @@ describe('Escape in a window with something open on top, in client/src/ui/Dialog
     assert.equal(closed, 1);
   });
 });
+
+describe('A send that fails from the message box of an agent, in client/src/components/AgentThread.tsx', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  function page(props: object) {
+    Object.assign(globalThis, { HTMLTextAreaElement: class {}, ResizeObserver: class { observe() {} disconnect() {} }, CSS: { supports: () => true } });
+    const root = new FakeElement('main');
+    const element = React.createElement(Box, { name: 'b', placeholder: 'Ask', canSend: true, attach: true, ...props });
+    const field = () => root.all().find((el) => el.localName === 'textarea') as FakeElement & { value: string };
+    const open = () => draw(element, root);
+    open();
+    return {
+      root,
+      open,
+      close: () => draw(null, root),
+      value: () => field().value,
+      async type(value: string) {
+        Object.assign(field(), { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
+      async attach(name: string) {
+        const picker = root.all().find((el) => el.localName === 'input')!;
+        Object.assign(picker, { files: [new File(['Friday'], name)] }).dispatchEvent(new Event('change'));
+        await settle();
+      },
+      async send() {
+        root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Send')!.click();
+        await settle();
+      },
+      text: () => root.all().map((el) => el.data).join(' '),
+    };
+  }
+
+  test('both texts are in the box, the first above, and its file is back (K-430)', async (t) => {
+    disk.clear();
+    let fail = (_error: Error) => {};
+    const box = page({ onSend: () => new Promise((_, reject) => (fail = reject)) });
+    t.after(box.close);
+    await settle();
+    await box.type('first');
+    await box.attach('notes.txt');
+    await box.send();
+    await box.type('second');
+    fail(new Error('offline'));
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond');
+    assert.match(box.text(), /notes\.txt/);
+  });
+
+  test('a box that closed while its message sent gets the message back when it opens again (K-430)', async (t) => {
+    disk.clear();
+    disk.set('identity', { userId: 0 });
+    let fail = (_error: Error) => {};
+    const box = page({ onSend: () => new Promise((_, reject) => (fail = reject)) });
+    t.after(box.close);
+    await settle();
+    await box.type('first');
+    await box.send();
+    box.close();
+    box.open();
+    await settle();
+    await box.type('second');
+    fail(new Error('offline'));
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond');
+    box.close();
+    box.open();
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond', 'and keeps both');
+  });
+
+  test('a reply whose file does not upload says so once (K-430)', async (t) => {
+    disk.clear();
+    t.mock.method(globalThis, 'fetch', () => Promise.reject(new Error('offline')));
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+    store.set((s: object) => ({ ...s, toasts: [], users: { [AGENT]: { id: AGENT, displayName: 'Laptop', agentOwner: ME, agentRepos: [], online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 } } }));
+    const thread = { kind: 'question', root: 'q1', conversationId: 9, messages: [{ id: 5, conversationId: 9, senderId: ME, clientId: 'q1', createdAt: now, security: 'encrypted', text: 'Go', prompt: { kind: 'prompt', sentAt: now } }], state: 'answered', added: {} };
+    const root = new FakeElement('main');
+    draw(React.createElement(AgentThread, { thread, agentId: AGENT, seat: { online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 } }), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const field = root.all().find((el) => el.localName === 'textarea')!;
+    Object.assign(field, { value: 'Read it' }).dispatchEvent(new Event('input'));
+    const picker = root.all().find((el) => el.localName === 'input' && (el as { type?: string }).type === 'file')!;
+    Object.assign(picker, { files: [new File(['Friday'], 'notes.txt')] }).dispatchEvent(new Event('change'));
+    await settle();
+    root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Send')!.click();
+    await settle();
+    assert.deepEqual(store.get().toasts.map((toast: { title: string }) => toast.title), ['Message not sent']);
+  });
+});
