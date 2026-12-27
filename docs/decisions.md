@@ -4958,6 +4958,31 @@ either. The reader leaves out a file with a bad path or count, and drops a list 
 limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
 Instead of: the diff as an uploaded file, which spends the upload quota and expires.
 
+### D-402: The agents sidebar searches the text of agent chats on the device
+
+Status: Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
+
+`searchThreads` in `client/src/agents.ts` looks for the typed words as one phrase, in any letter
+case, in what the page already holds: first in the code and the first 50 characters of the title,
+then in each message, from the newest back. A chat found by its text shows a line of that message,
+cut around the match, as plain text. Opening it scrolls there and stays until the reader scrolls.
+While a chat's history is not all in, the list says that older messages are not searched yet. Why:
+the server cannot read the chats and must not learn the words. With 5,000 messages of 5.2 million
+characters, the search itself takes about 4 ms. Cost: one match for each chat, and nothing in the
+agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
+Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
+
+### D-404: A chat asks its agent to publish its branch with a signed `publish`
+
+Status: Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
+
+The owner's `publish` names the chat by its first message's client id and carries the title of the
+pull request, at most 120 characters. An `answer` may name the pull request the agent opened, as a
+repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. Both are sealed
+`prompt` content. Why: the server must not learn the title, and an older message reads as before.
+Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
+Instead of: the pull request's address, which the reader can build from the two.
+
 ### D-400: The agent shows a chat's changes only from a list it computes again
 
 Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399 and D-195.

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -267,6 +267,17 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([marked.state, marked.last, marked.messages], [plain.state, plain.last, plain.messages], 'a mark is no turn');
   });
 
+  test("the owner's name for a chat is its title on every device, and an empty one brings its first message back (R-32)", () => {
+    const name = (to: string, title: string) => ({ ...say(ME, {}), prompt: null, mark: { to, title } });
+    const prompt = { ...say(ME, { kind: 'prompt', sentAt: 1 }, 'n1'), text: 'Why is login slow?' };
+    const title = (...messages: object[]) => threadTitle(threadsOf(messages, ME, AGENT, {}, 100)[0]);
+    assert.equal(title(prompt, name('n1', 'Login')), 'Login');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', 'Slow login')), 'Slow login', 'the newest name');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', '')), 'Why is login slow?');
+    const request = { ...say(ME, {}, 'n2'), prompt: null, text: 'Run K-7: Sums', run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    assert.equal(title(request, name('n2', 'Mine')), 'K-7: Sums', "a run keeps its card's title");
+  });
+
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
     const seat = { repo: 'team/app', online: true, lastSeen: 5, protocol: 2 };
     const agent = (extra: object) => ({ id: AGENT, online: true, lastSeen: 5, protocol: 2, agentRepos: [seat], ...extra });
@@ -346,6 +357,50 @@ test("a session's group in the sidebar follows its state, and a merged pull requ
   for (const [group, states] of Object.entries(groups)) for (const state of states) assert.equal(threadGroup({ state }, false), group, state);
   assert.equal(threadGroup({ state: 'draft' }, true), 'settled');
   assert.equal(threadGroup({ state: 'waiting' }, true), 'waiting', 'what waits for the owner never hides');
+});
+
+describe('The search in the Coding agents sidebar (R-33)', () => {
+  const chat = (root: string, title: string, at: number, ...said: Array<[number, string, object?]>) => [
+    { ...say(ME, { kind: 'prompt', sentAt: 1 }, root, at), text: title },
+    ...said.map(([from, text, prompt]) => ({ ...say(from, { kind: from === ME ? 'reply' : 'answer', to: root, ...prompt }, undefined, at), text })),
+  ];
+  const find = (query: string, ...chats: object[][]) => {
+    const { threads, lines } = searchThreads(threadsOf(chats.flat(), ME, AGENT, {}, 100), query, new Map([['b', 'WEB-7']]));
+    return { roots: threads.map((t: { root: string }) => t.root), lines };
+  };
+
+  test('titles and codes come first, then text, each with the newest chat first', () => {
+    const old = chat('a', 'Cookies on Safari', 10);
+    const text = chat('b', 'Fix the build', 40, [AGENT, 'The COOKIE expires too early.']);
+    const newer = chat('c', 'Why is login slow?', 50, [AGENT, 'It reads a cookie twice.']);
+    const both = chat('d', 'Set a cookie', 30, [AGENT, 'The cookie is set.']);
+    const { roots, lines } = find('cookie', old, text, newer, both);
+    assert.deepEqual(roots, ['d', 'a', 'c', 'b']);
+    assert.deepEqual([...lines.keys()], ['c', 'b'], 'a title needs no line');
+    assert.deepEqual(find('web-7 fix', old, text, newer, both), { roots: ['b'], lines: new Map() }, 'a code');
+    assert.deepEqual(find('biscuit', old, text, newer, both), { roots: [], lines: new Map() });
+  });
+
+  test('a line holds the words as they were written, from the newest message with them', () => {
+    const talk = chat('a', 'Why?', 10, [AGENT, 'An old lock file.'], [ME, 'Which one?'], [AGENT, `${'Look here. '.repeat(20)}Delete the Lock\n  file${' and go on'.repeat(50)}`], [AGENT, 'Done.', { card: { kind: 'K', title: 'x', body: '' } }]);
+    const { message, before, match, after } = find('lock file', talk).lines.get('a');
+    assert.equal(message, (talk[3] as { id: number }).id);
+    assert.deepEqual([before, match], ['…here. Delete the ', 'Lock\n  file']);
+    assert.ok(after.startsWith(' and go on') && after.length < 200, 'a long answer gives one short line');
+    assert.equal(find('which', talk).lines.get('a').before, '', 'nothing was cut');
+  });
+
+  test('a word far down a long first message shows in a line, since the list cuts the title', () => {
+    const { roots, lines } = find('walrus', chat('a', `Read this log.\n${'ok '.repeat(200)}walrus`, 10));
+    assert.deepEqual([roots, lines.get('a').match], [['a'], 'walrus']);
+  });
+
+  test('a message that waits in the queue counts, and signs in the words are only signs', () => {
+    const held = chat('a', 'Why?', 10, [ME, 'Also try f(x) = [a.b]']);
+    assert.equal(threadsOf(held, ME, AGENT, {}, 100)[0].queued.length, 1);
+    assert.equal(find('F(x) = [a.b]', held).lines.get('a').match, 'f(x) = [a.b]');
+    assert.deepEqual(find('a?b', held).roots, []);
+  });
 });
 
 describe('A harness row in shared/types.ts (D-152)', () => {
@@ -549,5 +604,35 @@ describe('A prompt that asks for a worktree (R-27)', () => {
     assert.equal(AGENT_LEVEL.worktrees, 4194304);
     assert.equal(worksApart(AGENT_LEVEL.worktrees), true);
     assert.equal(worksApart(AGENT_LEVEL.queues), false);
+  });
+});
+
+describe('A chat that asks to publish its branch (R-47)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search', ...extra });
+
+  test('a publish keeps to, sentAt and a title of up to 120 characters', () => {
+    assert.deepEqual(read({ repo: 'team/app' }), { kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search' });
+    assert.equal(read({ title: 'x'.repeat(120) })?.kind, 'publish');
+  });
+
+  test('a publish without a valid to, sentAt or title is refused', () => {
+    for (const bad of [{ to: undefined }, { to: '' }, { to: 'x'.repeat(65) }, { sentAt: undefined }, { sentAt: 0 }, { sentAt: '2' }, { title: undefined }, { title: '' }, { title: '  ' }, { title: 7 }, { title: 'x'.repeat(121) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  });
+
+  test('an answer keeps a valid pull, drops an invalid one, and reads as before without it', () => {
+    const card = { kind: 'K', title: 'Bug', body: 'Details' };
+    const pull = { repo: 'team/app', number: 7 };
+    const answer = (extra: object) => readPrompt({ kind: 'answer', to: 'p1', ...extra });
+    assert.deepEqual(answer({ pull: { ...pull, url: 'x' } }), { kind: 'answer', to: 'p1', pull });
+    assert.deepEqual(answer({ card, pull, queue: ['q1'] }), { kind: 'answer', to: 'p1', card, pull, queue: ['q1'] });
+    for (const bad of [{ repo: 'team', number: 7 }, { repo: 'team/..', number: 7 }, { repo: 'team/app', number: 0 }, { repo: 'team/app', number: 1.5 }, { repo: 'team/app', number: '7' }, { number: 7 }, 'team/app#7', null]) assert.deepEqual(answer({ pull: bad }), { kind: 'answer', to: 'p1' }, JSON.stringify(bad));
+    assert.deepEqual(answer({}), { kind: 'answer', to: 'p1' });
+  });
+
+  test('AGENT_LEVEL.publishes is its own bit', () => {
+    assert.equal(AGENT_LEVEL.publishes, 16777216);
+    assert.equal(publishesBranches(AGENT_LEVEL.publishes), true);
+    assert.equal(publishesBranches(AGENT_LEVEL.changes), false);
+    assert.ok(AGENT_LEVEL.publishes < MAX_AGENT_LEVEL);
   });
 });
