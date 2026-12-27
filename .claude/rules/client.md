@@ -204,6 +204,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
 - A session's name, pin and snooze are the owner's signed `mark` notes, never `dismissed`. An empty `title` means the first message, and `until: 0` no snooze (D-396).
 - `agentOwner` in an answer is only the server's word: every list of users passes `keyring.checkOwners` before the store takes it. An account it marks `unconfirmed` stays a person, and the page saves none of its chat, until `confirmAgent` adds it. A pairing calls that only for an account that `keyring.isNew` finds. The page's own account comes only from an answer that `applyStart` took, since `ownAgents` compares with it (D-372).
+- A `due` prompt starts a chat only from the chat's own agent and only for an id the owner sent a `schedule` with (D-405).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
