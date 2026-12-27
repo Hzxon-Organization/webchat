@@ -170,51 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-451: Every account can read which repositories every agent works on
-
-Status: Ready.
-
-Why: the list of people that the server sends to each page holds, for each agent, the names of the
-repositories its machine has a folder for, private ones too, and when each was last there. Somebody
-who shares no chat or team with its owner gets them too.
-
-Scope: `listUsers` in `server/db/accounts.ts`. Pages use the names of their own agents only.
-
-Done when only an agent's owner gets them.
-
-### K-452: A file stays on the server for longer than 7 days
-
-Status: Ready.
-
-Why: nothing deletes old files on a clock. An upload does it, or a chat, team or account that ends,
-so on a quiet server a file past its 7 days, or an upload that nobody sent, stays on disk.
-
-Scope: `sweepFiles` in `server/api/context.ts`.
-
-Done when the server sweeps every hour.
-
-### K-453: One short trouble at GitHub takes a pull request out of the landing line
-
-Status: Ready.
-
-Why: when GitHub answers a look with a rate limit or `Something went wrong`, the pull request leaves
-the line, though nothing about it changed, and its owner has to press Land again.
-
-Scope: `rest` and `graphql` in `server/github.ts`.
-
-Done when the line looks again at its next tick.
-
-### K-454: A team cannot link a repository after the first 100 of an organization
-
-Status: Ready.
-
-Why: the server reads one page of 100 repositories for each installation, and one of 20
-installations. A later repository is not in the list, and nothing says so.
-
-Scope: `linkableRepos` in `server/githubApp.ts`.
-
-Done when the list holds every repository that its owner may link.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

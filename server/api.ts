@@ -39,6 +39,6 @@ export function createApiRouter(deps: ApiDeps) {
     res.status(status).json({ error: message, code: error instanceof HttpError ? error.code : undefined });
   });
 
-  return router;
+  return { router, sweepFiles: context.sweepFiles };
 }
 

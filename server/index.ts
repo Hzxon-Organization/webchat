@@ -6,7 +6,7 @@ import { URGENT_RING_SECONDS } from './db.js';
 import { LAND_TICK_MS } from './land.js';
 
 const config = loadConfig();
-const { app, inviteCode, pollGithub, githubConfigured, landPulls, ringUrgent, endStreams, close } = await createApp(config);
+const { app, inviteCode, pollGithub, githubConfigured, landPulls, ringUrgent, sweepFiles, endStreams, close } = await createApp(config);
 const server = http.createServer(app);
 await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
 
@@ -25,6 +25,10 @@ if (githubConfigured) setInterval(() => landPulls().catch((error: unknown) => co
 
 const ring = () => ringUrgent().catch((error: unknown) => config.logger.error('Urgent ring failed', error));
 setInterval(ring, URGENT_RING_SECONDS * 1000).unref();
+
+const sweep = () => sweepFiles().catch((error: unknown) => config.logger.error('The sweep of old files failed', error));
+void sweep();
+setInterval(sweep, 3600_000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {

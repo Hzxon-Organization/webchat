@@ -2812,9 +2812,9 @@ describe('chat server', () => {
     await instance.sql.query('UPDATE webchat.files SET created_at = $1 WHERE id = $2', [Date.now() - 3_600_001, unsent.id]);
     const expired = await bob.request<{ code?: string }>('GET', `/files/${old.id}`);
     assert.deepEqual([expired.status, expired.data.code], [410, 'expired']);
-    assert.ok(isStored(old.id) && isStored(unsent.id), 'with no scheduler, nothing goes before the next upload address');
+    assert.ok(isStored(old.id) && isStored(unsent.id));
 
-    await upload(alice, directChat.id, new TextEncoder().encode('new'));
+    await instance.sweepFiles();
     assert.ok(!isStored(old.id) && !isStored(unsent.id));
     const retry = await alice.send(directChat.id, { text: '📎 notes.txt', file: { id: unsent.id, key: unsent.key, name: 'notes.txt', type: 'text/plain', size: 10 } });
     assert.deepEqual([retry.status, retry.data.code], [409, 'file_gone'], 'a page that retries learns to upload again');
