@@ -113,6 +113,14 @@ export function noteRenamed(conversationId: number, to: string, title: string) {
   return sendContent(conversationId, { text: title ? `Renamed the chat to ${title}.` : "Removed the chat's name.", mark: { to, title } }, false);
 }
 
+export function notePinned(conversationId: number, to: string, pinned: boolean) {
+  return sendContent(conversationId, { text: `${pinned ? 'Pinned' : 'Unpinned'} the chat.`, mark: { to, pinned } }, false);
+}
+
+export function noteSnoozed(conversationId: number, to: string, until: number) {
+  return sendContent(conversationId, { text: until ? 'Snoozed the chat.' : "Ended the chat's snooze.", mark: { to, until } }, false);
+}
+
 export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
 }
