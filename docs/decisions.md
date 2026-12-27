@@ -5134,21 +5134,21 @@ Agent settings has a Usage page: each coding agent's plan limits with the time t
 what it spent today, in 7 and in 30 days, by model. The agent takes only what a coding agent says by
 itself or answers on its own protocol: Claude Code's `rate_limit_event` and `result`, Codex's
 `account/rateLimits/read`, `account/rateLimits/updated` and `thread/tokenUsage/updated`, and the
-`cost` of an ACP `usage_update`, whose `used` is the context and not a spend. These totals run over a
-session, so the agent keeps the last of each and counts what it grew by. When Claude Code's start is
-unknown, as in a fork, the turn counts its own tokens and no cost. `usage.jsonl` holds each turn's
-time, coding agent, models, tokens, duration and cost for `LIMITS.usageDays` (90), never a word of a
-chat, and goes when the agent is paired with another account. A duration leaves out what a turn
-waited for its owner, and a day is one of the agent's machine. The page gets sums, sealed in
+`cost` of an ACP `usage_update`, whose `used` is the context and not a spend. These totals run over
+a session, so the agent keeps the last of each and counts what it grew by. When Claude Code's start
+is unknown, as in a fork, the turn counts its own tokens and no cost. `usage.jsonl` holds each
+turn's time, coding agent, models, tokens, duration and cost for `LIMITS.usageDays` (90), never a
+word of a chat, and goes when the agent is paired with another account. A duration leaves out what a
+turn waited for its owner, and a day is one of the agent's machine. The page gets sums, sealed in
 `setupState`, with at most `LIMITS.usageModels` (6) rows for each coding agent, so they fit one
 message. An older agent sends none, and the page says to update it. Why: an owner of several could
 not see which had room left. Cost: work outside WebChat is not counted, but a session used in a
-terminal between two turns counts into the next; a Claude Code turn that ends before its `result`, as
-when a card is stopped, counts its time and no tokens; when Claude Code starts its totals again, a turn
-that then spends more than the old total counts only the difference; the last limits stay after a
-switch to an API key; Codex reports no cost, and a limit that is neither 5 hours nor a week is only logged. Instead of: a
-price table of ours, which goes stale; a billing address asked with the owner's sign-in, which is
-not ours to use; a `/usage` turn (D-190).
+terminal between two turns counts into the next; a Claude Code turn that ends before its `result`,
+as when a card is stopped, counts its time and no tokens; when Claude Code starts its totals again,
+a turn that then spends more than the old total counts only the difference; the last limits stay
+after a switch to an API key; Codex reports no cost, and a limit that is neither 5 hours nor a week
+is only logged. Instead of: a price table of ours, which goes stale; a billing address asked with
+the owner's sign-in, which is not ours to use; a `/usage` turn (D-190).
 
 ### D-421: A chat goes on when its usage limit resets, if its owner says so
 
