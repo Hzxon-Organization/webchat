@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, mentions, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -136,6 +136,37 @@ export function blockedBy(seat: { protocol: number; online: boolean; lastSeen: n
   if (!seat || seat.protocol < AGENT_LEVEL.answers || (setup && !takesSetup(seat.protocol))) return UPDATE;
   if (!seat.online) return `${asleep(seat.lastSeen)}. ${WAKE}`;
   return '';
+}
+
+export const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
+
+export function isStopping({ state, about, messages }: Thread, pending: State['pending']) {
+  const last = messages.at(-1)!;
+  const busy = state === 'working' || state === 'asking' || state === 'later' || state === 'paused' || state === 'planned' || (state !== 'ended' && !!about?.tasks?.length);
+  return busy && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
+}
+
+export const ENDED = 'This conversation ended after a day with no reply.';
+export const QUEUE_FULL = `The queue is full (${LIMITS.queuedReplies} messages waiting). Wait for an answer before sending another.`;
+const FINISHED = 'This run has finished, so it takes no more replies.';
+
+const NO_REPLY: Partial<Record<Thread['state'], string>> = {
+  ended: ENDED,
+  done: FINISHED,
+  stale: FINISHED,
+  unfinished: 'This run stopped before a draft was ready. Start it again in the chat.',
+  asking: 'Your agent asks you something. Answer it in the chat first.',
+};
+
+export function replyBlock(thread: Thread, agent: Parameters<typeof blockedBy>[0], pending: State['pending']) {
+  const { state, kind, queued } = thread;
+  const never = NO_REPLY[state] || blockedBy(agent);
+  if (never) return never;
+  if (kind === 'card' && state === 'unsent') return 'Your last message to this run was not sent. Retry it in the chat first.';
+  if (isStopping(thread, pending)) return 'Your agent is stopping. Wait until it has.';
+  if (state !== 'working') return '';
+  if (kind === 'card' || !queuesReplies(agent!.protocol)) return 'Your agent still works. Wait until its turn has ended.';
+  return (queued?.length ?? 0) < LIMITS.queuedReplies ? '' : QUEUE_FULL;
 }
 
 export const short = (repo: string) => repo.slice(repo.indexOf('/') + 1);

@@ -161,6 +161,7 @@ export interface CodeRow extends DiffItem {
   line?: number;
   words?: DiffItem[];
   file?: string;
+  cut?: true;
 }
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
@@ -172,7 +173,7 @@ function diffFilePath(line: string): string | undefined {
   return path.replace(/^[ab]\//, '');
 }
 
-function signedRows(lines: string[]) {
+export function signedRows(lines: string[]) {
   const rows: (CodeRow | null)[] = [];
   let at: [number, number] | undefined;
   let inHunk = false;
@@ -260,14 +261,19 @@ export const patchRows = (lines: string[]) => markWords(signedRows(lines));
 export function patchStart(patch: string, room: number) {
   const lines: string[] = [];
   let left = room;
+  let sliced = false;
   for (const line of patch.split('\n')) {
     const fits = (left - 4) * 2;
     if (fits <= 0 || (line.length > fits && lines.length > 1)) break;
     const start = line.slice(0, fits);
+    sliced = start !== line;
     lines.push(start);
     left -= 4 + start.length / 2;
   }
-  return { rows: patchRows(lines), took: room - left, cut: lines.join('\n') !== patch };
+  const rows = patchRows(lines);
+  const last = rows.at(-1);
+  if (sliced && last) last.cut = true;
+  return { rows, took: room - left, cut: lines.join('\n') !== patch };
 }
 
 export function codeRows(detail: string): (CodeRow | null)[] {

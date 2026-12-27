@@ -55,6 +55,7 @@ export class FakeElement extends EventTarget {
   }
   showModal() {}
   close() {}
+  focus() {}
   click() {
     this.dispatchEvent(new Event('click'));
   }

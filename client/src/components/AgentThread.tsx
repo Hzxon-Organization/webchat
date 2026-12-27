@@ -1,7 +1,7 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, resumesLater, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, asleep, blockedBy, canSendNow, limitResets, startAt, startsAt, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, isCancel, isStopping, limitResets, QUEUE_FULL, startAt, startsAt, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -258,8 +258,6 @@ function withoutOpenMarks(text: string) {
   return text;
 }
 
-const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
-
 export function AgentThread({
   thread,
   seat,
@@ -275,7 +273,7 @@ export function AgentThread({
   agentId: number;
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
   filling?: string | null;
-  rail?: ReactNode;
+  rail?: false | ((send: (text: string) => unknown) => ReactNode);
   panel?: boolean;
   found?: { message: number };
 }) {
@@ -388,8 +386,7 @@ export function AgentThread({
   const planned = thread.state === 'planned';
   const last = thread.messages.at(-1)!;
   const tasks = thread.state === 'ended' ? undefined : thread.about?.tasks;
-  const stopping =
-    (working || asking || later || paused || planned || !!tasks?.length) && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
+  const stopping = isStopping(thread, pending);
   const request = thread.kind === 'card' ? (thread.messages[0] as ChatMessage & { run: RunRequest }) : undefined;
   const review = thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'review') : undefined;
   const nocopy =
@@ -744,7 +741,7 @@ export function AgentThread({
         )}
         {thread.kind === 'proposal' ? null : thread.state === 'ended' ? (
           <div className="agents-ended">
-            <Banner status="info" title="This conversation ended after a day with no reply." />
+            <Banner status="info" title={ENDED} />
             <button
               type="button"
               className="btn btn-secondary"
@@ -803,10 +800,7 @@ export function AgentThread({
           <>
             {!working && blocked && <Banner status="warning" title={blocked} />}
             {queueFull && (
-              <Banner
-                status="warning"
-                title={`The queue is full (${LIMITS.queuedReplies} messages waiting). Wait for an answer before sending another.`}
-              />
+              <Banner status="warning" title={QUEUE_FULL} />
             )}
             {thread.ask &&
               (thread.ask.message.permit.questions ? (
@@ -945,7 +939,7 @@ export function AgentThread({
         </footer>
       </div>
       {rail && (
-        <aside className="agents-rail">{rail}</aside>
+        <aside className="agents-rail">{rail(send)}</aside>
       )}
       {quoteBar}
     </div>

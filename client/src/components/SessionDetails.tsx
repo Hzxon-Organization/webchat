@@ -100,7 +100,7 @@ function Publish({ thread, agent, repo, branch, onView }: { thread: Thread; agen
   );
 }
 
-export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread; folder?: string; repo?: string; agent?: UserDTO }) {
+export function SessionDetails({ thread, folder, repo, agent, send }: { thread: Thread; folder?: string; repo?: string; agent?: UserDTO; send: (text: string) => unknown }) {
   const [viewing, setViewing] = useState(false);
   const machine = agent?.displayName;
   const blocked = blockedBy(agent) || (showsChanges(agent!.protocol) ? '' : UPDATE);
@@ -149,7 +149,7 @@ export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread
             See changes
           </button>
           {blocked && <p className={styles.muted}>{blocked}</p>}
-          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} onClose={() => setViewing(false)} />}
+          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} send={send} onClose={() => setViewing(false)} />}
         </div>
       )}
       <div className={styles.stack1}>
