@@ -33,6 +33,8 @@ import {
   type PullCardDTO,
   type PullChecks,
   type PromptDTO,
+  type ScheduleDTO,
+  type ScheduledTaskDTO,
   type WorkspaceDTO,
   WORKSPACE_ID,
   type SessionEventDTO,
@@ -363,6 +365,8 @@ export interface MessageContent {
   changes?: { to: string; file?: string; sentAt: number };
   changeList?: { to: string; branch: string; base: string; files: { path: string; added?: number; removed?: number }[]; more?: number };
   patch?: { to: string; text: string; cut?: true };
+  schedule?: ScheduleDTO;
+  scheduleState?: ScheduledTaskDTO[];
   bot?: BotNoteDTO;
 }
 
@@ -558,6 +562,10 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
     return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(raw.worktree === true && (repo || workspace) && { worktree: true as const }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code), ...readFork(raw.fork) };
+  }
+  if (raw?.kind === 'due') {
+    const schedule = short(raw.schedule, 64);
+    return schedule && isId(raw.at) ? { kind: 'due', schedule, at: raw.at } : undefined;
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -1018,6 +1026,27 @@ function readMark(raw: Record<string, unknown> | undefined): MessageContent['mar
   if (to && Object.keys(fields).length) return { to, ...fields };
 }
 
+function readSchedule(raw: Record<string, unknown> | undefined): MessageContent['schedule'] {
+  const id = short(raw?.id, 64);
+  const sentAt = raw?.sentAt;
+  if (!id || !isId(sentAt)) return;
+  if (raw!.remove === true) return { id, sentAt, remove: true };
+  const { at, days, repo, project } = raw!;
+  const text = short(raw!.text, LIMITS.messageLength);
+  if (typeof at !== 'string' || !DAILY.test(at) || !text || typeof repo !== 'string' || !isRepoName(repo)) return;
+  if (!Array.isArray(days) || !days.length || new Set(days).size !== days.length || !days.every((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)) return;
+  const harness = short(raw!.harness, LIMITS.harnessFieldLength);
+  return { id, sentAt, at, days, text, repo, ...(isId(project) && { project }), ...(harness && { harness }), ...readControls(raw!), ...(raw!.asks === true && { asks: true }), ...(raw!.events === true && { events: true }), ...(raw!.paused === true && { paused: true }) };
+}
+
+function readScheduleState(raw: unknown): ScheduledTaskDTO[] | undefined {
+  if (!Array.isArray(raw)) return;
+  return (raw as Array<Record<string, unknown> | null>).slice(0, LIMITS.schedules).flatMap((task) => {
+    const id = short(task?.id, 64);
+    return id ? [{ id, ...(isId(task!.next) && { next: task!.next }), ...(isId(task!.skipped) && { skipped: task!.skipped }) }] : [];
+  });
+}
+
 function readContent(value: unknown): MessageContent {
   const raw = value as {
     text?: unknown;
@@ -1051,6 +1080,8 @@ function readContent(value: unknown): MessageContent {
     changes?: Record<string, unknown>;
     changeList?: Record<string, unknown>;
     patch?: Record<string, unknown>;
+    schedule?: Record<string, unknown>;
+    scheduleState?: unknown;
     bot?: Record<string, unknown>;
   } | null;
   if (typeof raw?.text !== 'string') throw new TamperedMessageError('malformed content');
@@ -1123,6 +1154,10 @@ function readContent(value: unknown): MessageContent {
   if (changeList) content.changeList = changeList;
   const patch = readPatch(raw.patch);
   if (patch) content.patch = patch;
+  const schedule = readSchedule(raw.schedule);
+  if (schedule) content.schedule = schedule;
+  const scheduleState = readScheduleState(raw.scheduleState);
+  if (scheduleState) content.scheduleState = scheduleState;
   const bot = readBotNote(raw.bot);
   if (bot) content.bot = bot;
   return content;

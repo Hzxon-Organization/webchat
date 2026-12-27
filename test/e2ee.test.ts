@@ -256,6 +256,39 @@ describe('end-to-end encryption', () => {
     for (const patch of [{ text: 'x' }, { to: 'a2' }, { to: 'a2', text: `${largest}x` }, { to: 'a2', text: '\n'.repeat(LIMITS.patchBytes / 2) }]) assert.equal(await readPatch(patch), undefined);
   });
 
+  test("a schedule, its removal and the agent's state of its schedules keep each well-formed field (R-45)", async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
+    const open = async (fields: object) =>
+      decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Schedule.', ...fields }));
+    const read = async (schedule: object) => (await open({ schedule })).schedule;
+
+    const task = { id: 's1', sentAt: 1, at: '09:00', days: [0, 6], text: 'Check the pull requests.', repo: 'team/app' };
+    assert.deepEqual(await read(task), task);
+    const full = { ...task, at: '23:59', days: [0, 1, 2, 3, 4, 5, 6], text: 'x'.repeat(LIMITS.messageLength), project: 4, harness: 'claude', model: 'opus', effort: 'high', mode: 'plan', asks: true, events: true, paused: true };
+    assert.deepEqual(await read(full), full);
+    assert.deepEqual(await read({ ...task, project: 'x', harness: 7, model: 'no spaces', effort: 'HIGH', mode: 'bypass', asks: 'yes', events: 1, paused: false }), task, 'a bad optional field is left out');
+    assert.deepEqual(await read({ id: 's1', sentAt: 1, remove: true }), { id: 's1', sentAt: 1, remove: true });
+
+    const bad = [
+      { id: undefined }, { id: '' }, { id: 'x'.repeat(65) }, { sentAt: undefined },
+      ...['9:00', '24:00', '09:60', '09:00:00', 900].map((at) => ({ at })),
+      ...[[], [7], [-1], [1.5], ['1'], [1, 1], 1].map((days) => ({ days })),
+      { repo: undefined }, { repo: 'app' }, { text: '' }, { text: 'x'.repeat(LIMITS.messageLength + 1) },
+    ];
+    for (const fields of bad) assert.equal(await read({ ...task, ...fields }), undefined, JSON.stringify(fields));
+
+    const state = async (scheduleState: unknown) => (await open({ scheduleState })).scheduleState;
+    const tasks = [{ id: 's1', next: 5 }, { id: 's2', skipped: 3 }, { id: 's3' }];
+    assert.deepEqual(await state(tasks), tasks);
+    assert.deepEqual(await state([]), []);
+    assert.deepEqual(await state([null, { next: 5 }, { id: 's1', next: 'soon', skipped: -1 }]), [{ id: 's1' }]);
+    for (const wrong of [{}, 'x', 1]) assert.equal(await state(wrong), undefined);
+    assert.equal(LIMITS.schedules, 20);
+    assert.equal((await state(Array.from({ length: 21 }, (_, i) => ({ id: `s${i}` }))))!.length, 20);
+  });
+
   test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();

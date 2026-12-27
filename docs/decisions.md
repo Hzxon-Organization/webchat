@@ -4982,3 +4982,14 @@ repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. B
 `prompt` content. Why: the server must not learn the title, and an older message reads as before.
 Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
 Instead of: the pull request's address, which the reader can build from the two.
+
+### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
+
+Status: Accepted 2026-12-27 in #901, for R-45.
+
+The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
+tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
+prompt. `threadsOf` shows it only from the chat's own agent and only for an id the owner sent a
+schedule with; a later removal keeps the chat. Why: the server must not read a task, and an agent
+must not start a chat for one its owner never set. An agent that does this sets
+`AGENT_LEVEL.schedules`. Cost: a device shows the chat only once it holds the schedule's message.
