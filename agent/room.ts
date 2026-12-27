@@ -554,6 +554,10 @@ export class SocketBench implements Bench {
     return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
   }
 
+  async steer(harness: string, session: string, text: string) {
+    await this.call('steer', { harness, session, text });
+  }
+
   async end(session?: string) {
     if (this.room.runner) await this.call('end', { session });
     if (session) this.room.laters.delete(session);
@@ -671,6 +675,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
             turns.delete(id);
           }
         }
+        case 'steer':
+          return bench.steer(String(params.harness), String(params.session), String(params.text));
         case 'end':
           return bench.end(params.session as string | undefined);
         default:

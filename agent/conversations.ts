@@ -59,6 +59,10 @@ type Handover = { harness: string; own?: boolean };
 interface TurnItem {
   stop: AbortController;
   id?: string;
+  words?: string;
+  summary?: boolean;
+  steering?: Promise<unknown>;
+  took?: string[];
   dropped?: number;
   silent?: boolean;
   settled?: boolean;
@@ -97,6 +101,7 @@ export class Conversations {
     private readonly full: () => boolean = () => false,
     private readonly onChange: () => void = () => undefined,
     private readonly retire: (place: Place) => Promise<'worktree' | 'branch' | undefined> = async () => undefined,
+    private readonly steerTurn: (conversation: Conversation, words: string) => Promise<void> = () => Promise.reject(new Error('No turn takes a message.')),
   ) {}
 
   get busy() {
@@ -137,7 +142,7 @@ export class Conversations {
 
   async handle(message: OpenedMessage) {
     const prompt = message.content?.prompt;
-    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel')) return;
+    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel' && prompt.kind !== 'steer')) return;
     const chat = this.client.conversations.get(message.conversationId);
     if (!chat || (chat.type !== 'direct' && !GROUPS.on)) return;
     if (message.senderId !== this.client.owner) return chat.type === 'direct' ? undefined : this.talk(message, chat);
@@ -158,7 +163,9 @@ export class Conversations {
       if (prompt.kind === 'reply') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
       return;
     }
-    if (Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS) {
+    const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
+    if (prompt.kind === 'steer') return late ? undefined : this.steer(conversation, prompt.message);
+    if (late) {
       if (fresh) {
         this.list.push(conversation);
         await this.save();
@@ -196,7 +203,7 @@ export class Conversations {
   private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string) {
     const turns = this.turns.get(conversation.root) ?? { chain: Promise.resolve(), queue: [] };
     this.turns.set(conversation.root, turns);
-    const entry: TurnItem = { stop: new AbortController(), id };
+    const entry: TurnItem = { stop: new AbortController(), id, summary: !!handover, ...(!card && !handover && !mention && !files?.length && { words: input }) };
     turns.queue.push(entry);
     if (id) {
       const list = (conversation.queue ??= []);
@@ -218,8 +225,10 @@ export class Conversations {
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
-        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent });
-        entry.settled = true;
+        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent }).finally(() => {
+          entry.settled = true;
+          return entry.steering;
+        });
         if (id) this.dequeue(conversation, [id]);
         conversation.answered = true;
         if (mention) conversation.read = mention;
@@ -238,7 +247,7 @@ export class Conversations {
         if (id) this.dequeue(conversation, [id]);
         if (!conversation.answered) {
           conversation.begun = true;
-          conversation.prompt = words;
+          conversation.prompt = [words, ...(entry.took ?? [])].join('\n\n');
         }
         const queue = this.waiting(conversation);
         if (mention && !entry.stop.signal.aborted) await this.failMention(conversation, messageOf(error), queue).catch(() => undefined);
@@ -257,6 +266,26 @@ export class Conversations {
     });
     turns.chain = sent;
     return sent;
+  }
+
+  private async steer(conversation: Conversation, id: string) {
+    const turns = this.turns.get(conversation.root);
+    const [running, ...waiting] = turns?.queue ?? [];
+    const item = waiting.find((t) => t.id === id);
+    if (!turns || !running || !item?.words || item.steering || running.summary || running.settled || running.stop.signal.aborted) return;
+    const take = async (words: string) => {
+      await this.steerTurn(conversation, words);
+      if (item.stop.signal.aborted) return;
+      item.silent = true;
+      turns.queue = turns.queue.filter((t) => t !== item);
+      (running.took ??= []).push(words);
+      this.dequeue(conversation, [id]);
+      await this.save();
+      await this.client.send(conversation.chat, { text: 'The running turn took a queued message', prompt: { kind: 'events', to: conversation.root, events: [], took: id } }, { kind: 'events' });
+    };
+    item.steering = take(item.words).catch(() => delete item.steering);
+    running.steering = Promise.all([running.steering, item.steering]);
+    await item.steering;
   }
 
   private async failMention(conversation: Conversation, why: string, queue?: string[]) {

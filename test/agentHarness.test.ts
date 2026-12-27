@@ -1453,3 +1453,75 @@ test('a turn that may have a session resumes it, and starts it under the same id
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('gives a message to the turn that Codex runs, and says so only once that turn has it (R-50)', async (t) => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-steer-')));
+  const program = path.join(dir, 'codex');
+  const [log, go] = [path.join(dir, 'codex.log'), path.join(dir, 'go')];
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_HOLD: go, FAKE_CODEX_STEER: '', FAKE_CODEX_HANG: '', FAKE_CODEX_EXIT: '', CODEX_HOME: path.join(dir, 'home') });
+  const harness = codexHarness(program, dir);
+  t.after(async () => {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const entries = () => logLines<{ method?: string; hung?: string; params?: unknown }>(log);
+  const steer = (text = 'Use tabs.') => harness.steer!('s-1', text);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  let steps: SessionEventDTO[] = [];
+  async function running(how: Record<string, string> = {}) {
+    await fs.rm(go, { force: true });
+    setEnv({ FAKE_CODEX_STEER: '', FAKE_CODEX_HANG: '', FAKE_CODEX_EXIT: '', ...how });
+    steps = [];
+    const stop = new AbortController();
+    const turn = harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', message: 'Fix sum.js', schema, setup: {}, signal: stop.signal, events: (step) => steps.push(step) });
+    turn.catch(() => undefined);
+    await waitFor('the turn runs', () => steps.length > 0);
+    return { turn, stop, end: () => fs.writeFile(go, '') };
+  }
+  assert.ok(harness.offers().knobs.includes('steers'));
+  await assert.rejects(steer(), /no turn/, 'before any turn');
+
+  const { turn, end } = await running();
+  await steer();
+  await assert.rejects(harness.steer!('s-2', 'Use tabs.'), /no turn/, 'another session');
+  await end();
+  assert.deepEqual(await turn, { reply: 'It adds. Then: Use tabs.' }, 'the running turn answers it');
+  assert.deepEqual(steps.map((s) => s.title), ['npm test', 'npm run build'], 'and does what it says');
+  await assert.rejects(steer(), /no turn/, 'after the turn');
+  assert.deepEqual((await entries()).filter((e) => e.method?.startsWith('turn/')).map((e) => [e.method, e.params]), [
+    ['turn/start', undefined],
+    ['turn/steer', { threadId: '0199a213-81c0-7800-8aa1-bbab2a035a53', input: [{ type: 'text', text: 'Use tabs.' }], expectedTurnId: 'turn-1' }],
+  ]);
+
+  const ended = await running({ FAKE_CODEX_STEER: 'ended' });
+  await assert.rejects(steer(), /no active turn to steer/);
+  assert.deepEqual(await ended.turn, { reply: 'It adds.' });
+
+  const other = await running({ FAKE_CODEX_STEER: 'other' });
+  await assert.rejects(steer(), /expected active turn id/);
+  await other.end();
+  assert.deepEqual(await other.turn, { reply: 'It adds.' }, 'a refusal leaves the turn as it is');
+
+  const late = await running({ FAKE_CODEX_STEER: 'late' });
+  await steer();
+  assert.deepEqual(await late.turn, { reply: 'It adds. Then: Use tabs.' }, 'the end of the turn came before the answer to the order');
+
+  const answered = await running({ FAKE_CODEX_STEER: 'answered' });
+  await steer();
+  await answered.end();
+  assert.deepEqual(await answered.turn, { reply: 'It adds. Then: Use tabs.' });
+  assert.deepEqual(steps.map((s) => [s.kind, s.detail]), [['command', 'completed'], ['command', 'completed'], ['text', 'It adds.']], 'what it answered before stays among the steps');
+
+  const stopped = await running({ FAKE_CODEX_HANG: 'turn/steer' });
+  const order = assert.rejects(steer(), /exited/);
+  await waitFor('Codex has the order', async () => (await entries()).some((e) => e.hung === 'turn/steer'));
+  stopped.stop.abort();
+  await assert.rejects(stopped.turn, /cancelled/);
+  await order;
+
+  const crashed = await running({ FAKE_CODEX_EXIT: 'turn/steer' });
+  await assert.rejects(steer(), /exited with code 3/);
+  await assert.rejects(crashed.turn, /exited with code 3/);
+});

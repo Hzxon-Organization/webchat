@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { describe, test, type TestContext } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
-import { Conversations, type Answerer } from '../agent/conversations.ts';
+import { Conversations, type Answerer, type Conversation } from '../agent/conversations.ts';
+import { waitFor } from './agentHelpers.ts';
 
 const [OWNER, CHAT] = [1, 7];
 const client = { owner: OWNER, conversations: new Map([[CHAT, { type: 'direct' }]]), remember: () => true, send: async () => ({}) } as unknown as AgentClient;
@@ -267,4 +269,198 @@ test("a chat that ends says where its copy's work stays once the server takes th
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+describe('A queued message that its owner sends into the running turn (R-50)', () => {
+  const REFUSED = new Error('no active turn to steer');
+  type Said = { text: string; prompt: { kind: string; queue?: string[]; took?: string } };
+
+  async function chat(t: TestContext, steer: (conversation: Conversation, text: string) => Promise<void>) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'conversations.json');
+    const [inputs, said]: [string[], Said[]] = [[], []];
+    const ends: Array<(result: string | Error) => void> = [];
+    const handled = new Set<string>();
+    const told = { ...client, send: async (_: number, m: Said) => said.push(m), remember: (id: string) => !handled.has(id) && !!handled.add(id) } as unknown as AgentClient;
+    const answer: Answerer = ({ input, signal }) => {
+      inputs.push(input);
+      return new Promise((resolve, reject) => {
+        ends.push((result) => (typeof result === 'string' ? resolve({ reply: result }) : reject(result)));
+        signal.addEventListener('abort', () => reject(new Error('Aborted.')));
+      });
+    };
+    const open = () => new Conversations(told, file, answer, undefined, undefined, undefined, undefined, undefined, undefined, steer);
+    const conversations = open();
+    let id = 0;
+    const tell = (text: string, prompt: object, clientId = text, senderId = OWNER) =>
+      conversations.handle({ id: ++id, conversationId: CHAT, senderId, clientId, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
+    const first = tell('p-1', { kind: 'prompt', harness: 'Codex' });
+    await waitFor('the turn runs', () => inputs.length === 1);
+    return {
+      file,
+      inputs,
+      ends,
+      open,
+      tell,
+      first,
+      reply: (text: string, extra: object = {}) => tell(text, { kind: 'reply', to: 'p-1', ...extra }),
+      steer: (message: string, extra: object = {}, senderId = OWNER) => tell(`steer ${message} ${++id}`, { kind: 'steer', to: 'p-1', message, ...extra }, undefined, senderId),
+      saved: async () => (await conversations.save(), JSON.parse(await fs.readFile(file, 'utf8')) as Conversation[])[0]!,
+      said: () => said.map(({ text, prompt: { kind, queue, took } }) => (took ? { took } : { [kind]: text, ...(queue && { queue }) })),
+    };
+  }
+
+  test('leaves the queue only once the turn took it, and no turn of its own answers it', async (t) => {
+    let take!: () => void;
+    const asked: string[][] = [];
+    const c = await chat(t, (conversation, text) => (asked.push([conversation.harness!, conversation.session, text]), new Promise((resolve) => (take = resolve))));
+    const replies = [c.reply('r-1'), c.reply('r-2')];
+    const order = c.steer('r-2');
+    const { session, queue } = await c.saved();
+    assert.deepEqual([asked, queue, c.said()], [[['Codex', session, 'r-2']], ['p-1', 'r-1', 'r-2'], []], 'it waits until the harness confirms');
+    take();
+    await order;
+    assert.deepEqual([(await c.saved()).queue, c.said()], [['p-1', 'r-1'], [{ took: 'r-2' }]]);
+    c.ends[0]!('One.');
+    await waitFor('the next turn runs', () => c.inputs.length === 2);
+    c.ends[1]!('Two.');
+    await Promise.all([c.first, ...replies]);
+    assert.deepEqual(c.inputs, ['p-1', 'r-1']);
+    assert.deepEqual(c.said(), [{ took: 'r-2' }, { answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]);
+  });
+
+  test('stays queued when the harness refuses, can be sent again, and is answered next', async (t) => {
+    let refused = 0;
+    const c = await chat(t, async () => {
+      refused++;
+      throw REFUSED;
+    });
+    const reply = c.reply('r-1');
+    await c.steer('r-1');
+    await c.steer('r-1');
+    assert.deepEqual([refused, (await c.saved()).queue, c.said()], [2, ['p-1', 'r-1'], []]);
+    c.ends[0]!('One.');
+    await waitFor('the next turn runs', () => c.inputs.length === 2);
+    c.ends[1]!('Two.');
+    await Promise.all([c.first, reply]);
+    assert.deepEqual([c.inputs, c.said()], [['p-1', 'r-1'], [{ answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]]);
+  });
+
+  for (const taken of [true, false]) {
+    test(`a turn that ends before the harness answers waits for that answer: ${taken ? 'it took the message' : 'the message is next'}`, async (t) => {
+      let settle!: () => void;
+      const c = await chat(t, () => new Promise((resolve, reject) => (settle = () => (taken ? resolve() : reject(REFUSED)))));
+      const reply = c.reply('r-1');
+      const order = c.steer('r-1');
+      c.ends[0]!('One.');
+      await sleep(20);
+      assert.deepEqual([c.inputs, c.said()], [['p-1'], []], 'neither the answer nor the next turn goes ahead of it');
+      settle();
+      await order;
+      if (!taken) {
+        await waitFor('the next turn runs', () => c.inputs.length === 2);
+        c.ends[1]!('Two.');
+      }
+      await Promise.all([c.first, reply]);
+      assert.deepEqual(c.inputs, taken ? ['p-1'] : ['p-1', 'r-1']);
+      assert.deepEqual(c.said(), taken ? [{ took: 'r-1' }, { answer: 'One.' }] : [{ answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]);
+      assert.equal((await c.saved()).queue, undefined);
+    });
+  }
+
+  test('two orders for one message give it once, also when the second comes before the first is settled', async (t) => {
+    let take!: () => void;
+    let asked = 0;
+    const c = await chat(t, () => (asked++, new Promise((resolve) => (take = resolve))));
+    const reply = c.reply('r-1');
+    const orders = [c.steer('r-1'), c.steer('r-1')];
+    take();
+    await Promise.all(orders);
+    await c.steer('r-1');
+    c.ends[0]!('One.');
+    await Promise.all([c.first, reply]);
+    await c.steer('r-1');
+    assert.deepEqual([asked, c.inputs, c.said()], [1, ['p-1'], [{ took: 'r-1' }, { answer: 'One.' }]]);
+  });
+
+  test('takes the order only from its owner, signed within 10 minutes, for a plain message that waits', async (t) => {
+    let asked = 0;
+    const c = await chat(t, async () => void asked++);
+    const file = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'shot.png', type: 'image/png', size: 4 };
+    const replies = [c.reply('r-1'), c.reply('r-2', { files: [file] }), c.reply('r-3', { card: { kind: 'K', title: '', body: '' } })];
+    await c.steer('r-1', {}, OWNER + 1);
+    await c.steer('r-1', { sentAt: Date.now() - 11 * 60_000 });
+    for (const id of ['p-1', 'r-2', 'r-3', 'r-9']) await c.steer(id);
+    await c.steer('r-1', { to: 'p-9' });
+    assert.deepEqual([asked, (await c.saved()).queue, c.said()], [0, ['p-1', 'r-1', 'r-2', 'r-3'], []], 'the rest does nothing and says nothing');
+    await c.tell('Stop', { kind: 'cancel', to: 'p-1' });
+    await Promise.all([c.first, ...replies]);
+    await c.steer('r-1');
+    assert.equal(asked, 0, 'nor after a Stop');
+  });
+
+  test('Stop drops a message that no turn took yet, and does not count one that a turn did', async (t) => {
+    const settle = new Map<string, () => void>();
+    const c = await chat(t, (_, text) => new Promise((resolve) => settle.set(text, resolve)));
+    const replies = [c.reply('r-1'), c.reply('r-2')];
+    const taken = c.steer('r-1');
+    settle.get('r-1')!();
+    await taken;
+    const late = c.steer('r-2');
+    await c.tell('Stop', { kind: 'cancel', to: 'p-1' });
+    settle.get('r-2')!();
+    await Promise.all([c.first, late, ...replies]);
+    assert.deepEqual([c.inputs, c.said()], [['p-1'], [{ took: 'r-1' }, { failed: 'I stopped, as you asked, and dropped the message that waited.' }]]);
+  });
+
+  test('a turn that writes the summary for another coding agent takes no message', async (t) => {
+    let asked = 0;
+    const c = await chat(t, async () => void asked++);
+    c.ends[0]!('One.');
+    await c.first;
+    const replies = [c.reply('over', { handover: { harness: 'Claude Code' } }), c.reply('r-1')];
+    await waitFor('the summary turn runs', () => c.inputs.length === 2);
+    await c.steer('r-1');
+    c.ends[1]!('A summary.');
+    await waitFor('the message is next', () => c.inputs.length === 3);
+    c.ends[2]!('Two.');
+    await Promise.all(replies);
+    assert.deepEqual([asked, c.inputs[2]], [0, 'r-1']);
+  });
+
+  test('a restart between the order and its answer drops the message once, as any that waited, and one that was taken is not asked for again', async (t) => {
+    let take: (() => void) | undefined;
+    const c = await chat(t, () => new Promise((resolve) => (take = resolve)));
+    void c.reply('r-1');
+    void c.reply('r-2');
+    void c.steer('r-1');
+    const restarted = async () => {
+      const before = c.said().length;
+      const again = c.open();
+      await again.load();
+      await again.recover();
+      await again.handle({ id: 90, conversationId: CHAT, senderId: OWNER, clientId: 'late', security: 'encrypted', content: { text: '', prompt: { kind: 'steer', to: 'p-1', message: 'r-1', sentAt: Date.now() } } } as unknown as OpenedMessage);
+      return c.said().slice(before);
+    };
+    await waitFor('the queue is saved', async () => (await c.saved()).queue?.length === 3);
+    const disk = await fs.readFile(c.file);
+    assert.deepEqual(await restarted(), [{ failed: 'I stopped, because Codex closed on your machine, and dropped the 2 messages that waited. Send them again.' }]);
+    await fs.writeFile(c.file, disk);
+    take!();
+    await waitFor('the turn took it', () => c.said().length === 2);
+    assert.deepEqual(await restarted(), [{ failed: 'I stopped, because Codex closed on your machine, and dropped the message that waited. Send them again.' }]);
+    assert.deepEqual(c.inputs, ['p-1']);
+  });
+
+  test('a first turn that fails keeps what it took, for the next reply to go on with', async (t) => {
+    const c = await chat(t, async () => undefined);
+    const reply = c.reply('r-1');
+    await c.steer('r-1');
+    c.ends[0]!(new Error('It failed.'));
+    await Promise.all([c.first, reply]);
+    void c.reply('r-2');
+    await waitFor('the next turn runs', () => c.inputs.length === 2);
+    assert.equal(c.inputs[1], 'p-1\n\nr-1\n\nr-2');
+  });
 });

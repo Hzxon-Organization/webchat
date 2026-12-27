@@ -118,6 +118,8 @@ export interface Harness {
   found(ask?: { skipModels?: boolean }): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;
   apply(choice: SetupChoice): Promise<void>;
   turn(turn: Turn): Promise<unknown>;
+  /** Resolves once the session's running turn has the message, and rejects when no turn took it. */
+  steer?(session: string, text: string): Promise<void>;
   sessions?(cwd: string): Promise<TerminalSessionDTO[]>;
   end?(session?: string): Promise<void>;
 }

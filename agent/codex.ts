@@ -625,6 +625,9 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
           }
           if (own && method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
           if (own && method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
+            // A turn that takes a message after it wrote its answer writes another one.
+            const before = final && (partialReply(text) || text);
+            if (before) t.events?.(cutStep({ kind: 'text', title: before.split('\n')[0]!, detail: before, at }));
             text = params.item.text ?? '';
             final = params.item.phase === 'final_answer';
           }
@@ -683,7 +686,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
-    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
+    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot', 'steers'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
     async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
@@ -720,6 +723,12 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         }
       }
       return converse(live, t);
+    },
+    async steer(session, text) {
+      const live = lives.get(session);
+      if (!live?.turn?.id) throw new Error('Codex runs no turn of this session.');
+      // Codex 0.180.0 answers once the turn holds the message, and refuses when that turn is not the one that runs.
+      await live.peer.request('turn/steer', { threadId: live.thread, input: [{ type: 'text', text }], expectedTurnId: live.turn.id });
     },
     async end(session) {
       for (const [ended, id] of opening) if (!session || id === session) ended.abort();

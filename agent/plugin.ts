@@ -124,6 +124,7 @@ export class Plugin {
   private readonly keep: Keep;
   private readonly sent = new Map<string, string>();
   private readonly adding = new Map<string, (card: string) => void>();
+  private readonly flushes = new Map<string, () => Promise<void>>();
 
   constructor(private readonly options: PluginOptions) {
     this.home = path.join(options.dataDir, 'laptop');
@@ -206,7 +207,7 @@ export class Plugin {
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place));
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place), (conversation, words) => this.steer(conversation, words));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
       client,
@@ -459,7 +460,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -1095,6 +1096,7 @@ export class Plugin {
     const reminders = 'taken' in who ? who.reminders : undefined;
     const thread = talk ?? (taken?.clientId ? { chat: taken.conversation, to: taken.clientId } : undefined);
     const steps = who.events && thread ? this.steps(thread.chat, thread.to, { own, ...(talk?.branch && { branch: talk.branch }) }) : undefined;
+    if (steps && talk) this.flushes.set(talk.to, steps.end);
     const progress = taken && !steps ? this.progress(taken) : undefined;
     const about = (more: SessionAboutDTO) => {
       if (more.commands) this.setup.commands = { ...this.setup.commands, [harness.name]: more.commands };
@@ -1109,6 +1111,7 @@ export class Plugin {
     const context = 'context' in who ? who.context : undefined;
     const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
       await steps?.end();
+      if (talk) this.flushes.delete(talk.to);
       progress?.end();
       if (!taken) this.permits!.drop(session);
       void this.tellModels(harness.name, models, session).catch(log);
@@ -1260,6 +1263,11 @@ export class Plugin {
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
+  }
+
+  private async steer({ root, harness, session }: Conversation, words: string) {
+    await this.bench.steer(harness!, session, `Your owner says this while you work. Follow it from here on, in this same turn. Your answer at its end is the only one they get, so it covers this and all they asked before:\n\n${words}`);
+    await this.flushes.get(root)?.();
   }
 
   private talkers(teammate: boolean) {

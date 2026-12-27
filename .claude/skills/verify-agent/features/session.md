@@ -17,10 +17,12 @@ Do this on Claude Code, then on the coding agent you changed.
    each time with **Submit**:
    `'FAKE_CLAUDE_ASK=[{"tool_name":"Bash","input":{"command":"npm test","dangerouslyDisableSandbox":true}}]' FAKE_CLAUDE_ANSWER=`
    Then take it back with `FAKE_CLAUDE_ASK=`, or every later turn asks.
+4. On Codex, hold a turn, send a reply, and press **Send now** on it. Then make `$W/go`. Do it again with
+   `FAKE_CODEX_STEER=ended`, which refuses. A held Claude Code turn shows no such button.
 
 | | Answer | Hold | Ask |
 | --- | --- | --- | --- |
-| Codex | `FAKE_CODEX_ANSWER={"reply":"Hi.","drafts":null}` | none | `FAKE_CODEX_ASK=[{"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","command":"npm test","cwd":"<$W>/app"}}]` |
+| Codex | `FAKE_CODEX_ANSWER={"reply":"Hi.","drafts":null}` | `FAKE_CODEX_HOLD=$W/go` | `FAKE_CODEX_ASK=[{"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","command":"npm test","cwd":"<$W>/app"}}]` |
 | Antigravity, Hermes | `FAKE_ACP_ANSWERS=[[{"reply":"One."}],[{"reply":"Two."}]]` | `FAKE_ACP_HANG=1` | `FAKE_ACP_ASK=[{"toolCall":{"toolCallId":"t","kind":"execute","title":"npm test","rawInput":{"command":"npm test"}}}]` |
 
 ## It works when
@@ -29,6 +31,8 @@ Do this on Claude Code, then on the coding agent you changed.
 - `claude.log` shows the follow-up with the same `session`. `acp.log` shows a second `session/prompt`
   with no second `session/new`.
 - After Stop, the page says "I stopped, as you asked." and the held answer never comes.
+- A message sent now moves up between the steps, and the one answer covers it. A refused one gets a turn
+  of its own.
 - The card names the command, and for Claude Code starts with "Claude Code may run this outside its
   sandbox:" (D-392). `claude-asked.log` holds `allow`, then `deny`. In `acp.log` a yes is `ao`, never
   `aa`, which would allow it for good.

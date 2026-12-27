@@ -1414,7 +1414,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #910: the running turn may take a queued reply (D-408).
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
@@ -5022,7 +5022,8 @@ A person tries the new version in the app and compares it with what the code exp
   (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
   Bash tool, and that a `cd` holds for one command (D-392).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
-  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385).
+  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
+  and `turn/steer`: its fields, and a refusal once the turn has ended (D-408).
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
@@ -5042,3 +5043,15 @@ on one repository overwrote each other, and a chat changed files its owner was e
 Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
 deleted with a clean copy, unnamed. A project's other folders stay shared.
 Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.
+
+### D-408: A queued message joins the running turn only when the coding agent says it did
+
+Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
+
+The owner's `steer` names a waiting reply. The agent hands its words to the running turn through
+`Harness.steer`, and takes it off the queue only once that resolves; then an `events` prompt with
+`took` tells the page. A refusal leaves it queued, and a turn that ends waits for the outcome before
+its answer names the queue. Only a harness with the knob `steers` has the button: Codex. Why: a
+reply that leaves the queue first is lost when the turn ends at that moment. Cost: an agent that
+dies between Codex's yes and its own save drops the reply with the queue, and says so.
+Instead of: stop the turn and ask again, which throws its work away.
