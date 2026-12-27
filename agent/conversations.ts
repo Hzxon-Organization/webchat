@@ -119,6 +119,10 @@ export class Conversations {
     }
   }
 
+  find(root: string, chat: number) {
+    return this.list.find((c) => c.root === root && c.chat === chat);
+  }
+
   async recover() {
     for (const conversation of this.list.filter((c) => c.working || c.queue?.length)) {
       const waiting = Math.max(0, (conversation.queue?.length ?? 0) - 1);

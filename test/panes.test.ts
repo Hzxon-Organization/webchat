@@ -682,3 +682,112 @@ describe("A session's details in client/src/components/SessionDetails.tsx (R-28)
     assert.doesNotMatch(shown({ more, state: 'ended' }), /Publish new commits/);
   });
 });
+
+describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)', () => {
+  type Row = { clientId: string; senderId: number; text: string };
+
+  async function open(thread = {}) {
+    const changesDialog = '../client/src/components/ChangesDialog.tsx';
+    const { ChangesDialog } = await import(changesDialog);
+    const root = new FakeElement('main');
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+    };
+    const rows = (): Row[] => store.get().messages[9] ?? [];
+    draw(React.createElement(ChangesDialog, { thread: { kind: 'question', root: 'q1', conversationId: 9, messages: [], ...thread }, agentId: AGENT, where: 'acme/app', onClose: noop }), root);
+    await settle();
+    return {
+      settle,
+      asked: () => rows().flatMap((m) => (m.senderId === ME ? m.text : [])),
+      text: () => root.all().map((el) => el.data).join(''),
+      async answer(kind: 'changeList' | 'patch', value: object, text = '') {
+        const to = rows().findLast((m) => m.senderId === ME)!.clientId;
+        const at = 50 + rows().length;
+        store.set((s: object) => ({ ...s, messages: { 9: [...rows(), { ...message(at, AGENT, `a${at}`, {}), text, [kind]: { to, ...value } }] } }));
+        await settle();
+      },
+      async toggle(n = 0) {
+        Object.assign(root.all().filter((el) => el.localName === 'details')[n]!, { open: true }).dispatchEvent(new Event('toggle'));
+        await settle();
+      },
+      async refresh() {
+        root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Refresh')!.click();
+        await settle();
+      },
+      close: () => draw(null, root),
+    };
+  }
+  const noop = () => undefined;
+  const list = { branch: 'agent/sums', base: 'origin/main' };
+
+  test('names the branch and the lines, says how many files are missing and that a diff is cut', async () => {
+    const page = await open();
+    await page.answer('changeList', { ...list, files: [{ path: 'sum.js', added: 2, removed: 1 }, { path: 'logo.png' }], more: 3 });
+    assert.match(page.text(), /acme\/app on agent\/sums, compared with origin\/main\. 5 files, \+2 −1 in those listed here\./);
+    assert.match(page.text(), /3 more files are missing here: the list is too long to send whole\./);
+    await page.toggle();
+    await page.answer('patch', { text: '--- a/sum.js\n+++ b/sum.js\n@@ -1 +1 @@\n-old\n+new', cut: true });
+    assert.deepEqual(page.asked(), ['Show what this chat changed', 'Show the changes in sum.js']);
+    assert.match(page.text(), /This diff is too long to show whole, so it is cut here\./);
+
+    await page.refresh();
+    await page.answer('changeList', { ...list, files: [{ path: 'sum.js' }] });
+    assert.match(page.text(), /origin\/main\. 1 file\./, 'with no count, no sum');
+    assert.doesNotMatch(page.text(), /missing here/);
+    await page.toggle();
+    await page.answer('patch', { text: '@@ -1 +1 @@\n-old\n+new' });
+    assert.doesNotMatch(page.text(), /cut here/);
+    page.close();
+  });
+
+  test('opens from the pull request window, with an agent that can show changes (R-48)', async () => {
+    const sessionDetails = '../client/src/components/SessionDetails.tsx';
+    const { SessionDetails } = await import(sessionDetails);
+    for (const changes of [AGENT_LEVEL.changes, 0]) {
+      const root = new FakeElement('main');
+      const press = async (words: string) => {
+        root.all().find((el) => el.localName === 'button' && el.firstChild?.data === words)?.click();
+        for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+      };
+      const agent = { id: AGENT, displayName: 'Laptop', protocol: AGENT_LEVEL.answers | AGENT_LEVEL.publishes | changes, online: true, lastSeen: 1 };
+      const thread = { kind: 'question', root: 'q1', conversationId: 9, state: 'answered', messages: [{ text: 'Fix it', prompt: { kind: 'prompt', worktree: true } }], about: { branch: 'agent/fix-it' } };
+      draw(React.createElement(SessionDetails, { repo: 'acme/app', agent, thread }), root);
+      await press('Open a pull request');
+      await press('See what changed');
+      assert.equal(root.all().some((el) => el.data === 'Asking your agent…'), !!changes);
+      draw(null, root);
+    }
+  });
+
+  test('says why there is nothing to show, with the pull request of the run', async () => {
+    const page = await open({ messages: [{ run: { kind: 'done', pull: { repo: 'acme/app', number: 7 } } }] });
+    await page.answer('changeList', { branch: '', base: '', files: [] }, 'This run’s worktree is gone.');
+    assert.match(page.text(), /This run’s worktree is gone\. See acme\/app#7/);
+    page.close();
+  });
+
+  test('says that no answer came once it waited, for the list and for a file, and shows one that comes late', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const page = await open();
+    const none = /No answer came from your agent\. Press Refresh to ask again\./;
+    assert.match(page.text(), /Asking your agent…/);
+    assert.doesNotMatch(page.text(), none);
+    t.mock.timers.tick(45_000);
+    await page.settle();
+    assert.match(page.text(), none);
+    await page.refresh();
+    assert.match(page.text(), /Asking your agent…/, 'a new ask waits again');
+    t.mock.timers.tick(45_000);
+    await page.answer('changeList', { ...list, files: [{ path: 'sum.js' }] });
+    assert.doesNotMatch(page.text(), none);
+    await page.toggle();
+    assert.match(page.text(), /Loading…/);
+    t.mock.timers.tick(45_000);
+    await page.settle();
+    assert.match(page.text(), none);
+    await page.answer('patch', { text: '' }, 'This file shows no difference now.');
+    assert.match(page.text(), /This file shows no difference now\./);
+    assert.doesNotMatch(page.text(), none);
+    page.close();
+  });
+});

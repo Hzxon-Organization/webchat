@@ -75,6 +75,12 @@ export async function askFiles(agentId: number, where: { repo?: string; workspac
   return clientId;
 }
 
+export function askChanges(conversationId: number, to: string, file?: string) {
+  const clientId = newClientId();
+  void sendContent(conversationId, { text: file ? `Show the changes in ${file}` : 'Show what this chat changed', changes: { to, ...(file && { file }), sentAt: Date.now() } }, false, clientId);
+  return clientId;
+}
+
 export function answerAsk(conversationId: number, to: string, request: Extract<AskDTO, { step: 'request' }>, step: 'approve' | 'decline') {
   const sentAt = Date.now();
   const ask: AskDTO = step === 'decline' ? { kind: request.kind, step, to, sentAt } : request.kind === 'link' ? { kind: 'link', step, to, sentAt } : { kind: 'connect', step, to, sentAt, repo: request.repo, folder: request.folder };

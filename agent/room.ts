@@ -8,7 +8,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
-import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
+import { MODEL_NAME, readAbout, readChangeList, readEfforts, readEvents, readMessage, readPatch, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits, NoForm } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
@@ -555,6 +555,14 @@ export class SocketBench implements Bench {
     return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
   }
 
+  async changeList(dir: string, to: string) {
+    return readChangeList((await this.call<Record<string, unknown> | null>('changeList', { dir, to })) ?? undefined);
+  }
+
+  async patch(dir: string, to: string, file: string) {
+    return readPatch((await this.call<Record<string, unknown> | null>('patch', { dir, to, file })) ?? undefined);
+  }
+
   async end(session?: string) {
     if (this.room.runner) await this.call('end', { session });
     if (session) this.room.laters.delete(session);
@@ -612,6 +620,10 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.changes(String(params.dir));
         case 'files':
           return bench.files(String(params.dir));
+        case 'changeList':
+          return bench.changeList(String(params.dir), String(params.to));
+        case 'patch':
+          return bench.patch(String(params.dir), String(params.to), String(params.file));
         case 'pickFolder':
           return bench.pickFolder(typeof params.prompt === 'string' ? params.prompt : undefined);
         case 'take':

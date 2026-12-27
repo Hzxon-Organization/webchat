@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react';
-import { LIMITS, publishesBranches, type UserDTO } from '../../../shared/types';
-import { blockedBy, folderName, threadPull, threadTitle, useAgentChats, type Thread } from '../agents';
+import { LIMITS, publishesBranches, showsChanges, type UserDTO } from '../../../shared/types';
+import { blockedBy, folderName, threadPull, threadTitle, UPDATE, useAgentChats, type Thread } from '../agents';
 import { askPublish } from '../chat';
 import { BranchIcon } from './AgentThread';
+import { ChangesDialog } from './ChangesDialog';
 import { confirmAction } from './ConfirmHost';
 import { BotIcon, FolderIcon } from './icons';
 import { Dialog } from '../ui/Dialog';
@@ -30,7 +31,7 @@ const Bar = ({ used, ran }: { used: number; ran?: number }) => (
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-function Publish({ thread, agent, repo, branch }: { thread: Thread; agent: UserDTO; repo?: string; branch: string }) {
+function Publish({ thread, agent, repo, branch, onView }: { thread: Thread; agent: UserDTO; repo?: string; branch: string; onView?: () => void }) {
   const asked = thread.messages.findLast((m) => m.prompt?.kind === 'publish')?.prompt;
   const last = asked?.kind === 'publish' ? asked.title : threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
   const [title, setTitle] = useState<string>();
@@ -83,6 +84,11 @@ function Publish({ thread, agent, repo, branch }: { thread: Thread; agent: UserD
                 </>
               )}
             </p>
+            {onView && (
+              <button type="button" className="btn btn-secondary" onClick={onView}>
+                See what changed
+              </button>
+            )}
             <Field label="Title" value={title} maxLength={LIMITS.docTitleLength} onChange={setTitle} data-autofocus />
             <button type="submit" className="btn btn-primary" disabled={!title.trim() || !!blocked}>
               {pull ? 'Publish' : 'Open a draft'}
@@ -95,7 +101,9 @@ function Publish({ thread, agent, repo, branch }: { thread: Thread; agent: UserD
 }
 
 export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread; folder?: string; repo?: string; agent?: UserDTO }) {
+  const [viewing, setViewing] = useState(false);
   const machine = agent?.displayName;
+  const blocked = blockedBy(agent) || (showsChanges(agent!.protocol) ? '' : UPDATE);
   const { plan, changed } = useMemo(() => {
     const events = (thread.steps ?? []).flatMap((s) => s.events);
     return {
@@ -108,6 +116,8 @@ export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
   const asked = thread.messages[0]!.prompt;
   const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
+  const place = folder ? folderName(folder) : thread.repo;
+  const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
@@ -133,6 +143,15 @@ export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread
           ))}
         </List>
       )}
+      {where && (
+        <div className={styles.stack1}>
+          <button type="button" className="btn btn-secondary sm" disabled={!!blocked} onClick={() => setViewing(true)}>
+            See changes
+          </button>
+          {blocked && <p className={styles.muted}>{blocked}</p>}
+          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} onClose={() => setViewing(false)} />}
+        </div>
+      )}
       <div className={styles.stack1}>
         <p className={styles.strong}>{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</p>
         {about.own === false ? <p className={styles.muted}>Restricted by WebChat</p> : about.mode && <p className={styles.muted}>Mode: {about.mode}</p>}
@@ -153,7 +172,7 @@ export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread
               {branch}
             </p>
           )}
-          {apart && agent && <Publish thread={thread} agent={agent} repo={repo} branch={branch!} />}
+          {apart && agent && <Publish thread={thread} agent={agent} repo={repo} branch={branch!} onView={blocked ? undefined : () => setViewing(true)} />}
           {several && machine && (
             <p className={styles.fact} title="Its agent: one per machine, with its own account">
               <BotIcon width={16} height={16} />
