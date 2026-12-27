@@ -269,6 +269,7 @@ finishes an item adds its row (D-237).
 | K-455: A pause or a removal of a scheduled task counts however late it reaches the agent, and so do sleep, removal and the end of a talk for a bot. After 10 minutes the agent dropped it, and the task ran (D-410) | #934 |
 | K-456: A chat works in a folder with very many changed files. The list of them could be too long for one line, which ended the agent's runner and every turn in it | #934 |
 | K-457: A bot that gets a message over 10 minutes late says that it skipped it, as a coding agent does. It said nothing | #934 |
+| K-464: An owner can pause or remove a scheduled task, and put a bot to sleep or remove it, while their computer is off. The page offered neither, so what they wanted to stop ran once it woke (D-410) | #934 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

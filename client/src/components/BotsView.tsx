@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO } from '../../../shared/types';
-import { blockedBy, ownAgents, useAgentChats } from '../agents';
+import { awaySince, blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
 import { botBoards, botPick, DAY_MS, forBots, useBots, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
@@ -460,6 +460,7 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
   const meId = useAppState((s) => s.me!.id);
   const { teams, team } = botBoards(users[bot.agent]!, projects, meId, bot.board);
   const peers = bot.bots ? bots.bots.filter((b) => b.agent === bot.agent && b.bots && b.id !== bot.id) : [];
+  const stops = awaySince(users[bot.agent]) !== undefined;
   const modelLine = [bot.harness, bot.model && modelName(bot.model), bot.effort && effortWord(bot.effort)].filter(Boolean).join(' · ');
   const remove = async () => {
     if (!(await confirmAction({ title: `Remove ${bot.name}?`, body: 'It stops at once, and this chat goes with it.', confirmLabel: 'Remove' }))) return;
@@ -514,10 +515,11 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
         <p>{users[bot.agent]?.displayName}. {presenceText(users[bot.agent])}.</p>
       </Section>
       <div className={styles.controls}>
-        <Switch label="Awake" description="Asleep, it still answers you, but skips its set time and your other bots" value={!bot.asleep} disabled={!!blocked} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
+        <Switch label="Awake" description="Asleep, it still answers you, but skips its set time and your other bots" value={!bot.asleep} disabled={!!blocked && !(stops && (!bot.asleep || bot.state === 'saving'))} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
+        {stops && <p className={styles.note}>Your computer is off or asleep. Sleep and Remove count once it is back.</p>}
         <div className={styles.actions}>
           <button type="button" className="btn btn-secondary" disabled={!!blocked} onClick={() => actions.openBots(`edit-${bot.id}`)}>Edit</button>
-          <button type="button" className="btn btn-danger-quiet" disabled={!!blocked} onClick={() => void remove()}>Remove</button>
+          <button type="button" className="btn btn-danger-quiet" disabled={!!blocked && !stops} onClick={() => void remove()}>Remove</button>
         </div>
       </div>
     </aside>

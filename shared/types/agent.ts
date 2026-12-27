@@ -1,8 +1,8 @@
 import { type PublicKeysDTO, type UserDTO } from './account.js';
 
-export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, steers: 262144, forks: 524288, schedules: 1048576, resumes: 2097152, worktrees: 4194304, changes: 8388608, publishes: 16777216, terminals: 33554432 } as const;
+export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, steers: 262144, forks: 524288, schedules: 1048576, resumes: 2097152, worktrees: 4194304, changes: 8388608, publishes: 16777216, terminals: 33554432, stops: 67108864 } as const;
 
-export const MAX_AGENT_LEVEL = 2 ** 26;
+export const MAX_AGENT_LEVEL = 2 ** 27;
 
 export const runsCards = (level: number) => (level & AGENT_LEVEL.cards) !== 0;
 export const takesSetup = (level: number) => (level & AGENT_LEVEL.setup) !== 0;
@@ -24,6 +24,7 @@ export const steersTurns = (level: number) => (level & AGENT_LEVEL.steers) !== 0
 export const worksApart = (level: number) => (level & AGENT_LEVEL.worktrees) !== 0;
 export const showsChanges = (level: number) => (level & AGENT_LEVEL.changes) !== 0;
 export const publishesBranches = (level: number) => (level & AGENT_LEVEL.publishes) !== 0;
+export const stopsLate = (level: number) => (level & AGENT_LEVEL.stops) !== 0;
 
 export interface TerminalSessionDTO {
   id: string;
