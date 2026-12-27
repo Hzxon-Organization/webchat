@@ -1409,14 +1409,14 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-397).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401).
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
 links none, one of its repositories; replies, cancels, answers and failures name its signed client
 id. The agent heeds only its owner's, signed within 10 minutes, once each (D-089, K-47). Each
 conversation is one session of its harness (D-119). Own setup runs it in the owner's folder as it
-stands (D-207), or in a worktree of that folder when the prompt says `worktree` (D-397). A
+stands (D-207), or in a worktree of that folder when the prompt says `worktree` (D-401). A
 restricted one gets a scratch copy (D-094), never a worktree, whose `.git` it would share; no folder
 runs in an empty one (D-103). Nothing is pushed. A reply resumes the session until a hand over
 (D-156), or repeats the first brief after a turn with no answer. Replies sent while a turn runs
@@ -3083,10 +3083,10 @@ Instead of: a scan model, which needs a trigger, a second model and a tool-less 
 
 ### D-207: An own-setup turn checks against the fetched default branch
 
-Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-397).
+Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-401).
 
 A conversation in the owner's own setup works in their folder as it stands, or in a worktree of it
-(D-397). Each turn fetches the repository's default branch into that folder's `refs/remotes` only,
+(D-401). Each turn fetches the repository's default branch into that folder's `refs/remotes` only,
 as a restricted turn does, and the first brief names that ref and commit to check a draft against. A
 chat's worktree starts at that commit, and a project's folder is fetched only for that start.
 Nothing moves the owner's branch or files. Why: with the sandbox off, every check of a draft, Check
@@ -4920,7 +4920,7 @@ Why: all three have to reach the owner's other devices, and the server must read
 it learns only that a message was sent. Cost: each change is one more message in the chat's history.
 Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
 
-### D-397: A chat can work in a worktree of its own
+### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
 
