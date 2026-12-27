@@ -975,7 +975,7 @@ function ForkedFrom({ root }: { root: string }) {
         ) : (
           'an earlier chat'
         )}
-        . Files stay as they are now.
+        {' · Files stay as they are now'}
       </span>
     </p>
   );
