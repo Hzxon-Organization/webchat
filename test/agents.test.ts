@@ -755,6 +755,15 @@ describe('A chat that a schedule starts (R-45)', () => {
     assert.equal(answered.state, 'answered');
   });
 
+  test('its chat runs what the agent held, not a change that got lost (R-46)', () => {
+    const lost = schedule(ME, { sentAt: 2, at: '09:00', days: [1], text: 'Check.', repo: 'team/other', mode: 'plan' });
+    const list = (sentAt: number, senderId = AGENT) => ({ ...say(senderId, {}), prompt: null, scheduleState: [{ id: 's1', sentAt }] });
+    const task = (...messages: object[]) => threads(...messages, due())[0].task;
+    assert.equal(task(set(), lost, list(1)).repo, 'team/app');
+    assert.equal(task(set(), lost, list(1), list(2)).repo, 'team/other');
+    assert.equal(task(set(), lost, list(1, ME)).repo, 'team/other', 'and only its own agent says what it holds');
+  });
+
   test('a removed schedule keeps the chats it started', () => {
     assert.equal(threads(set(), due(), schedule(ME, { remove: true })).length, 1);
   });

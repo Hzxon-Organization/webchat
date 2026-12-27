@@ -29,14 +29,14 @@ export function Controls({
   const sent = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.effort)?.prompt;
   const asked = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
   const first = thread.messages[0]?.prompt;
-  const own = thread.about?.own ?? (first?.kind === 'prompt' && !!first.own);
-  const mode = choice.mode ?? (asked && 'mode' in asked ? asked.mode : undefined) ?? 'default';
+  const own = thread.about?.own ?? (!!thread.task || (first?.kind === 'prompt' && !!first.own));
+  const mode = choice.mode ?? (asked && 'mode' in asked ? asked.mode : undefined) ?? thread.task?.mode ?? 'default';
   return (
     <ModelButton
       up
       list={list}
       value={{ harness: thread.harness, model: choice.model ?? thread.about?.model }}
-      effort={choice.effort ?? (sent && 'effort' in sent ? sent.effort : undefined)}
+      effort={choice.effort ?? (sent && 'effort' in sent ? sent.effort : thread.task?.effort)}
       locked={isDisabled}
       onEffort={(effort) => onChoice({ ...choice, effort })}
       onPick={({ harness, model }) => {

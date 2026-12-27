@@ -527,7 +527,7 @@ export function AgentThread({
             );
           }
           const mine = message.senderId === meId;
-          const asPlainText = mine || message.run?.kind === 'review' || message.permit?.kind === 'question';
+          const asPlainText = mine || message.prompt?.kind === 'due' || message.run?.kind === 'review' || message.permit?.kind === 'question';
           const first = thread.messages[i - 1]?.senderId !== message.senderId;
           const draft =
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
@@ -537,6 +537,7 @@ export function AgentThread({
             <>
                   {asPlainText ? (
                     <>
+                      {message.prompt?.kind === 'due' && <p className={styles.muted}>Your scheduled task for {formatTime(message.prompt.at)}</p>}
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
                       <span className="bubble-text">{message.text}</span>
                     </>
