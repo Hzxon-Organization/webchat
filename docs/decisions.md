@@ -642,7 +642,7 @@ there.
 
 ### D-048: A check-in says when it left messages behind
 
-Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265), #872 (K-355) and #876 (K-389).
+Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265), #872 (K-355), #876 (K-389) and #915 (K-415).
 
 A check-in returns at most 500 messages, and its queries each see their own moment. While the newest
 id is past its cursor, or when a message committed since the fingerprint it read first, a new one
@@ -654,6 +654,8 @@ a late message is its chat's newest at or below the cursor. An answer brings it,
 the client's fingerprint lists a lower id, and repeats the last 15 seconds, for a client without
 one. These and the new ones take turns, each nearest to the cursor first, so new ones cannot crowd a
 late one out. New ones are read chat by chat, or a person with quiet chats has all of theirs read.
+When a round fails, an agent acts at once on what the rounds before it brought, since its cursor is
+past them. The page moves its cursor only after it applied an answer.
 Cost: catching up after a long sleep takes several full check-ins in a row.
 
 ### D-049: Only messages new to the user alert
