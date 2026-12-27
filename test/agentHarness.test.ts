@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acpHarness } from '../agent/acp.ts';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
+import { openApprover, type Call } from '../agent/approve.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness, COUNT_PATCH } from '../agent/codex.ts';
 import { doingOf, ForkRefused, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
@@ -493,6 +496,28 @@ test('a Codex that exits while it starts fails its turn with the reason, and one
   } finally {
     restore();
     await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('hands an approved edit back as it was sent when a character of it falls across two pieces of the request (K-416)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-approve-'));
+  const input = { file_path: 'notes.md', old_string: 'cafe', new_string: '日本' };
+  const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: 'Edit', input } } }));
+  const asked: Call[] = [];
+  const approver = await openApprover(dir, async (call) => (asked.push(call), { allow: true }), { image: async () => '' });
+  try {
+    const answer = await new Promise<string>((resolve, reject) => {
+      const req = http.request(approver.url, { method: 'POST', headers: { authorization: `Bearer ${approver.token}` } }, (res) => text(res).then(resolve, reject)).on('error', reject);
+      const cut = body.indexOf('日') + 1;
+      req.write(body.subarray(0, cut));
+      setTimeout(() => req.end(body.subarray(cut)), 50);
+    });
+    assert.deepEqual(asked.map((call) => call.input), [input], 'the owner reads what was sent');
+    const { result } = JSON.parse(answer.split('data: ')[1]!) as { result: { content: Array<{ text: string }> } };
+    assert.deepEqual(JSON.parse(result.content[0]!.text), { behavior: 'allow', updatedInput: input });
+  } finally {
+    await approver.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

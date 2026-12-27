@@ -64,6 +64,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (!served || req.headers.origin || req.url !== '/mcp') return void res.writeHead(401).end();
   if (req.method !== 'POST') return void res.writeHead(405, { allow: 'POST' }).end();
   let body = '';
+  req.setEncoding('utf8');
   for await (const chunk of req) {
     body += chunk;
     if (body.length > BODY_LIMIT) return void res.writeHead(413).end();
