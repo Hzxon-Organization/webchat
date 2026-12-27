@@ -10,6 +10,7 @@ export const LIMITS = {
   quoteLength: 160,
   ciphertextLength: 43_712,
   fileListBytes: 20_000,
+  patchBytes: 28_000,
   pathLength: 512,
   groupTitleLength: 60,
   projectNameLength: 60,

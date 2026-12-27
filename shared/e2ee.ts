@@ -360,6 +360,9 @@ export interface MessageContent {
   sessionList?: { to: string; repo: string; harness: string; sessions: TerminalSessionDTO[] };
   files?: { repo?: string; workspace?: string; sentAt: number };
   fileList?: { to: string; files: string[]; commands: Record<string, string[]> };
+  changes?: { to: string; file?: string; sentAt: number };
+  changeList?: { to: string; branch: string; base: string; files: { path: string; added?: number; removed?: number }[]; more?: number };
+  patch?: { to: string; text: string; cut?: true };
   bot?: BotNoteDTO;
 }
 
@@ -609,13 +612,48 @@ const EVENT_KINDS: ReadonlyArray<SessionEventDTO['kind']> = ['thinking', 'read',
 
 const readCommands = (raw: unknown) => (Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined);
 
+const isPath = (path: unknown): path is string => typeof path === 'string' && path.length > 0 && path.length <= LIMITS.pathLength && !/[\0\n]/.test(path);
+
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+const jsonBytes = (value: unknown) => utf8(JSON.stringify(value)).length;
+
 function readFileList(raw: { to?: unknown; files?: unknown; commands?: unknown } | undefined): MessageContent['fileList'] {
   const to = short(raw?.to, 64);
   if (!to || !Array.isArray(raw!.files)) return;
-  const files = raw!.files.filter((f): f is string => typeof f === 'string' && f.length > 0 && f.length <= LIMITS.pathLength && !/[\0\n]/.test(f));
+  const files = raw!.files.filter(isPath);
   const named = raw!.commands && typeof raw!.commands === 'object' ? Object.entries(raw!.commands as Record<string, unknown>).slice(0, 10) : [];
   const commands = Object.fromEntries(named.flatMap(([h, c]) => (short(h, LIMITS.harnessFieldLength) ? [[h, readCommands(c) ?? []]] : [])));
   return { to, files, commands };
+}
+
+function readChanges(raw: Record<string, unknown> | undefined): MessageContent['changes'] {
+  const to = short(raw?.to, 64);
+  const sentAt = raw?.sentAt;
+  if (!to || !isId(sentAt)) return;
+  const file = raw!.file;
+  if (file === undefined) return { to, sentAt };
+  if (isPath(file)) return { to, file, sentAt };
+}
+
+function readChangeList(raw: Record<string, unknown> | undefined): MessageContent['changeList'] {
+  const to = short(raw?.to, 64);
+  const branch = short(raw?.branch, LIMITS.branchLength);
+  const base = short(raw?.base, LIMITS.branchLength);
+  if (!to || branch === undefined || base === undefined || !Array.isArray(raw!.files)) return;
+  const files = raw!.files.flatMap((file) => {
+    const { path, added, removed } = (file ?? {}) as Record<string, unknown>;
+    if (!isPath(path) || (added !== undefined && !isCount(added)) || (removed !== undefined && !isCount(removed))) return [];
+    return [{ path, ...(added !== undefined && { added }), ...(removed !== undefined && { removed }) }];
+  });
+  const list = { to, branch, base, files, ...(isCount(raw!.more) && { more: raw!.more }) };
+  if (jsonBytes(list) <= LIMITS.fileListBytes) return list;
+}
+
+function readPatch(raw: Record<string, unknown> | undefined): MessageContent['patch'] {
+  const to = short(raw?.to, 64);
+  const text = raw?.text;
+  if (to && typeof text === 'string' && jsonBytes(text) <= LIMITS.patchBytes) return { to, text, ...(raw!.cut === true && { cut: true }) };
 }
 
 export function readAbout(raw: unknown): SessionAboutDTO | undefined {
@@ -993,6 +1031,9 @@ function readContent(value: unknown): MessageContent {
     sessionList?: Record<string, unknown>;
     files?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     fileList?: { to?: unknown; files?: unknown; commands?: unknown };
+    changes?: Record<string, unknown>;
+    changeList?: Record<string, unknown>;
+    patch?: Record<string, unknown>;
     bot?: Record<string, unknown>;
   } | null;
   if (typeof raw?.text !== 'string') throw new TamperedMessageError('malformed content');
@@ -1059,6 +1100,12 @@ function readContent(value: unknown): MessageContent {
   }
   const fileList = readFileList(raw.fileList);
   if (fileList) content.fileList = fileList;
+  const changes = readChanges(raw.changes);
+  if (changes) content.changes = changes;
+  const changeList = readChangeList(raw.changeList);
+  if (changeList) content.changeList = changeList;
+  const patch = readPatch(raw.patch);
+  if (patch) content.patch = patch;
   const bot = readBotNote(raw.bot);
   if (bot) content.bot = bot;
   return content;

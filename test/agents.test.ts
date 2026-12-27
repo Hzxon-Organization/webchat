@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -581,6 +581,12 @@ describe('A prompt that asks for a worktree (R-27)', () => {
     assert.deepEqual(read({ workspace: 'no', worktree: true }), { kind: 'prompt', sentAt: 1 });
     for (const worktree of [false, 1, 'true', {}]) assert.deepEqual(read({ repo: 'team/app', worktree }), { kind: 'prompt', sentAt: 1, repo: 'team/app' }, JSON.stringify(worktree));
     assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, repo: 'team/app', worktree: true }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.changes is its own bit (R-25)', () => {
+    assert.equal(AGENT_LEVEL.changes, 8388608);
+    assert.equal(showsChanges(AGENT_LEVEL.changes), true);
+    assert.equal(showsChanges(AGENT_LEVEL.worktrees), false);
   });
 
   test('AGENT_LEVEL.worktrees is its own bit', () => {
