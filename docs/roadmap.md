@@ -170,6 +170,40 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-444: The board's list and board switch is off screen in a narrow window
+
+Status: Ready.
+
+Why: at 768 pixels, a tablet held upright, the team's sidebar leaves the board's header less room
+than its buttons need. The last of them, the switch between the list and the board, is cut off.
+
+Scope: `.board-head` in `client/src/styles/board.css`.
+
+Done when every button of the header is on screen from 761 pixels up.
+
+### K-445: The box for a follow-up is too narrow to read in a narrow window
+
+Status: Ready.
+
+Why: at 768 pixels the harness button takes the room, so the box shows one letter of its
+placeholder. The harness picker opens past the left edge of the pane, which cuts its tabs off, as
+beside a card (K-413).
+
+Scope: `.agents-pill` in `client/src/styles/agents.css`.
+
+Done when the box shows its placeholder, and every tab of the picker is on screen.
+
+### K-446: A long word in a card's title runs out of the card
+
+Status: Ready.
+
+Why: a title with a long path or word is wider than the card's window, so its end is cut off, on a
+phone most of it.
+
+Scope: `.peek-title` in `client/src/styles/board.css`.
+
+Done when the word wraps as it does in the card's text.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
