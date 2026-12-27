@@ -607,6 +607,16 @@ describe('A prompt that asks for a worktree (R-27)', () => {
   });
 });
 
+describe('A chat in its own worktree, in client/src/agents.ts (R-28)', () => {
+  test('the line about work that stays reaches its thread, and leaves an ended chat ended', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', worktree: true, sentAt: 1 }, 'w1', 1);
+    const answer = say(AGENT, { kind: 'answer', to: 'w1' }, 'w2', 2);
+    const kept = say(AGENT, { kind: 'note', to: 'w1' }, 'w3', 2 + THREAD_TTL_MS + 1);
+    const [thread] = threadsOf([prompt, answer, kept], ME, AGENT, {}, kept.createdAt + 1);
+    assert.deepEqual([thread.messages.at(-1), thread.state, thread.last], [kept, 'ended', 2]);
+  });
+});
+
 describe('A chat that asks to publish its branch (R-47)', () => {
   const read = (extra: object) => readPrompt({ kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search', ...extra });
 

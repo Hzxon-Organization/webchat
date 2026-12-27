@@ -10,8 +10,8 @@ import type { Harness, Reply } from '../agent/harness.ts';
 import { Conversations, TALK_ONLY, type Answerer } from '../agent/conversations.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { newPairingCode, permitHash } from '../shared/e2ee.ts';
-import { GROUPS, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
-import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve } from './agentHelpers.ts';
+import { GROUPS, LIMITS, worksApart, type CreateProjectResponse, type PermitDTO, type PromptDTO, type SetupChoice } from '../shared/types.ts';
+import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve, sh, git, connect, FAKE_GH, serveGh, setEnv } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function promptTests(w: World) {
@@ -482,5 +482,175 @@ export default function promptTests(w: World) {
       [[queuedReply.clientId!], undefined],
       'a reply sent while a question waits runs after the question is answered',
     );
+  });
+
+  test("gives a chat a worktree of its own when its owner asks for one, so two chats never meet in a folder, and keeps its work when it ends (R-28)", { timeout: 120_000 }, async () => {
+    const origin = path.join(w.home, 'apart.git');
+    const project = path.join(w.home, 'apart');
+    await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    await sh('git', ['clone', '-q', origin, project]);
+    const write = async (branch: string, text: string) => {
+      if (branch !== 'main') await git(project, 'checkout', '-q', '-b', branch);
+      await fs.writeFile(path.join(project, 'sum.js'), text);
+      await git(project, 'add', 'sum.js');
+      await git(project, 'commit', '-q', '-m', branch);
+      await git(project, 'push', '-q', '-u', 'origin', branch);
+    };
+    await write('main', 'sum\n');
+    await write('theirs', 'theirs\n');
+    await git(project, 'checkout', '-q', 'main');
+    await git(project, 'remote', 'set-url', 'origin', 'https://github.com/acme/apart.git');
+    const head = (await git(project, 'rev-parse', 'HEAD')).stdout.trim();
+    const bin = path.join(w.home, 'apart-bin');
+    await fs.mkdir(bin);
+    await fs.writeFile(path.join(bin, 'gh'), FAKE_GH, { mode: 0o755 });
+    const ghState = path.join(w.home, 'apart-gh.json');
+    await fs.writeFile(ghState, JSON.stringify({ origin, files: true, pulls: [{ head: 'theirs', body: '' }] }));
+    await serveGh(ghState);
+    const gitConfig = path.join(w.home, 'apart-gitconfig');
+    await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/apart.git\n`);
+    const restore = setEnv({ GIT_CONFIG_GLOBAL: gitConfig, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_GH_STATE: ghState });
+    const turns: Array<{ cwd: string; session: string; resume: unknown; message: string }> = [];
+    let work: (cwd: string) => Promise<unknown> = async () => undefined;
+    const fake = {
+      name: 'Fake',
+      asks: false,
+      refusal: async () => undefined,
+      offers: () => ({ knobs: ['own'] }),
+      found: async () => ({ path: '/fake' }),
+      apply: async () => undefined,
+      async turn(t) {
+        turns.push({ cwd: t.cwd, session: t.session, resume: t.resume, message: t.message });
+        await work(t.cwd);
+        return { reply: 'Done.' };
+      },
+    } as Harness;
+    try {
+      const dataDir = path.join(w.home, 'apart-agent', 'laptop');
+      const code = newPairingCode();
+      const plugin = new Plugin({ harnesses: [fake], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
+      const starting = plugin.start();
+      const agent = await approve(w.alice, code, 'Apart');
+      assert.equal(await starting, true);
+      const inside = plugin as unknown as { setup: { choice: SetupChoice }; conversations: Conversations; updateLevel: () => Promise<void> };
+      inside.setup.choice.own = ['Fake'];
+      await inside.updateLevel();
+      assert.ok(worksApart(plugin.client!.protocol), 'its check-in says that a chat can work apart');
+      await connect(dataDir, 'acme/apart', project);
+      await plugin.scan();
+      await w.alice.sync();
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
+      await w.alice.sync();
+      await plugin.client!.sync();
+      const ask = async (text: string, prompt: Partial<Extract<PromptDTO, { kind: 'prompt' }>> | { kind: 'reply'; to: string }) =>
+        (await w.alice.send(direct, { text, prompt: { kind: 'prompt', own: true, events: true, ...prompt, sentAt: Date.now() } as PromptDTO })).clientId!;
+      const hear = async () => {
+        for (const m of await plugin.client!.sync()) void plugin.handle(m);
+      };
+      const heard: OpenedMessage[] = [];
+      const said = async (to: string, kind = 'answer') => {
+        heard.push(...(await w.alice.sync()).filter((m) => m.senderId === agent.id));
+        return heard.flatMap((m) => (m.content?.prompt?.kind === kind && 'to' in m.content.prompt && m.content.prompt.to === to ? [m.content] : []));
+      };
+      const answered = async (to: string, kind = 'answer') => {
+        const had = (await said(to, kind)).length;
+        await hear();
+        await waitFor(`the agent says ${kind}`, async () => (await said(to, kind)).length > had);
+        return (await said(to, kind)).at(-1)!.text;
+      };
+      const owners = async () => [(await git(project, 'symbolic-ref', '--short', 'HEAD')).stdout.trim(), (await git(project, 'rev-parse', 'HEAD')).stdout.trim(), (await git(project, 'status', '--porcelain')).stdout, await fs.readFile(path.join(project, 'sum.js'), 'utf8')];
+
+      const read: Record<string, string[]> = {};
+      let wrote = 0;
+      let meet!: () => void;
+      const met = new Promise<void>((resolve) => (meet = resolve));
+      work = async (cwd) => {
+        const file = path.join(cwd, 'sum.js');
+        const found = await fs.readFile(file, 'utf8');
+        await fs.writeFile(file, `${path.basename(cwd)}\n`);
+        if (++wrote === 2) meet();
+        await met;
+        read[cwd] = [found, await fs.readFile(file, 'utf8')];
+      };
+      const one = await ask('Fix the sums', { repo: 'acme/apart', worktree: true });
+      const two = await ask('Tidy sum.js!', { repo: 'acme/apart', worktree: true });
+      await hear();
+      await waitFor('both chats answered', async () => (await said(one)).length + (await said(two)).length === 2);
+      const [first, second] = [turns.find((t) => t.message.includes('Fix the sums'))!, turns.find((t) => t.message.includes('Tidy sum.js!'))!];
+      const copies = path.join(w.home, 'apart-agent', 'worktrees');
+      assert.deepEqual([path.dirname(first.cwd), path.dirname(second.cwd)], [copies, copies], "each works in the agent's home");
+      assert.match(path.basename(first.cwd), /^fix-the-sums-/);
+      assert.match(path.basename(second.cwd), /^tidy-sum-js-/);
+      for (const { cwd } of [first, second]) assert.deepEqual(read[cwd], ['sum\n', `${path.basename(cwd)}\n`], 'neither sees what the other wrote at the same time');
+      assert.deepEqual(await owners(), ['main', head, '', 'sum\n'], "the owner's branch, commit, status and file stay as they were");
+      for (const words of ['on the branch agent/fix-the-sums', 'You may commit there, and you push nothing', '.env and node_modules, are not in the copy, and any you make there are deleted with it']) assert.ok(first.message.includes(words), words);
+      assert.equal((await said(one))[0]!.text, 'Done.\n\nMy copy changes `sum.js`, which #1 changes too. Agree with its owner before you push.', 'the overlap note reads the copy');
+      assert.ok((await said(one, 'events')).some((c) => c.prompt?.kind === 'events' && c.prompt.about?.own && c.prompt.about.branch === 'agent/fix-the-sums'), 'the details name its branch');
+
+      work = async () => undefined;
+      await inside.conversations.load();
+      await ask('And the test?', { kind: 'reply', to: one });
+      assert.equal(await answered(one), 'Done.');
+      assert.deepEqual([turns.at(-1)!.cwd, turns.at(-1)!.session, turns.at(-1)!.resume], [first.cwd, first.session, true], 'a reply after a restart goes on in the same copy and session');
+
+      const plain = await ask('What is here?', { repo: 'acme/apart' });
+      assert.equal(await answered(plain), 'Done.');
+      assert.equal(turns.at(-1)!.cwd, project, 'a chat that asks for none works in the folder, as before');
+
+      const bare = path.join(w.home, 'apart-bare');
+      const local = path.join(w.home, 'apart-local');
+      const empty = path.join(w.home, 'apart-empty');
+      await fs.mkdir(bare);
+      await sh('git', ['init', '-q', local]);
+      await sh('git', ['init', '-q', empty]);
+      await git(empty, 'remote', 'add', 'origin', 'https://github.com/acme/none.git');
+      await sh('git', ['init', '-q', '--bare', `${empty}.git`]);
+      await fs.appendFile(gitConfig, `[url "${empty}.git"]\n\tinsteadOf = https://github.com/acme/none.git\n`);
+      for (const dir of [bare, local, empty]) await plugin.connectPicked(dir);
+      const spaces = (await w.alice.sync()).findLast((m) => m.content?.workspaces)!.content!.workspaces!;
+      const ran = turns.length;
+      for (const dir of [bare, local, empty]) {
+        const refused = await ask('Fix it', { workspace: spaces.find((s) => s.folder === dir)!.id, worktree: true });
+        assert.equal(await answered(refused, 'failed'), 'I could not answer. I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.');
+      }
+      assert.equal(turns.length, ran, 'nothing ran in a folder without Git, without a GitHub repository, or without a commit');
+      const walled = await ask('Fix it', { repo: 'acme/apart', worktree: true, own: undefined });
+      assert.equal(await answered(walled, 'failed'), 'I could not answer. A chat works in a copy of its own only in your own setup.');
+      assert.equal(turns.length, ran, "a restricted chat gets no worktree of the owner's folder");
+
+      const space = path.join(w.home, 'apart-space');
+      await sh('git', ['clone', '-q', origin, space]);
+      await git(space, 'remote', 'set-url', 'origin', 'https://github.com/acme/apart.git');
+      await plugin.connectPicked(space);
+      const spaced = await ask('Mend the space', { workspace: (await w.alice.sync()).findLast((m) => m.content?.workspaces)!.content!.workspaces!.find((s) => s.folder === space)!.id, worktree: true });
+      assert.equal(await answered(spaced), 'Done.', 'a project folder with a GitHub repository gets a copy too');
+      assert.match(turns.at(-1)!.cwd, new RegExp(`^${copies}/mend-the-space-`));
+      assert.equal((await git(space, 'status', '--porcelain')).stdout, '');
+
+      work = async (cwd) => {
+        await fs.writeFile(path.join(cwd, 'kept.txt'), 'kept\n');
+        await git(cwd, 'add', 'kept.txt');
+        await git(cwd, 'commit', '-q', '-m', 'Keep');
+      };
+      const three = await ask('Add a note', { repo: 'acme/apart', worktree: true });
+      await answered(three);
+      const third = turns.at(-1)!.cwd;
+      work = async () => undefined;
+      const four = await ask('Only look', { repo: 'acme/apart', worktree: true });
+      await answered(four);
+      const fourth = turns.at(-1)!.cwd;
+      await inside.conversations.sweep(Date.now() + 25 * 60 * 60_000);
+      const note = async (to: string) => (await said(to, 'note')).map((c) => c.text);
+      assert.deepEqual(await note(one), [`This chat ended. I kept its copy, which holds changes that are not committed or has left the branch \`agent/fix-the-sums\`: \`${first.cwd}\`.`]);
+      assert.equal(await fs.readFile(path.join(first.cwd, 'sum.js'), 'utf8'), `${path.basename(first.cwd)}\n`);
+      assert.deepEqual(await note(three), ['This chat ended. I removed its copy, and kept its commits on the branch `agent/add-a-note`.']);
+      assert.equal((await git(project, 'show', 'agent/add-a-note:kept.txt')).stdout, 'kept\n');
+      assert.deepEqual(await note(four), [], 'a chat that left nothing says nothing');
+      assert.deepEqual([existsSync(third), existsSync(fourth)], [false, false]);
+      assert.deepEqual((await git(project, 'branch', '--format=%(refname:short)')).stdout.trim().split('\n').sort(), ['agent/add-a-note', 'agent/fix-the-sums', 'agent/tidy-sum-js', 'main', 'theirs']);
+      assert.deepEqual(await owners(), ['main', head, '', 'sum\n']);
+    } finally {
+      restore();
+    }
   });
 }

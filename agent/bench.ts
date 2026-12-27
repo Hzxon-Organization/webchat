@@ -68,6 +68,7 @@ export interface Bench {
   clone(dir: string, repo: string, file: string, base: string): Promise<void>;
   prepare(job: { dir: string; slug: string; taken: string[]; tip: string }): Promise<{ branch: string; worktree: string }>;
   reopen(job: { dir: string; worktree: string; branch: string; to?: string }): Promise<void>;
+  retire(job: { worktree: string; branch: string; tip: string }): Promise<'worktree' | 'branch' | undefined>;
   commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }): Promise<string>;
   bundle(job: { worktree: string; branch: string; since: string; file: string }): Promise<{ head: string; bytes: number; sha256: string } | undefined>;
   scratch(job: { scratch?: string; dir?: string; base?: string; tip?: string; fetched?: string }): Promise<{ scratch: string; fetched?: string }>;
@@ -130,6 +131,7 @@ export class LocalBench implements Bench {
   private list: Harness[];
   private choice?: SetupChoice;
   private labs = new Map<string, Promise<Lab | undefined>>();
+  private prepared: Promise<unknown> = Promise.resolve();
 
   constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '', private readonly worktrees = path.join(path.dirname(dataDir), 'worktrees')) {
     this.list = harnesses;
@@ -237,25 +239,43 @@ export class LocalBench implements Bench {
     }
   }
 
-  async prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
-    const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
-    let branch = `agent/${slug}`;
-    for (let n = 2; taken.includes(branch) || (await git('show-ref', '--quiet', `refs/heads/${branch}`).then(() => true, () => false)); n++) branch = `agent/${slug}-${n}`;
-    const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
-    await fs.mkdir(this.worktrees, { recursive: true });
-    await fs.writeFile(`${worktree}.checkout`, dir);
-    await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
-    return { branch, worktree };
+  prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
+    const made = this.prepared.then(async () => {
+      const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
+      let branch = `agent/${slug}`;
+      for (let n = 2; taken.includes(branch) || (await git('show-ref', '--quiet', `refs/heads/${branch}`).then(() => true, () => false)); n++) branch = `agent/${slug}-${n}`;
+      const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
+      await fs.mkdir(this.worktrees, { recursive: true });
+      await fs.writeFile(`${worktree}.checkout`, dir);
+      await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
+      return { branch, worktree };
+    });
+    this.prepared = made.catch(() => undefined);
+    return made;
   }
 
   async reopen({ dir, worktree, branch, to }: { dir: string; worktree: string; branch: string; to?: string }) {
     if (!existsSync(worktree)) {
-      await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'add', '-q', worktree, branch]);
+      const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', ...args]);
+      // Git keeps the entry of a worktree whose folder was deleted, and adds none at its path until the entry is gone.
+      await git('remove', worktree).catch(() => undefined);
+      await git('add', '-q', worktree, branch);
       await fs.writeFile(`${worktree}.checkout`, dir);
     }
     if (to === undefined) return;
     if (!SHA.test(to)) throw new Error(`${to} is no commit.`);
     await worktreeGit(worktree, 'merge', '-q', '--ff-only', to);
+  }
+
+  async retire({ worktree, branch, tip }: { worktree: string; branch: string; tip: string }) {
+    const dir = await fs.readFile(`${worktree}.checkout`, 'utf8');
+    const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]).then((r) => r.stdout.trim());
+    if ((await worktreeGit(worktree, 'rev-parse', '--symbolic-full-name', 'HEAD')) !== `refs/heads/${branch}` || (await worktreeGit(worktree, 'status', '--porcelain', '--untracked-files=all'))) return 'worktree' as const;
+    const commits = await git('rev-list', '--count', `${tip}..refs/heads/${branch}`);
+    await git('worktree', 'remove', worktree);
+    await fs.rm(`${worktree}.checkout`);
+    if (commits !== '0') return 'branch' as const;
+    await git('branch', '-q', '-D', branch);
   }
 
   async commit({ worktree, message, allowEmpty, leftovers }: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }) {
@@ -392,7 +412,8 @@ export class LocalBench implements Bench {
   }
 
   async changes(dir: string) {
-    const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args]).then((r) => r.stdout, () => '');
+    const apart = existsSync(`${dir}.checkout`);
+    const git = (...args: string[]) => (apart ? worktreeGitRaw(dir, ...args) : exec('git', ['-C', dir, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args]).then((r) => r.stdout)).catch(() => '');
     // A clone made from a bundle has no origin/HEAD.
     let base = '';
     for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!base) base = (await git('merge-base', 'HEAD', `refs/remotes/${ref}`)).trim();

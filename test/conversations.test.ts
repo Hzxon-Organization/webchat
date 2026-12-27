@@ -242,3 +242,29 @@ test('Stop and restart recover drop waiting messages with one line (D-102, D-248
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a chat that ends says where its copy's work stays once the server takes the line, and asks the bench once (R-28)", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const place = { branch: 'agent/fix', worktree: '/copies/fix', base: 'origin/main', tip: 'a'.repeat(40) };
+  const [said, retired]: string[][] = [[], []];
+  let online = false;
+  const told = { ...client, send: async (_: number, m: { text: string }) => (online ? said.push(m.text) : Promise.reject(new Error('offline'))) } as unknown as AgentClient;
+  const open = async () => {
+    const conversations = new Conversations(told, file, async () => ({ reply: '' }), undefined, undefined, undefined, undefined, undefined, async (p) => (retired.push(p.worktree), 'worktree'));
+    await conversations.load();
+    await conversations.sweep();
+  };
+  try {
+    await fs.writeFile(file, JSON.stringify([{ root: 'p-1', chat: CHAT, session: 's', answered: true, last: Date.now() - 25 * 60 * 60_000, place }]));
+    await open();
+    assert.deepEqual([said, retired], [[], ['/copies/fix']], 'the server was away when the chat ended');
+    online = true;
+    await open();
+    await open();
+    assert.deepEqual(said, ['This chat ended. I kept its copy, which holds changes that are not committed or has left the branch `agent/fix`: `/copies/fix`.']);
+    assert.deepEqual(retired, ['/copies/fix']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
