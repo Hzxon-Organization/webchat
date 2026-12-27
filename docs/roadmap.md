@@ -170,6 +170,72 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-428: Shortcuts of the sidebar act where they should not
+
+Status: Ready.
+
+Why: Ctrl+B on a Mac moves the cursor in a text box, but WebChat opens the board, though R-119 gave
+it Cmd+B there. Either key also leaves a window with typed text, such as a review, without asking.
+
+Scope: `onKey` in `client/src/components/Sidebar.tsx`.
+
+Done when Ctrl+B on a Mac and any shortcut under an open window do nothing.
+
+### K-429: Escape in a picker closes the card around it
+
+Status: Ready.
+
+Why: with the model picker, the permissions menu or the list of files open in a card's window,
+Escape closes the card too.
+
+Scope: `client/src/ui/Dialog.tsx` and what opens inside it.
+
+Done when the first Escape closes only what is on top.
+
+### K-430: A message that fails to send replaces the next one typed
+
+Status: Ready.
+
+Why: while a message with a file uploads to the agent, its owner types the next. When the upload
+fails, the box gets the first message back and the second is gone.
+
+Scope: `send` of `Box` in `client/src/components/AgentThread.tsx`.
+
+Done when both texts are in the box after a failure.
+
+### K-431: Escape loses the typed words of a review
+
+Status: Ready.
+
+Why: the note of Ask for changes on a card goes without a question. So does a pull request's review
+once its box is folded.
+
+Scope: `client/src/components/BoardView.tsx` and `client/src/components/PullDetails.tsx` ask with
+`confirmAction`.
+
+Done when neither closes with typed words before a yes.
+
+### K-432: Sessions from your terminal waits for ever after a change of machine
+
+Status: Ready.
+
+Why: the list keeps the request to the first agent, so the second is never asked.
+
+Scope: the `key` of `TerminalSessions` in `client/src/components/AgentsView.tsx`.
+
+Done when a change of machine offers the button again.
+
+### K-433: Enter that ends a composed word opens a row of the launcher
+
+Status: Ready.
+
+Why: in the desktop app, a person who types Japanese or Chinese presses Enter to take a word, and
+the launcher opens the row under it.
+
+Scope: `client/src/components/Launcher.tsx`.
+
+Done when that Enter only takes the word.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
