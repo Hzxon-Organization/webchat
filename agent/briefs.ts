@@ -188,6 +188,23 @@ export function fence(title: string, texts: string[], [said, whose] = [TEAMMATES
   return [`## ${title}`, '', said, '', `${mark} ${whose} START ${mark}`, ...inside, `${mark} ${whose} END ${mark}`].join('\n');
 }
 
+const RETOLD_BYTES = 100_000;
+
+export function retelling(said: string[]) {
+  let [first, bytes] = [said.length - 1, Buffer.byteLength(said.at(-1)!)];
+  while (first > 0 && (bytes += Buffer.byteLength(said[first - 1]!)) <= RETOLD_BYTES) first--;
+  const note = 'Your owner forked an earlier chat with you here: this is what was said in it up to that point, by them and by you.';
+  const rest = `${first ? `Its oldest messages are left out: ${first}. ` : ''}What you did there is not in it, and the files are as they are now, so reread what your answer relies on.`;
+  return { text: fence('The chat you go on from', said.slice(first), [`${note} ${rest}`, 'EARLIER CHAT']), left: first };
+}
+
+export const forkedNote = (cwd: string, place?: { branch: string }) =>
+  [
+    'Your owner went back to this point and goes on from here in a new chat: nothing said or done after it happened in this one.',
+    `The files are as they are now, not as they were then, so reread what your answer relies on. You now work in ${cwd}${place ? `, on the branch ${place.branch}` : ''}.`,
+    'Change nothing in the folder you worked in before, if it was another.',
+  ].join('\n');
+
 export const pullList = (pulls: Pull[] | undefined) =>
   pulls ? fence('The open pull requests', pulls.length ? pulls.map((p) => `#${p.number}: ${p.title}`) : ['None.']) : 'The plugin could not list the open pull requests, so name none.';
 

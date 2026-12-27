@@ -72,7 +72,9 @@ export function doingOf(open: Map<string, SessionEventDTO>) {
   return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
 }
 
-export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string; reply?: string };
+export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown; at?: string } | { kind: 'failed'; why: string; reply?: string; at?: string };
+
+export class ForkRefused extends Error {}
 
 export interface Turn {
   cwd: string;
@@ -80,6 +82,8 @@ export interface Turn {
   context?: { files?: string; team?: string };
   session: string;
   resume: boolean | 'maybe';
+  /** Where the session starts when it is not there yet: a copy of another one, up to a point its harness gave. */
+  fork?: { session: string; at: string };
   message: string;
   schema: object;
   schemas?: object[];
@@ -96,6 +100,7 @@ export interface Turn {
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
   compacted?: () => void;
+  point?: (at: string) => void;
   text?: (text: string, thinking?: boolean) => void;
   later?: (note: Later) => void;
   ask?: (ask: Ask) => Promise<Reply>;

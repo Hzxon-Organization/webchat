@@ -1,9 +1,9 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, asleep, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type ForkDTO, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { answerDrafts, asleep, blockedBy, forkAt, THREAD_STATE, threadProject, threadTitle, useAgentChat, useAgentThreads, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
+import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
@@ -24,7 +24,7 @@ import { Markdown } from './Markdown';
 import { OverlapWait } from './OverlapChoices';
 import { DECISIONS, PaneFocus, QuestionCard, QuestionForm } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
-import { Controls, Summary, type Choice } from './SessionControls';
+import { Controls, settingsOf, Summary, type Choice } from './SessionControls';
 import { SessionSteps, WorkedFor } from './SessionSteps';
 
 const fileAsks = new Map<string, { at: number; to: string[] }>();
@@ -424,6 +424,15 @@ export function AgentThread({
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
   const offers = (planned || thread.state === 'answered') && (!thread.ask || thread.ask.answered) ? options : undefined;
+  const [forking, setForking] = useState<{ fork?: ForkDTO; edits?: string; box: string }>();
+  useEffect(() => {
+    if (forking && onComputer()) list.current?.querySelector<HTMLElement>('.composer textarea')?.focus();
+  }, [forking]);
+  const startFork = async (text: string, attachments: Attachment[]) => {
+    const begun = thread.messages[0]!.prompt;
+    const { harness, workspace } = thread;
+    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: begun?.kind === 'prompt' ? begun.worktree : undefined, fork: forking!.fork, attachments }));
+  };
   const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {
     const projectId = threadProject(thread, docs, conversations);
@@ -500,8 +509,10 @@ export function AgentThread({
     waiting = `${live?.thinking ? 'Thinking…' : 'Working…'}${minutes > 0 ? ` ${minutes} min` : ''}${doing ? ` · ${doing}` : ''}`;
   }
 
+  const origin = thread.messages[0]!.prompt;
   const rows = (
     <>
+        {origin?.kind === 'prompt' && origin.fork && <ForkedFrom root={origin.fork.from} />}
         {thread.messages.map((message, i) => {
           const status = message.clientId ? pending[message.clientId] : undefined;
           const unsent = status === 'failed' && (
@@ -571,6 +582,7 @@ export function AgentThread({
             </>
           );
           const time = status === 'sending' ? 'Sending…' : formatTime(message.createdAt);
+          const point = inForm ? undefined : forkAt(thread, i, agent?.protocol ?? 0);
           const failed = message.prompt?.kind === 'failed' || message.run?.kind === 'failed';
           const after = (
             <>
@@ -651,7 +663,14 @@ export function AgentThread({
                   <div className="bubble-line">
                     <div className={`bubble ${failed ? 'agents-failed' : ''}`}>
                       {mine ? body : <div data-agent-answer="">{body}</div>}
-                      <span className="bubble-meta">{time}</span>
+                      <span className="bubble-meta">
+                        {time}
+                        {point && (
+                          <button type="button" className={styles.fork} onClick={() => setForking({ ...point, box: `agents:${thread.root}:${message.clientId}` })}>
+                            {point.edits === undefined ? 'Fork from here' : 'Edit'}
+                          </button>
+                        )}
+                      </span>
                     </div>
                   </div>
                   {after}
@@ -697,7 +716,33 @@ export function AgentThread({
         {watch && <SessionSteps events={[{ kind: 'task', title: '', label: seat?.online ? 'Watching the draft' : 'Not watching the draft', detail: watchDetail, at: 0 }]} />}
     </>
   );
-  const foot = (
+  const foot = forking ? (
+    <>
+      <Banner
+        status="info"
+        title={
+          forking.edits === undefined
+            ? 'Your message starts a new chat that knows everything up to that answer, and nothing after it.'
+            : `Your changed message starts a new chat${forking.fork ? ' that knows everything before it, and nothing after it' : ''}.`
+        }
+        description="This chat stays as it is, and files stay as they are now."
+        endContent={
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              saveDraft(forking.box, '');
+              setForking(undefined);
+            }}
+          >
+            Cancel
+          </button>
+        }
+      />
+      {blocked && <Banner status="warning" title={blocked} />}
+      <Box key={forking.box} name={forking.box} first={forking.edits} placeholder="Start a new chat from here" canSend={!blocked} onSend={startFork} attach={takesFiles(agent?.protocol ?? 0)} pill />
+    </>
+  ) : (
     <>
         {offers && (
           <QuestionCard
@@ -913,6 +958,26 @@ export function AgentThread({
       )}
       {quoteBar}
     </div>
+  );
+}
+
+function ForkedFrom({ root }: { root: string }) {
+  const source = useAgentThreads().threads.find((t) => t.root === root);
+  return (
+    <p className={`${styles.muted} ${styles.status} ${styles.forked}`}>
+      <BranchIcon />
+      <span>
+        Forked from{' '}
+        {source ? (
+          <button type="button" onClick={() => actions.openSession(root)}>
+            {threadTitle(source)}
+          </button>
+        ) : (
+          'an earlier chat'
+        )}
+        . Files stay as they are now.
+      </span>
+    </p>
   );
 }
 

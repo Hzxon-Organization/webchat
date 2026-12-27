@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
-import { Conversations, type Answerer } from '../agent/conversations.ts';
+import { Conversations, type Answerer, type Conversation } from '../agent/conversations.ts';
 
 const [OWNER, CHAT] = [1, 7];
 const client = { owner: OWNER, conversations: new Map([[CHAT, { type: 'direct' }]]), remember: () => true, send: async () => ({}) } as unknown as AgentClient;
@@ -264,6 +264,117 @@ test("a chat that ends says where its copy's work stays once the server takes th
     await open();
     assert.deepEqual(said, ['This chat ended. I kept its copy, which holds changes that are not committed or has left the branch `agent/fix`: `/copies/fix`.']);
     assert.deepEqual(retired, ['/copies/fix']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+async function forkable(answer: Answerer) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const rows: OpenedMessage[] = [];
+  const add = (senderId: number, clientId: string, content: object, conversationId = CHAT) => {
+    const row = { id: rows.length + 1, kind: 'message', conversationId, senderId, clientId, security: 'encrypted', content } as unknown as OpenedMessage;
+    rows.push(row);
+    return row;
+  };
+  const kept = {
+    ...client,
+    id: 2,
+    conversations: new Map([[CHAT, { type: 'direct' }], [CHAT + 1, { type: 'direct' }]]),
+    send: async (chat: number, content: object) => add(2, `a-${rows.length + 1}`, content, chat),
+    request: async (_: string, address: string) => {
+      const [, chat, before = Infinity] = /conversations\/(\d+)\/messages(?:\?before=(\d+))?$/.exec(address)!;
+      return rows.filter((m) => m.conversationId === Number(chat) && m.id < Number(before)).slice(-3);
+    },
+    open: async (m: OpenedMessage) => m,
+  } as unknown as AgentClient;
+  const conversations = new Conversations(kept, path.join(dir, 'conversations.json'), answer);
+  const said = (to: string) => rows.filter((m) => m.senderId === 2 && m.content?.prompt && 'to' in m.content.prompt && m.content.prompt.to === to);
+  return {
+    dir,
+    conversations,
+    said,
+    say: async (clientId: string, text: string, prompt: object, chat = CHAT) => {
+      await conversations.handle(add(OWNER, clientId, { text, prompt: { sentAt: Date.now(), ...prompt } }, chat));
+      return said('to' in prompt ? String(prompt.to) : clientId).at(-1)!.clientId!;
+    },
+    saved: async () => JSON.parse(await fs.readFile(path.join(dir, 'conversations.json'), 'utf8')) as Conversation[],
+  };
+}
+
+test('a fork starts a session of its own at the point its answer names, only from a chat the agent still knows in this chat with its owner (R-39)', async () => {
+  const jobs: Array<{ input: string; resume: boolean; session: string; fork?: object }> = [];
+  const { dir, say, said, saved, conversations } = await forkable(async ({ conversation, input, resume }) => {
+    jobs.push({ input, resume, session: conversation.session, fork: conversation.fork });
+    conversation.harness = 'Codex';
+    conversation.ownSetup = true;
+    return { reply: jobs.length === 1 ? 'x'.repeat(5000) : 'Yes.', at: `t-${jobs.length}` };
+  });
+  try {
+    await say('p', 'One', { kind: 'prompt' });
+    const [first, rest] = said('p');
+    await conversations.later('p', { reply: 'By the way.', at: 't-later' });
+    await say('p2', 'Two', { kind: 'reply', to: 'p' });
+    await say('f', 'Three', { kind: 'prompt', fork: { from: 'p', at: first!.clientId } });
+    assert.ok(rest, 'the first answer came in parts, and a fork names the first');
+    const [source, , fork] = jobs;
+    const point = { id: first!.clientId, harness: 'Codex', own: true, session: source!.session, at: 't-1' };
+    assert.deepEqual([fork!.input, fork!.resume, fork!.fork], ['Three', false, { from: 'p', at: first!.clientId, point }]);
+    assert.notEqual(fork!.session, source!.session);
+    assert.deepEqual((await saved()).map((c) => [c.root, c.fork, c.points?.map((p) => p.at)]), [['p', undefined, ['t-1', 't-later', 't-2']], ['f', undefined, ['t-3']]]);
+    await say('p3', 'And on', { kind: 'reply', to: 'p' });
+    assert.deepEqual([jobs.at(-1)!.session, jobs.at(-1)!.resume], [source!.session, true], 'the first chat goes on');
+
+    const ran = jobs.length;
+    const unknown = 'I no longer know the chat you forked from, so I did not start. Start a new chat.';
+    await say('g', 'Four', { kind: 'prompt', fork: { from: 'a-card-run', at: 'x' } });
+    await say('h', 'Five', { kind: 'prompt', fork: { from: 'p', at: first!.clientId } }, CHAT + 1);
+    assert.deepEqual([...said('g'), ...said('h')].map((m) => [m.content!.prompt!.kind, m.content!.text]), Array(2).fill(['failed', unknown]));
+    assert.equal(jobs.length, ran);
+    assert.deepEqual((await saved()).map((c) => c.root), ['p', 'f'], 'nothing of it is kept');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('retells a chat up to the point it is forked from: whole messages, the oldest left out first, and through the chat that one came from (R-39)', async () => {
+  const told: string[] = [];
+  const draft = { kind: 'K', title: 'Bug', body: 'The sum is off.' } as const;
+  const reply = `${'x'.repeat(3999)}\n${'y'.repeat(100)}`;
+  const { dir, say, said, conversations } = await forkable(async ({ conversation, input }) => {
+    if (conversation.fork) told.push(await conversations.retell(conversation));
+    if (input === 'Fail') throw new Error('It failed.');
+    return input === 'Draft it' ? { reply, drafts: [draft] } : { reply: `Heard ${input}`, at: input };
+  });
+  const words = (part: string) => part.split('\n').filter((l) => /^(You|Your owner): /.test(l));
+  try {
+    await say('p', 'One', { kind: 'prompt' });
+    const drafted = (await say('p2', 'Draft it', { kind: 'reply', to: 'p' }), said('p')[1]!.clientId);
+    await conversations.later('p', { reply: 'Later.', at: 'later' });
+    await say('q', 'Another chat', { kind: 'prompt' });
+    await say('p3', 'Secret', { kind: 'reply', to: 'p' });
+
+    const middle = await say('f', 'Two', { kind: 'prompt', fork: { from: 'p', at: drafted } });
+    assert.ok(told[0]!.includes(`You: ${reply}\n`), 'the parts of a long answer are one message');
+    assert.ok(told[0]!.includes('You: Card draft: Bug\n\nThe sum is off.'));
+    assert.deepEqual(words(told[0]!), ['Your owner: One', 'You: Heard One', 'Your owner: Draft it', `You: ${'x'.repeat(3999)}`, 'You: Card draft: Bug']);
+    assert.deepEqual(said('f').map((m) => [m.content!.prompt!.kind, m.content!.text]), [['note', 'I could not copy the session of the chat you forked, so I know what we said there and not the steps I took.'], ['answer', 'Heard Two']]);
+
+    await say('g', 'Fail', { kind: 'prompt', fork: { from: 'f', at: middle } });
+    await say('g2', 'Again', { kind: 'reply', to: 'g' });
+    assert.deepEqual(words(told[1]!), [...words(told[0]!), 'Your owner: Two', 'You: Heard Two'], 'a fork of a fork knows both');
+    assert.equal(told[2], told[1], 'a first turn that failed is told all of it again');
+    assert.deepEqual(said('g').map((m) => m.content!.prompt!.kind), ['note', 'failed', 'answer'], 'and its owner once');
+
+    const long = 'z'.repeat(39_000);
+    for (const [i, id] of ['l1', 'l2'].entries()) await say(id, `${i}${long}`, { kind: 'reply', to: 'g' });
+    const last = await say('l3', `2${long}`, { kind: 'reply', to: 'g' });
+    await say('h', 'Three', { kind: 'prompt', fork: { from: 'g', at: last } });
+    assert.deepEqual(words(told[3]!).map((l) => l.slice(0, 30)), [`Your owner: 2${'z'.repeat(17)}`, `You: Heard 2${'z'.repeat(18)}`], 'whole messages, the newest');
+    assert.match(said('h')[0]!.content!.text, / I left out the \d+ oldest messages, which did not fit\.$/);
+
+    await say('i', 'Four', { kind: 'prompt', fork: { from: 'p', at: 'no-message' } });
+    assert.deepEqual(said('i').map((m) => m.content!.text), ['I could not answer. I could not find the answer you forked from. Start a new chat.']);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

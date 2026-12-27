@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, mentions, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, mentions, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -332,6 +332,17 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 }
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
+
+export function forkAt(thread: Thread, i: number, level: number) {
+  const { id, prompt, clientId, text } = thread.messages[i]!;
+  if (thread.kind !== 'question' || !forksChats(level) || id <= 0) return undefined;
+  const answers = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
+  if (answers(thread.messages[i]!)) return { fork: { from: thread.root, at: clientId! } };
+  if ((prompt?.kind !== 'prompt' && (prompt?.kind !== 'reply' || prompt.handover)) || prompt.card) return undefined;
+  const before = thread.messages.slice(0, i).findLast(answers);
+  if (before) return { edits: text, fork: { from: thread.root, at: before.clientId! } };
+  return prompt.kind === 'prompt' ? { edits: text, fork: prompt.fork } : undefined;
+}
 
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
 

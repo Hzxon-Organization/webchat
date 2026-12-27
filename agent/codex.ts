@@ -9,7 +9,7 @@ import { readQuestions } from '../shared/e2ee.ts';
 import type { AgentQuestion, SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
-import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, doingOf, ForkRefused, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { real, shellPaths } from './rulebook.ts';
@@ -461,7 +461,14 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       };
       const stored = t.resume ? threads[t.session] : undefined;
       const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
-      const start = () => request('thread/start', settings);
+      const start = async () => {
+        if (!t.fork) return request('thread/start', settings);
+        const from = threads![t.fork.session];
+        if (!from) throw new ForkRefused();
+        return request('thread/fork', { threadId: from, lastTurnId: t.fork.at, ...settings }).catch((error: Error) => {
+          throw error instanceof RpcError ? new ForkRefused(error.message) : error;
+        });
+      };
       // Codex keeps nothing of a thread before its first turn, and refuses to resume it.
       const opened = !stored
         ? await start()
@@ -655,6 +662,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       function complete(params: Completed) {
         if (params.turn?.status === 'failed') return finish(new Error(params.turn.error?.message || 'Codex stopped without an answer.'));
         if (params.turn?.status === 'interrupted') return finish(new Error(CANCELLED));
+        t.point?.(turn.id!);
         try {
           const answer = JSON.parse(text, (_key, value: unknown) => (value === null ? undefined : value)) as unknown;
           const problem = fits(t.schema, answer);

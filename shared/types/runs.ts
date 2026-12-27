@@ -71,8 +71,13 @@ export const isHeld = (decision: string) => !cardStatus(decision).toLowerCase().
 
 export const heldDecisions = (decisions: string[]) => decisions.filter(isHeld).map((d) => d.trim());
 
+export interface ForkDTO {
+  from: string;
+  at: string;
+}
+
 export type PromptDTO =
-  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: { from: string; at: string } }
+  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: ForkDTO }
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
   | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean } }
   | { kind: 'summary'; to: string; harness: string; own?: boolean }

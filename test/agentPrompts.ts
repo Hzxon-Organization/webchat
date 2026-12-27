@@ -6,11 +6,11 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
-import type { Harness, Reply } from '../agent/harness.ts';
+import { ForkRefused, type Harness, type Reply, type Turn } from '../agent/harness.ts';
 import { Conversations, TALK_ONLY, type Answerer } from '../agent/conversations.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { newPairingCode, permitHash } from '../shared/e2ee.ts';
-import { GROUPS, LIMITS, worksApart, type CreateProjectResponse, type PermitDTO, type PromptDTO, type SetupChoice } from '../shared/types.ts';
+import { forksChats, GROUPS, LIMITS, worksApart, type CreateProjectResponse, type PermitDTO, type PromptDTO, type SetupChoice } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve, sh, git, connect, FAKE_GH, serveGh, setEnv } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -510,8 +510,9 @@ export default function promptTests(w: World) {
     const gitConfig = path.join(w.home, 'apart-gitconfig');
     await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/apart.git\n`);
     const restore = setEnv({ GIT_CONFIG_GLOBAL: gitConfig, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_GH_STATE: ghState });
-    const turns: Array<{ cwd: string; session: string; resume: unknown; message: string }> = [];
+    const turns: Array<Pick<Turn, 'cwd' | 'session' | 'resume' | 'fork' | 'message'>> = [];
     let work: (cwd: string) => Promise<unknown> = async () => undefined;
+    let refuses = false;
     const fake = {
       name: 'Fake',
       asks: false,
@@ -520,8 +521,10 @@ export default function promptTests(w: World) {
       found: async () => ({ path: '/fake' }),
       apply: async () => undefined,
       async turn(t) {
-        turns.push({ cwd: t.cwd, session: t.session, resume: t.resume, message: t.message });
+        turns.push({ cwd: t.cwd, session: t.session, resume: t.resume, fork: t.fork, message: t.message });
+        if (t.fork && refuses) throw new ForkRefused();
         await work(t.cwd);
+        t.point?.(`turn ${turns.filter((u) => u.session === t.session).length}`);
         return { reply: 'Done.' };
       },
     } as Harness;
@@ -593,6 +596,40 @@ export default function promptTests(w: World) {
       assert.equal(await answered(one), 'Done.');
       assert.deepEqual([turns.at(-1)!.cwd, turns.at(-1)!.session, turns.at(-1)!.resume], [first.cwd, first.session, true], 'a reply after a restart goes on in the same copy and session');
 
+      assert.ok(forksChats(plugin.client!.protocol), 'its check-in says that a chat can be forked');
+      await fs.writeFile(path.join(first.cwd, 'ours.txt'), 'ours\n');
+      await git(first.cwd, 'add', 'ours.txt');
+      await git(first.cwd, 'commit', '-q', '-m', 'Ours');
+      await fs.mkdir(path.join(first.cwd, 'new'));
+      await fs.writeFile(path.join(first.cwd, 'new', 'note.txt'), 'new\n');
+      await fs.rm(path.join(first.cwd, 'ours.txt'));
+      const status = async (cwd: string) => (await git(cwd, 'status', '--porcelain', '--untracked-files=all')).stdout;
+      const left = await status(first.cwd);
+      assert.equal(left, ' D ours.txt\n M sum.js\n?? new/note.txt\n');
+      const fork = { from: one, at: heard.find((m) => m.content?.prompt?.kind === 'answer' && m.content.prompt.to === one)!.clientId! };
+      const forked = await ask('Try it otherwise', { repo: 'acme/apart', worktree: true, fork });
+      assert.equal(await answered(forked), 'Done.');
+      const branched = turns.at(-1)!;
+      assert.deepEqual([branched.fork, branched.resume], [{ session: first.session, at: 'turn 1' }, false], 'the session goes on from the turn that gave the answer, not from the last one');
+      assert.match(path.basename(branched.cwd), /^try-it-otherwise-/);
+      assert.deepEqual([await status(branched.cwd), await fs.readFile(path.join(branched.cwd, 'sum.js'), 'utf8')], [left, `${path.basename(first.cwd)}\n`], "a copy of its own, which starts as the first chat's is now");
+      for (const words of ['Your owner went back to this point', `You now work in ${branched.cwd}, on the branch agent/try-it-otherwise.`, 'Put your answer, in Markdown, in reply.', 'Your owner replies:\n\nTry it otherwise', 'The open pull requests']) assert.ok(branched.message.includes(words), words);
+      await ask('Go on', { kind: 'reply', to: forked });
+      await answered(forked);
+      assert.deepEqual([turns.at(-1)!.session, turns.at(-1)!.resume, turns.at(-1)!.fork], [branched.session, true, undefined]);
+      assert.deepEqual(await said(forked, 'note'), []);
+
+      refuses = true;
+      const retold = await ask('Once more', { repo: 'acme/apart', worktree: true, fork });
+      assert.equal(await answered(retold), 'Done.');
+      const [asked, instead] = turns.slice(-2);
+      assert.deepEqual([asked!.fork, instead!.fork, instead!.resume, instead!.cwd], [branched.fork, undefined, false, asked!.cwd]);
+      assert.notEqual(instead!.session, asked!.session, 'a session the harness refused is not used again');
+      assert.ok(instead!.message.includes('Your owner: Fix the sums\nYou: Done.') && !instead!.message.includes('And the test?'), 'the text up to that answer, and nothing after it');
+      assert.ok(instead!.message.includes('on the branch agent/once-more'));
+      assert.deepEqual((await said(retold, 'note')).map((c) => c.text), ['I could not copy the session of the chat you forked, so I know what we said there and not the steps I took.']);
+
+      await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
       const plain = await ask('What is here?', { repo: 'acme/apart' });
       assert.equal(await answered(plain), 'Done.');
       assert.equal(turns.at(-1)!.cwd, project, 'a chat that asks for none works in the folder, as before');
@@ -647,7 +684,7 @@ export default function promptTests(w: World) {
       assert.equal((await git(project, 'show', 'agent/add-a-note:kept.txt')).stdout, 'kept\n');
       assert.deepEqual(await note(four), [], 'a chat that left nothing says nothing');
       assert.deepEqual([existsSync(third), existsSync(fourth)], [false, false]);
-      assert.deepEqual((await git(project, 'branch', '--format=%(refname:short)')).stdout.trim().split('\n').sort(), ['agent/add-a-note', 'agent/fix-the-sums', 'agent/tidy-sum-js', 'main', 'theirs']);
+      assert.deepEqual((await git(project, 'branch', '--format=%(refname:short)')).stdout.trim().split('\n').sort(), ['agent/add-a-note', 'agent/fix-the-sums', 'agent/once-more', 'agent/tidy-sum-js', 'agent/try-it-otherwise', 'main', 'theirs']);
       assert.deepEqual(await owners(), ['main', head, '', 'sum\n']);
     } finally {
       restore();

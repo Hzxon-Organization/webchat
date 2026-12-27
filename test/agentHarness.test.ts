@@ -10,7 +10,7 @@ import { acpHarness } from '../agent/acp.ts';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness, COUNT_PATCH } from '../agent/codex.ts';
-import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
+import { doingOf, ForkRefused, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
@@ -739,7 +739,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     notes.length = 0;
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_SAYS: '["The tests pass.",null,"I already said so."]' }, () => turn({ session: 's-plain' }));
     await waitFor('its own turn ends with no form', () => notes.some((n) => n.kind === 'failed'));
-    assert.deepEqual(notes.at(-1), { kind: 'failed', why: 'I already said so.', reply: 'The tests pass.' }, 'its text goes along (K-167)');
+    assert.partialDeepStrictEqual(notes.at(-1), { kind: 'failed', why: 'I already said so.', reply: 'The tests pass.' }, 'its text goes along (K-167)');
     notes.length = 0;
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_MISFIT: '1' }, () => turn({ session: 's-misfit' }));
     await waitFor('its own turn ends with a form that was always wrong', () => notes.some((n) => n.kind === 'failed'));
@@ -1421,6 +1421,88 @@ test('setup reads the answer to each of its questions on the terminal, the secon
   const script = "const { askLine } = await import('./agent/setup.ts'); const a = await askLine('one? '); const b = await askLine('two? '); console.log('DONE', JSON.stringify([a, b])); process.exit(0)";
   const { stdout } = await sh('python3', ['-I', '-c', PTY_DRIVER, process.execPath, '--import', 'tsx', '-e', script], { timeout: 25_000 });
   assert.match(stdout, /DONE \["a","b"\]/, stdout);
+});
+
+async function forking(name: string, fake: string, make: (program: string, dir: string) => Harness) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), `webchat-fork-${name}-`)));
+  const program = path.join(dir, name);
+  await fs.writeFile(program, fake, { mode: 0o755 });
+  await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+  const log = path.join(dir, `${name}.log`);
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CODEX_LOG: log, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"Yes."}', FAKE_CODEX_ANSWER: '{"reply":"Yes."}', CLAUDE_CONFIG_DIR: path.join(dir, 'home'), CODEX_HOME: path.join(dir, 'home') });
+  const harness = make(program, dir);
+  const points: string[] = [];
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  return {
+    points,
+    turn: (session: string, message: string, over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session, resume: false, message, schema, setup: {}, own: true, signal: new AbortController().signal, point: (at) => points.push(at), ...over }),
+    runs: async () => (await logLines<{ method?: string; args: string[]; input: string; heard?: string[]; session: string; params: Record<string, unknown> }>(log)).map((run) => ({ ...run, heard: run.heard?.map((words) => words.split('\n')[0]) })),
+    done: async () => {
+      restore();
+      await harness.end?.();
+      await fs.rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test('forks a Claude Code session at the turn that gave an answer, while the first session is still open and goes on, and says when Claude Code refuses (R-39)', async () => {
+  const { turn, points, runs, done } = await forking('claude', FAKE_CLAUDE, claudeHarness);
+  try {
+    await turn('s-first', 'One');
+    await turn('s-first', 'Two', { resume: true });
+    const [one, two] = points;
+    assert.ok(one && two && one !== two, 'each answer names its own point');
+    await turn('s-fork', 'Three', { fork: { session: 's-first', at: one! } });
+    await turn('s-fork', 'Four', { resume: true });
+    await turn('s-first', 'Five', { resume: true });
+    const [, , fork, next, first] = await runs();
+    assert.deepEqual(fork!.args.slice(-7), ['--resume', 's-first', '--fork-session', '--resume-session-at', one, '--session-id', 's-fork']);
+    assert.deepEqual([fork!.heard, next!.heard, first!.heard], [['One'], ['One', 'Three'], ['One', 'Two']], 'the fork knows what came before the point, and the first session goes on without the fork');
+    await assert.rejects(turn('s-late', 'Six', { fork: { session: 's-first', at: 'gone' } }), ForkRefused);
+    await withEnv({ FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, () => assert.rejects(turn('s-other', 'Seven', { fork: { session: 's-first', at: two! } }), (e) => !(e instanceof ForkRefused) && (e as Error).message === 'Usage limit reached.'));
+    await withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, () => assert.rejects(turn('s-first', 'Eight', { resume: true }), { reply: /Sums add up now/ }));
+    assert.equal(points.length, 6, 'an answer with no form has a point too, and a refused fork or a failed turn has none');
+  } finally {
+    await done();
+  }
+});
+
+test('an answer Claude Code gave on its own has a point to fork from too (R-39)', async () => {
+  const { turn, points, done } = await forking('claude', FAKE_CLAUDE, claudeHarness);
+  const notes: Later[] = [];
+  try {
+    await withEnv({ FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}' }, () => turn('s-later', 'Run the tests', { later: (note) => notes.push(note) }));
+    await waitFor('its own answer', () => notes.some((n) => n.kind === 'answer'));
+    const later = notes.find((n) => n.kind === 'answer')!;
+    assert.ok(later.at && later.at !== points[0]);
+    assert.deepEqual(await turn('s-fork', 'And now?', { fork: { session: 's-later', at: later.at } }), { reply: 'Yes.' });
+  } finally {
+    await done();
+  }
+});
+
+test('forks a Codex thread through the turn that gave an answer, and the first thread goes on, and says when Codex refuses (R-39)', async () => {
+  const { turn, points, runs, done } = await forking('codex', FAKE_CODEX, codexHarness);
+  try {
+    await turn('s-first', 'One');
+    await turn('s-first', 'Two', { resume: true });
+    const [one] = points;
+    await turn('s-fork', 'Three', { fork: { session: 's-first', at: one! } });
+    await turn('s-first', 'Four', { resume: true });
+    await turn('s-fork', 'Five', { resume: 'maybe', fork: { session: 's-first', at: one! } });
+    const all = await runs();
+    const forks = all.filter((e) => e.method === 'thread/fork');
+    assert.equal(forks.length, 1, 'a fork that has its thread goes on in it');
+    assert.equal(forks[0]!.params.threadId, '0199a213-81c0-7800-8aa1-bbab2a035a53');
+    assert.equal(forks[0]!.params.lastTurnId, one);
+    const heard = all.filter((e) => e.method === 'turn/start').map((e) => e.heard);
+    assert.deepEqual(heard, [[], ['One'], ['One'], ['One', 'Two'], ['One', 'Three']]);
+    await assert.rejects(turn('s-late', 'Six', { fork: { session: 's-first', at: 'gone' } }), ForkRefused);
+    await assert.rejects(turn('s-late', 'Six', { fork: { session: 's-unknown', at: one! } }), ForkRefused, 'a session whose thread it never kept');
+    await withEnv({ FAKE_CODEX_EXIT: 'thread/fork' }, () => assert.rejects(turn('s-late', 'Six', { fork: { session: 's-first', at: one! } }), (e) => !(e instanceof ForkRefused)));
+  } finally {
+    await done();
+  }
 });
 
 test('a turn that may have a session resumes it, and starts it under the same id when Claude Code kept none', async () => {

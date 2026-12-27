@@ -66,14 +66,14 @@ export interface Bench {
   pickFolder(prompt?: string): Promise<string | null>;
   take(dir: string, file: string, base: string, other?: boolean): Promise<void>;
   clone(dir: string, repo: string, file: string, base: string): Promise<void>;
-  prepare(job: { dir: string; slug: string; taken: string[]; tip: string }): Promise<{ branch: string; worktree: string }>;
+  prepare(job: { dir: string; slug: string; taken: string[]; tip: string; like?: string }): Promise<{ branch: string; worktree: string }>;
   reopen(job: { dir: string; worktree: string; branch: string; to?: string }): Promise<void>;
   retire(job: { worktree: string; branch: string; tip: string }): Promise<'worktree' | 'branch' | undefined>;
   commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }): Promise<string>;
   bundle(job: { worktree: string; branch: string; since: string; file: string }): Promise<{ head: string; bytes: number; sha256: string } | undefined>;
   scratch(job: { scratch?: string; dir?: string; base?: string; tip?: string; fetched?: string }): Promise<{ scratch: string; fetched?: string }>;
   drop(scratch: string): Promise<void>;
-  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; reminded?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; point?: (at: string) => void; reminded?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
@@ -87,6 +87,7 @@ export interface TurnJob {
   context?: Turn['context'];
   session: string;
   resume: Turn['resume'];
+  fork?: Turn['fork'];
   message: string;
   schema: object;
   schemas: object[];
@@ -239,7 +240,7 @@ export class LocalBench implements Bench {
     }
   }
 
-  prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
+  prepare({ dir, slug, taken, tip, like }: Parameters<Bench['prepare']>[0]) {
     const made = this.prepared.then(async () => {
       const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
       let branch = `agent/${slug}`;
@@ -247,7 +248,13 @@ export class LocalBench implements Bench {
       const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
       await fs.mkdir(this.worktrees, { recursive: true });
       await fs.writeFile(`${worktree}.checkout`, dir);
-      await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
+      await git('worktree', 'add', '-q', '-b', branch, worktree, like ? await worktreeGit(like, 'rev-parse', 'HEAD') : tip);
+      if (like) {
+        const status = (await worktreeGitRaw(like, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0').filter(Boolean);
+        const files = status.map((entry) => ({ file: entry.slice(3), gone: entry.slice(0, 2).includes('D') }));
+        for (const { file } of files) await fs.rm(path.join(worktree, file), { recursive: true, force: true });
+        for (const { file, gone } of files) if (!gone) await fs.cp(path.join(like, file), path.join(worktree, file), { recursive: true, verbatimSymlinks: true });
+      }
       return { branch, worktree };
     });
     this.prepared = made.catch(() => undefined);
@@ -354,11 +361,11 @@ export class LocalBench implements Bench {
     });
   }
 
-  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, bot, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, also, context, session, resume, fork, message, schema, schemas, setup: choice, own, talk, bot, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, point, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
-    const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, reminders, reminded, text, later };
+    const common = { cwd, also, session, resume, fork, message, schema, schemas, model, effort, signal, progress, events, about, compacted, point, reminders, reminded, text, later };
     if (talk || bot) {
       if (talk && !harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
       if (bot && !harness.offers().knobs.includes('bot')) throw new Error(`${name} cannot run a bot.`);
