@@ -62,7 +62,7 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const asked = raw?.kind === 'idea' ? 'R' : raw?.kind === 'issue' ? 'K' : raw?.kind === 'decision' ? 'D' : undefined;
   if (!raw || !asked || !title || typeof raw.body !== 'string') return;
   const replaced = typeof raw.replaces === 'string' ? raw.replaces.trim() : '';
-  const card = seen[replaced];
+  const card = Object.hasOwn(seen, replaced) ? seen[replaced] : undefined;
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
   const body = clip(raw.body, LIMITS.docSectionLength);
   const status = card && kind !== 'D' ? statusOf(kind, raw.status) : undefined;

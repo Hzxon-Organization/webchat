@@ -64,6 +64,12 @@ test('cuts a long plan after its last whole line and marks the cut, and leaves a
   assert.equal(clip(`${'word '.repeat(300)}`, 1000), `${'word '.repeat(199)}word…`, 'with no line break it cuts at a space');
 });
 
+test('a draft that replaces a name no card has, such as constructor, is a new card (K-447)', () => {
+  const draft = (replaces: string) => draftOf({ kind: 'issue', title: 'Sums', body: 'Why.', replaces }, { 'K-7': { doc: 'd5', section: 'k7', hash: 'h' } }, new Set())!;
+  assert.deepEqual(draft('K-7').replaces, { card: 'K-7', doc: 'd5', section: 'k7', seen: 'h' });
+  for (const name of ['constructor', 'toString', '__proto__', 'K-8']) assert.deepEqual([draft(name).kind, draft(name).replaces], ['K', undefined], name);
+});
+
 test('marks a draft body longer than a card may be, and leaves one that fits as it is (K-133)', () => {
   const body = (text: string) => draftOf({ kind: 'issue', title: 'Sums', body: text }, {}, new Set())!.body;
   const fits = 'word '.repeat(LIMITS.docSectionLength / 5).trim();
