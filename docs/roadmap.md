@@ -170,6 +170,51 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-475: The name of a sender in a group is hard to read
+
+Status: Ready.
+
+Why: in the dark theme the nine colors of names stand out by 2.6 to 3.3 to 1 from the bubble, and in
+the light one six of them by less than 4.5, which WCAG AA asks for. So do the grey words of a
+selected row and green initials in the light theme.
+
+Scope: `client/src/components/Avatar.tsx` and `client/src/styles/base.css`.
+
+Done when each reaches 4.5 to 1 in both themes, and a test holds it.
+
+### K-476: The dialog of security codes scrolls sideways and cuts a long name
+
+Status: Ready.
+
+Why: on a phone, a name of 40 letters with no space makes the dialog wider than the screen, and the
+end of the sentence that names whose code to compare is off it.
+
+Scope: `client/src/components/SecurityCodeDialog.module.css`.
+
+Done when the name wraps.
+
+### K-477: Escape in a search, and Done in a doc, lose the keyboard's place
+
+Status: Ready.
+
+Why: the focus goes to the page's body, so the next Tab starts at the top.
+
+Scope: the searches of `Sidebar.tsx`, `ChatView.tsx` and `AgentsView.tsx`, and `DocView.tsx`, in
+`client/src/components/`.
+
+Done when the focus returns to the button that opened it.
+
+### K-478: The browser's Back drops the typed text of a dialog without a question
+
+Status: Ready.
+
+Why: the page changes, which takes the dialog with it, so its question about typed text never comes.
+A swipe back on a phone does the same to a new card.
+
+Scope: `followHash` in `client/src/ChatLayout.tsx` and `client/src/ui/Dialog.tsx`.
+
+Done when Back over a dialog with typed text does what Escape does.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
