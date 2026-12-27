@@ -23,7 +23,7 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
-  place?: Place;
+  place?: Place & { repo?: string };
   closing?: string;
   working?: boolean;
   last: number;
@@ -48,7 +48,7 @@ export interface Conversation {
   queue?: string[];
 }
 
-export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void> }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[] }>;
+export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void>; publish?: string }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; pull?: { repo: string; number: number } }>;
 
 export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
 
@@ -60,7 +60,7 @@ interface TurnItem {
   stop: AbortController;
   id?: string;
   words?: string;
-  summary?: boolean;
+  deaf?: boolean;
   steering?: Promise<unknown>;
   took?: string[];
   dropped?: number;
@@ -146,7 +146,7 @@ export class Conversations {
 
   async handle(message: OpenedMessage) {
     const prompt = message.content?.prompt;
-    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel' && prompt.kind !== 'steer')) return;
+    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel' && prompt.kind !== 'steer' && prompt.kind !== 'publish')) return;
     const chat = this.client.conversations.get(message.conversationId);
     if (!chat || (chat.type !== 'direct' && !GROUPS.on)) return;
     if (message.senderId !== this.client.owner) return chat.type === 'direct' ? undefined : this.talk(message, chat);
@@ -164,7 +164,7 @@ export class Conversations {
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     if (!this.client.remember(message.clientId ?? '', prompt.sentAt)) return;
     if (!conversation) {
-      if (prompt.kind === 'reply') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
+      if (prompt.kind === 'reply' || prompt.kind === 'publish') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
       return;
     }
     const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
@@ -189,6 +189,17 @@ export class Conversations {
       } else this.onEnd(conversation);
       return;
     }
+    if (prompt.kind === 'publish') {
+      const refused = this.turns.get(conversation.root)?.queue.length
+        ? 'I am still at work in this chat, so I pushed nothing. Press it again once I have answered.'
+        : !conversation.place || !conversation.answered
+          ? 'Only a chat that works in its own copy, and has answered there, can open a pull request.'
+          : conversation.place.repo
+            ? undefined
+            : `This chat’s copy is older than my pull requests, so I pushed nothing. Push its branch \`${conversation.place.branch}\` from your terminal.`;
+      if (refused) return this.say(conversation, 'failed', refused, undefined, this.waiting(conversation));
+      return this.turn(conversation, '', undefined, undefined, undefined, undefined, message.clientId ?? undefined, prompt.title);
+    }
     if (fresh) this.list.push(conversation);
     if (prompt.model) conversation.model = prompt.model;
     if (prompt.effort) conversation.effort = prompt.effort;
@@ -204,10 +215,10 @@ export class Conversations {
     return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined);
   }
 
-  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string) {
+  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string, publish?: string) {
     const turns = this.turns.get(conversation.root) ?? { chain: Promise.resolve(), queue: [] };
     this.turns.set(conversation.root, turns);
-    const entry: TurnItem = { stop: new AbortController(), id, summary: !!handover, ...(!card && !handover && !mention && !files?.length && { words: input }) };
+    const entry: TurnItem = { stop: new AbortController(), id, deaf: !!(handover || publish), ...(!card && !handover && !mention && !files?.length && { words: input }) };
     turns.queue.push(entry);
     if (id) {
       const list = (conversation.queue ??= []);
@@ -229,7 +240,7 @@ export class Conversations {
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
-        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent }).finally(() => {
+        const { reply, drafts = [], options, pull } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent, publish }).finally(() => {
           entry.settled = true;
           return entry.steering;
         });
@@ -241,7 +252,7 @@ export class Conversations {
           await this.client.send(conversation.chat, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
-        await this.answerWith(conversation, reply, mention ? undefined : options, true);
+        await this.answerWith(conversation, reply, mention ? undefined : options, true, pull);
         for (const draft of mention ? [] : drafts) {
           const queue = this.waiting(conversation);
           await this.client.send(conversation.chat, { text: `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`, prompt: { kind: 'answer', to: conversation.root, card: draft, ...(queue && { queue }) } });
@@ -258,7 +269,7 @@ export class Conversations {
         else {
           const dropped = entry.dropped ? `, and dropped ${entry.dropped === 1 ? 'the message' : `the ${entry.dropped} messages`} that waited` : '';
           const stopped = `I stopped, as you asked${dropped}.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}`;
-          await this.say(conversation, 'failed', entry.stop.signal.aborted ? stopped : `I could not answer. ${messageOf(error)}`, undefined, queue).catch(() => undefined);
+          await this.say(conversation, 'failed', entry.stop.signal.aborted ? stopped : `${publish ? 'I could not finish the pull request. This chat’s work stays in its copy.' : 'I could not answer.'} ${messageOf(error)}`, undefined, queue).catch(() => undefined);
         }
       } finally {
         turns.queue = turns.queue.filter((t) => t !== entry);
@@ -276,7 +287,7 @@ export class Conversations {
     const turns = this.turns.get(conversation.root);
     const [running, ...waiting] = turns?.queue ?? [];
     const item = waiting.find((t) => t.id === id);
-    if (!turns || !running || !item?.words || item.steering || running.summary || running.settled || running.stop.signal.aborted) return;
+    if (!turns || !running || !item?.words || item.steering || running.deaf || running.settled || running.stop.signal.aborted) return;
     const take = async (words: string) => {
       await this.steerTurn(conversation, words);
       if (item.stop.signal.aborted) return;
@@ -380,18 +391,18 @@ export class Conversations {
     else delete conversation.queue;
   }
 
-  private async answerWith(conversation: Conversation, reply: string, options?: string[], withQueue = false) {
+  private async answerWith(conversation: Conversation, reply: string, options?: string[], withQueue = false, pull?: { repo: string; number: number }) {
     const answered = parts(reply);
     for (const [i, part] of answered.entries()) {
       const last = i === answered.length - 1;
-      await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined);
+      await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined, last ? pull : undefined);
     }
   }
 
-  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[], queue?: string[]) {
+  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[], queue?: string[], pull?: { repo: string; number: number }) {
     const prompt =
       kind === 'answer'
-        ? { kind, to: conversation.root, ...(options && { options }), ...(queue?.length && { queue }) }
+        ? { kind, to: conversation.root, ...(options && { options }), ...(pull && { pull }), ...(queue?.length && { queue }) }
         : { kind, to: conversation.root, ...(queue?.length && { queue }) };
     return this.client.send(conversation.chat, { text, prompt });
   }

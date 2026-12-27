@@ -229,6 +229,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
   const conversations = useAppState((s) => s.conversations);
   const [rail, setRail] = useState(false);
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  const space = spaces.find((s) => s.id === thread.workspace);
   return (
     <>
       <ThreadHead
@@ -248,7 +249,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
           rail && (
             <>
               {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} agent={agent} />
+              <SessionDetails thread={thread} folder={space?.folder} repo={thread.repo || space?.repo} agent={agent} />
             </>
           )
         }
