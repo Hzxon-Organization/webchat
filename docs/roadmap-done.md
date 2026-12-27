@@ -1,7 +1,7 @@
 # Done
 
-Finished roadmap items, one row each, in id order: by letter, then by number. Step 3 of "How to
-work here" in AGENTS.md says how a pull request adds its row (D-237).
+Finished roadmap items, one row each, in id order: by letter, then by number. A pull request that
+finishes an item adds its row (D-237).
 
 | Work | Where |
 | --- | --- |

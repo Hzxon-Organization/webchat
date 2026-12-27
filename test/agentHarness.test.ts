@@ -220,6 +220,11 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     assert.deepEqual(harness.offers().models, ['gpt-5.5-codex', 'gpt-5.5-mini'], 'a hidden model stays out');
     assert.deepEqual(harness.offers().efforts, { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] }, 'each model with its own efforts, and the default model as the one with none picked');
     assert.ok(harness.offers().knobs.includes('own'));
+    process.env.FAKE_CODEX_NO_MODELS = '1';
+    const unread = codexHarness(program, dir);
+    await unread.found();
+    delete process.env.FAKE_CODEX_NO_MODELS;
+    assert.equal(unread.offers().models, undefined, 'a list nobody read offers none (D-161)');
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
     const turn = (session: string, extra: Partial<Turn>) => harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, ...extra });
     const [restrictedAbout, ownAbout, steps, texts]: [SessionAboutDTO, SessionAboutDTO, SessionEventDTO[], string[]] = [{}, {}, [], []];
