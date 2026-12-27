@@ -123,6 +123,15 @@ test("a permission card keeps its lines and wraps a long path, in a run's panel 
   }
 });
 
+test('a narrow window cuts off no button, placeholder or word (K-444, K-445, K-446)', () => {
+  const board = fs.readFileSync('client/src/styles/board.css', 'utf8');
+  const agents = fs.readFileSync('client/src/styles/agents.css', 'utf8');
+  assert.match(board, /\n  \.board-head \{\n    flex-wrap: wrap;\n  \}/);
+  assert.match(board, /\n\.peek-title \{[^}]*overflow-wrap: anywhere;/);
+  assert.match(agents, /\n\.composer-row\.agents-pill textarea:focus \{\n  min-width: 110px;/);
+  assert.match(agents, /\n  \.agents-pill \.model-button \{\n    position: static;\n  \}\n\n  \.agents-pill \.model-picker \{\n    right: 0;\n    max-width: 100%;\n  \}/);
+});
+
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
   assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
