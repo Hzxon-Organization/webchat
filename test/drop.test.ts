@@ -13,6 +13,7 @@ const { Box } = await import(agentThread);
 const { catchFiles } = await import(dropModule);
 await import(preactModule);
 
+const { document, window } = globalThis as unknown as Record<'document' | 'window', EventTarget>;
 const text = (name: string) => new File([name], `${name}.txt`);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -41,15 +42,12 @@ async function panes(...takes: boolean[]) {
 
 /** One event on its way up from `target`; it returns whether the page kept the browser from its own action. */
 async function drag(type: 'dragover' | 'dragleave' | 'drop', target: FakeElement, files: File[], types = ['Files']) {
-  const event = Object.defineProperties(new Event(type, { cancelable: true }), {
-    target: { value: target },
-    relatedTarget: { value: null },
-    dataTransfer: { value: { types, files, dropEffect: 'copy' } },
-  }) as unknown as DragEvent;
+  const dataTransfer = { types, files, dropEffect: 'copy' };
+  const event = Object.defineProperties(new Event(type, { cancelable: true }), { target: { value: target }, relatedTarget: { value: null }, dataTransfer: { value: dataTransfer } });
   document.dispatchEvent(event);
   window.dispatchEvent(event);
   await settle();
-  return { kept: event.defaultPrevented, effect: event.dataTransfer!.dropEffect };
+  return { kept: event.defaultPrevented, effect: dataTransfer.dropEffect };
 }
 
 const HINT = 'Drop files to attach them';
