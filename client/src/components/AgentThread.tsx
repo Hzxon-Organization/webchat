@@ -839,14 +839,14 @@ export function AgentThread({
                     : 'Reply'
                   : asking
                     ? 'Answer above'
-                    : later
-                      ? 'Send this instead'
-                      : working
-                        ? canQueue
-                          ? 'Queue a message'
-                          : 'Tell your agent'
-                        : request
-                          ? 'Ask for a change'
+                    : working
+                      ? canQueue
+                        ? 'Queue a message'
+                        : 'Tell your agent'
+                      : request
+                        ? 'Ask for a change'
+                        : later
+                          ? 'Send this instead'
                           : 'Ask a follow-up'
               }
               canSend={!blocked && !asking && (!working || (canQueue && !queueFull && !stopping))}
