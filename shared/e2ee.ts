@@ -1009,8 +1009,6 @@ function readMark(raw: Record<string, unknown> | undefined): MessageContent['mar
   if (to && Object.keys(fields).length) return { to, ...fields };
 }
 
-const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
-
 function readSchedule(raw: Record<string, unknown> | undefined): MessageContent['schedule'] {
   const id = short(raw?.id, 64);
   const sentAt = raw?.sentAt;
@@ -1018,7 +1016,7 @@ function readSchedule(raw: Record<string, unknown> | undefined): MessageContent[
   if (raw!.remove === true) return { id, sentAt, remove: true };
   const { at, days, repo, project } = raw!;
   const text = short(raw!.text, LIMITS.messageLength);
-  if (typeof at !== 'string' || !TIME_OF_DAY.test(at) || !text || typeof repo !== 'string' || !isRepoName(repo)) return;
+  if (typeof at !== 'string' || !DAILY.test(at) || !text || typeof repo !== 'string' || !isRepoName(repo)) return;
   if (!Array.isArray(days) || !days.length || new Set(days).size !== days.length || !days.every((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)) return;
   const harness = short(raw!.harness, LIMITS.harnessFieldLength);
   return { id, sentAt, at, days, text, repo, ...(isId(project) && { project }), ...(harness && { harness }), ...readControls(raw!), ...(raw!.asks === true && { asks: true }), ...(raw!.events === true && { events: true }), ...(raw!.paused === true && { paused: true }) };
