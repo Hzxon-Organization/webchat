@@ -280,10 +280,10 @@ describe('end-to-end encryption', () => {
     for (const fields of bad) assert.equal(await read({ ...task, ...fields }), undefined, JSON.stringify(fields));
 
     const state = async (scheduleState: unknown) => (await open({ scheduleState })).scheduleState;
-    const tasks = [{ id: 's1', next: 5 }, { id: 's2', skipped: 3 }, { id: 's3' }];
+    const tasks = [{ id: 's1', sentAt: 4, next: 5 }, { id: 's2', skipped: 3 }, { id: 's3' }];
     assert.deepEqual(await state(tasks), tasks);
     assert.deepEqual(await state([]), []);
-    assert.deepEqual(await state([null, { next: 5 }, { id: 's1', next: 'soon', skipped: -1 }]), [{ id: 's1' }]);
+    assert.deepEqual(await state([null, { next: 5 }, { id: 's1', sentAt: 'now', next: 'soon', skipped: -1 }]), [{ id: 's1' }]);
     for (const wrong of [{}, 'x', 1]) assert.equal(await state(wrong), undefined);
     assert.equal(LIMITS.schedules, 20);
     assert.equal((await state(Array.from({ length: 21 }, (_, i) => ({ id: `s${i}` }))))!.length, 20);

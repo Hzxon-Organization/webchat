@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode, type ScheduleDTO } from '../shared/types.ts';
 import { fence, OWNER } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
@@ -191,6 +191,14 @@ export class Conversations {
       return this.turn(conversation, conversation.prompt, undefined, undefined, undefined, undefined, message.clientId ?? undefined);
     }
     return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined);
+  }
+
+  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Extract<ScheduleDTO, { at: string }>) {
+    if (this.list.some((c) => c.root === root)) return;
+    const conversation: Conversation = { root, chat, repo, apart: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
+    this.list.push(conversation);
+    await this.save();
+    void this.turn(conversation, text);
   }
 
   private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string) {

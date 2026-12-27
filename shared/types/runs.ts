@@ -92,6 +92,7 @@ export type ScheduleDTO =
 
 export interface ScheduledTaskDTO {
   id: string;
+  sentAt?: number;
   next?: number;
   skipped?: number;
 }
