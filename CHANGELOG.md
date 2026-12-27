@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.35.22](https://github.com/Hzxon-Organization/webchat/compare/v0.35.21...v0.35.22) (2026-12-27)
+
+
+### Features
+
+* **agent:** Continue a chat when its limit resets ([#913](https://github.com/Hzxon-Organization/webchat/issues/913)) ([55bccb8](https://github.com/Hzxon-Organization/webchat/commit/55bccb8ee1f980157416a9d43c92ae89f67f6fac))
+* **agent:** Fork a chat from any answer ([#907](https://github.com/Hzxon-Organization/webchat/issues/907)) ([4f1f2f0](https://github.com/Hzxon-Organization/webchat/commit/4f1f2f0363e0372f311cdcd6806865e4e08377e1))
+* **agent:** Give a chat its own worktree ([#895](https://github.com/Hzxon-Organization/webchat/issues/895)) ([29c6292](https://github.com/Hzxon-Organization/webchat/commit/29c629274a20d6a56283fab7c701e1a7e20ff3ba))
+* **agent:** Go on with terminal sessions ([#893](https://github.com/Hzxon-Organization/webchat/issues/893)) ([5b8d3be](https://github.com/Hzxon-Organization/webchat/commit/5b8d3be71a462385fe18e346ed6865448b7c8b5a))
+* **agent:** Open a pull request from a chat ([#906](https://github.com/Hzxon-Organization/webchat/issues/906)) ([be098b1](https://github.com/Hzxon-Organization/webchat/commit/be098b12b4d948cccd796077392f14f54f0fb0a9))
+* **agent:** Run a coding task on a schedule ([#909](https://github.com/Hzxon-Organization/webchat/issues/909)) ([973081f](https://github.com/Hzxon-Organization/webchat/commit/973081f424bb636af6980b40052ff5af44193c89))
+* **agents:** Comment on a chat's changed lines ([#912](https://github.com/Hzxon-Organization/webchat/issues/912)) ([30fb598](https://github.com/Hzxon-Organization/webchat/commit/30fb598b61cdc4fe3cd397ba4c1c2adb1d82adf3))
+* **agents:** Drop files into an agent chat ([#894](https://github.com/Hzxon-Organization/webchat/issues/894)) ([0fde6b4](https://github.com/Hzxon-Organization/webchat/commit/0fde6b428cd6146f36bf4f2907075b9c9072ae12))
+* **agent:** Send a queued message into a turn ([#910](https://github.com/Hzxon-Organization/webchat/issues/910)) ([085683d](https://github.com/Hzxon-Organization/webchat/commit/085683df31113d67c595984adc07b637ea52ec57))
+* **agents:** Pin or snooze an agent chat ([#902](https://github.com/Hzxon-Organization/webchat/issues/902)) ([90120ea](https://github.com/Hzxon-Organization/webchat/commit/90120eab41909db8a6fa58769a58a2a7f8eb3cdc))
+* **agents:** Rename an agent chat ([#899](https://github.com/Hzxon-Organization/webchat/issues/899)) ([1e66cc4](https://github.com/Hzxon-Organization/webchat/commit/1e66cc41466662b5ae67a8cae42957e4c41fe2d0))
+* **agents:** Search the text of agent chats ([#897](https://github.com/Hzxon-Organization/webchat/issues/897)) ([6054979](https://github.com/Hzxon-Organization/webchat/commit/60549792a11e779997e9e38646d58cfec50b041e))
+* **agents:** See all of a chat's changes ([#898](https://github.com/Hzxon-Organization/webchat/issues/898)) ([5c982c4](https://github.com/Hzxon-Organization/webchat/commit/5c982c4ed003d8d7d9588c90ac7c88e12407ddae))
+* **e2ee:** Add a mark note for agent chats ([#891](https://github.com/Hzxon-Organization/webchat/issues/891)) ([54a7e53](https://github.com/Hzxon-Organization/webchat/commit/54a7e53b324cef15de545509a5c26f36aa584905))
+* **e2ee:** Carry a chat's ask to publish ([#900](https://github.com/Hzxon-Organization/webchat/issues/900)) ([b1c9400](https://github.com/Hzxon-Organization/webchat/commit/b1c94003b2baaf7e4bb9d7263a9d5e701ce296a7))
+* **e2ee:** Carry a chat's changes and diffs ([#896](https://github.com/Hzxon-Organization/webchat/issues/896)) ([327258d](https://github.com/Hzxon-Organization/webchat/commit/327258db17c1d6bf663328d07bc875e9e709ae4a))
+* **e2ee:** Carry an agent's schedules ([#901](https://github.com/Hzxon-Organization/webchat/issues/901)) ([a117213](https://github.com/Hzxon-Organization/webchat/commit/a117213ab6c921e712f4e4dc2c5dc5f290123e62))
+* **e2ee:** Carry queued replies in agent answers ([#887](https://github.com/Hzxon-Organization/webchat/issues/887)) ([660bc2b](https://github.com/Hzxon-Organization/webchat/commit/660bc2b1a8d832a828c8a046ac3681ec3f4ada90))
+* **e2ee:** Let a prompt ask for a worktree ([#890](https://github.com/Hzxon-Organization/webchat/issues/890)) ([226dc0a](https://github.com/Hzxon-Organization/webchat/commit/226dc0a894ca9c6aab66f089126c0ef997bc7b86))
+* **e2ee:** Let a prompt name a fork point ([#903](https://github.com/Hzxon-Organization/webchat/issues/903)) ([0638a7c](https://github.com/Hzxon-Organization/webchat/commit/0638a7c8fd024012e443d2af6e5c73352b3af047))
+* **e2ee:** Let a reply join a running turn ([#908](https://github.com/Hzxon-Organization/webchat/issues/908)) ([bf261b6](https://github.com/Hzxon-Organization/webchat/commit/bf261b6a11f3ae68deb7b24f301513a74cdaa1ef))
+* **e2ee:** Let a reply name its start time ([#905](https://github.com/Hzxon-Organization/webchat/issues/905)) ([4797b01](https://github.com/Hzxon-Organization/webchat/commit/4797b01f49753a2447430917cc1770a7555a9273))
+* **github:** Show a pull request's diff ([#892](https://github.com/Hzxon-Organization/webchat/issues/892)) ([c9ccc58](https://github.com/Hzxon-Organization/webchat/commit/c9ccc58d2eac8c7cb830431e2bac8281f3882e6b))
+* Queue a message while the agent works ([#889](https://github.com/Hzxon-Organization/webchat/issues/889)) ([2723b2f](https://github.com/Hzxon-Organization/webchat/commit/2723b2fb2b2bdde1bc4fb60f54cc135510b7841e))
+
+
+### Bug Fixes
+
+* **chat:** Stay at the end when content grows ([#911](https://github.com/Hzxon-Organization/webchat/issues/911)) ([441a823](https://github.com/Hzxon-Organization/webchat/commit/441a823784b923ae5dcda9152dd06d98553aa29f))
+
 ## [0.35.21](https://github.com/Hzxon-Organization/webchat/compare/v0.35.20...v0.35.21) (2026-12-26)
 
 
