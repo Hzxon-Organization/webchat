@@ -82,6 +82,7 @@ describe('patchStart in client/src/diff.ts (R-40)', () => {
     assert.equal(many.rows.at(-1)!.text, 'const a = 1;', 'a row that does not fit is left out, not cut');
     const long = patchStart(`@@ -1 +1 @@\n-${'a'.repeat(500_000)}\n+b`, 10_000);
     assert.ok(long.cut && long.took <= 10_000 && long.rows[0]!.text.length > 19_000, `took ${long.took}`);
+    assert.deepEqual([long.rows.at(-1)!.cut, many.rows.at(-1)!.cut], [true, undefined], 'a row that is cut says so');
     assert.deepEqual(patchStart('@@ -1 +1 @@\n-a\n+b', 0), { rows: [], took: 0, cut: true });
   });
 });
@@ -124,6 +125,7 @@ describe("The reply that carries a chat's comments, in client/src/comments.ts (R
       ].join('\n\n'),
     );
     assert.equal(commentsText([comment('a.js', 1, 'x', '')]), '', 'an empty field says nothing');
+    assert.equal(commentsText([{ ...comment('a.js', 1, 'x', 'Why?'), stale: true }]), 'a.js, line 1 (line has changed since):\n> x\nWhy?');
   });
 
   test('is as long as what is sent, so nothing past the limit goes out', () => {

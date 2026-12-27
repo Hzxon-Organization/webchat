@@ -104,7 +104,7 @@ export function DiffTable({ rows, file, className, onPick, under }: Props) {
                 </tr>
               );
             }
-            const pick = row.line === undefined ? undefined : onPick;
+            const pick = row.line === undefined || row.cut ? undefined : onPick;
             const below = under?.(row);
             return (
               <Fragment key={i}>
@@ -114,7 +114,9 @@ export function DiffTable({ rows, file, className, onPick, under }: Props) {
                     pick &&
                     ((event) => {
                       // A drag that selects text ends in a click too.
-                      if ((event.target as HTMLElement).localName === 'button' || !String(getSelection())) pick(row);
+                      if ((event.target as HTMLElement).localName !== 'button' && String(getSelection())) return;
+                      pick(row);
+                      event.currentTarget.nextElementSibling?.querySelector('textarea')?.focus();
                     })
                   }
                 >

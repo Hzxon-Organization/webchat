@@ -6,6 +6,7 @@ export interface LineComment {
   removed: boolean;
   text: string;
   note: string;
+  stale?: boolean;
 }
 
 export const isAt = (comment: LineComment, row: CodeRow) => comment.line === row.line && comment.removed === (row.kind === 'removed') && comment.text === row.text;
@@ -17,6 +18,6 @@ export const placeOf = ({ path, line, removed }: LineComment) => `${path}, ${rem
 export const commentsText = (comments: LineComment[]) =>
   written(comments)
     .sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1))
-    .map((c) => `${placeOf(c)}:\n> ${c.text}\n${c.note.trim()}`)
+    .map((c) => `${placeOf(c)}${c.stale ? ' (line has changed since)' : ''}:\n> ${c.text}\n${c.note.trim()}`)
     .join('\n\n')
     .trim();

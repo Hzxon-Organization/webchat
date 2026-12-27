@@ -908,7 +908,7 @@ describe('Whether a chat takes a reply, in client/src/agents.ts (R-30)', () => {
   });
 
   test('any other says why not', () => {
-    assert.match(block('working', { kind: 'card' }), /still works/, 'the agent drops a reply to a run that works');
+    assert.match(block('working', { kind: 'card' }), /still works/, 'a run that works takes a reply only after its turn, or never');
     assert.match(block('working', { agent: { ...awake, protocol: AGENT_LEVEL.answers } }), /still works/);
     assert.match(block('asking'), /asks you something/);
     assert.match(block('ended'), /ended after a day/);

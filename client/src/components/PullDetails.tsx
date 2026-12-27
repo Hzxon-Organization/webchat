@@ -243,7 +243,8 @@ export const FileDiff = memo(function FileDiff({ path, patch, url, room, cut: se
           return comment && <CommentField comment={comment} {...comments!} />;
         }}
       />
-      {comments && <LostComments lost={own.filter((c) => !rows.some((row) => row && isAt(c, row)))} cut={cut || sent} {...comments} />}
+      {comments && <LostComments lost={own.filter((c) => !rows.some((row) => row && isAt(c, row)))} {...comments} />}
+      {comments && rows.at(-1)?.cut && <p className={styles.muted}>The last line here is cut, so it takes no comment.</p>}
       {cut && url && (
         <p className={styles.muted}>
           {alone ? 'The rest is on ' : 'The other open files leave no room for the rest. Close one and open this again, or see it on '}

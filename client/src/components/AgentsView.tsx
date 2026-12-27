@@ -246,12 +246,13 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
         thread={thread}
         found={found}
         rail={
-          rail && (
+          rail &&
+          ((send) => (
             <>
               {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-              <SessionDetails thread={thread} folder={space?.folder} repo={thread.repo || space?.repo} agent={agent} />
+              <SessionDetails thread={thread} folder={space?.folder} repo={thread.repo || space?.repo} agent={agent} send={send} />
             </>
-          )
+          ))
         }
         seat={agent && seatFor(agent, thread.repo)}
         agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}

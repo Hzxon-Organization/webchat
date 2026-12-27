@@ -273,7 +273,7 @@ export function AgentThread({
   agentId: number;
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
   filling?: string | null;
-  rail?: ReactNode;
+  rail?: false | ((send: (text: string) => unknown) => ReactNode);
   panel?: boolean;
   found?: { message: number };
 }) {
@@ -920,7 +920,7 @@ export function AgentThread({
         </footer>
       </div>
       {rail && (
-        <aside className="agents-rail">{rail}</aside>
+        <aside className="agents-rail">{rail(send)}</aside>
       )}
       {quoteBar}
     </div>
