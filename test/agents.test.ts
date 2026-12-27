@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, showsChanges, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -771,5 +771,25 @@ describe('A chat that a schedule starts (R-45)', () => {
     assert.equal(AGENT_LEVEL.schedules, 1048576);
     assert.equal(takesSchedules(AGENT_LEVEL.schedules), true);
     assert.equal(takesSchedules(AGENT_LEVEL.changes), false);
+  });
+});
+
+describe('A reply that names its start time (R-43)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, ...extra });
+
+  test('a reply keeps a startAt, in the past or far ahead', () => {
+    for (const startAt of [1, 4102444800000]) assert.deepEqual(read({ startAt }), { kind: 'reply', to: 'p1', sentAt: 2, startAt });
+  });
+
+  test('a reply drops a startAt that is not a whole number above zero, and a prompt never carries it', () => {
+    for (const startAt of [0, -1, 1.5, NaN, Infinity, '5', null, true]) assert.deepEqual(read({ startAt }), { kind: 'reply', to: 'p1', sentAt: 2 }, String(startAt));
+    assert.deepEqual(readPrompt({ kind: 'prompt', sentAt: 1, startAt: 5 }), { kind: 'prompt', sentAt: 1 });
+  });
+
+  test('AGENT_LEVEL.resumes is its own bit', () => {
+    assert.equal(AGENT_LEVEL.resumes, 2097152);
+    assert.equal(resumesLater(AGENT_LEVEL.resumes), true);
+    assert.equal(resumesLater(AGENT_LEVEL.schedules), false);
+    assert.ok(AGENT_LEVEL.resumes < MAX_AGENT_LEVEL);
   });
 });
