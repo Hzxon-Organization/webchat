@@ -653,3 +653,14 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
     });
   });
 });
+
+describe("A session's details in client/src/components/SessionDetails.tsx (R-28)", () => {
+  test('say that a chat works in its own copy only once its agent named the branch of one', async () => {
+    const sessionDetails = '../client/src/components/SessionDetails.tsx';
+    const { SessionDetails } = await import(sessionDetails);
+    const shown = (worktree: boolean, about: object) => renderToStaticMarkup(React.createElement(SessionDetails, { thread: { messages: [{ prompt: { kind: 'prompt', ...(worktree && { worktree }) } }], about } }));
+    assert.match(shown(true, { own: true, branch: 'agent/fix-the-sums' }), /Works in its own copy.*agent\/fix-the-sums/s);
+    assert.doesNotMatch(shown(true, { own: true }), /Works in its own copy/, 'a chat that was refused a copy has none');
+    assert.doesNotMatch(shown(false, { own: false, branch: 'main' }), /Works in its own copy/);
+  });
+});

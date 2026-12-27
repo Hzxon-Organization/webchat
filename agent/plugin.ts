@@ -76,6 +76,8 @@ const openPulls = (repo: string, fields = 'number,title') =>
 
 export const NO_REPOSITORY = 'This folder is no GitHub repository, so there is nothing to connect here. Your agent works in every folder it knows, and offers to clone the others when you ask it in WebChat.';
 
+const NOT_APART = 'I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.';
+
 const NONE_LINKED = 'You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.';
 
 const CARD_WAIT_MS = 30 * 60_000;
@@ -204,7 +206,7 @@ export class Plugin {
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy);
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
       client,
@@ -455,7 +457,7 @@ export class Plugin {
   private async updateLevel() {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
-    const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
+    const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0;
     const usable = !(await this.noHarness());
     this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
@@ -1178,12 +1180,22 @@ export class Plugin {
     const also = [...(space ? this.alsoOf(space).map((id) => this.spaces.get(id)!.dir) : []), ...(conversation.attachments ? [conversation.attachments] : [])];
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } }), `chat:${conversation.root}`) : undefined;
     const folder = space ?? checkout;
+    if (conversation.apart && !own) throw new Error('A chat works in a copy of its own only in your own setup.');
+    const starts = !!conversation.apart && !conversation.place;
+    const hosted = checkout ?? (starts && space?.repo ? (await this.bench.folders([{ repo: space.repo, dir: space.dir }]))[0] : undefined);
     const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
-    const fetching = checkout ? this.fetchBase(checkout).catch(() => undefined) : undefined;
+    const fetching = hosted ? this.fetchBase(hosted).catch(() => undefined) : undefined;
     const board = await this.board(conversation.project);
     if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that team, so I cannot read its board. Add me to it, then ask again.');
     const fetchedBase = await fetching;
     if (checkout && !fetchedBase) throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
+    if (starts) {
+      if (!hosted || !fetchedBase) throw new Error(NOT_APART);
+      const made = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip });
+      conversation.place = { ...made, base: fetchedBase.ref, tip: fetchedBase.tip };
+      await this.conversations!.save();
+    } else if (conversation.place) await this.bench.reopen({ dir: folder!.dir, worktree: conversation.place.worktree, branch: conversation.place.branch });
+    const { place } = conversation;
     const base = own ? undefined : fetchedBase;
     const { scratch, fetched } =
       own && folder
@@ -1222,14 +1234,14 @@ export class Plugin {
             ...(changed.length ? ['', update.part] : []),
             ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
           ].join('\n')
-      : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full);
+      : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full, place);
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
-    const cwd = own && folder ? folder.dir : scratch!;
+    const cwd = place?.worktree ?? (own && folder ? folder.dir : scratch!);
     const context = own && board ? await this.teamContext(conversation, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     let compacted = false;
-    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
-    const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(folder.dir)).files : []);
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), ...(place && { branch: place.branch }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(cwd)).files : []);
     const ask = async (message: string, resume: Turn['resume'] = true) => {
       try {
         return (await this.ask(cwd, conversation.session, resume, message, REPLY, signal, harness, who, also)) as Record<string, unknown>;
@@ -1243,10 +1255,10 @@ export class Plugin {
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];
-    const code = fetchedBase ? await this.keep.holds(checkout!.repo, fetchedBase.tip, paths) : [];
+    const code = fetchedBase ? await this.keep.holds(hosted!.repo, fetchedBase.tip, paths) : [];
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
-    const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined, before) : '';
+    const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }
 
@@ -1322,7 +1334,7 @@ export class Plugin {
     }
   }
 
-  private async overlapNote(dir: string, pulls: Array<Pull & Footprint> | undefined, before: Set<string>) {
+  private async overlapNote(dir: string, pulls: Array<Pull & Footprint> | undefined, before: Set<string>, apart: boolean) {
     if (!pulls?.length) return '';
     const { branch, files: changed } = await this.bench.changes(dir);
     const files = changed.filter((file) => !before.has(file));
@@ -1331,7 +1343,7 @@ export class Plugin {
     return found
       .map(({ number, files: shared }) => {
         const card = cardOfPull(others.find((p) => p.number === number)!);
-        return `Your folder changes ${shared.map((f) => `\`${f}\``).join(', ')}, which #${number}${card ? ` (${card})` : ''} changes too. Agree with its owner before you push.`;
+        return `${apart ? 'My copy' : 'Your folder'} changes ${shared.map((f) => `\`${f}\``).join(', ')}, which #${number}${card ? ` (${card})` : ''} changes too. Agree with its owner before you push.`;
       })
       .join('\n\n');
   }
