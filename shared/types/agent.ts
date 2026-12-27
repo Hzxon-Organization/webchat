@@ -39,6 +39,8 @@ export const WATCH_HANDED = 'Someone else pushed to it · I only wait for its me
 
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;
 
+export const RESUME_WITHIN_MS = 8 * 24 * 60 * 60_000;
+
 export const setupWords = (c: SetupChoice) => [c.claudeMd && 'your CLAUDE.md', ...c.skills, c.noAttribution && 'no AI attribution', c.own?.length && `your own setup in your ${c.own.join(' and ')} sessions`].filter(Boolean).join(', ') || 'nothing of your Claude setup';
 
 export interface SetupChoice {

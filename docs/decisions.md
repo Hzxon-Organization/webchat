@@ -1279,7 +1279,7 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256). Changed in #906: a chat's branch too, on its owner's press (D-409).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
@@ -1289,7 +1289,8 @@ bundle it accepted or as a restack's merge (D-256), never forced and with git ho
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
 failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
-lets through (D-105). Why: one program for every laptop.
+lets through (D-105). Why: one program for every laptop. A chat's own branch is pushed the same way,
+when its owner presses for it (D-409).
 
 Cost: a teammate's card runs with the owner's GitHub login, whatever that login reaches, and a
 harness could push with it too; the owner reviews the draft. A Claude Code plugin no longer hosts
@@ -1414,19 +1415,19 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #907: a chat may start as a copy of another (D-420).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420).
 
-The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
-in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
-links none, one of its repositories; replies, cancels, answers and failures name its signed client
-id. The agent heeds only its owner's, signed within 10 minutes, once each (D-089, K-47). Each
-conversation is one session of its harness (D-119). Own setup runs it in the owner's folder as it
-stands (D-207), or in a worktree of that folder when the prompt says `worktree` (D-401). A
-restricted one gets a scratch copy (D-094), never a worktree, whose `.git` it would share; no folder
-runs in an empty one (D-103). Nothing is pushed. A reply resumes the session until a hand over
-(D-156), or repeats the first brief after a turn with no answer. Replies sent while a turn runs
-queue up to `LIMITS.queuedReplies`; Stop and restarts drop them, and 24 idle hours end a
-conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
+The owner talks with their agent in the direct chat, or by a mention elsewhere, where only prompts
+count (D-169). A prompt's sealed `prompt` names the project and one of its repositories, if it links
+any; replies, cancels, answers and failures name its signed client id. The agent heeds only its
+owner's, signed within 10 minutes, once each (D-089, K-47), and starts a chat only for a task they
+scheduled (D-410). Each chat is one session of its harness (D-119). Own setup runs it in the owner's
+own folder (D-207), or in a worktree of it if the prompt asks (D-401). A restricted one gets a
+scratch copy (D-094), never a worktree, whose `.git` it would share; without a folder, an empty one
+(D-103). Only a chat's own branch is pushed, on a signed `publish` (D-409). A reply resumes the
+session until a hand over (D-156), or repeats the first brief if no answer came. Replies during a
+turn queue (`LIMITS.queuedReplies`); Stop and restarts drop them. 24 idle hours end a chat where no
+reply waits for a limit (D-421). Why: the owner asks from a phone. Cost: an answer waits up to 15 s.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
@@ -2415,12 +2416,12 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257).
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257). Changed in #906: it also pushes a chat's branch (D-409).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
-pull request from a card run is its owner's. The agent still pushes only the run's `agent/*`
-branch, never forced, and marks ready or merges only on its owner's words (D-257). Why: one
+pull request from a card run or a chat is its owner's. The agent still pushes only the `agent/*`
+branch of that run, or of a chat whose owner pressed for it (D-409), never forced, and marks ready or merges only on its owner's words (D-257). Why: one
 sign-in fewer at setup, and the agent reaches exactly what its owner reaches, as their own harness
 does.
 
@@ -5024,7 +5025,8 @@ A person tries the new version in the app and compares it with what the code exp
   line with `--resume-session-at`, which `--help` leaves out (D-420).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
   and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
-  and `thread/fork` with `lastTurnId` (D-420).
+  `thread/fork` with `lastTurnId` (D-420),
+  and `turn/steer`: its fields, and a refusal once the turn has ended (D-408).
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
@@ -5068,6 +5070,67 @@ Why: a review needs no editor, and a page must never name a file to read. Cost: 
 no counts where a clone lacks old versions, and a clean filter runs, also one from the repository's
 own `.git/config`: Git cannot compare a working file without it, and `git status` runs it too.
 Instead of: a path as the page sends it, which reads any file; `--no-index`, which follows links.
+
+### D-409: A chat publishes its branch on its owner's press
+
+Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167.
+
+The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
+(D-401), take the branch into its keep, have one turn of the session write the description, push,
+and open a draft. It runs once, between turns, and never while a background task or a turn of Claude
+Code's own runs (D-248). The branch and the repository come from the place saved with the worktree,
+never from a message or the harness, and a folder that now names another repository stops it. The
+work is in the keep before that turn, so nothing the turn does is pushed; its text becomes the body
+and nothing else. GitHub says which pull request is the branch's: an open one gets the commits, and
+a merged or closed one is followed by a new draft. The keep's branch moves only once GitHub took a
+push, so a refused commit can be rewritten. When the chat ends, `Bench.retire` treats the branch as
+any other. Why: a chat's good code needed the owner's terminal. Cost: every file that Git does not
+ignore goes along. Instead of: the number kept on disk, which a crash would lose.
+
+### D-408: A queued message joins the running turn only when the coding agent says it did
+
+Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
+
+The owner's `steer` names a waiting reply of plain words: one with a file, a card, or its own mode,
+model or effort needs its own turn. The agent takes it off the queue only once Codex names the
+running turn as its holder, and tells the page with `took`. A refusal, or no answer in 10 seconds,
+leaves it queued and sends empty `events`. A turn that ended holds its answer until then, or until
+Stop. After a restart the chat names all the messages the turn worked on, and a first turn's next
+prompt holds them. Only a harness with the knob `steers` has the button: Codex. Why: a reply that
+leaves the queue first is lost when the turn ends at that moment. Cost: a yes after the 10 seconds
+is answered twice. Instead of: stop the turn and ask again, which throws its work away.
+
+### D-410: A signed schedule is the order for each of its runs
+
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
+
+The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
+mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
+no new signature, exactly as signed, in a worktree of its own (D-401) or not at all. It looks at its
+clock right after each check-in, so a pause that waits on the server counts first, and offline it
+starts nothing. A missed time runs once, within that day or 5 minutes, and a late chat says so; an
+older one is skipped. A run waits while the task's last chat works, or `LIMITS.scheduledRuns` (3)
+scheduled chats do, not counting those that wait for their owner: more could hit the send limit and
+lose an answer. `scheduleState` names the version of each task the agent holds, so no lost change or
+file shows as saved. The tasks end with the agent's account (D-236). Why: nobody is there to sign
+when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
+stops it. Instead of: a timer, which could start a task before its pause came.
+
+### D-421: A chat goes on when its usage limit resets, if its owner says so
+
+Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410.
+
+After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
+when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
+`reply` with `startAt`. The agent refuses a time that has passed or is over 8 days away, and keeps
+the reply on the conversation, outside the queue, also through a restart. It looks right after each
+check-in, as for schedules, and starts at most `LIMITS.scheduledRuns` (3) such chats then, since one
+limit stops them all. The chat is saved without the reply first, so it starts once, and `took` tells
+the page. Any Stop or new message drops it, whatever the clock of its device says, and one over 10
+minutes late if it is signed later. It ends with the agent's account (D-236). The page promises a
+start only once the agent has the reply. Nothing tries again. Why: a limit often resets at night.
+Cost: the server sees a chat go on with no message, which hints at the reset, and could hold back a
+Stop; only Claude Code reports limits. Instead of: trying again by itself, unasked.
 
 ### D-420: A fork copies the session up to an answer, or retells the chat when it cannot
 

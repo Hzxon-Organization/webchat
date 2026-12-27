@@ -1,9 +1,13 @@
 import { Fragment, useMemo, useState } from 'react';
-import { showsChanges, type UserDTO } from '../../../shared/types';
-import { blockedBy, folderName, UPDATE, useAgentChats, type Thread } from '../agents';
+import { LIMITS, publishesBranches, showsChanges, type UserDTO } from '../../../shared/types';
+import { blockedBy, folderName, threadPull, threadTitle, UPDATE, useAgentChats, type Thread } from '../agents';
+import { askPublish } from '../chat';
 import { BranchIcon } from './AgentThread';
 import { ChangesDialog } from './ChangesDialog';
+import { confirmAction } from './ConfirmHost';
 import { BotIcon, FolderIcon } from './icons';
+import { Dialog } from '../ui/Dialog';
+import { Field } from '../ui/Field';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 
@@ -27,7 +31,76 @@ const Bar = ({ used, ran }: { used: number; ran?: number }) => (
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-export function SessionDetails({ thread, folder, agent }: { thread: Thread; folder?: string; agent?: UserDTO }) {
+function Publish({ thread, agent, repo, branch, onView }: { thread: Thread; agent: UserDTO; repo?: string; branch: string; onView?: () => void }) {
+  const asked = thread.messages.findLast((m) => m.prompt?.kind === 'publish')?.prompt;
+  const last = asked?.kind === 'publish' ? asked.title : threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
+  const [title, setTitle] = useState<string>();
+  const pull = threadPull(thread);
+  const blocked =
+    blockedBy(agent) ||
+    (thread.state === 'working' || thread.state === 'asking' ? 'Wait until your agent has answered.' : thread.about?.tasks?.length ? 'Wait until what runs in the background has ended, or press Stop.' : '');
+  const name = pull ? 'Publish new commits' : 'Open a pull request';
+
+  async function close() {
+    if (title === last || (await confirmAction({ title: 'Discard this title?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))) setTitle(undefined);
+  }
+
+  return (
+    <div className={styles.stack1}>
+      {pull && (
+        <a href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener noreferrer">
+          {pull.repo}#{pull.number}
+        </a>
+      )}
+      {thread.state !== 'ended' && publishesBranches(agent.protocol) && (
+        <>
+          <button type="button" className="btn btn-secondary sm" disabled={!!blocked} onClick={() => setTitle(last)}>
+            {name}
+          </button>
+          {blocked && <p className={styles.muted}>{blocked}</p>}
+        </>
+      )}
+      {title !== undefined && (
+        <Dialog title={name} onClose={() => void close()}>
+          <form
+            className={styles.rename}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void askPublish(thread.conversationId, thread.root, title, `${name}: ${title}`);
+              setTitle(undefined);
+            }}
+          >
+            <p className={styles.muted}>
+              Your agent commits and pushes <strong>every file in its copy that Git does not ignore</strong>, also files that a command made.
+            </p>
+            <p className={styles.muted}>
+              {pull ? (
+                <>
+                  The commits go to <strong>{pull.repo}#{pull.number}</strong>. If it is merged or closed, your agent opens a new draft with this title.
+                </>
+              ) : (
+                <>
+                  It also writes the description and opens a draft in <strong>{repo}</strong> from the branch {branch}.
+                </>
+              )}
+            </p>
+            {onView && (
+              <button type="button" className="btn btn-secondary" onClick={onView}>
+                See what changed
+              </button>
+            )}
+            <Field label="Title" value={title} maxLength={LIMITS.docTitleLength} onChange={setTitle} data-autofocus />
+            <button type="submit" className="btn btn-primary" disabled={!title.trim() || !!blocked}>
+              {pull ? 'Publish' : 'Open a draft'}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+export function SessionDetails({ thread, folder, repo, agent, send }: { thread: Thread; folder?: string; repo?: string; agent?: UserDTO; send: (text: string) => unknown }) {
   const [viewing, setViewing] = useState(false);
   const machine = agent?.displayName;
   const blocked = blockedBy(agent) || (showsChanges(agent!.protocol) ? '' : UPDATE);
@@ -42,7 +115,7 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
   const ran = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
   const asked = thread.messages[0]!.prompt;
-  const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
+  const apart = (thread.task || (asked?.kind === 'prompt' && asked.worktree)) && !!about.branch;
   const place = folder ? folderName(folder) : thread.repo;
   const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;
@@ -76,7 +149,7 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
             See changes
           </button>
           {blocked && <p className={styles.muted}>{blocked}</p>}
-          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} onClose={() => setViewing(false)} />}
+          {viewing && <ChangesDialog thread={thread} agentId={agent!.id} where={where} send={send} onClose={() => setViewing(false)} />}
         </div>
       )}
       <div className={styles.stack1}>
@@ -99,6 +172,7 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
               {branch}
             </p>
           )}
+          {apart && agent && <Publish thread={thread} agent={agent} repo={repo} branch={branch!} onView={blocked ? undefined : () => setViewing(true)} />}
           {several && machine && (
             <p className={styles.fact} title="Its agent: one per machine, with its own account">
               <BotIcon width={16} height={16} />

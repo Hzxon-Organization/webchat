@@ -21,10 +21,11 @@ import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
+import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -84,6 +85,12 @@ const CARD_WAIT_MS = 30 * 60_000;
 
 const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
 
+const failed = (what: string) => (error: unknown) => {
+  // The message of a failed command starts with the whole command, local paths included.
+  const why = ((error as { stderr?: string }).stderr ?? messageOf(error).replace(/^Command failed:.*\n?/, '')).trim();
+  throw new Error(why ? `${what}: ${why}` : `${what}.`);
+};
+
 const recordLost = (file: string, state: string) =>
   `Your agent stopped: its record of the keys and chats it knows is ${state}. The record is ${shown(file)}. Without it your agent cannot tell when someone's keys changed, so it sends nothing and starts nothing. The stop changed nothing in your chats or your folders.
 Pair it again to go on. In WebChat, open Agents, choose Connect agent in the gear menu, and run the line it shows in a terminal on this machine. The new agent takes the place of this one: this one leaves its teams, and your conversations with it are deleted.`;
@@ -97,6 +104,7 @@ export class Plugin {
   private conversations: Conversations | null = null;
   private permits: Permits | null = null;
   private bots: Bots | null = null;
+  private schedules: Schedules | null = null;
   private recovering = false;
   private scanning: Promise<void> = Promise.resolve();
   private readonly home: string;
@@ -106,6 +114,7 @@ export class Plugin {
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
   private readonly waitingFolders = new Set<string>();
   private readonly cloning = new Set<string>();
+  private readonly unprompted = new Set<string>();
   private watched: Watched[] = [];
   private merged: Merged[] = [];
   private revertLook = 0;
@@ -124,6 +133,7 @@ export class Plugin {
   private readonly keep: Keep;
   private readonly sent = new Map<string, string>();
   private readonly adding = new Map<string, (card: string) => void>();
+  private readonly flushes = new Map<string, () => Promise<void>>();
 
   constructor(private readonly options: PluginOptions) {
     this.home = path.join(options.dataDir, 'laptop');
@@ -149,6 +159,8 @@ export class Plugin {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       this.problem = 'WebChat refused this agent’s sign-in: it was removed, or paired again. Run `webchat-agent setup` with a new code.';
+      await fs.rm(this.file('schedules.json'), { force: true });
+      await this.conversations?.dropWaits();
     }
   }
 
@@ -206,7 +218,7 @@ export class Plugin {
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place));
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place), (conversation, words) => this.steer(conversation, words));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
       client,
@@ -216,9 +228,20 @@ export class Plugin {
       (message, sentAt) => this.fromOwner(message, sentAt),
       onBusy,
     );
+    this.schedules = new Schedules(
+      client,
+      this.file('schedules.json'),
+      (root, chat, task) => this.conversations!.due(root, chat, task),
+      (root) => this.conversations!.activeRoots.includes(root),
+      () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
+      () => this.ownerChat(),
+      (message, sentAt) => this.fromOwner(message, sentAt),
+    );
     this.recovering = true;
     await this.conversations.load();
     await this.bots.load();
+    if (fresh) await this.conversations.dropWaits();
+    else await this.schedules.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
@@ -421,6 +444,7 @@ export class Plugin {
     await this.endStrandedDrafts().catch(log);
     if (this.recovering) {
       this.recovering = false;
+      this.unprompted.clear();
       await this.runs!.recover().catch(log);
       await this.conversations!.recover().catch(log);
       await this.bots!.recover().catch(log);
@@ -447,11 +471,17 @@ export class Plugin {
       return checkInEvery(Date.now() - this.lastWork);
     };
     try {
-      for await (const message of this.client!.watch(this.stop.signal, every)) this.handle(message);
+      for await (const message of this.client!.watch(this.stop.signal, every, () => void this.runSchedules().catch(log))) this.handle(message);
     } finally {
       timers.forEach(clearInterval);
       this.options.pages?.busy(false);
     }
+  }
+
+  private async runSchedules() {
+    if (existsSync(this.asleep)) return;
+    this.conversations!.tick();
+    await this.schedules!.tick();
   }
 
   private async updateLevel() {
@@ -459,7 +489,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.schedules | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -469,8 +499,11 @@ export class Plugin {
   private workingNow() {
     if (!this.runs || !this.conversations || !this.bots || !this.permits) return false;
     if (this.bots.busy || this.conversations.isTalking) return true;
-    const waiting = (key: string) => this.permits!.waiting(key) || this.waitingFolders.has(key);
-    return this.runs.active.some((id) => !waiting(`run:${id}`)) || this.conversations.activeRoots.some((root) => !waiting(`chat:${root}`));
+    return this.runs.active.some((id) => !this.waits(`run:${id}`)) || this.conversations.activeRoots.some((root) => !this.waits(`chat:${root}`));
+  }
+
+  private waits(key: string) {
+    return this.permits!.waiting(key) || this.waitingFolders.has(key);
   }
 
   private syncBusy() {
@@ -684,6 +717,7 @@ export class Plugin {
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
     if (message.content?.bot) return this.bots!.handle(message).catch(log);
+    if (message.content?.schedule) return this.schedules!.handle(message).catch(log);
     return (prompt ? this.conversations! : this.runs!).handle(message).catch(log);
   }
 
@@ -1023,7 +1057,7 @@ export class Plugin {
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
     const holder = await this.heldBy(pull, files);
     if (holder) return this.held(pull, holder, { files }, signal);
-    await this.keep.push(pull.pull.repo, pull.branch);
+    await this.keep.push(pull.pull.repo, pull.branch, head);
     pull.head = head;
     delete pull.unfinished;
     const made = (Array.isArray(answer.decisions) ? answer.decisions : []).filter((d): d is string => typeof d === 'string' && d.startsWith('D-') && d in seen);
@@ -1139,6 +1173,7 @@ export class Plugin {
     const reminders = 'taken' in who ? who.reminders : undefined;
     const thread = talk ?? (taken?.clientId ? { chat: taken.conversation, to: taken.clientId } : undefined);
     const steps = who.events && thread ? this.steps(thread.chat, thread.to, { own, ...(talk?.branch && { branch: talk.branch }) }) : undefined;
+    if (steps && talk) this.flushes.set(talk.to, steps.end);
     const progress = taken && !steps ? this.progress(taken) : undefined;
     const about = (more: SessionAboutDTO) => {
       if (more.commands) this.setup.commands = { ...this.setup.commands, [harness.name]: more.commands };
@@ -1153,6 +1188,7 @@ export class Plugin {
     const context = 'context' in who ? who.context : undefined;
     const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
       await steps?.end();
+      if (talk) this.flushes.delete(talk.to);
       progress?.end();
       if (!taken) this.permits!.drop(session);
       void this.tellModels(harness.name, models, session).catch(log);
@@ -1171,6 +1207,7 @@ export class Plugin {
   private later(chat: number, to: string, own: boolean, shown: boolean, said = Promise.resolve()) {
     let steps: ReturnType<Plugin['steps']> | undefined;
     return (note: Later) => {
+      if (note.kind === 'began') return void this.unprompted.add(to);
       if (note.kind === 'about' && note.about.tasks) void this.conversations!.running(to, note.about.tasks.length > 0).catch(log);
       if (note.kind === 'event' || note.kind === 'about') {
         if (!shown) return;
@@ -1179,6 +1216,7 @@ export class Plugin {
       }
       const ended = steps;
       steps = undefined;
+      this.unprompted.delete(to);
       const answer = note.kind === 'answer' ? (note.answer as Record<string, unknown>) : undefined;
       const misfit = answer && fits(REPLY, answer);
       const plain = note.kind === 'failed' && this.plainReply(chat, note.reply);
@@ -1206,7 +1244,7 @@ export class Plugin {
     return { answer, seen, drafts, head };
   }
 
-  private async converse({ conversation, input, resume, signal, card, talk, sent }: Parameters<Answerer>[0]): ReturnType<Answerer> {
+  private async converse({ conversation, input, resume, signal, card, talk, sent, publish }: Parameters<Answerer>[0]): ReturnType<Answerer> {
     if (talk) return { reply: String((await this.talkTurn({ input, schema: TALK, project: conversation.project, signal })).reply ?? ''), drafts: [] };
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
@@ -1240,7 +1278,7 @@ export class Plugin {
       const theirs = fork && this.conversations!.placeOf(fork.from);
       const { alike, ...made } = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip, like: theirs });
       const { base, tip } = alike ? theirs! : { base: fetchedBase.ref, tip: fetchedBase.tip };
-      conversation.place = { ...made, base, tip };
+      conversation.place = { ...made, base, tip, repo: hosted.repo };
       if (fork && !alike) {
         fork.anew = true;
         await this.client!.send(conversation.chat, { text: 'The copy that the chat you forked worked in is gone, and so is its branch, so this chat starts from the default branch.', prompt: { kind: 'note', to: conversation.root } });
@@ -1305,6 +1343,11 @@ export class Plugin {
         return { reply };
       }
     };
+    if (publish) {
+      const published = await this.publishChat(conversation, folder!.dir, line(publish, Infinity), signal, ask);
+      if (compacted) conversation.seen = undefined;
+      return { ...published, at };
+    }
     const first = await ask(told, resume || (!!conversation.begun && 'maybe')).catch((error: unknown) => {
       if (!(error instanceof ForkRefused)) throw error;
     });
@@ -1322,6 +1365,37 @@ export class Plugin {
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options), at };
+  }
+
+  private async steer({ root, harness, session }: Conversation, words: string) {
+    await this.bench.steer(harness!, session, `Your owner says this while you work. Follow it from here on, in this same turn. Your answer at its end is the only one they get, so it covers this and all they asked before:\n\n${words}`);
+    await this.flushes.get(root)?.();
+  }
+
+  private async publishChat(conversation: Conversation, dir: string, title: string, signal: AbortSignal, ask: (message: string) => Promise<Record<string, unknown>>) {
+    const place = conversation.place as Place & { repo: string };
+    const { repo, branch, worktree, base } = place;
+    const now = (await this.bench.checkout(dir)).repo;
+    if (now?.toLowerCase() !== repo.toLowerCase()) throw new Error(`This chat’s copy is of ${repo}, but its folder now ${now ? `belongs to ${now}` : 'names no GitHub repository'}.`);
+    if ((await this.bench.changes(worktree)).branch !== branch) throw new Error(`The copy left \`${branch}\`, the only branch I push for this chat.`);
+    if (conversation.tasks || this.unprompted.has(conversation.root)) throw new Error('Something still runs in this chat and may change its files. Wait until it has ended, or press Stop, and press this again.');
+    await this.bench.commit({ worktree, message: title, leftovers: true }).catch(failed('The commit failed'));
+    const head = await this.accept(repo, place, place.tip).catch(failed('I could not take the commits over'));
+    if (!head) return { reply: 'This chat’s branch holds no changes, so I pushed nothing.' };
+    if (await this.keep.foreign(repo, branch, head).catch(failed('GitHub did not show its branches'))) throw new Error(`GitHub already has a branch \`${branch}\` with commits that are not from this chat, so I pushed nothing.`);
+    const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid,isCrossRepository']).catch(failed('GitHub did not list its pull requests'))) as Array<{ number: number; state: string; headRefOid: string; isCrossRepository: boolean }>;
+    // GitHub lists a fork's pull request too, when its branch has the same name.
+    const mine = listed.filter((p) => !p.isCrossRepository);
+    const held = mine.find((p) => p.headRefOid === head);
+    if (held) return { reply: `${repo}#${held.number} ${held.state === 'OPEN' ? '' : `is ${held.state.toLowerCase()}, and `}already holds all the work of this chat.`, pull: { repo, number: held.number } };
+    const open = mine.find((p) => p.state === 'OPEN');
+    const body = open ? '' : String((await ask(describeBrief(title, base))).reply ?? '').trim();
+    if (!open && !body) throw new Error('The session wrote no description for the draft, so I pushed nothing.');
+    signal.throwIfAborted();
+    await this.keep.push(repo, branch, head).catch(failed('The push failed'));
+    if (open) return { reply: `I pushed the new commits to ${repo}#${open.number}.`, pull: { repo, number: open.number } };
+    const pull = await this.openDraft(branch, base, title, body, repo).catch(failed('The branch is pushed, but GitHub opened no pull request'));
+    return { reply: `I opened the draft pull request ${repo}#${pull.number}${mine[0] ? `, since #${mine[0].number} is ${mine[0].state.toLowerCase()}` : ''}.`, pull };
   }
 
   private talkers(teammate: boolean) {
@@ -1464,7 +1538,7 @@ export class Plugin {
   private async publish(repo: string, place: Place, since: string, required = true) {
     const head = await this.accept(repo, place, since);
     if (!head && required) throw new Error('I left no new commits.');
-    if (head) await this.keep.push(repo, place.branch);
+    if (head) await this.keep.push(repo, place.branch, head);
     return head;
   }
 

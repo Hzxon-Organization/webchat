@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { asksAnywhere, LIMITS, listsSessions, takesFiles, TERMINAL, worksApart, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, LIMITS, listsSessions, takesFiles, takesSchedules, TERMINAL, worksApart, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -10,6 +10,7 @@ import {
   short,
   snoozeChoices,
   snoozedUntil,
+  startsAt,
   STARTING,
   THREAD_STATE,
   threadCard,
@@ -39,7 +40,7 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
-import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, ClockIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { ProjectTile } from './Avatar';
@@ -49,6 +50,7 @@ import { AgentDialog } from './AgentDialog';
 import { AgentAsks, PaneFocus } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
+import { Schedules } from './Schedules';
 import { SessionCard } from './SessionCard';
 import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
@@ -82,7 +84,8 @@ export function AgentsView() {
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
-  const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'connect' | 'settings' | 'schedules' | null>(null);
+  const timed = agents.filter((a) => takesSchedules(a.protocol));
   const [renaming, setRenaming] = useState<Thread>();
   const begun = useAppState((s) => s.agentStart);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
@@ -128,6 +131,7 @@ export function AgentsView() {
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
         onSettings={() => setDialog('settings')}
+        onSchedules={timed.length ? () => setDialog('schedules') : undefined}
       />
       <div
         className="agents-resizer"
@@ -196,6 +200,7 @@ export function AgentsView() {
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <AgentSetup onClose={() => setDialog(null)} />}
+      {dialog === 'schedules' && timed.length > 0 && <Schedules agents={timed} threads={threads} onClose={() => setDialog(null)} />}
       {renaming && <RenameChat thread={renaming} onClose={() => setRenaming(undefined)} />}
     </section>
   );
@@ -229,6 +234,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
   const conversations = useAppState((s) => s.conversations);
   const [rail, setRail] = useState(false);
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  const space = spaces.find((s) => s.id === thread.workspace);
   return (
     <>
       <ThreadHead
@@ -245,12 +251,13 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
         thread={thread}
         found={found}
         rail={
-          rail && (
+          rail &&
+          ((send) => (
             <>
               {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} agent={agent} />
+              <SessionDetails thread={thread} folder={space?.folder} repo={thread.repo || space?.repo} agent={agent} send={send} />
             </>
-          )
+          ))
         }
         seat={agent && seatFor(agent, thread.repo)}
         agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
@@ -370,7 +377,7 @@ function FoldHeader({ name, count, open, onClick }: { name: string; count: numbe
 }
 
 function useSnoozeEnds(threads: Thread[]) {
-  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? Infinity));
+  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? startsAt(t) ?? Infinity));
   const [drawn, setDrawn] = useState(0);
   useEffect(() => {
     if (next === Infinity) return;
@@ -408,6 +415,7 @@ function AgentsSidebar({
   onNew,
   onConnect,
   onSettings,
+  onSchedules,
 }: {
   threads: Thread[];
   spaces: Spaces;
@@ -421,6 +429,7 @@ function AgentsSidebar({
   onNew: (at?: Start) => void;
   onConnect: () => void;
   onSettings: () => void;
+  onSchedules: (() => void) | undefined;
 }) {
   const meId = useAppState((s) => s.me?.id);
   const users = useAppState((s) => s.users);
@@ -630,6 +639,12 @@ function AgentsSidebar({
           <NewChatIcon width={18} height={18} />
           Ask your agent
         </button>
+        {onSchedules && (
+          <button type="button" className="agents-row" onClick={onSchedules}>
+            <ClockIcon width={18} height={18} />
+            Scheduled tasks
+          </button>
+        )}
         {q && unsearched && <p className={styles.unsearched}>Older messages are not searched yet.</p>}
         {groups.waiting.length + groups.done.length > 0 && (
           <>
@@ -645,7 +660,7 @@ function AgentsSidebar({
         {groups.working.length > 0 && (
           <>
             <FoldHeader name="Working" count={groups.working.length} open={folds.working || !!q} onClick={() => fold('working')} />
-            {(folds.working || q) && groups.working.map((t) => row(t, undefined, undefined, t.kind === 'card' || undefined))}
+            {(folds.working || q) && groups.working.map((t) => row(t, undefined, startsAt(t) && <span className="agents-row-end">Until {formatUntil(startsAt(t)!)}</span>, t.kind === 'card' || undefined))}
           </>
         )}
         {partial && (

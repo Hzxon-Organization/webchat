@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readFileSync, statSync, writeFileSync } from 'no
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
@@ -391,7 +392,7 @@ interface Live {
   timer?: NodeJS.Timeout;
 }
 
-export function codexHarness(program: string, dataDir: string, startMs = 60_000): Harness {
+export function codexHarness(program: string, dataDir: string, startMs = 60_000, steerMs = 10_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
   const grants = path.join(dataDir, 'codex-writes.json');
@@ -632,6 +633,9 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
           }
           if (own && method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
           if (own && method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
+            // A turn that takes a message after it wrote its answer writes another one.
+            const before = final && (partialReply(text) || text);
+            if (before) t.events?.(cutStep({ kind: 'text', title: before.split('\n')[0]!, detail: before, at }));
             text = params.item.text ?? '';
             final = params.item.phase === 'final_answer';
           }
@@ -691,7 +695,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
-    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
+    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot', 'steers'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
     async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
@@ -728,6 +732,15 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
         }
       }
       return converse(live, t);
+    },
+    async steer(session, text) {
+      const live = lives.get(session);
+      const expectedTurnId = live?.turn?.id;
+      if (!live || !expectedTurnId) throw new Error('Codex runs no turn of this session.');
+      // Codex 0.180.0 answers with the turn's id once that turn holds the message, and refuses when another one runs.
+      const order = live.peer.request('turn/steer', { threadId: live.thread, input: [{ type: 'text', text }], expectedTurnId });
+      const answer = await Promise.race([order, sleep(steerMs, undefined, { ref: false })]);
+      if (answer?.turnId !== expectedTurnId) throw new Error('Codex did not say that its turn has the message.');
     },
     async end(session) {
       for (const [ended, id] of opening) if (!session || id === session) ended.abort();

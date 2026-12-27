@@ -299,7 +299,7 @@ export function serveTests(w: World) {
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
         const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
-        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
+        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot', 'steers'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         const dynamicModels = [
           { value: 'default', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -358,19 +358,19 @@ export function serveTests(w: World) {
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
         const tools = WALLED ? AGENT_LEVEL.botTools : 0;
-        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + tools;
-        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, shows a chat\'s changes, forks a chat and, on a Mac, gives them tools');
+        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.publishes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools;
+        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, forks a chat, takes schedules and, on a Mac, gives them tools');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, level);
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'a turn of Codex takes a message');
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, level, 'Codex takes cards, asks, runs own setups and runs bots too');
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + tools, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools, 'with none linked the agent still answers settings, and its owner can pause its tasks');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -404,7 +404,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await lkLinked(), ['Claude Code']);
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, level);
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);

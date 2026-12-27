@@ -1,5 +1,5 @@
 import { keyFingerprint, openPicks, openReplaces, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
-import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type ForkDTO, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
+import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type ForkDTO, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type ScheduleDTO, type SetupChoice, type UserDTO } from '../../../shared/types';
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
@@ -101,7 +101,15 @@ export async function tellAgent(conversationId: number, to: string, kind: 'reply
   return sendContent(conversationId, { text: text.trim(), prompt }, false);
 }
 
-export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover'>>;
+export function sendNow(conversationId: number, to: string, message: string) {
+  return sendContent(conversationId, { text: 'Send it into the running turn', prompt: { kind: 'steer', to, message, sentAt: Date.now() } }, false);
+}
+
+export function askPublish(conversationId: number, to: string, title: string, text: string) {
+  return sendContent(conversationId, { text, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
+}
+
+export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover' | 'startAt'>>;
 
 export function noteAdded(conversationId: number, to: string, draft: string, card: string) {
   return sendContent(conversationId, { text: `Added ${card} to the board.`, added: { to, draft, card } }, false);
@@ -138,6 +146,10 @@ export async function noteUse(agentId: number, team: number, skill: string, on: 
 
 export async function tellBots(agentId: number, order: BotCommand, text: string) {
   await sendContent(await startDirectChat(agentId), { text, bot: { ...order, sentAt: Date.now() } }, false);
+}
+
+export async function tellSchedule(agentId: number, schedule: ScheduleDTO, text: string) {
+  await sendContent(await startDirectChat(agentId), { text, schedule }, false);
 }
 
 export function sendCardNote(conversationId: number, card: CardNoteDTO, text: string) {

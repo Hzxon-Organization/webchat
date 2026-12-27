@@ -392,7 +392,7 @@ export class AgentClient {
     return true;
   }
 
-  async *watch(signal: AbortSignal, interval: () => number = () => SYNC_INTERVAL_MS): AsyncGenerator<OpenedMessage> {
+  async *watch(signal: AbortSignal, interval: () => number = () => SYNC_INTERVAL_MS, checkedIn: () => void = () => undefined): AsyncGenerator<OpenedMessage> {
     let failures = 0;
     let rung = new AbortController();
     void this.listen(signal, () => rung.abort());
@@ -400,6 +400,7 @@ export class AgentClient {
       try {
         yield* await this.sync();
         failures = 0;
+        checkedIn();
       } catch (error) {
         if (error instanceof ApiError && error.status >= 400 && error.status !== 429 && error.status < 500) throw error;
         failures++;
@@ -476,11 +477,10 @@ export class AgentClient {
     }
   }
 
-  async send(conversationId: number, content: MessageContent, options: { urgent?: boolean; kind?: Exclude<MessageKind, 'github'>; fileId?: string } = {}): Promise<MessageDTO> {
+  async send(conversationId: number, content: MessageContent, options: { urgent?: boolean; kind?: Exclude<MessageKind, 'github'>; fileId?: string; clientId?: string } = {}): Promise<MessageDTO> {
     const { keyId, key } = await this.currentKey(conversationId);
     const quiet = content.board ? content.board.kind !== 'proposal' : content.run?.kind === 'progress' || content.permit?.kind === 'settled' || content.setupState !== undefined;
-    const { urgent = false, kind = quiet ? 'sync' : 'message' } = options;
-    const clientId = crypto.randomUUID();
+    const { urgent = false, kind = quiet ? 'sync' : 'message', clientId = crypto.randomUUID() } = options;
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity.signPrivate, meta, content);
     try {
@@ -489,7 +489,7 @@ export class AgentClient {
       this.sent?.(message);
       return message;
     } catch (error) {
-      if (kind === 'sync' && error instanceof ApiError && error.message === 'Unknown message kind.') return this.send(conversationId, content, { urgent, kind: 'message' });
+      if (kind === 'sync' && error instanceof ApiError && error.message === 'Unknown message kind.') return this.send(conversationId, content, { ...options, kind: 'message' });
       if (error instanceof ApiError && error.code === 'stale_key') {
         const { conversations, projects } = await this.request<BootstrapDTO>('GET', '/bootstrap');
         const [listed] = await this.keys.admit(conversations.filter((c) => c.id === conversationId), projects);

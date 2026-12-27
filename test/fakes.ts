@@ -117,6 +117,13 @@ for await (const text of lines) {
     say('assistant', [{ type: 'tool_use', id: 'plan1', name: 'TodoWrite', input: { todos: [{ content: 'Read the board export code', status: 'completed' }, { content: 'Add the CSV button', status: 'in_progress' }, { content: 'Test with two rows', status: 'pending' }] } }]);
     say('assistant', [{ type: 'tool_use', id: 'edit1', name: 'Edit', input: { file_path: process.cwd() + '/client/board.ts', old_string: 'export {}', new_string: 'export { toCsv }' } }], { usage: { input_tokens: 1200, cache_read_input_tokens: 41000 } });
   }
+  // A turn that a used-up limit ends: the windows as Claude Code 2.1.337 sends them (D-190), and words of our own.
+  if (env('FAKE_CLAUDE_LIMIT') && !check) {
+    console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: JSON.parse(env('FAKE_CLAUDE_LIMIT')) } }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'The limit is used up.', session_id: id }));
+    turns++;
+    continue;
+  }
   // A work turn its owner will stop: it says what it does, twice within a second, then holds.
   if (env('FAKE_CLAUDE_HOLD') && !check) {
     const use = (name, input) => console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input }] } }));
@@ -240,6 +247,32 @@ let turns = 0;
 const kept = (id) => process.env.FAKE_CODEX_LOG + '.' + id;
 const heardIn = (id) => (fs.existsSync(kept(id)) ? fs.readFileSync(kept(id), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : []);
 let readOnly = false;
+// The turn that FAKE_CODEX_HOLD keeps open, until that file exists or for a minute.
+let held;
+function hold(id, said) {
+  const words = [];
+  const item = (method, item) => send({ method, params: { threadId: thread, turnId: id, item } });
+  const turn = {
+    id,
+    run: (command) => ['item/started', 'item/completed'].forEach((method) => item(method, { type: 'commandExecution', id: command, command, status: 'completed' })),
+    say: () => item('item/completed', { type: 'agentMessage', id: 'm' + words.length, phase: 'final_answer', text: JSON.stringify({ ...JSON.parse(said), reply: [JSON.parse(said).reply, ...words].join(' Then: ') }) }),
+    take(input) {
+      words.push(input[0].text.split('\\n\\n').at(-1));
+      ['item/started', 'item/completed'].forEach((method) => item(method, { type: 'userMessage', id: 'u' + words.length, clientId: null, content: input }));
+    },
+    end() {
+      clearInterval(timer);
+      held = undefined;
+      if (words.length) turn.run('npm run build');
+      turn.say();
+      send({ method: 'turn/completed', params: { threadId: thread, turn: { id, status: 'completed' } } });
+    },
+  };
+  const until = Date.now() + 60_000;
+  const timer = setInterval(() => (!env('FAKE_CODEX_HOLD') || fs.existsSync(env('FAKE_CODEX_HOLD')) || Date.now() > until) && turn.end(), 20);
+  turn.run('npm test');
+  return turn;
+}
 // The hook that WebChat gives it counts a patch only once the thread trusts it, as in Codex 0.180.0.
 const command = JSON.parse(/command=("(?:[^"\\\\]|\\\\.)*")/.exec(args.find((a) => a.startsWith('hooks.PermissionRequest=')))?.[1] ?? 'null');
 let counts = false;
@@ -275,7 +308,25 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
   else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true, source: 'user' }, ...(command ? [{ key: 'count', enabled: true, source: 'sessionFlags', command, currentHash: 'sha256:1' }] : [])], warnings: [], errors: [] }] } });
   else if (message.method === 'mcpServerStatus/list') send({ id: message.id, result: { data: [{ name: 'github', runtimeStatus: message.params.threadId && args.includes('mcp_servers.github.enabled=false') ? 'disabled' : 'connected' }], nextCursor: null } });
-  else if (message.method === 'turn/start') {
+  else if (message.method === 'turn/steer') {
+    // As Codex 0.180.0 answers it (turn_steer_inner in its turn_processor.rs). With FAKE_CODEX_STEER, the turn ends just before the
+    // order ("ended") or just before the answer to it ("late"), another turn runs ("other"), or the turn has written its answer ("answered").
+    // "bare" and "stale" answer with no turn and with another one, which no Codex that WebChat knows does.
+    const { threadId, expectedTurnId, input } = message.params;
+    const how = env('FAKE_CODEX_STEER');
+    log({ method: message.method, params: message.params });
+    if (how === 'ended') held?.end();
+    const running = how === 'other' ? 'turn-other' : held?.id;
+    const refusal = !running ? 'no active turn to steer' : expectedTurnId !== running && 'expected active turn id \`' + expectedTurnId + '\` but found \`' + running + '\`';
+    if (refusal || threadId !== thread) {
+      send({ id: message.id, error: { code: -32600, message: refusal || 'thread not found: ' + threadId } });
+      continue;
+    }
+    if (how === 'answered') held.say();
+    held.take(input);
+    if (how === 'late') held.end();
+    send({ id: message.id, ...(how !== 'bare' && { result: { turnId: how === 'stale' ? 'turn-other' : running } }) });
+  } else if (message.method === 'turn/start') {
     const turn = 'turn-' + ++turns + '-' + process.pid;
     const heard = heardIn(message.params.threadId).map((turn) => turn.input);
     fs.appendFileSync(kept(message.params.threadId), JSON.stringify({ id: turn, input: message.params.input[0].text }) + '\\n');
@@ -285,6 +336,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     if (env('FAKE_CODEX_FILE') && !check) fs.writeFileSync(env('FAKE_CODEX_FILE'), 'done\\n');
     const said = (check && env('FAKE_CODEX_CHECK')) || env('FAKE_CODEX_ANSWER') || '{"reply":"It adds.","drafts":null}';
     const started = { id: message.id, result: { turn: { id: turn } } };
+    if (env('FAKE_CODEX_HOLD') && !check) {
+      send(started);
+      held = hold(turn, said);
+      continue;
+    }
     // With nothing to ask, the turn's answer, its message and its end go in one write, as Linux delivers
     // them in one read: the client must not drop an end that comes before it knows the turn's id.
     if (!env('FAKE_CODEX_ASK')) {

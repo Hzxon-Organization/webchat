@@ -113,6 +113,16 @@ describe('the room', () => {
     assert.deepEqual((await room.bench.harnesses()).map((h) => h.name), ['Claude Code'], 'a name WebChat does not support is not one');
   });
 
+  test('hands a message to a running turn, and tells a refusal and a coding agent that cannot take one (R-50)', async () => {
+    const taken: string[][] = [];
+    const steers = { ...harness, steer: async (session: string, text: string) => (text === 'Late.' ? Promise.reject(new Error('no active turn to steer')) : void taken.push([session, text])) } as Harness;
+    closers.push((await connectRunner({ file, bench: new LocalBench([steers], undefined, keys), version: VERSION })).close);
+    await room.bench.steer('Claude Code', 's-1', 'Use tabs.');
+    await assert.rejects(room.bench.steer('Claude Code', 's-1', 'Late.'), /no active turn to steer/);
+    assert.deepEqual(taken, [['s-1', 'Use tabs.']]);
+    await assert.rejects(new LocalBench([harness], undefined, keys).steer('Claude Code', 's-1', 'Use tabs.'), /Claude Code takes no message/);
+  });
+
   test('refuses a second runner while the first is open, and a runner of another version', async () => {
     await runner();
     await assert.rejects(runner(), /Another runner is connected/);

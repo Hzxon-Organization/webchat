@@ -586,7 +586,7 @@ export default function promptTests(w: World) {
       assert.match(path.basename(second.cwd), /^tidy-sum-js-/);
       for (const { cwd } of [first, second]) assert.deepEqual(read[cwd], ['sum\n', `${path.basename(cwd)}\n`], 'neither sees what the other wrote at the same time');
       assert.deepEqual(await owners(), ['main', head, '', 'sum\n'], "the owner's branch, commit, status and file stay as they were");
-      for (const words of ['on the branch agent/fix-the-sums', 'You may commit there, and you push nothing', '.env and node_modules, are not in the copy, and any you make there are deleted with it']) assert.ok(first.message.includes(words), words);
+      for (const words of ['on the branch agent/fix-the-sums', 'You may commit there, but never push: WebChat pushes that branch', 'not in the copy, and any you make there are deleted with it']) assert.ok(first.message.includes(words), words);
       assert.equal((await said(one))[0]!.text, 'Done.\n\nMy copy changes `sum.js`, which #1 changes too. Agree with its owner before you push.', 'the overlap note reads the copy');
       assert.ok((await said(one, 'events')).some((c) => c.prompt?.kind === 'events' && c.prompt.about?.own && c.prompt.about.branch === 'agent/fix-the-sums'), 'the details name its branch');
 

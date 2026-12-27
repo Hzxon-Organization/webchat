@@ -34,7 +34,7 @@ export function Controls({
   if (!list?.length || !thread.harness) return null;
   const { effort, mode = 'default' } = settingsOf(thread, choice);
   const first = thread.messages[0]?.prompt;
-  const own = thread.about?.own ?? (first?.kind === 'prompt' && !!first.own);
+  const own = thread.about?.own ?? (!!thread.task || (first?.kind === 'prompt' && !!first.own));
   return (
     <ModelButton
       up

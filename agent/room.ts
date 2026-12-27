@@ -60,6 +60,7 @@ function readLater(raw: unknown): Later | undefined {
   if (event) return { kind: 'event', event };
   const about = note.kind === 'about' ? readAbout(note.about) : undefined;
   if (about) return { kind: 'about', about };
+  if (note.kind === 'began') return { kind: 'began' };
   const at = typeof note.at === 'string' && { at: note.at.slice(0, 200) };
   if (note.kind === 'answer') return { kind: 'answer', answer: note.answer, ...at };
   if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }), ...at };
@@ -560,6 +561,10 @@ export class SocketBench implements Bench {
     return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
   }
 
+  async steer(harness: string, session: string, text: string) {
+    await this.call('steer', { harness, session, text });
+  }
+
   async changeList(dir: string, to: string) {
     return readChangeList((await this.call<Record<string, unknown> | null>('changeList', { dir, to })) ?? undefined);
   }
@@ -690,6 +695,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
             turns.delete(id);
           }
         }
+        case 'steer':
+          return bench.steer(String(params.harness), String(params.session), String(params.text));
         case 'end':
           return bench.end(params.session as string | undefined);
         default:

@@ -71,6 +71,9 @@ export const isHeld = (decision: string) => !cardStatus(decision).toLowerCase().
 
 export const heldDecisions = (decisions: string[]) => decisions.filter(isHeld).map((d) => d.trim());
 
+/** A reply of words alone. One with a file, a card, a start time or its own mode, model or effort needs a turn of its own. */
+export const isPlainReply = (p: PromptDTO | null | undefined) => p?.kind === 'reply' && !(p.card || p.files || p.handover || p.mode || p.model || p.effort || p.startAt);
+
 export interface ForkDTO {
   from: string;
   at: string;
@@ -97,6 +100,7 @@ export type ScheduleDTO =
 
 export interface ScheduledTaskDTO {
   id: string;
+  sentAt?: number;
   next?: number;
   skipped?: number;
 }

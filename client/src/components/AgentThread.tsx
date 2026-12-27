@@ -1,9 +1,9 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, asleep, blockedBy, forkAt, THREAD_STATE, threadProject, threadTitle, useAgentChat, useAgentThreads, WAKE, type ForkPoint, type Seat, type Thread } from '../agents';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, resumesLater, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, forkAt, isCancel, isStopping, laterLine, limitResets, NO_ANSWER, QUEUE_FULL, startAt, THREAD_STATE, threadProject, threadTitle, useAgentChat, useAgentThreads, type ForkPoint, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
+import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
@@ -16,7 +16,7 @@ import { List, ListItem } from '../ui/List';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import styles from './Agents.module.css';
 import { AttachmentChip, FileBubble, useAutoGrow, useDraft } from './ChatView';
-import { formatAgo, formatTime } from './format';
+import { formatAgo, formatTime, formatUntil } from './format';
 import { AlertIcon, FileIcon, PlusIcon, SendIcon, StopIcon } from './icons';
 import { prepareFile, type Attachment } from '../files';
 import { AddDrafts, AgentDraft } from './AgentDraft';
@@ -24,6 +24,7 @@ import { Markdown } from './Markdown';
 import { OverlapWait } from './OverlapChoices';
 import { DECISIONS, PaneFocus, QuestionCard, QuestionForm } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
+import { useHarnessPick } from './HarnessPicker';
 import { Controls, settingsOf, Summary, type Choice } from './SessionControls';
 import { SessionSteps, WorkedFor } from './SessionSteps';
 
@@ -257,8 +258,6 @@ function withoutOpenMarks(text: string) {
   return text;
 }
 
-const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
-
 export function AgentThread({
   thread,
   seat,
@@ -274,7 +273,7 @@ export function AgentThread({
   agentId: number;
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
   filling?: string | null;
-  rail?: ReactNode;
+  rail?: false | ((send: (text: string) => unknown) => ReactNode);
   panel?: boolean;
   found?: { message: number };
 }) {
@@ -382,12 +381,12 @@ export function AgentThread({
   const [notNow, setNotNow] = useState(false);
   const working = thread.state === 'working';
   const asking = thread.state === 'asking';
+  const later = thread.state === 'later';
   const paused = thread.state === 'paused';
   const planned = thread.state === 'planned';
   const last = thread.messages.at(-1)!;
   const tasks = thread.state === 'ended' ? undefined : thread.about?.tasks;
-  const stopping =
-    (working || asking || paused || planned || !!tasks?.length) && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
+  const stopping = isStopping(thread, pending);
   const request = thread.kind === 'card' ? (thread.messages[0] as ChatMessage & { run: RunRequest }) : undefined;
   const review = thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'review') : undefined;
   const nocopy =
@@ -404,6 +403,7 @@ export function AgentThread({
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const canQueue = thread.kind === 'question' && !inForm && !!seat && queuesReplies(seat.protocol);
   const queued = thread.queued ?? [];
+  const { list: harnesses } = useHarnessPick(canQueue ? agent : undefined, true);
   const queueFull = working && canQueue && queued.length >= LIMITS.queuedReplies;
   const [choice, setChoice] = useState<Choice>({});
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
@@ -445,6 +445,7 @@ export function AgentThread({
     return () => clearInterval(timer);
   }, []);
 
+  const resets = !inForm && seat && resumesLater(seat.protocol) ? limitResets(thread, now) : undefined;
   const steps = thread.steps ?? [];
   const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
@@ -499,9 +500,9 @@ export function AgentThread({
   const blocked = blockedBy(seat);
   let waiting: string;
   if (stopping) waiting = 'Stopping…';
-  else if (!seat?.online) {
-    waiting = `Your machine isn’t answering, so no answer can come yet. ${WAKE} If this waits more than 10 minutes, your agent will ask you to send it again.`;
-  } else {
+  else if (later) waiting = laterLine(thread, conversations[thread.conversationId]!, !!seat?.online, now);
+  else if (!seat?.online) waiting = NO_ANSWER;
+  else {
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
     );
@@ -537,16 +538,18 @@ export function AgentThread({
             );
           }
           const mine = message.senderId === meId;
-          const asPlainText = mine || message.run?.kind === 'review' || message.permit?.kind === 'question';
+          const asPlainText = mine || message.prompt?.kind === 'due' || message.run?.kind === 'review' || message.permit?.kind === 'question';
           const first = thread.messages[i - 1]?.senderId !== message.senderId;
           const draft =
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
               ? message.run.card
               : undefined;
+          const pull = message.run?.kind === 'done' ? message.run.pull : message.prompt?.kind === 'answer' ? message.prompt.pull : undefined;
           const body = (
             <>
                   {asPlainText ? (
                     <>
+                      {message.prompt?.kind === 'due' && <p className={styles.muted}>Your scheduled task for {formatTime(message.prompt.at)}</p>}
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
                       <span className="bubble-text">{message.text}</span>
                     </>
@@ -569,13 +572,13 @@ export function AgentThread({
                   ) : (
                     <Markdown text={message.text} />
                   )}
-                  {!mine && message.run && 'pull' in message.run && message.run.pull && message.run.kind === 'done' && (
+                  {!mine && pull && (
                     <a
-                      href={`https://github.com/${message.run.pull.repo}/pull/${message.run.pull.number}`}
+                      href={`https://github.com/${pull.repo}/pull/${pull.number}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open the draft on GitHub
+                      {message.run ? 'Open the draft on GitHub' : 'Open the pull request on GitHub'}
                     </a>
                   )}
             </>
@@ -644,6 +647,18 @@ export function AgentThread({
                   ))}
                 </div>
               )}
+              {message === last && resets && (
+                <div className="agents-draft-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={!!blocked}
+                    onClick={() => void tellAgent(thread.conversationId, thread.root, 'reply', 'Continue where you stopped.', { ...choice, ...(resets > Date.now() && { startAt: resets }) })}
+                  >
+                    Continue at {formatUntil(resets)}
+                  </button>
+                </div>
+              )}
               {unsent}
             </>
           );
@@ -680,15 +695,16 @@ export function AgentThread({
         })}
         {stepsBefore(thread.messages.length)}
         {liveText && !live!.thinking && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
-        {working && (
+        {(working || later) && (
           <p className={`${styles.muted} ${styles.status}`}>
-            <span className={styles.working} aria-hidden="true">✻ </span>
+            {working && <span className={styles.working} aria-hidden="true">✻ </span>}
             {waiting}
           </p>
         )}
         {queued.map((message, i) => {
           const status = message.clientId ? pending[message.clientId] : undefined;
-          const time = status === 'sending' ? 'Sending…' : status === 'failed' ? 'Not sent' : 'Queued';
+          const steered = thread.steered?.includes(message.clientId ?? '');
+          const time = status === 'sending' || steered ? 'Sending…' : status === 'failed' ? 'Not sent' : (startAt(message) ?? 0) > now ? `Starts ${formatUntil(startAt(message)!)}` : 'Queued';
           return (
             <div key={message.clientId ?? message.id} data-message={message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
               <div className="bubble-line">
@@ -698,6 +714,19 @@ export function AgentThread({
                   <span className="bubble-meta">{time}</span>
                 </div>
               </div>
+              {!status && !steered && !stopping && canQueue && canSendNow(thread, message, seat.protocol, harnesses) && (
+                <div className="agents-draft-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary sm"
+                    title="Your agent takes it into the work it does now"
+                    disabled={!!blocked}
+                    onClick={() => void sendNow(thread.conversationId, thread.root, message.clientId!)}
+                  >
+                    Send now
+                  </button>
+                </div>
+              )}
               {status === 'failed' && (
                 <div className="send-failed-row">
                   <button className="send-failed" onClick={() => retryMessage(message)}>
@@ -756,7 +785,7 @@ export function AgentThread({
         )}
         {thread.kind === 'proposal' ? null : thread.state === 'ended' ? (
           <div className="agents-ended">
-            <Banner status="info" title="This conversation ended after a day with no reply." />
+            <Banner status="info" title={ENDED} />
             <button
               type="button"
               className="btn btn-secondary"
@@ -815,10 +844,7 @@ export function AgentThread({
           <>
             {!working && blocked && <Banner status="warning" title={blocked} />}
             {queueFull && (
-              <Banner
-                status="warning"
-                title={`The queue is full (${LIMITS.queuedReplies} messages waiting). Wait for an answer before sending another.`}
-              />
+              <Banner status="warning" title={QUEUE_FULL} />
             )}
             {thread.ask &&
               (thread.ask.message.permit.questions ? (
@@ -863,19 +889,21 @@ export function AgentThread({
                         : 'Tell your agent'
                       : request
                         ? 'Ask for a change'
-                        : 'Ask a follow-up'
+                        : later
+                          ? 'Send this instead'
+                          : 'Ask a follow-up'
               }
               canSend={!blocked && !asking && (!working || (canQueue && !queueFull && !stopping))}
               onSend={send}
               insertRef={forking ? undefined : insertBox}
               attach={!request && !inForm && !forking && takesFiles(agent?.protocol ?? 0)}
-              stop={working || asking || tasks?.length ? { stopping, onStop: stop } : undefined}
+              stop={working || asking || later || tasks?.length ? { stopping, onStop: stop } : undefined}
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
               files={fileList.files}
               onWant={fileList.want}
               pill
               menu={
-                thread.kind === 'question' && thread.project !== undefined && !inForm && !working && !asking && !blocked && (
+                thread.kind === 'question' && thread.project !== undefined && !inForm && !working && !asking && !later && !blocked && (
                   <MenuGroup title="Make a card">
                     {CARD_KINDS.map(([kind, label]) => (
                       <MenuItem key={kind} label={label} icon={<CardPlusIcon />} onClick={() => makeCard(kind)} />
@@ -956,7 +984,7 @@ export function AgentThread({
         </footer>
       </div>
       {rail && (
-        <aside className="agents-rail">{rail}</aside>
+        <aside className="agents-rail">{rail(send)}</aside>
       )}
       {quoteBar}
     </div>

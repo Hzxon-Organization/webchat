@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
 import { AgentClient, type AccountFile } from '../agent/client.ts';
+import type { Conversation, Conversations } from '../agent/conversations.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
@@ -40,15 +41,28 @@ export default function accountTests(w: World) {
 
   test('a removed agent stops serving and says so, rather than restart and use up the sign-in limit', async () => {
     const dataDir = path.join(w.home, 'removed', 'laptop');
+    const chats = path.join(dataDir, 'laptop', 'conversations.json');
+    const waits = { id: 'w1', at: Date.now(), sentAt: Date.now(), text: 'Go on' };
+    const kept = async () => (JSON.parse(await fs.readFile(chats, 'utf8')) as Conversation[]).map((c) => [c.root, c.waits]);
+    await fs.mkdir(path.dirname(chats), { recursive: true });
+    await fs.writeFile(chats, JSON.stringify([{ root: 'p1', chat: 1, session: 's1', answered: true, last: Date.now(), waits }]));
     const code = newPairingCode();
     const plugin = new Plugin({ harnesses: [claudeHarness('', dataDir)], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
     const starting = plugin.start();
     const agent = await approve(w.alice, code, 'Removed');
     assert.equal(await starting, true);
+    assert.deepEqual(await kept(), [['p1', undefined]], 'a new account starts no message that waited for the one before it');
+    const { conversations } = plugin as unknown as { conversations: Conversations };
+    conversations.find('p1', 1)!.waits = waits;
+    await conversations.save();
     await w.alice.request('DELETE', `/agents/${agent.id}`);
     freeLock(path.join(dataDir, 'watch.lock'));
+    const tasks = path.join(dataDir, 'laptop', 'schedules.json');
+    await fs.writeFile(tasks, '{}');
     await plugin.serve();
     assert.match(plugin.problem, /setup/);
+    await assert.rejects(fs.access(tasks), 'the words of its scheduled tasks go with it');
+    assert.deepEqual(await kept(), [['p1', undefined]], 'and so does the message that waited');
   });
 
   test('reads a message once when two pages of one check-in hold it', async () => {

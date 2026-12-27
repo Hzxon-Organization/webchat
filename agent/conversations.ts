@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type ForkDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import { GROUPS, isPlainReply, LIMITS, RESUME_WITHIN_MS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type ForkDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
 import { fence, OWNER, retelling, type Said } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
+import type { Task } from './schedules.ts';
 
 export const CONVERSATION_TTL_MS = 24 * 60 * 60_000;
 
@@ -31,8 +32,9 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
-  place?: Place;
-  retired?: Place;
+  scheduled?: true;
+  place?: Place & { repo?: string };
+  retired?: Conversation['place'];
   closing?: string;
   working?: boolean;
   last: number;
@@ -55,11 +57,13 @@ export interface Conversation {
   attachments?: string;
   tasks?: true;
   queue?: string[];
+  took?: string[];
+  waits?: { id: string; at: number; sentAt: number; text: string };
   points?: Point[];
   fork?: ForkDTO & { point?: Point; told?: true; anew?: true };
 }
 
-export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void> }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; at?: string }>;
+export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void>; publish?: string }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; pull?: { repo: string; number: number }; at?: string }>;
 
 export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
 
@@ -71,6 +75,9 @@ type Handover = { harness: string; own?: boolean };
 interface TurnItem {
   stop: AbortController;
   id?: string;
+  words?: string;
+  deaf?: boolean;
+  steering?: Promise<unknown>;
   dropped?: number;
   silent?: boolean;
   settled?: boolean;
@@ -78,6 +85,9 @@ interface TurnItem {
 
 const summaryAsk = ({ harness, own }: Handover) =>
   `Your owner hands this session over to ${own === undefined ? harness : `a new session of ${harness} ${own ? 'in their own setup' : 'in WebChat’s sandbox'}`}, which knows only what you write now and the files. In reply, write the summary it starts from: the goal, what is done, what is next, and anything it must not redo. Plain words, no drafts, in at most ${LIMITS.messageLength.toLocaleString('en')} characters: your owner sends it on in one message, and a longer one is cut.`;
+
+const stopped = ({ tasks }: Conversation, dropped = 0) =>
+  `I stopped, as you asked${dropped ? `, and dropped ${dropped === 1 ? 'the message' : `the ${dropped} messages`} that waited` : ''}.${tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}`;
 
 const handoverBrief = (summary: string) => `Your owner handed this session over to you from another session, with this summary of it. Go on from it.\n\n${summary.trim()}`;
 
@@ -142,6 +152,7 @@ export class Conversations {
     private readonly full: () => boolean = () => false,
     private readonly onChange: () => void = () => undefined,
     private readonly retire: (place: Place) => Promise<'worktree' | 'branch' | undefined> = async () => undefined,
+    private readonly steerTurn: (conversation: Conversation, words: string) => Promise<void> = () => Promise.reject(new Error('No turn takes a message.')),
   ) {}
 
   get busy() {
@@ -150,6 +161,10 @@ export class Conversations {
 
   get activeRoots() {
     return [...this.turns.entries()].filter(([, t]) => t.queue.length > 0).map(([root]) => root);
+  }
+
+  get activeScheduled() {
+    return this.activeRoots.filter((root) => this.list.some((c) => c.root === root && c.scheduled));
   }
 
   get isTalking() {
@@ -164,6 +179,11 @@ export class Conversations {
     }
   }
 
+  async dropWaits() {
+    for (const conversation of this.list) delete conversation.waits;
+    await this.save();
+  }
+
   find(root: string, chat: number) {
     return this.list.find((c) => c.root === root && c.chat === chat);
   }
@@ -171,11 +191,16 @@ export class Conversations {
   async recover() {
     for (const conversation of this.list.filter((c) => c.working || c.queue?.length)) {
       const waiting = Math.max(0, (conversation.queue?.length ?? 0) - 1);
+      const took = conversation.took ?? [];
       conversation.working = false;
       delete conversation.queue;
-      if (!conversation.answered) conversation.begun = true;
+      delete conversation.took;
+      if (!conversation.answered) {
+        conversation.begun = true;
+        conversation.prompt = [conversation.prompt, ...took].join('\n\n');
+      }
       const dropped = waiting ? `, and dropped ${waiting === 1 ? 'the message' : `the ${waiting} messages`} that waited` : '';
-      await this.say(conversation, 'failed', `I stopped, because ${conversation.harness ?? 'the coding agent'} closed on your machine${dropped}. Send ${waiting ? 'them' : 'it'} again.`).catch(() => undefined);
+      await this.say(conversation, 'failed', `I stopped${took.length ? ` work on ${took.length + 1} messages` : ''}, because ${conversation.harness ?? 'the coding agent'} closed on your machine${dropped}. Send ${waiting || took.length ? 'them' : 'it'} again.`, undefined, this.waiting(conversation)).catch(() => undefined);
     }
     for (const conversation of this.list.filter((c) => c.tasks)) {
       delete conversation.tasks;
@@ -186,7 +211,7 @@ export class Conversations {
 
   async handle(message: OpenedMessage) {
     const prompt = message.content?.prompt;
-    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel')) return;
+    if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel' && prompt.kind !== 'steer' && prompt.kind !== 'publish')) return;
     const chat = this.client.conversations.get(message.conversationId);
     if (!chat || (chat.type !== 'direct' && !GROUPS.on)) return;
     if (message.senderId !== this.client.owner) return chat.type === 'direct' ? undefined : this.talk(message, chat);
@@ -206,11 +231,22 @@ export class Conversations {
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     if (!this.client.remember(message.clientId ?? '', prompt.sentAt)) return;
     if (!conversation) {
-      if (prompt.kind === 'reply') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
+      if (prompt.kind === 'reply' || prompt.kind === 'publish') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
       return;
     }
     if (fork && !source) return void (await this.say(conversation, 'failed', 'I no longer know the chat you forked from, so I did not start. Start a new chat.'));
-    if (Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS) {
+    const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
+    if (prompt.kind === 'steer') return this.steer(conversation, prompt.message, late);
+    if (conversation.waits && (prompt.kind === 'reply' || prompt.kind === 'cancel') && (!late || prompt.sentAt > conversation.waits.sentAt)) {
+      delete conversation.waits;
+      conversation.last = Date.now();
+      const saved = this.save();
+      if (prompt.kind === 'cancel' && !this.turns.get(conversation.root)?.queue.length) {
+        await saved;
+        return this.say(conversation, 'failed', stopped(conversation, 1));
+      }
+    }
+    if (late) {
       if (fresh) {
         this.list.push(conversation);
         await this.save();
@@ -219,21 +255,41 @@ export class Conversations {
     }
     if (conversation.ended) return this.say(conversation, 'failed', 'This conversation ended after a day with no reply. Start a new one.');
     if (prompt.kind === 'cancel') {
-      const active = this.turns.get(conversation.root)?.queue.filter((t) => !t.stop.signal.aborted && !t.settled) ?? [];
+      const queue = this.turns.get(conversation.root)?.queue ?? [];
+      const active = queue.filter((t) => !t.stop.signal.aborted && !t.settled);
       if (active.length) {
         const [first, ...rest] = active;
-        first!.dropped = rest.length;
+        const held = queue[0]!.settled && active.some((t) => t.steering);
+        first!.dropped = held ? active.length : rest.length;
         for (const later of rest) later.silent = true;
         this.dequeue(conversation, active.map((t) => t.id).filter((id): id is string => !!id));
         for (const item of active) item.stop.abort();
+        if (held) this.onEnd(conversation);
         await this.save();
       } else this.onEnd(conversation);
       return;
     }
+    if (prompt.kind === 'publish') {
+      const refused = this.turns.get(conversation.root)?.queue.length
+        ? 'I am still at work in this chat, so I pushed nothing. Press it again once I have answered.'
+        : !conversation.place || !conversation.answered
+          ? 'Only a chat that works in its own copy, and has answered there, can open a pull request.'
+          : conversation.place.repo
+            ? undefined
+            : `This chat’s copy is older than my pull requests, so I pushed nothing. Push its branch \`${conversation.place.branch}\` from your terminal.`;
+      if (refused) return this.say(conversation, 'failed', refused, undefined, this.waiting(conversation));
+      return this.turn(conversation, '', undefined, undefined, undefined, undefined, message.clientId ?? undefined, prompt.title);
+    }
+    const startAt = prompt.kind === 'reply' ? prompt.startAt : undefined;
+    if (startAt && (startAt <= Date.now() || startAt > Date.now() + RESUME_WITHIN_MS)) return this.say(conversation, 'failed', 'That time has passed or is more than 8 days away, so I dropped this message. Reply to go on now.', undefined, this.waiting(conversation));
     if (fresh) this.list.push(conversation);
     if (prompt.model) conversation.model = prompt.model;
     if (prompt.effort) conversation.effort = prompt.effort;
     if (prompt.mode) conversation.mode = prompt.mode;
+    if (startAt) {
+      conversation.waits = { id: message.clientId!, at: startAt, sentAt: prompt.sentAt, text };
+      return this.save();
+    }
     const handover = prompt.kind === 'reply' ? prompt.handover : undefined;
     if (handover?.summary !== undefined) {
       this.onEnd(conversation);
@@ -242,13 +298,33 @@ export class Conversations {
       conversation.prompt = handoverBrief(handover.summary);
       return this.turn(conversation, conversation.prompt, undefined, undefined, undefined, undefined, message.clientId ?? undefined);
     }
-    return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined);
+    return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined, undefined, isPlainReply(prompt) ? text : undefined);
   }
 
-  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string) {
+  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task) {
+    if (this.list.some((c) => c.root === root)) return;
+    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
+    this.list.push(conversation);
+    await this.save();
+    void this.turn(conversation, text);
+  }
+
+  tick(now = Date.now()) {
+    const due = this.list.filter((c) => c.waits && c.waits.at <= now && this.client.conversations.has(c.chat));
+    for (const conversation of due.slice(0, LIMITS.scheduledRuns)) {
+      const waits = conversation.waits!;
+      delete conversation.waits;
+      conversation.last = now;
+      const say = () => this.sayTook(conversation, waits.id);
+      void say().catch(say).catch(() => undefined);
+      void this.turn(conversation, waits.text, undefined, undefined, undefined, undefined, waits.id);
+    }
+  }
+
+  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[], id?: string, publish?: string, words?: string) {
     const turns = this.turns.get(conversation.root) ?? { chain: Promise.resolve(), queue: [] };
     this.turns.set(conversation.root, turns);
-    const entry: TurnItem = { stop: new AbortController(), id };
+    const entry: TurnItem = { stop: new AbortController(), id, deaf: !!(handover || publish), words };
     turns.queue.push(entry);
     if (id) {
       const list = (conversation.queue ??= []);
@@ -274,8 +350,10 @@ export class Conversations {
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
-        const { reply, drafts = [], options, at } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent });
-        entry.settled = true;
+        const { reply, drafts = [], options, pull, at } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent, publish }).finally(() => {
+          entry.settled = true;
+          return entry.steering;
+        });
         if (id) this.dequeue(conversation, [id]);
         conversation.answered = true;
         if (mention) conversation.read = mention;
@@ -285,7 +363,7 @@ export class Conversations {
           await this.client.send(conversation.chat, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
-        await this.answerWith(conversation, reply, mention ? undefined : options, true, at);
+        await this.answerWith(conversation, reply, mention ? undefined : options, true, pull, at);
         for (const draft of mention ? [] : drafts) {
           const queue = this.waiting(conversation);
           await this.client.send(conversation.chat, { text: `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`, prompt: { kind: 'answer', to: conversation.root, card: draft, ...(queue && { queue }) } });
@@ -295,18 +373,17 @@ export class Conversations {
         if (id) this.dequeue(conversation, [id]);
         if (!conversation.answered) {
           conversation.begun = true;
-          conversation.prompt = words;
+          conversation.prompt = [words, ...(conversation.took ?? [])].join('\n\n');
         }
         const queue = this.waiting(conversation);
         if (mention && !entry.stop.signal.aborted) await this.failMention(conversation, messageOf(error), queue).catch(() => undefined);
         else {
-          const dropped = entry.dropped ? `, and dropped ${entry.dropped === 1 ? 'the message' : `the ${entry.dropped} messages`} that waited` : '';
-          const stopped = `I stopped, as you asked${dropped}.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}`;
-          await this.say(conversation, 'failed', entry.stop.signal.aborted ? stopped : `I could not answer. ${messageOf(error)}`, undefined, queue).catch(() => undefined);
+          await this.say(conversation, 'failed', entry.stop.signal.aborted ? stopped(conversation, entry.dropped) : `${publish ? 'I could not finish the pull request. This chat’s work stays in its copy.' : 'I could not answer.'} ${messageOf(error)}`, undefined, queue).catch(() => undefined);
         }
       } finally {
         turns.queue = turns.queue.filter((t) => t !== entry);
         this.onChange();
+        delete conversation.took;
         conversation.working = turns.queue.some((t) => !t.silent);
         conversation.last = Date.now();
         await this.save();
@@ -314,6 +391,34 @@ export class Conversations {
     });
     turns.chain = sent;
     return sent;
+  }
+
+  private async steer(conversation: Conversation, id: string, late: boolean) {
+    const turns = this.turns.get(conversation.root);
+    const [running, ...waiting] = turns?.queue ?? [];
+    const item = waiting.find((t) => t.id === id);
+    if (item?.steering) return;
+    const say = (took?: string) => this.sayTook(conversation, took);
+    if (late || !turns || !running || !item?.words || running.deaf || running.settled || running.stop.signal.aborted) return void (await say());
+    const take = async (words: string) => {
+      const took = await this.steerTurn(conversation, words).then(() => true, () => false);
+      if (item.stop.signal.aborted) return;
+      delete item.steering;
+      if (!took) return say();
+      item.silent = true;
+      turns.queue = turns.queue.filter((t) => t !== item);
+      (conversation.took ??= []).push(words);
+      this.dequeue(conversation, [id]);
+      await this.save();
+      return say(id).catch(() => say(id));
+    };
+    item.steering = take(item.words).catch(() => undefined);
+    running.steering = Promise.all([running.steering, item.steering]);
+    await item.steering;
+  }
+
+  private sayTook(conversation: Conversation, took?: string) {
+    return this.client.send(conversation.chat, { text: took ? 'A turn took a message that waited' : 'No turn took the queued message', prompt: { kind: 'events', to: conversation.root, events: [], ...(took && { took }) } }, { kind: 'events' });
   }
 
   private async failMention(conversation: Conversation, why: string, queue?: string[]) {
@@ -378,7 +483,7 @@ export class Conversations {
     if (!conversation || conversation.ended) return;
     conversation.last = Date.now();
     const queue = this.waiting(conversation);
-    if (!('failed' in said)) await this.answerWith(conversation, said.reply, said.options, true, said.at);
+    if (!('failed' in said)) await this.answerWith(conversation, said.reply, said.options, true, undefined, said.at);
     else if (this.client.conversations.get(conversation.chat)?.type === 'direct') await this.say(conversation, 'failed', said.failed, undefined, queue);
     else await this.failMention(conversation, said.failed, queue);
     await this.save();
@@ -391,9 +496,9 @@ export class Conversations {
     await this.save();
   }
 
-  private waiting(conversation: Conversation) {
-    const list = conversation.queue?.slice(0, LIMITS.queuedReplies);
-    return list?.length ? list : undefined;
+  private waiting({ waits, queue = [] }: Conversation) {
+    const list = [...(waits ? [waits.id] : []), ...queue].slice(0, LIMITS.queuedReplies);
+    return list.length ? list : undefined;
   }
 
   private dequeue(conversation: Conversation, ids: string[]) {
@@ -404,11 +509,11 @@ export class Conversations {
     else delete conversation.queue;
   }
 
-  private async answerWith(conversation: Conversation, reply: string, options?: string[], withQueue = false, at?: string) {
+  private async answerWith(conversation: Conversation, reply: string, options?: string[], withQueue = false, pull?: { repo: string; number: number }, at?: string) {
     const answered = parts(reply);
     for (const [i, part] of answered.entries()) {
       const last = i === answered.length - 1;
-      const { clientId } = await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined);
+      const { clientId } = await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined, last ? pull : undefined);
       if (i === 0 && at) conversation.points = [...(conversation.points ?? []), { id: clientId!, harness: conversation.harness!, own: !!conversation.ownSetup, session: conversation.session, at }].slice(-POINTS);
     }
   }
@@ -433,10 +538,10 @@ export class Conversations {
     return text;
   }
 
-  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[], queue?: string[]) {
+  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[], queue?: string[], pull?: { repo: string; number: number }) {
     const prompt =
       kind === 'answer'
-        ? { kind, to: conversation.root, ...(options && { options }), ...(queue?.length && { queue }) }
+        ? { kind, to: conversation.root, ...(options && { options }), ...(pull && { pull }), ...(queue?.length && { queue }) }
         : { kind, to: conversation.root, ...(queue?.length && { queue }) };
     return this.client.send(conversation.chat, { text, prompt });
   }
@@ -464,7 +569,7 @@ export class Conversations {
   async sweep(now = Date.now()) {
     let changed = false;
     for (const conversation of this.list) {
-      if (!conversation.ended && !this.turns.get(conversation.root)?.queue.length && now - conversation.last > CONVERSATION_TTL_MS) {
+      if (!conversation.ended && !conversation.waits && !this.turns.get(conversation.root)?.queue.length && now - conversation.last > CONVERSATION_TTL_MS) {
         conversation.ended = changed = true;
         this.onEnd(conversation);
         this.turns.delete(conversation.root);

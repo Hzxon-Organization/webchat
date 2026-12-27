@@ -1048,7 +1048,7 @@ function readScheduleState(raw: unknown): ScheduledTaskDTO[] | undefined {
   if (!Array.isArray(raw)) return;
   return (raw as Array<Record<string, unknown> | null>).slice(0, LIMITS.schedules).flatMap((task) => {
     const id = short(task?.id, 64);
-    return id ? [{ id, ...(isId(task!.next) && { next: task!.next }), ...(isId(task!.skipped) && { skipped: task!.skipped }) }] : [];
+    return id ? [{ id, ...(isId(task!.sentAt) && { sentAt: task!.sentAt }), ...(isId(task!.next) && { next: task!.next }), ...(isId(task!.skipped) && { skipped: task!.skipped }) }] : [];
   });
 }
 
