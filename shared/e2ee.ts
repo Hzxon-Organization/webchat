@@ -530,6 +530,11 @@ function readSkills(raw: unknown): { skills?: string[] } {
   return skills.length ? { skills } : {};
 }
 
+function readQueue(raw: unknown): { queue?: string[] } {
+  const queue = Array.isArray(raw) ? [...new Set(raw.flatMap((id) => short(id, 64) || []))].slice(0, LIMITS.queuedReplies) : [];
+  return queue.length ? { queue } : {};
+}
+
 export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO | undefined {
   if (raw?.kind === 'prompt') {
     const repo = typeof raw.repo === 'string' && isRepoName(raw.repo) ? raw.repo : undefined;
@@ -552,7 +557,8 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     return harness ? { kind: 'summary', to, harness, ...(typeof raw.own === 'boolean' && { own: raw.own }) } : undefined;
   }
   if (raw.kind === 'cancel') return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt } : undefined;
-  if (raw.kind === 'failed' || raw.kind === 'nocopy' || raw.kind === 'note') return { kind: raw.kind, to };
+  if (raw.kind === 'failed') return { kind: 'failed', to, ...readQueue(raw.queue) };
+  if (raw.kind === 'nocopy' || raw.kind === 'note') return { kind: raw.kind, to };
   if (raw.kind === 'events') {
     const about = readAbout(raw.about);
     return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }) };
@@ -560,7 +566,8 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
   if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
   if (raw.kind !== 'answer') return;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
-  return card ? { kind: 'answer', to, card } : { kind: 'answer', to, ...readOptions(raw.options) };
+  const queue = readQueue(raw.queue);
+  return card ? { kind: 'answer', to, card, ...queue } : { kind: 'answer', to, ...readOptions(raw.options), ...queue };
 }
 
 export const MODEL_NAME = /^[\w.:[\]-]{1,64}$/;

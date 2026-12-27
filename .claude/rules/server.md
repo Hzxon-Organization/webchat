@@ -124,7 +124,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
 - Only upload counts may have a key in `webchat.meta` that starts with `uploads:`, since `purgeExpired` deletes those of past months (D-123).
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
-- A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
+- A check-in's level stays below `MAX_AGENT_LEVEL` (2^18), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
 - A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).
 - A ring goes out only when `db.stamp` changed for that account. `watchWrites` in `server/rings.ts` finds writes by their SQL text, so a statement that changes what the fingerprint reads must say `INSERT`, `UPDATE` or `DELETE`; streams end before the server stops (D-201).
 - A committed transaction ends the pause between two rounds of rings, and a single statement waits it out, up to 250 ms. A write that people wait for goes in a transaction (D-272).
