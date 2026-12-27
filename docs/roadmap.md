@@ -170,6 +170,78 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-458: An old draft of a doc replaces a teammate's newer text
+
+Status: Ready.
+
+Why: text that somebody typed in a section and could not save comes back when they edit the section
+again, and one second later it saves over what a teammate wrote since. The editor shows no sign of
+the newer text. A card on the board does the same.
+
+Scope: `beginEditing` in `client/src/docs.ts` and `SectionEditor` in
+`client/src/components/DocView.tsx`.
+
+Done when the editor says that the section changed, and nothing saves before its person chooses.
+
+### K-459: A new section of a doc is lost when it could not save
+
+Status: Ready.
+
+Why: each new section gets a new id, and its draft stays on the device under that id. When the page
+closes before the first save, nothing reads that draft again.
+
+Scope: `addAfter` in `client/src/components/DocView.tsx`.
+
+Done when the text comes back with the next section that its person adds to that doc.
+
+### K-460: A chat jumps to the bottom while its reader looks at older messages
+
+Status: Ready.
+
+Why: when the last message is the reader's own, any change in the chat, such as a reaction or a read
+run report, scrolls to the end.
+
+Scope: `MessageList` in `client/src/components/ChatView.tsx`, and the same rule in
+`client/src/components/AgentThread.tsx`.
+
+Done when only a message that they just sent scrolls.
+
+### K-461: Two tabs of one person overwrite each other in a section
+
+Status: Ready.
+
+Why: the lock of a section names its person and not their tab, so two tabs or devices of one account
+edit it at once. Each save replaces the other's text in the same revision, so its history does not
+hold it either.
+
+Scope: `doc_locks` in `server/db/docs.ts` (D-081).
+
+Done when one tab edits a section at a time, and a tab that takes it over starts a new revision.
+
+### K-462: Code in four backticks shows broken
+
+Status: Ready.
+
+Why: WebChat quotes code that holds three backticks in a block of four, and models write such blocks
+too. The page ends the block at the first three inside.
+
+Scope: `FENCE` in `client/src/components/Markdown.tsx` and `client/src/diff.ts`, and `block` in
+`client/src/chatText.ts`.
+
+Done when a block ends only at as many backticks as it began with, and three around words in one
+line begin none.
+
+### K-463: Code in a list loses its empty lines
+
+Status: Ready.
+
+Why: a block of code under a list item shows with its empty lines gone, and Copy code copies it that
+way. Two empty lines end the list in the middle of the code.
+
+Scope: `listAt` in `client/src/components/Markdown.tsx`.
+
+Done when the code shows and copies as it was written.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
