@@ -81,6 +81,7 @@ export interface Bench {
   scratch(job: { scratch?: string; dir?: string; base?: string; tip?: string; fetched?: string }): Promise<{ scratch: string; fetched?: string }>;
   drop(scratch: string): Promise<void>;
   turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; reminded?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  steer(harness: string, session: string, text: string): Promise<void>;
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
@@ -441,6 +442,12 @@ export class LocalBench implements Bench {
       if (lab) lab.stop();
       if (skills) await fs.rm(path.join(os.tmpdir(), 'webchat-skills', session), { recursive: true, force: true });
     }
+  }
+
+  async steer(name: string, session: string, text: string) {
+    const harness = this.harness(name);
+    if (!harness.steer) throw new Error(`${name} takes no message while it works.`);
+    await harness.steer(session, text);
   }
 
   async sessions(harness: string, dir: string) {
