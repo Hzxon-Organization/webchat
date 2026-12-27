@@ -270,13 +270,14 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759 and #760.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759, #760 and #892.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
 adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
 agent's board traffic (K-69), its notes for its owner's pane, such as a run's progress (K-96), or session
-step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202); a project's docs, section counts,
+step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202);
+the code of a pull request whose diff someone opens (D-397); a project's docs, section counts,
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, message, chat, time, size and who opens it, and
@@ -4919,6 +4920,20 @@ the newest value of each field on its own. An empty title brings back the first 
 Why: all three have to reach the owner's other devices, and the server must read none of them, so
 it learns only that a message was sent. Cost: each change is one more message in the chat's history.
 Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
+
+### D-397: A pull request's diff passes through the server, and its open files share what they draw
+
+Status: Accepted 2026-12-27 in #892, for R-40. It adds to D-202 and D-302.
+
+A changed file in a pull request's details opens to its diff. The first one opened loads the patches
+of 50 files from GitHub's REST API with the viewer's own token, and Show more files loads the next.
+The server keeps and logs none of the code. Each answer names the head commit, read after the files,
+so a push in between shows as moved, and the page offers Load again instead of mixing two commits.
+The open diffs have a `room` of 10,000 of their own, 300 to 400 rows of code: one past it shows its
+start and links to GitHub. A person loads 60 such pages in 15 minutes. Why: the merge button is in
+WebChat, and the code was not. Cost: the server sees that code (D-020), and a reader of long diffs
+closes one to see the next. Instead of: one room with the texts, where a long description would hide
+the code; or the raw diff in one answer, which was 7.5 MB for one pull request with a bundle in it.
 
 ### D-398: The page refuses every dropped file that no part of it takes
 

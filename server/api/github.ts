@@ -133,6 +133,16 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     res.json(await asGithubError(() => github.pull(me.id, repo, number)));
   });
 
+  router.get('/github/pulls/:owner/:name/:number/files', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const { repo, number } = pullOf(req);
+    const page = positiveInt(queryOf(req).get('page'), 'Page');
+    if (!(await db.takeRateLimit(`github-files:${me.id}`, 60, 15 * 60_000))) {
+      throw new HttpError(429, 'You opened many diffs just now. Try again in a few minutes.');
+    }
+    res.json(await asGithubError(() => github.pullFiles(me.id, repo, number, page)));
+  });
+
   router.post('/github/pulls/:owner/:name/:number/review', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const { repo, number } = pullOf(req);
