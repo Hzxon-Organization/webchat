@@ -363,14 +363,23 @@ export function Files({ details, onReload }: { details: PullDetailsDTO; onReload
             loaded={diff?.files[i]}
             url={url}
             room={room}
-            waiting={problem || <p className={styles.muted}>Loading…</p>}
+            waiting={
+              problem ||
+              (busy ? (
+                <p className={styles.muted}>Loading…</p>
+              ) : (
+                <button type="button" className="btn btn-secondary sm" onClick={() => void load(1)}>
+                  Show the diff
+                </button>
+              ))
+            }
             onOpen={() => !diff && void load(1)}
           />
         ))}
       </ul>
       {(diff || wanted > 1) && problem}
       <div className={styles.actions}>
-        {(diff ? diff.next : more > 0) && (
+        {more > 0 && diff?.next !== null && (
           <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={() => void load(files.length + 1)}>
             Show more files
           </button>

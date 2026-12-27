@@ -96,6 +96,7 @@ async function startFakeGithub() {
     refuseReview: '',
     pull21Head: 'c'.repeat(40),
     pull21Files: [] as object[],
+    whileListing: () => {},
     site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
@@ -373,6 +374,7 @@ async function startFakeGithub() {
       if (req.method === 'GET' && path === '/repos/acme/app/pulls/21/files' && authorized && !state.unseen.includes('acme/app')) {
         const { searchParams } = new URL(req.url!, 'http://github.test');
         const [size, page] = [Number(searchParams.get('per_page')), Number(searchParams.get('page'))];
+        state.whileListing();
         return json(200, state.pull21Files.slice(size * (page - 1), size * page));
       }
       if (req.method === 'POST' && path === '/repos/acme/app/pulls') {
@@ -1192,9 +1194,10 @@ describe('GitHub connector', () => {
       { path: 'logo.png', from: null, status: 'added', additions: 0, deletions: 0, patch: null },
       { path: 'bundle.js', from: null, status: 'modified', additions: 2, deletions: 2, patch: null },
     ]);
-    github.state.pull21Head = 'd'.repeat(40);
+    github.state.whileListing = () => (github.state.pull21Head = 'd'.repeat(40));
     const second = await files(2);
-    assert.deepEqual([second.data.head, second.data.next, second.data.files.map((f) => f.path)], ['d'.repeat(40), null, ['f45.ts']], 'a push in between shows in the head');
+    github.state.whileListing = () => {};
+    assert.deepEqual([second.data.head, second.data.next, second.data.files.map((f) => f.path)], ['d'.repeat(40), null, ['f45.ts']], 'a push while GitHub lists the files shows in the head');
     github.state.pull21Head = 'c'.repeat(40);
 
     for (const page of ['', '0', '1.5', 'x']) assert.equal((await files(page)).status, 400, `page ${page}`);

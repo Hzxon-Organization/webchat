@@ -611,6 +611,38 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
       page.close();
     });
 
+    test('an open file that nothing loads for offers to load it, also after the details did not load again', async () => {
+      const moved = { head: newer, next: null, files: [file('f0.ts')] };
+      const page = await shown([moved, { ...moved, head: seen }], 1);
+      await page.toggle(0, true);
+      await page.press('Load again');
+      assert.doesNotMatch(page.text(), /Loading…/);
+      await page.press('Show the diff');
+      assert.deepEqual([page.asked.length, page.rows()], [2, 2]);
+      page.close();
+    });
+
+    test('a file opened while an answer for the older commit is on its way can still load', async () => {
+      const answer = { head: newer, next: null, files: [file('f0.ts')] };
+      const page = await shown([answer, answer], 1);
+      const first = page.toggle(0, true);
+      page.show(newer);
+      await Promise.all([first, page.toggle(0, true)]);
+      assert.equal(page.asked.length, 1);
+      assert.doesNotMatch(page.text(), /Loading…/);
+      await page.press('Show the diff');
+      assert.equal(page.rows(), 2);
+      page.close();
+    });
+
+    test('a full page that is also the last one offers no more files', async () => {
+      const page = await shown([{ head: seen, next: 2, files: Array.from({ length: 50 }, (_, i) => file(`f${i}.ts`)) }], 50);
+      await page.toggle(0, true);
+      assert.equal(page.rows(), 2);
+      assert.doesNotMatch(page.text(), /Show more files/);
+      page.close();
+    });
+
     test("GitHub's refusal shows where the reader looks for the code", async () => {
       const page = await shown([], 1);
       globalThis.fetch = (async () => Response.json({ error: 'GitHub refused it: Not Found.' }, { status: 502 })) as typeof fetch;
