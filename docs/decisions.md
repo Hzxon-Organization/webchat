@@ -4971,3 +4971,14 @@ the server cannot read the chats and must not learn the words. With 5,000 messag
 characters, the search itself takes about 4 ms. Cost: one match for each chat, and nothing in the
 agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
 Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
+
+### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
+
+Status: Accepted 2026-12-27 in #901, for R-45.
+
+The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
+tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
+prompt. `threadsOf` shows it only from the chat's own agent and only for an id the owner sent a
+schedule with; a later removal keeps the chat. Why: the server must not read a task, and an agent
+must not start a chat for one its owner never set. An agent that does this sets
+`AGENT_LEVEL.schedules`. Cost: a device shows the chat only once it holds the schedule's message.

@@ -81,7 +81,18 @@ export type PromptDTO =
   | { kind: 'failed'; to: string; queue?: string[] }
   | { kind: 'nocopy'; to: string }
   | { kind: 'clone'; to: string; repo: string; sentAt: number; pick?: ClonePick }
-  | { kind: 'note'; to: string };
+  | { kind: 'note'; to: string }
+  | { kind: 'due'; schedule: string; at: number };
+
+export type ScheduleDTO =
+  | { id: string; sentAt: number; at: string; days: number[]; text: string; repo: string; project?: number; harness?: string; model?: string; effort?: string; mode?: PermissionMode; asks?: true; events?: true; paused?: true }
+  | { id: string; sentAt: number; remove: true };
+
+export interface ScheduledTaskDTO {
+  id: string;
+  next?: number;
+  skipped?: number;
+}
 
 export type PermissionMode = 'auto' | 'default' | 'acceptEdits' | 'plan';
 export const PERMISSION_MODES: readonly PermissionMode[] = ['auto', 'default', 'acceptEdits', 'plan'];
