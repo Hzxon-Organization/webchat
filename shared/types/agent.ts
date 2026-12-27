@@ -1,14 +1,14 @@
 import { type PublicKeysDTO, type UserDTO } from './account.js';
 
-export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, steers: 262144, forks: 524288, schedules: 1048576, resumes: 2097152, worktrees: 4194304, changes: 8388608, publishes: 16777216 } as const;
+export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096, bots: 16384, botBoards: 32768, botTools: 65536, queues: 131072, steers: 262144, forks: 524288, schedules: 1048576, resumes: 2097152, worktrees: 4194304, changes: 8388608, publishes: 16777216, terminals: 33554432 } as const;
 
-export const MAX_AGENT_LEVEL = 2 ** 25;
+export const MAX_AGENT_LEVEL = 2 ** 26;
 
 export const runsCards = (level: number) => (level & AGENT_LEVEL.cards) !== 0;
 export const takesSetup = (level: number) => (level & AGENT_LEVEL.setup) !== 0;
 export const takesAsks = (level: number) => (level & AGENT_LEVEL.asks) !== 0;
 export const takesControls = (level: number) => (level & AGENT_LEVEL.controls) !== 0;
-export const listsSessions = (level: number) => (level & AGENT_LEVEL.sessions) !== 0;
+export const listsSessions = (level: number) => (level & AGENT_LEVEL.terminals) !== 0;
 export const listsFiles = (level: number) => (level & AGENT_LEVEL.lists) !== 0;
 export const takesFiles = (level: number) => (level & AGENT_LEVEL.attaches) !== 0;
 export const runsBots = (level: number) => (level & AGENT_LEVEL.bots) !== 0;
@@ -32,8 +32,6 @@ export interface TerminalSessionDTO {
 }
 
 export const mentions = (text: string, name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
-
-export const TERMINAL = { on: false };
 
 export const WATCH_HANDED = 'Someone else pushed to it · I only wait for its merge or close';
 

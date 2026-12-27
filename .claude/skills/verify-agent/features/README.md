@@ -22,6 +22,9 @@ After an update of the real program, its owner looks at these in the app. D-406 
 - Claude Code: an answer to a command that ended in the background comes after the owner's (D-248).
 - Claude Code: a card says when a command may leave the sandbox, and a `cd` holds for one command (D-392).
 - Claude Code and Codex: a bot still answers a day later, with its owner still signed in (D-290).
+- Claude Code and Codex: Sessions from your terminal lists a session that you started in a terminal
+  of the connected folder, and none that WebChat started. A picked one knows what was said in the
+  terminal, also in its second turn and after a hand over (D-213).
 - Codex: a card shows the input of an MCP call, and waits as long as you do (D-283).
 - Codex: the cards of wider access, a command and a patch say what a yes gives (D-385, D-389, D-391).
 - Codex: its own questions become cards, and an offer to allow a tool for good does not (D-385).

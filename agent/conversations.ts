@@ -239,6 +239,8 @@ export class Conversations {
       return;
     }
     if (fork && !source) return void (await this.say(conversation, 'failed', 'I no longer know the chat you forked from, so I did not start. Start a new chat.'));
+    if (fresh && conversation.resumed && this.list.some((c) => !c.ended && c.session === conversation.session))
+      return this.say(conversation, 'failed', 'Another conversation here already goes on with that session, so reply in that one.');
     const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
     if (prompt.kind === 'steer') return this.steer(conversation, prompt.message, late);
     if (conversation.waits && (prompt.kind === 'reply' || prompt.kind === 'cancel') && (!late || prompt.sentAt > conversation.waits.sentAt)) {

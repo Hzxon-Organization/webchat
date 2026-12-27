@@ -359,7 +359,7 @@ export interface MessageContent {
   permit?: PermitDTO;
   file?: FileDTO;
   sessions?: { repo: string; sentAt: number };
-  sessionList?: { to: string; repo: string; harness: string; sessions: TerminalSessionDTO[] };
+  sessionList?: { to: string; repo: string; harness: string; sessions: TerminalSessionDTO[]; failed?: true };
   files?: { repo?: string; workspace?: string; sentAt: number };
   fileList?: { to: string; files: string[]; commands: Record<string, string[]> };
   changes?: { to: string; file?: string; sentAt: number };
@@ -1145,7 +1145,7 @@ function readContent(value: unknown): MessageContent {
   if (typeof raw.sessions?.repo === 'string' && isRepoName(raw.sessions.repo) && isId(raw.sessions.sentAt)) content.sessions = { repo: raw.sessions.repo, sentAt: raw.sessions.sentAt };
   const list = raw.sessionList;
   const [listTo, listHarness] = [short(list?.to, 64), short(list?.harness, LIMITS.harnessFieldLength)];
-  if (listTo && listHarness && typeof list!.repo === 'string' && isRepoName(list!.repo)) content.sessionList = { to: listTo, repo: list!.repo, harness: listHarness, sessions: readTerminalSessions(list!.sessions) };
+  if (listTo && listHarness && typeof list!.repo === 'string' && isRepoName(list!.repo)) content.sessionList = { to: listTo, repo: list!.repo, harness: listHarness, sessions: readTerminalSessions(list!.sessions), ...(list!.failed === true && { failed: true as const }) };
   const files = raw.files;
   if (files && isId(files.sentAt)) {
     if (typeof files.repo === 'string' && isRepoName(files.repo)) content.files = { repo: files.repo, sentAt: files.sentAt };

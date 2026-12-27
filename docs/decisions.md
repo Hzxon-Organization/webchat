@@ -2318,7 +2318,7 @@ on the device starts with nobody verified. Another device of the same user has i
 
 ### D-161: Codex runs the owner's own setup and lists its models
 
-Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own.
+Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own. Changed in #893: Codex lists its terminal sessions (D-213).
 
 Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
 own-setup turn runs `codex app-server` in the connected folder, so the owner's config, hooks, MCP
@@ -2330,8 +2330,8 @@ read once each time the agent looks for harnesses, so a new release's model need
 Why: the New chat greyed the switch to the owner's own setup and offered only Codex's default
 model.
 
-Cost: each look for harnesses starts a short-lived app-server. Codex lists no terminal sessions,
-so Sessions from your terminal finds none for it.
+Cost: each look for harnesses starts a short-lived app-server, and so does each list of Codex's
+terminal sessions (D-213).
 
 ### D-162: A session switches setup by a hand over, and Auto is the default mode
 
@@ -3167,16 +3167,22 @@ model reads in every turn, and D-206's longer index lines went unnoticed. Cost: 
 grows a brief raises its budget by hand, and a shrink leaves slack until someone lowers it. The test
 measures size, never what the model does (D-210).
 
-### D-213: Going on with a terminal's session waits for a later version
+### D-213: A terminal's session goes on in WebChat, for each coding agent that lists them
 
-Status: Accepted 2026-12-07 in #504, for R-072.
+Status: Accepted 2026-12-07 in #504, for R-072. Changed in #893, for R-36: the switch `TERMINAL` is gone, and Codex lists too.
 
-One switch, `TERMINAL` in `shared/types/agent.ts`, is off. The Coding agents pane shows no
-Sessions from your terminal, the agent answers no `sessions` ask, and a prompt that names `resume`
-fails with a sentence that says it waits. A chat started here keeps working as before. Why: a
-resumed session starts as already answered, so it gets no brief and no check rules (K-119), and
-the owner wants it out of the current version. Cost: an owner who started work in a terminal
-starts again in WebChat. The code and its tests stay, and `test/agentSuite.ts` turns it on.
+A linked harness with the knob `sessions`, in own setup, answers the one ask with a `sessionList`
+of its own: Claude Code and Codex. The level says `terminals` only while one does, and the page
+offers the list only on that bit: an agent from before #893 says `sessions` and answers nothing. A
+list holds only what the program marks as a terminal's, the `entrypoint` `cli` in Claude Code's
+session file and Codex's source kind `cli`, so WebChat's own sessions take none of the ten places.
+One that cannot be read says `failed`, never no sessions. A picked session's turns say
+`Turn.resume` `'terminal'`: the id is the harness's own, and Codex resumes it as a thread. A session
+that its harness no longer finds, whose folder is no longer connected, or that an open conversation
+holds fails with one sentence. The list says to close the session in the terminal first. Why: work
+from a terminal had to start again here. Cost: both marks are the programs' own and undocumented,
+so check them after an update. An editor's session is not listed, and a terminal can still write.
+Instead of: a record of the ids WebChat started, which ends when it forgets a conversation.
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 
@@ -5021,12 +5027,11 @@ Status: Accepted 2026-12-27. It adds to D-210 and D-395.
 A person tries the new version in the app and compares it with what the code expects:
 - Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
   (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
-  Bash tool, that a `cd` holds for one command (D-392), and a fork at the `uuid` of an `assistant`
-  line with `--resume-session-at`, which `--help` leaves out (D-420).
+  Bash tool, that a `cd` holds for one command (D-392), and `entrypoint` `cli` of a terminal (D-213).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
   and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
-  `thread/fork` with `lastTurnId` (D-420),
-  and `turn/steer`: its fields, and a refusal once the turn has ended (D-408).
+  `turn/steer`: its fields, a refusal once the turn has ended (D-408), and source kind `cli` (D-213).
+- A fork (D-420): `--resume-session-at` with an `assistant` `uuid`, `thread/fork` with `lastTurnId`.
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.

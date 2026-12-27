@@ -455,15 +455,20 @@ export default function runTests(w: World) {
     assert.equal(claudeResult(JSON.stringify({ ...result, origin: { kind: 'task-notification', producer: 'session-task' } }))?.unprompted, true, 'a turn Claude Code started on its own');
   });
 
-  test("lists a terminal's Claude Code sessions in a folder, newest first, by their first prompt (R-072)", async () => {
+  test("lists a terminal's Claude Code sessions in a folder, newest first, by their first prompt, and none that WebChat started (R-072, R-36)", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-sessions-'));
     const [older, newer] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
     const lines = (...entries: object[]) => entries.map((e) => JSON.stringify(e)).join('\n');
-    await fs.writeFile(path.join(dir, `${older}.jsonl`), lines({ type: 'user', isMeta: true, message: { content: 'Caveat' } }, { type: 'user', message: { content: [{ type: 'text', text: 'Fix the sums\nin sum.js' }] } }));
-    await fs.writeFile(path.join(dir, `${newer}.jsonl`), lines({ type: 'user', message: { content: '<command-name>/clear</command-name>' } }, { type: 'user', message: { content: 'Plan the CSV export' } }));
+    const cli = { entrypoint: 'cli' };
+    await fs.writeFile(path.join(dir, `${older}.jsonl`), lines({ type: 'user', isMeta: true, message: { content: 'Caveat' }, ...cli }, { type: 'user', message: { content: [{ type: 'text', text: 'Fix the sums\nin sum.js' }] }, ...cli }));
+    // A session that WebChat went on with stays the terminal's.
+    await fs.writeFile(path.join(dir, `${newer}.jsonl`), lines({ type: 'user', message: { content: '<command-name>/clear</command-name>' }, ...cli }, { type: 'user', message: { content: 'Plan the CSV export' }, ...cli }, { type: 'user', message: { content: 'Your owner replies' }, entrypoint: 'sdk-cli' }));
     await fs.writeFile(path.join(dir, 'notes.txt'), 'not a session');
     await fs.utimes(path.join(dir, `${older}.jsonl`), new Date(1000), new Date(1000));
-    assert.deepEqual((await claudeSessions(dir)).map((s) => [s.id, s.title]), [[newer, 'Plan the CSV export'], [older, 'Fix the sums']]);
+    await fs.utimes(path.join(dir, `${newer}.jsonl`), new Date(2000), new Date(2000));
+    for (let i = 0; i < 12; i++) await fs.writeFile(path.join(dir, `33333333-3333-4333-8333-${String(i).padStart(12, '0')}.jsonl`), lines({ type: 'user', message: { content: 'What does sum.js do?' }, entrypoint: 'sdk-cli' }));
+    assert.deepEqual((await claudeSessions(dir)).map((s) => [s.id, s.title]), [[newer, 'Plan the CSV export'], [older, 'Fix the sums']], 'twelve newer sessions of WebChat take none of the ten places');
+    assert.deepEqual((await claudeSessions(dir, 1)).map((s) => s.id), [newer]);
     assert.deepEqual(await claudeSessions(path.join(dir, 'missing')), []);
   });
 

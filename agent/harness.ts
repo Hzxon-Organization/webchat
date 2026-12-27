@@ -81,7 +81,7 @@ export interface Turn {
   also?: string[];
   context?: { files?: string; team?: string };
   session: string;
-  resume: boolean | 'maybe';
+  resume: boolean | 'maybe' | 'terminal';
   /** Where the session starts when it is not there yet: a copy of another one, up to a point its harness gave. */
   fork?: { session: string; at: string };
   message: string;
@@ -149,5 +149,7 @@ export function versionAtLeast(found: string | undefined, min: string) {
 
 export const olderThan = (name: string, found: string | undefined, min: string) =>
   versionAtLeast(found, min) ? undefined : `${name} ${found} is older than ${min}, which I need. Update it.`;
+
+export const lost = (name: string) => `${name} no longer finds that session on this machine, so I cannot go on with it.`;
 
 export const isSlashCommand = (text: string) => /^\/[\w:.-]+(?:\s|$)/.test(text);

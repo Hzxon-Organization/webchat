@@ -286,6 +286,12 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === env('FAKE_CODEX_REFUSE')) send({ id: message.id, error: { code: -32603, message: 'Refused' } });
   else if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
   else if (message.method === 'model/list') send({ id: message.id, result: { data: process.env.FAKE_CODEX_NO_MODELS ? [] : [{ model: 'gpt-5.5-codex', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }] }, { model: 'gpt-5.5-mini', hidden: false, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }, { model: 'internal', hidden: true }], nextCursor: null } });
+  else if (message.method === 'thread/list') {
+    log({ method: message.method, params: message.params });
+    // As Codex 0.180.0: with no source kinds it lists the interactive ones, and a thread only under the folder it started in.
+    const { cwd, sourceKinds } = message.params;
+    send({ id: message.id, result: { data: JSON.parse(env('FAKE_CODEX_THREADS') || '[]').filter((t) => (sourceKinds?.length ? sourceKinds : ['cli', 'vscode']).includes(t.source) && [cwd].flat().includes(t.cwd)), nextCursor: null } });
+  }
   else if (message.method === 'thread/resume' && env('FAKE_CODEX_NO_ROLLOUT')) send({ id: message.id, error: { code: -32600, message: 'no rollout found for thread id ' + message.params.threadId } });
   else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     thread = message.params.threadId ?? thread;
