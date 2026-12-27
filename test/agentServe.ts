@@ -948,6 +948,7 @@ export function serveTests(w: World) {
         await forget(w.alice, direct);
         await (await checkIn()).handled;
         assert.deepEqual(plugin.client!.repos, []);
+        assert.match((await changesOf(hi))!.text!, /^That folder is no longer connected on this machine/);
         await plugin.client!.sync();
         await w.alice.sync();
         assert.deepEqual(w.alice.users.get(agent.id)?.agentRepos, []);
