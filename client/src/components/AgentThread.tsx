@@ -858,6 +858,7 @@ export function AgentThread({
                 />
               ) : panel ? (
                 <RunAsk
+                  key={thread.ask.message.clientId}
                   text={thread.ask.message.text}
                   days={askDays}
                   isDisabled={!!blocked || thread.ask.answered}

@@ -5,7 +5,7 @@ import { blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
 import { botBoards, botPick, DAY_MS, forBots, useBots, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
-import { discardMessage, loadChat, retryMessage, tellBots } from '../chat';
+import { loadChat, tellBots } from '../chat';
 import { markSeen } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState, type State } from '../store';
@@ -25,6 +25,7 @@ import { dayLabel, formatListTime, formatTime, presenceText, startOfDay } from '
 import { effortWord, HarnessLogo, ModelButton, modelName, offered, useHarnessPick } from './HarnessPicker';
 import { BackIcon, ClockIcon, PanelRightIcon, PlusIcon } from './icons';
 import { Markdown } from './Markdown';
+import { Unsent } from './Unsent';
 
 const COLORS = ['--accent-soft --accent-strong', '--read-soft --read', '--warn-soft --warn', '--ok-soft --ok', '--bubble-in --text', '--accent --on-accent'];
 const EYES = [
@@ -224,22 +225,6 @@ const Lines = ({ title, aside, note, unread = 0 }: { title: string; aside?: Reac
   </span>
 );
 
-function Unsent({ messages }: { messages: ChatMessage[] }) {
-  if (!messages.length) return null;
-  return (
-    <Banner
-      status="error"
-      title={messages.length === 1 ? 'One message to your bots was not sent.' : `${messages.length} messages to your bots were not sent.`}
-      endContent={
-        <>
-          <button type="button" className="btn btn-secondary sm" onClick={() => messages.forEach(retryMessage)}>Try again</button>
-          <button type="button" className="btn btn-ghost" onClick={() => messages.forEach(discardMessage)}>Discard</button>
-        </>
-      }
-    />
-  );
-}
-
 function Day({ bots, now }: { bots: Bots; now: number }) {
   const awake = bots.bots.filter((b) => !b.asleep).length;
   const since = now - DAY_MS;
@@ -260,7 +245,7 @@ function Day({ bots, now }: { bots: Bots; now: number }) {
       ) : (
         <div className={styles.scroll}>
           <div className={styles.home}>
-            <Unsent messages={bots.unsent} />
+            <Unsent messages={bots.unsent} one="message to your bots" many="messages to your bots" />
             {blocked && <Banner status="warning" title="Your bots are not running" description={blocked} />}
             <Lanes bots={bots} byId={byId} now={now} />
             <section>
@@ -427,7 +412,7 @@ function BotChat({ bot, bots }: { bot: Bot; bots: Bots }) {
             {!!bot.busySince && <Typing bot={bot} />}
           </Thread>
           <div className="composer">
-            <Unsent messages={bots.unsent} />
+            <Unsent messages={bots.unsent} one="message to your bots" many="messages to your bots" />
             {bot.state === 'lost' && (
               <Banner status="warning" title={`${bot.name} did not reach your agent`} endContent={<button type="button" className="btn btn-secondary sm" onClick={() => save(bot.agent, dtoOf(bot))}>Save again</button>} />
             )}

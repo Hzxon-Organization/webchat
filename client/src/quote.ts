@@ -51,6 +51,11 @@ function elementOf(node: Node | null): Element | null {
 const SKIP_SELECTOR = '.markdown-code-bar, .markdown-diff, button, svg';
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE']);
 
+function tex(math: Element) {
+  const source = math.querySelector('annotation')?.textContent?.trim();
+  return source && `$$${source}$$`;
+}
+
 function renderInline(nodes: ArrayLike<Node>): string {
   let out = '';
   for (let i = 0; i < nodes.length; i++) {
@@ -63,6 +68,7 @@ function renderInline(nodes: ArrayLike<Node>): string {
       if (el.tagName === 'BR') out += '\n';
       else if (el.tagName === 'CODE') out += inlineCode(el.textContent ?? '');
       else if (el.tagName === 'INPUT') continue;
+      else if (el.matches('math')) out += tex(el) ?? renderInline(el.childNodes);
       else out += renderInline(el.childNodes);
     }
   }
@@ -213,7 +219,7 @@ function renderNodes(
       const inner = renderNodes(el.childNodes);
       if (inner) blocks.push(inner);
     } else {
-      inlineBuf += renderInline(el.childNodes);
+      inlineBuf += renderInline([el]);
     }
   }
   flushInline();

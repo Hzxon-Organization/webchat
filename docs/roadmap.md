@@ -170,63 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-470: A second question of an agent hides the first
-
-Status: Ready.
-
-Why: an agent may have three permission requests open at once (D-120). The page keeps the newest.
-Once that has its answer the chat says that the agent works, and the first request has no buttons,
-so the turn hangs until its owner stops it.
-
-Scope: `threadsOf` in `client/src/agents.ts`.
-
-Done when each open request gets its buttons, the oldest first, and the chat asks until the last has
-its answer.
-
-### K-471: The board counts a cancel or a fix that was never sent
-
-Status: Ready.
-
-Why: a Stop, or Let the agent fix it, that failed to send shows on the card as done. A run that goes
-on reads as cancelled, and a failed fix hides the Run button.
-
-Scope: `cardRuns` in `client/src/board.ts`.
-
-Done when the card shows what the agent knows.
-
-### K-472: A cancelled card says No answer after half an hour
-
-Status: Ready.
-
-Why: a run that its owner cancelled before the agent took it changes to `No answer` once 30 minutes
-have passed since the request.
-
-Scope: `cardRuns` in `client/src/board.ts`.
-
-Done when it stays cancelled.
-
-### K-473: A pin, a name or a folder link that failed to send looks done
-
-Status: Ready.
-
-Why: the page shows it as done, and no list has its message, so nobody can send it again. A toast
-says at each start that a message was not sent.
-
-Scope: `threadsOf`, `workspacesOf` and `tickedSkills` in `client/src/agents.ts`.
-
-Done when it does not count, and its owner can send it again or drop it.
-
-### K-474: A quoted formula comes out twice
-
-Status: Ready.
-
-Why: quoting an answer with a formula takes both its letters and its TeX, so `x^2` becomes `x2x^2`,
-and that goes to the agent.
-
-Scope: `renderInline` in `client/src/quote.ts`.
-
-Done when the quote holds the TeX between its dollar signs, once.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

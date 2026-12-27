@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { LaneIcon } from './BoardParts';
 import type { Tone } from './PullTags';
 
@@ -77,12 +77,17 @@ export function RunAsk({
   isDisabled?: boolean;
   onAnswer: (decision: 'once' | 'run' | 'deny') => void;
 }) {
+  const [read, setRead] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setRead(true), 600);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div className="run-ask">
       <p>{text}</p>
       <div className="run-ask-answers">
         {ANSWERS.map(([decision, label]) => (
-          <button key={decision} type="button" className="board-small-button" disabled={isDisabled} onClick={() => onAnswer(decision)}>
+          <button key={decision} type="button" className="board-small-button" disabled={isDisabled || !read} onClick={() => onAnswer(decision)}>
             {label}
           </button>
         ))}

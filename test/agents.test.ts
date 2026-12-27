@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, listsSessions
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, canSendNow, draftsAhead, forkAt, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, forkAt, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, tickedSkills, unsentNotes, waitingProposals, workspacesOf } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -394,6 +394,51 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const [chat] = threadsOf([prompt, converse], ME, AGENT, {}, 2_000 + THREAD_TTL_MS + 1);
     assert.deepEqual([chat.kind, chat.state], ['question', 'asking']);
     assert.equal(threadsOf([prompt, converse], ME, AGENT, {}, 2_000 + ASK_WAIT_MS + 1)[0].state, 'ended');
+  });
+
+  test('each open question keeps its buttons, the oldest first, until the last has its answer (K-470)', () => {
+    const permit = (senderId: number, fields: object, clientId: string) => ({ ...say(senderId, {}, clientId), prompt: null, permit: fields });
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1');
+    const ask = (n: number) => permit(AGENT, { kind: 'question', to: 'p1', what: 'run', detail: `rm ${n}`, expires: 9 }, `q${n}`);
+    const [q1, q2, q3] = [ask(1), ask(2), ask(3)];
+    const answer = (n: number) => permit(ME, { kind: 'answer', to: `q${n}`, decision: 'once', seen: 'h', sentAt: 1 }, `a${n}`);
+    const settled = (n: number, outcome = 'allowed') => permit(AGENT, { kind: 'settled', to: `q${n}`, outcome }, `s${n}`);
+    const at = (...rest: object[]) => {
+      const [t] = threadsOf([prompt, ...rest], ME, AGENT, {}, 100);
+      return [t.state, t.ask?.message.clientId, t.ask?.answered];
+    };
+    assert.deepEqual(at(q1, q2, q3), ['asking', 'q1', false]);
+    assert.deepEqual(at(q1, q2, answer(1)), ['asking', 'q2', false], 'the next one while the agent takes the answer');
+    assert.deepEqual(at(q1, q2, answer(1), settled(1), answer(2)), ['asking', 'q2', true]);
+    assert.deepEqual(at(q1, q2, answer(2), settled(2)), ['asking', 'q1', false], 'an answer to the newer one leaves the older one open');
+    assert.deepEqual(at(q1, q2, answer(1), settled(1, 'stale')), ['asking', 'q1', false]);
+    assert.deepEqual(at(q1, q2, answer(1), settled(1), answer(2), settled(2)), ['working', undefined, undefined]);
+    const failed = say(AGENT, { kind: 'failed', to: 'p1' }, 'f1');
+    const again = say(ME, { kind: 'reply', to: 'p1', sentAt: 1 }, 'r1');
+    assert.deepEqual(at(q1, q2, failed, again, q3), ['asking', 'q3', false], 'a question of a turn that ended does not come back');
+  });
+
+  test('a note that was not sent does not count, and its owner finds it (K-473)', () => {
+    const note = (fields: object, clientId: string) => ({ ...say(ME, {}, clientId), prompt: null, ...fields });
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1');
+    const answered = say(AGENT, { kind: 'answer', to: 'p1' }, 'a1');
+    const notes = [note({ mark: { to: 'p1', pinned: true, title: 'Mine' } }, 'n1'), note({ dismissed: { to: 'p1' } }, 'n2'), note({ added: { to: 'p1', draft: 'd1', card: 'K-1' } }, 'n3')];
+    const spaces = { ...say(AGENT, {}, 'w1'), prompt: null, workspaces: [{ id: 'w', folder: '/x' }] };
+    const link = note({ link: { workspace: 'w', team: 5, on: true } }, 'n4');
+    const use = note({ use: { team: 5, skill: 'tidy', on: true, approver: 3 } }, 'n5');
+    const all = [prompt, answered, ...notes, spaces, link, use];
+    const agent = { id: AGENT, agentOwner: ME };
+    const chat = { id: 5, type: 'direct', members: [{ userId: ME }, { userId: AGENT }] };
+    const seen = (pending: Record<string, string>) => {
+      const [t] = threadsOf(all, ME, AGENT, pending, 100);
+      const state = { users: { [AGENT]: agent }, me: { id: ME }, conversations: { 5: chat }, messages: { 5: all }, pending };
+      return [t.mark, t.settle?.on, t.added, workspacesOf(state, [agent])[0].teams, tickedSkills(state, 5, 3), unsentNotes(state, [chat]).map((m: { clientId: string }) => m.clientId)];
+    };
+    const ids = ['n1', 'n2', 'n3', 'n4', 'n5'];
+    const counted = [{ pinned: true, title: 'Mine' }, true, { d1: 'K-1' }, [5], ['tidy'], []];
+    assert.deepEqual(seen({}), counted);
+    assert.deepEqual(seen(Object.fromEntries(ids.map((id) => [id, 'sending']))), counted);
+    assert.deepEqual(seen(Object.fromEntries(ids.map((id) => [id, 'failed']))), [undefined, undefined, {}, [], [], ids]);
   });
 
   test('conversations come newest first, and one left for a day has ended', () => {

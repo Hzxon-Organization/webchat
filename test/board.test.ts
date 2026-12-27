@@ -219,6 +219,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual(state([ask(1, 'a'), report(1, 'done', 2)]), ['waiting', true], 'only the named agent reports');
     const cancel = { id: 2, senderId: 1, run: { kind: 'cancel', request: 1 } };
     assert.deepEqual(state([ask(1, 'a'), cancel]), ['cancelled', false]);
+    assert.deepEqual(state([ask(1, 'a', { sentAt: now - 31 * 60_000 }), cancel]), ['cancelled', false], 'and stays so after half an hour (K-472)');
+    const failedCancel = { ...cancel, clientId: 'x1' };
+    assert.deepEqual(state([ask(1, 'a'), failedCancel], { x1: 'failed' }), ['waiting', true], 'a cancel that was not sent stops nothing (K-471)');
+    assert.equal(runs([ask(1, 'a'), report(1, 'claimed'), failedCancel], { x1: 'failed' }).get('a')?.stopping, false);
+    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), { id: 500, senderId: 1, clientId: 'x2', run: { kind: 'fix', request: 1, sentAt: now } }], { x2: 'failed' }), ['done', false], 'nor does a fix start');
     const taken = [ask(1, 'a'), report(1, 'claimed'), cancel];
     assert.equal(runs(taken).get('a')?.stopping, true, 'a run the agent took is stopping until it reports (K-64)');
     assert.deepEqual(state(taken), ['claimed', true]);

@@ -189,6 +189,8 @@ export function mentioned(text: string, agents: UserDTO[]) {
   return [...agents].sort((a, b) => b.displayName.length - a.displayName.length).find((a) => mentions(text, a.displayName));
 }
 
+const unsent = (m: ChatMessage, pending: State['pending']) => pending[m.clientId ?? ''] === 'failed';
+
 export const ready = (seat: AgentRepoDTO) => seat.online && seat.protocol >= AGENT_LEVEL.answers;
 
 export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatConversation): UserDTO | undefined {
@@ -199,10 +201,15 @@ export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatCo
 
 export const agentChats = (state: Pick<State, 'users' | 'me' | 'conversations'>) => Object.values(state.conversations).filter((c) => agentOf(state, c));
 
-export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, team: number, owner: number) {
+export const isNote = (m: ChatMessage) => !!(m.added || m.dismissed || m.mark || m.link || m.use);
+
+export const unsentNotes = (state: Pick<State, 'messages' | 'pending'>, chats: ChatConversation[]) =>
+  chats.flatMap((c) => (state.messages[c.id] ?? []).filter((m) => isNote(m) && unsent(m, state.pending)));
+
+export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages' | 'pending'>, team: number, owner: number) {
   const ticks = new Map<string, boolean>();
   const notes = agentChats(state).flatMap((c) => state.messages[c.id] ?? []);
-  for (const m of inOrder(notes)) if (m.use?.team === team && m.senderId === state.me?.id) ticks.set(m.use.skill, m.use.on && m.use.approver === owner);
+  for (const m of inOrder(notes)) if (m.use?.team === team && m.senderId === state.me?.id && !unsent(m, state.pending)) ticks.set(m.use.skill, m.use.on && m.use.approver === owner);
   return [...ticks].filter(([, on]) => on).map(([skill]) => skill);
 }
 
@@ -211,6 +218,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   const requests = new Map<number, Thread>();
   const drafted = new Set<Thread>();
   const asked = new Map<string, Thread>();
+  const open = new Map<Thread, Map<string, NonNullable<Thread['ask']>>>();
   const waiting = new Map<Thread, ChatMessage[]>();
   const nextQueue = new Map<Thread, string[]>();
   const tasks: Task[] = [];
@@ -250,7 +258,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   };
   for (const message of messages) {
     const prompt = message.prompt;
-    if (message.security !== 'encrypted') continue;
+    if (message.security !== 'encrypted' || (isNote(message) && unsent(message, pending))) continue;
     const permit = message.permit;
     if (permit) {
       if (permit.kind === 'question') {
@@ -259,7 +267,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
         advance(thread);
         asked.set(message.clientId, thread);
         thread.messages.push(message);
-        thread.ask = { message: message as ChatMessage & { permit: typeof permit }, answered: false };
+        if (thread.state !== 'asking') open.set(thread, new Map());
+        open.get(thread)!.set(message.clientId, { message: message as ChatMessage & { permit: typeof permit }, answered: false });
         thread.state = 'asking';
         wake(thread);
         thread.last = Math.max(thread.last, message.createdAt);
@@ -267,14 +276,16 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
         continue;
       }
       const thread = asked.get(permit.to);
-      if (!thread?.ask || thread.ask.message.clientId !== permit.to) continue;
+      const asks = thread && open.get(thread);
+      const ask = asks?.get(permit.to);
+      if (!ask) continue;
       if (permit.kind === 'answer' && message.senderId === meId) {
-        thread.ask.answered = pending[message.clientId ?? ''] !== 'failed';
-        wake(thread);
-        if (thread.ask.message.permit.questions) thread.messages.push(message);
+        ask.answered = !unsent(message, pending);
+        wake(thread!);
+        if (ask.message.permit.questions) thread!.messages.push(message);
       } else if (permit.kind === 'settled' && message.senderId === agentId) {
-        if (permit.outcome === 'stale') thread.ask.answered = false;
-        else if (thread.state === 'asking') thread.state = 'working';
+        if (permit.outcome === 'stale') ask.answered = false;
+        else if (asks!.delete(permit.to) && !asks!.size && thread!.state === 'asking') thread!.state = 'working';
       }
       continue;
     }
@@ -431,7 +442,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (t.state !== 'working' && t.state !== 'asking' && t.state !== 'later') flush(t);
     const queued = waiting.get(t);
     if (queued?.length) t.queued = queued;
-    if (t.state !== 'asking') delete t.ask;
+    if (t.state === 'asking') {
+      const asks = [...open.get(t)!.values()];
+      t.ask = asks.find((a) => !a.answered) ?? asks[0];
+    }
   }
   return [...threads.values()].map((t) => (t.kind === 'question' && t.state !== 'later' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
 }
@@ -594,13 +608,13 @@ export function runSignature(state: State) {
 
 export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
 
-export function workspacesOf(s: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, agents: UserDTO[]) {
+export function workspacesOf(s: Pick<State, 'users' | 'me' | 'conversations' | 'messages' | 'pending'>, agents: UserDTO[]) {
   const chats = agentChats(s);
   return agents.flatMap((agent) => {
     const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
     const list = chat && s.messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
     const links = new Map<string, boolean>();
-    for (const m of (chat && s.messages[chat.id]) ?? []) if (m.link && m.senderId === s.me?.id) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
+    for (const m of (chat && s.messages[chat.id]) ?? []) if (m.link && m.senderId === s.me?.id && !unsent(m, s.pending)) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
     const teamsOf = (id: string) => [...links].filter(([key, on]) => on && key.startsWith(`${id} `)).map(([key]) => Number(key.split(' ')[1]));
     return (list ?? []).map((w) => ({ agent, ...w, teams: teamsOf(w.id) }));
   });
@@ -611,7 +625,8 @@ export function useWorkspaces(agents: UserDTO[]) {
   const me = useAppState((s) => s.me);
   const conversations = useAppState((s) => s.conversations);
   const messages = useAppState((s) => s.messages);
-  return useMemo(() => workspacesOf({ users, me, conversations, messages }, agents), [agents, users, me, conversations, messages]);
+  const pending = useAppState((s) => s.pending);
+  return useMemo(() => workspacesOf({ users, me, conversations, messages, pending }, agents), [agents, users, me, conversations, messages, pending]);
 }
 
 export function projectsOf(spaces: Workspace[]) {
