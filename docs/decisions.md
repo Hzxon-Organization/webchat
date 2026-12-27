@@ -4946,3 +4946,14 @@ agent's message box that takes files takes them from its whole pane, the header 
 target must not cost the owner the page, and a pane is easier to hit than a box. Cost: nobody can
 open a file by dropping it on WebChat, and a new place for files must prevent both events itself.
 Instead of: a guard on the agent's pane alone, which leaves the sidebar and the board open to it.
+
+### D-399: Sealed `changes`, `changeList` and `patch` carry what a chat changed
+
+Status: Accepted 2026-12-27 in #896.
+
+The owner's `changes` asks for a chat's list of changed files, or with `file` for one diff. The
+agent answers with `changeList` or `patch`, and an agent that does so sets `AGENT_LEVEL.changes`.
+The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so one message holds
+either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
+limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
+Instead of: the diff as an uploaded file, which spends the upload quota and expires.
