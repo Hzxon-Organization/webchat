@@ -63,6 +63,7 @@ export const LIMITS = {
   contextPathLength: 200,
   promptFiles: 10,
   queuedReplies: 5,
+  schedules: 20,
   uploadsPerMonth: UPLOADS_PER_MONTH,
   storedBytes: STORED_BYTES,
   uploadsPerPerson: UPLOADS_PER_MONTH / 4,
