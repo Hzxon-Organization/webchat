@@ -170,16 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-432: Sessions from your terminal waits for ever after a change of machine
-
-Status: Ready.
-
-Why: the list keeps the request to the first agent, so the second is never asked.
-
-Scope: the `key` of `TerminalSessions` in `client/src/components/AgentsView.tsx`.
-
-Done when a change of machine offers the button again.
-
 ### K-433: Enter that ends a composed word opens a row of the launcher
 
 Status: Ready.

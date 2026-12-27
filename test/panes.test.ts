@@ -60,6 +60,8 @@ const clientApi = '../client/src/api.ts';
 const { api } = await import(clientApi);
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const { keyring } = await import(clientKeyring);
+const agentsView = '../client/src/components/AgentsView.tsx';
+const { AgentsView } = await import(agentsView);
 const tabStrip = '../client/src/components/Tabs.tsx';
 const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
@@ -1378,5 +1380,34 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(closed, 0);
     await dialog.click('Discard');
     assert.equal(closed, 1);
+  });
+});
+
+describe('Sessions from your terminal in the Ask your agent form, in client/src/components/AgentsView.tsx', () => {
+  test('a change of machine offers the button again (K-432)', async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, Element: FakeElement, CSS: { supports: () => true } });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    const agent = (id: number) => ({ id, username: `machine${id}`, displayName: `Machine ${id}`, agentOwner: ME, online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1, agentRepos: [{ repo: 'acme/app', online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 }] });
+    const chat = (id: number, other: number) => ({ id, type: 'direct', members: [{ userId: ME }, { userId: other }], unread: 0 });
+    store.set((s: object) => ({ ...s, agentsOpen: true, agentThread: null, users: { 11: agent(11), 12: agent(12) }, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME, 11, 12] } }, conversations: { 21: chat(21, 11), 22: chat(22, 12) } }));
+    const root = new FakeElement('main');
+    draw(React.createElement(AgentsView), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const offer = () => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Sessions from your terminal');
+    offer()!.click();
+    await settle();
+    assert.equal(offer(), undefined);
+    const machine = root.all().find((el) => el.localName === 'select' && (el as { 'aria-label'?: string })['aria-label'] === 'Machine')!;
+    Object.assign(machine, { value: '12' }).dispatchEvent(new Event('input'));
+    machine.dispatchEvent(new Event('change'));
+    await settle();
+    assert.ok(offer(), 'the second machine was not asked yet');
   });
 });

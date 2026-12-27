@@ -816,7 +816,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
         <div className="agents-new-form">
           {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
             <div className="agents-new-sessions">
-              <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
+              <TerminalSessions key={`${agent.id}:${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
             </div>
           )}
           {blocked && <Banner status={blocked === STARTING ? 'info' : 'warning'} title={blocked} />}
