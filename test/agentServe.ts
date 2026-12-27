@@ -482,7 +482,7 @@ export function serveTests(w: World) {
           { id: 'K-99', kind: 'duplicate', why: 'Not on the board.' },
           { id: '#9', kind: 'duplicate', why: 'Not open.' },
         ];
-        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', sources: { files: ['sum.js'], decisions: ['D-1'], cards: ['K-7'], pulls: ['#5', '#6'] }, verdict: 'duplicate', related };
+        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', status: 'Dropped', sources: { files: ['sum.js'], decisions: ['D-1'], cards: ['K-7'], pulls: ['#5', '#6'] }, verdict: 'duplicate', related };
         const long = `Why: money.\n\nDone when: ${'两个账户在聊天中都能看到照片。'.repeat(700)}`.slice(0, LIMITS.docSectionLength);
         const decision = { kind: 'decision', title: 'Sums round to cents', body: long, sources: { files: Array(3).fill('读'.repeat(200)), decisions: [], cards: [], pulls: [] }, verdict: 'clear', related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
         const replyOptions = ['Add both', 'Only the card', 'x'.repeat(201)];
@@ -497,7 +497,7 @@ export function serveTests(w: World) {
             {
               kind: 'answer',
               to: prompted,
-              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: { card: 'K-7', doc: board.id, section, seen }, checked: 'Code: sum.js. Decisions: D-1. Cards: K-7. Pull requests: #5, #6.', verdict: 'duplicate', related: related.slice(0, 2) },
+              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', status: `Dropped on ${new Date().toISOString().slice(0, 10)}`, replaces: { card: 'K-7', doc: board.id, section, seen }, checked: 'Code: sum.js. Decisions: D-1. Cards: K-7. Pull requests: #5, #6.', verdict: 'duplicate', related: related.slice(0, 2) },
             },
           ],
           ['Decision draft: Sums round to cents', { kind: 'answer', to: prompted, card: { kind: 'D', title: 'Sums round to cents', body: long, checked: sourcesLine(decision.sources, LIMITS.checkedLength), related: decision.related } }],
