@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -634,5 +634,27 @@ describe('A chat that asks to publish its branch (R-47)', () => {
     assert.equal(publishesBranches(AGENT_LEVEL.publishes), true);
     assert.equal(publishesBranches(AGENT_LEVEL.changes), false);
     assert.ok(AGENT_LEVEL.publishes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A prompt that names a fork point (R-38)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'prompt', sentAt: 1, ...extra });
+  const id = 'a'.repeat(64);
+
+  test('a prompt keeps a fork with two ids of up to 64 characters, and nothing else in it', () => {
+    assert.deepEqual(read({ fork: { from: id, at: 'm7', more: 1 } }), { kind: 'prompt', sentAt: 1, fork: { from: id, at: 'm7' } });
+  });
+
+  test('a prompt drops the whole fork when an id is bad, and a reply never carries it', () => {
+    const long = 'a'.repeat(65);
+    for (const fork of [null, 'p1', {}, { from: 'p1' }, { at: 'm7' }, { from: '', at: 'm7' }, { from: 'p1', at: '' }, { from: long, at: 'm7' }, { from: 'p1', at: long }, { from: 7, at: 'm7' }]) assert.deepEqual(read({ fork }), { kind: 'prompt', sentAt: 1 }, JSON.stringify(fork));
+    assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, fork: { from: 'p1', at: 'm7' } }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.forks is its own bit', () => {
+    assert.equal(AGENT_LEVEL.forks, 524288);
+    assert.equal(forksChats(AGENT_LEVEL.forks), true);
+    assert.equal(forksChats(AGENT_LEVEL.queues), false);
+    assert.ok(AGENT_LEVEL.forks < MAX_AGENT_LEVEL);
   });
 });
