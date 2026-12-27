@@ -47,7 +47,9 @@ It works when the list names the `cli` sessions of both and no other, `claude.lo
 with the picked id, and `codex.log` shows a `thread/resume` with it and no `thread/start`. The first
 input holds the brief, and the second starts with "Your owner replies:". With
 `FAKE_CODEX_NO_ROLLOUT=1`, or with the Claude Code file moved away, the page says that the coding agent
-no longer finds that session.
+no longer finds that session. With `FAKE_CODEX_THREADS={` the page says that your agent could not
+read the sessions of Codex. A session picked a second time says that another conversation already
+goes on with it.
 
 ## Traps
 

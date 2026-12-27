@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -596,7 +597,9 @@ export function serveTests(w: World) {
         assert.ok((await lastTurn()).args.includes('--restricted'), 'the switch is off at first');
         assert.deepEqual((harnesses.find((h) => h.name === 'Claude Code')?.knobs as string[] | undefined)?.includes('own'), true, 'Claude Code offers it');
         assert.equal(plugin.client!.protocol & 16, 16, 'the check-in says the agent runs own setups');
+        assert.deepEqual([plugin.client!.protocol & AGENT_LEVEL.sessions, plugin.client!.protocol & AGENT_LEVEL.terminals], [AGENT_LEVEL.sessions, 0], 'with no coding agent in her own setup it lists no terminal session, so the level does not say it does');
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code'] });
+        assert.equal(plugin.client!.protocol & AGENT_LEVEL.terminals, AGENT_LEVEL.terminals, 'and says it once one runs there');
         await ownPrompt(true);
         const ownTurn = await lastTurn();
         assert.equal(ownTurn.cwd, await fs.realpath(project), 'in her connected folder');
@@ -731,16 +734,17 @@ export function serveTests(w: World) {
           { id: thread, preview: 'Why is the total wrong?', updatedAt: 1_800_000_000, source: 'cli', cwd: await fs.realpath(project) },
           { id: '0199a213-81c0-7800-8aa1-000000000002', preview: 'What does sum.js do?', updatedAt: 1_800_000_100, source: 'vscode', cwd: await fs.realpath(project) },
         ];
-        const lists = async () => {
+        const lists = async (codexThreads = JSON.stringify(threads)) => {
           const listAsk = await w.alice.send(direct, { text: 'Sessions', sessions: { repo: 'acme/app', sentAt: Date.now() } });
-          await withEnv({ FAKE_CODEX_THREADS: JSON.stringify(threads) }, async () => void (await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)))));
+          await withEnv({ FAKE_CODEX_THREADS: codexThreads }, async () => void (await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)))));
           const listed = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.sessionList);
           assert.deepEqual(listed.map((m) => [m.kind, m.content!.sessionList!.to, m.content!.sessionList!.repo]), listed.map(() => ['sync', listAsk.clientId, 'acme/app']), 'each list is quiet and answers her ask');
-          return listed.map((m) => [m.content!.sessionList!.harness, m.content!.sessionList!.sessions.map((s) => [s.id, s.title])]).sort();
+          return listed.map((m) => [m.content!.sessionList!.harness, m.content!.sessionList!.failed ? 'failed' : m.content!.sessionList!.sessions.map((s) => [s.id, s.title])]).sort();
         };
         assert.deepEqual(await lists(), [['Claude Code', [[terminal, 'Why are sums off?']]]], 'only of the coding agent that runs in her own setup, and no session that WebChat started');
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code', 'Codex'] });
         assert.deepEqual(await lists(), [['Claude Code', [[terminal, 'Why are sums off?']]], ['Codex', [[thread, 'Why is the total wrong?']]]], 'the terminal sessions of both, and none that WebChat started');
+        assert.deepEqual(await lists('{'), [['Claude Code', [[terminal, 'Why are sums off?']]], ['Codex', 'failed']], 'a list that Codex does not give says so, and never reads as no sessions');
         const goOn = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Going on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.'));
         const resumedTurn = await lastTurn();
         assert.deepEqual([flagOf(resumedTurn.args, '--resume'), resumedTurn.cwd, resumedTurn.args.includes('--restricted')], [terminal, await fs.realpath(project), false], 'it resumes the session in her folder, in her own setup');
@@ -760,7 +764,12 @@ export function serveTests(w: World) {
         assert.deepEqual(await holds(), [true, true, true], 'the turn after a compaction holds the rules again');
         await reply('And once more?');
         assert.deepEqual(await holds(), [false, false, false], 'and the one after that holds none');
-        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
+        await w.alice.sync();
+        const turnsHeld = (await turns()).length;
+        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
+        assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]), [['failed', 'Another conversation here already goes on with that session, so reply in that one.']], 'a session that an open conversation holds starts no second one');
+        assert.equal((await turns()).length, turnsHeld, 'and no turn');
+        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
         const codexCalls = () => logLines<{ method?: string; params?: { threadId?: string }; input?: string; thread?: string }>(path.join(w.home, 'codex.log'));
         const codexWas = (await codexCalls()).length;
@@ -777,7 +786,7 @@ export function serveTests(w: World) {
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code'] });
         await w.alice.sync();
         const turnsWas = (await turns()).length;
-        await tell({ kind: 'prompt', repo: 'acme/gone', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
+        await tell({ kind: 'prompt', repo: 'acme/gone', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
         const refused = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]);
         assert.deepEqual(refused, [['failed', 'I could not answer. acme/gone is no longer connected on this machine, so I cannot go on with a session from its folder.']], 'a folder that is no longer connected gets one sentence, and no offer to clone');
         assert.equal((await turns()).length, turnsWas, 'and no turn');

@@ -455,7 +455,7 @@ export class Plugin {
   private async updateLevel() {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
-    const sessions = (own ? AGENT_LEVEL.switches : 0) | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('sessions')) ? AGENT_LEVEL.sessions : 0);
+    const sessions = (own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0) | (this.listing().length ? AGENT_LEVEL.terminals : 0);
     const usable = !(await this.noHarness());
     this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
@@ -695,15 +695,19 @@ export class Plugin {
     await this.sendSetupState(message.conversationId, message.clientId!);
   }
 
+  private listing() {
+    return this.linkedHarnesses().filter((h) => h.offers.knobs.includes('sessions') && turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
+  }
+
   private async listSessions(message: OpenedMessage) {
     const { repo, sentAt } = message.content!.sessions!;
     if (!this.fromOwner(message, sentAt)) return;
     const folder = this.folderOf(repo);
-    const listing = this.linkedHarnesses().filter((h) => h.offers.knobs.includes('sessions') && turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
     await Promise.all(
-      listing.map(async ({ name }) => {
-        const sessions = folder && this.usable(folder) ? await this.bench.sessions(name, folder.dir).catch((error: unknown) => (log(error), [])) : [];
-        await this.client!.send(message.conversationId, { text: `${sessions.length} sessions of ${name} in ${repo}`, sessionList: { to: message.clientId!, repo, harness: name, sessions } }, { kind: 'sync' });
+      this.listing().map(async ({ name }) => {
+        const sessions = folder && this.usable(folder) ? await this.bench.sessions(name, folder.dir).catch(log) : [];
+        const text = sessions ? `${sessions.length} sessions of ${name} in ${repo}` : `I could not read the sessions of ${name} in ${repo}`;
+        await this.client!.send(message.conversationId, { text, sessionList: { to: message.clientId!, repo, harness: name, sessions: sessions ?? [], ...(!sessions && { failed: true as const }) } }, { kind: 'sync' });
       }),
     );
   }

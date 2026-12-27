@@ -46,6 +46,8 @@ await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
 const { Toasts } = await import(alertsModule);
+const terminalSessions = '../client/src/components/TerminalSessions.tsx';
+const { SessionLists } = await import(terminalSessions);
 
 const ME = 1;
 const AGENT = 2;
@@ -86,6 +88,18 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
     store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
     assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
   });
+});
+
+test('one ask for terminal sessions shows the list of each coding agent that answered it, and says which one could not be read (R-36)', () => {
+  const list = (id: number, to: string, harness: string, title?: string) => ({ ...message(id, AGENT, `l${id}`, undefined as never), sessionList: { to, repo: 'acme/app', harness, sessions: title ? [{ id: `s${id}`, title, at: now }] : [], ...(!title && { failed: true }) } });
+  const shows = (...lists: object[]) => {
+    store.set((s: object) => ({ ...s, messages: { 9: [list(1, 'a0', 'Claude Code', 'An older ask'), ...lists] } }));
+    const html = renderToStaticMarkup(React.createElement(SessionLists, { agent: store.get().users[AGENT], repo: 'acme/app', asked: 'a1' }));
+    return ['Asking your agent', 'An older ask', 'Claude Code sessions in acme/app', 'Why are sums off?', 'Codex sessions in acme/app', 'Why is the total wrong?', 'Your agent could not read the sessions of Codex in acme/app.', 'No sessions of'].filter((text) => html.includes(text));
+  };
+  assert.deepEqual(shows(), ['Asking your agent']);
+  assert.deepEqual(shows(list(2, 'a1', 'Claude Code', 'Why are sums off?'), list(3, 'a1', 'Codex', 'Why is the total wrong?')), ['Claude Code sessions in acme/app', 'Why are sums off?', 'Codex sessions in acme/app', 'Why is the total wrong?']);
+  assert.deepEqual(shows(list(2, 'a1', 'Claude Code', 'Why are sums off?'), list(3, 'a1', 'Codex')), ['Claude Code sessions in acme/app', 'Why are sums off?', 'Your agent could not read the sessions of Codex in acme/app.']);
 });
 
 test('the form for an agent\'s questions shows one at a time, with Next until the last (D-268)', () => {

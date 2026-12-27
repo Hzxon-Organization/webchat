@@ -153,6 +153,8 @@ export class Conversations {
       if (prompt.kind === 'reply') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
       return;
     }
+    if (fresh && conversation.resumed && this.list.some((c) => !c.ended && c.session === conversation.session))
+      return this.say(conversation, 'failed', 'Another conversation here already goes on with that session, so reply in that one.');
     if (Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS) {
       if (fresh) {
         this.list.push(conversation);

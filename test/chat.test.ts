@@ -659,9 +659,9 @@ describe('chat server', () => {
       const [row] = await instance.sql.query<{ protocol: number }>('SELECT protocol FROM webchat.users WHERE id = $1', [bob.id]);
       return row!.protocol;
     };
-    const level = AGENT_LEVEL.worktrees | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
+    const level = AGENT_LEVEL.terminals | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
     assert.equal(await stored(level), level);
-    assert.equal(await stored(2 ** 25), 0);
+    assert.equal(await stored(2 ** 26), 0);
     await bob.request('POST', '/sync', { tabId: 'level' });
   });
 

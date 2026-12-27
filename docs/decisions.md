@@ -3166,15 +3166,16 @@ measures size, never what the model does (D-210).
 Status: Accepted 2026-12-07 in #504, for R-072. Changed in #893, for R-36: the switch `TERMINAL` is gone, and Codex lists too.
 
 A linked harness with the knob `sessions`, in own setup, answers the one ask with a `sessionList`
-of its own: Claude Code and Codex. A list holds only what the program itself marks as a terminal's:
-the `entrypoint` `cli` in Claude Code's session file, and Codex's source kind `cli`. So a session
-that WebChat started takes none of the ten places. A picked session's turns say `Turn.resume`
-`'terminal'`: the id is then the harness's own, and Codex resumes it as a thread. One that its
-harness no longer finds, or whose folder is no longer connected, fails with one sentence and no
-offer to clone. The list says to close the session in the terminal first. Why: work that started in
-a terminal had to start again here, and K-119 gave a resumed session its brief (#501). Cost: both
-marks are the programs' own and undocumented, so check them after an update. An editor's or
-another app's session is not listed, and nothing keeps an open terminal from writing to it too.
+of its own: Claude Code and Codex. The level says `terminals` only while one does, and the page
+offers the list only on that bit: an agent from before #893 says `sessions` and answers nothing. A
+list holds only what the program marks as a terminal's, the `entrypoint` `cli` in Claude Code's
+session file and Codex's source kind `cli`, so WebChat's own sessions take none of the ten places.
+One that cannot be read says `failed`, never no sessions. A picked session's turns say
+`Turn.resume` `'terminal'`: the id is the harness's own, and Codex resumes it as a thread. A session
+that its harness no longer finds, whose folder is no longer connected, or that an open conversation
+holds fails with one sentence. The list says to close the session in the terminal first. Why: work
+from a terminal had to start again here. Cost: both marks are the programs' own and undocumented,
+so check them after an update. An editor's session is not listed, and a terminal can still write.
 Instead of: a record of the ids WebChat started, which ends when it forgets a conversation.
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository

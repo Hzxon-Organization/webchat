@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, listsSessions, MAX_AGENT_LEVEL, queuesReplies, showsChanges, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -435,6 +435,7 @@ describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', ()
     assert.ok(allBits < MAX_AGENT_LEVEL, 'every level bit fits below MAX_AGENT_LEVEL');
     assert.equal(new Set(Object.values(AGENT_LEVEL)).size, Object.values(AGENT_LEVEL).length, 'every level has its own bit');
     assert.equal(queuesReplies(AGENT_LEVEL.queues), true);
+    assert.deepEqual([listsSessions(AGENT_LEVEL.terminals), listsSessions(allBits ^ AGENT_LEVEL.terminals)], [true, false], 'an agent released before R-36 says `sessions` and answers no ask, so the page offers its list only on `terminals`');
     assert.equal(queuesReplies(allBits ^ AGENT_LEVEL.queues), false);
   });
 
