@@ -32,12 +32,13 @@ describe('the agent runs a scheduled task (R-46)', () => {
   let working: string[];
   let onStart: (() => Promise<void>) | undefined;
   let online: boolean;
+  let refused: string | undefined;
   let schedules: Schedules;
   let orders = 0;
 
   const make = (id = AIDE) => {
     const send = async (_: number, content: MessageContent, options: { kind?: MessageKind; clientId?: string }) => {
-      if (!online) throw new Error('Offline.');
+      if (!online || (refused && content.prompt?.kind === refused)) throw new Error('Offline.');
       sent.push({ ...content, ...options });
     };
     return new Schedules(
@@ -48,6 +49,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
         await onStart?.();
       },
       (root) => working.includes(root),
+      () => working.length,
       () => CHAT,
       () => true,
     );
@@ -76,7 +78,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
   beforeEach(async () => {
     process.env.TZ = 'Asia/Jakarta';
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-schedules-'));
-    [sent, started, working, online] = [[], [], [], true];
+    [sent, started, working, online, refused, onStart] = [[], [], [], true, undefined, undefined];
     // A Monday.
     mock.timers.enable({ apis: ['Date'], now: at('2026-12-28T08:00') });
     schedules = make();
@@ -149,11 +151,104 @@ describe('the agent runs a scheduled task (R-46)', () => {
     assert.equal(said()[0]!.skipped, undefined, 'the next run on time ends the note');
   });
 
-  test('a time that passed a minute before midnight is not made up for on the next day', async () => {
+  test('a time a few minutes before midnight still runs at a check-in after it, and an older one is skipped', async () => {
     await save('late', { at: '23:59' });
     await clock('2026-12-29T00:01');
+    assert.deepEqual([ran(), notes()], [['late'], []]);
+    await clock('2026-12-29T23:59');
+    assert.deepEqual(ran(), ['late'], 'and the run of the new day comes too');
+    await clock('2026-12-31T00:05');
     assert.deepEqual(ran(), []);
-    assert.equal(said()[0]!.skipped, at('2026-12-28T23:59'));
+    assert.equal(said()[0]!.skipped, at('2026-12-30T23:59'));
+  });
+
+  test('an order signed before the time and taken after it still runs that day', async () => {
+    await save('old', { at: '15:00' });
+    const signed = at('2026-12-28T08:59:55');
+    mock.timers.setTime(at('2026-12-28T09:00:03'));
+    await save('new', { sentAt: signed });
+    await save('old', { sentAt: signed });
+    await clock('2026-12-28T09:00:03');
+    assert.deepEqual(ran(), ['old', 'new']);
+  });
+
+  test('a change of the words alone keeps the run that is due, and brings back none that was', async () => {
+    await save('waits');
+    await clock('2026-12-28T09:00');
+    working = [started[0]!.root];
+    ran();
+    await clock('2026-12-29T09:00');
+    mock.timers.setTime(at('2026-12-29T09:30'));
+    await save('waits', { text: 'Do it well.' });
+    assert.equal(said()[0]!.next, at('2026-12-29T09:00'), 'the list says that it is due');
+    working = [];
+    onStart = () => save('waits', { sentAt: Date.now() + 1, text: 'Do it better.' });
+    await clock('2026-12-29T09:31');
+    await clock('2026-12-29T09:32');
+    assert.deepEqual(ran(), ['waits'], 'also when the change comes while it starts');
+    process.env.TZ = 'Europe/London';
+    await clock('2026-12-29T09:00');
+    assert.deepEqual(ran(), [], 'it ran on that date');
+  });
+
+  test('at most a few scheduled chats work at once, and the others wait for them within the day', async () => {
+    const ids = Array.from({ length: LIMITS.scheduledRuns + 2 }, (_, i) => `t${i}`);
+    for (const id of ids) await save(id);
+    onStart = async () => void working.push(started.at(-1)!.root);
+    await clock('2026-12-28T09:00');
+    assert.deepEqual(ran(), ids.slice(0, LIMITS.scheduledRuns));
+    assert.deepEqual(said().map((t) => t.next), ids.map((_, i) => at(i < LIMITS.scheduledRuns ? '2026-12-29T09:00' : '2026-12-28T09:00')), 'the list says which ones are due');
+    await clock('2026-12-28T09:01');
+    assert.deepEqual(ran(), []);
+    working.shift();
+    await clock('2026-12-28T09:10');
+    assert.deepEqual(ran(), [ids.at(-2)]);
+    await clock('2026-12-29T00:06');
+    assert.equal(said().at(-1)!.skipped, at('2026-12-28T09:00'));
+  });
+
+  test('a run whose note that it is late gets lost has started all the same', async () => {
+    await save('deps');
+    refused = 'note';
+    await assert.rejects(clock('2026-12-28T10:00'));
+    assert.deepEqual(ran(), ['deps']);
+    await clock('2026-12-28T10:01');
+    assert.deepEqual(ran(), []);
+    assert.equal(said()[0]!.next, at('2026-12-29T09:00'));
+  });
+
+  test('a run is on disk before the next one starts, and two looks at once start it once', async () => {
+    await save('one');
+    await save('two');
+    let kept: Array<{ ran?: string }> = [];
+    onStart = async () => {
+      kept = (JSON.parse(await fs.readFile(path.join(dir, 'schedules.json'), 'utf8')) as { tasks: typeof kept }).tasks;
+    };
+    mock.timers.setTime(at('2026-12-28T09:00'));
+    await Promise.all([schedules.tick(), schedules.tick()]);
+    assert.deepEqual(ran(), ['one', 'two']);
+    assert.deepEqual(kept.map((t) => !!t.ran), [true, false]);
+  });
+
+  test('a pause it took while offline holds after a restart', async () => {
+    await save('deps');
+    online = false;
+    await assert.rejects(save('deps', { sentAt: Date.now() + 1, paused: true }));
+    online = true;
+    await restart();
+    await clock('2026-12-28T09:00');
+    assert.deepEqual(ran(), []);
+  });
+
+  test('a task file that is lost or damaged empties the list the page shows', async () => {
+    const file = path.join(dir, 'schedules.json');
+    for (const harm of [() => fs.writeFile(file, '{"account":2,"tas'), () => fs.rm(file)]) {
+      await save('deps', { sentAt: Date.now() + orders });
+      await harm();
+      await restart();
+      await clock('2026-12-28T08:01');
+      assert.deepEqual(said(), []);
+    }
   });
 
   test('a paused, changed or removed task never starts as it was', async () => {
@@ -267,6 +362,22 @@ describe('the agent runs a scheduled task (R-46)', () => {
     assert.deepEqual(ran(), ['deps']);
   });
 
+  test('each look has Node read the zone of the computer again, and leaves a zone that was set', async () => {
+    // A test cannot change the zone of the computer, and only a write to TZ makes Node read it.
+    const { env } = process;
+    const cleared: Array<string | symbol> = [];
+    process.env = new Proxy(env, { deleteProperty: (target, key) => (cleared.push(key), Reflect.deleteProperty(target, key)) });
+    try {
+      await schedules.tick();
+      assert.deepEqual([cleared, env.TZ], [[], 'Asia/Jakarta']);
+      delete env.TZ;
+      await schedules.tick();
+      assert.deepEqual(cleared, ['TZ']);
+    } finally {
+      process.env = env;
+    }
+  });
+
   test('a time that the clocks skip or show twice runs once', async () => {
     process.env.TZ = 'Europe/London';
     mock.timers.setTime(at('2027-03-27T12:00'));
@@ -322,7 +433,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
   });
 
   test('an order the owner did not send, or one it took before, changes nothing', async () => {
-    const refusing = new Schedules({ id: AIDE, send: async () => assert.fail('It says nothing.') } as unknown as AgentClient, path.join(dir, 'other.json'), async () => assert.fail('It starts nothing.'), () => false, () => CHAT, () => false);
+    const refusing = new Schedules({ id: AIDE, send: async () => assert.fail('It says nothing.') } as unknown as AgentClient, path.join(dir, 'other.json'), async () => assert.fail('It starts nothing.'), () => false, () => 0, () => CHAT, () => false);
     await refusing.handle({ content: { text: 'x', schedule: { id: 'deps', sentAt: Date.now(), at: '09:00', days: [1], text: 'x', repo: 'team/app' } } } as unknown as OpenedMessage);
     mock.timers.setTime(at('2026-12-28T09:00'));
     await refusing.tick();

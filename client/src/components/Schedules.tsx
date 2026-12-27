@@ -94,7 +94,8 @@ function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Schedul
   const due = last?.messages[0]!.prompt;
   const ran = due?.kind === 'due' && `Last run: ${formatListTime(due.at)}${last!.state === 'ended' ? '' : ` (${THREAD_STATE[last!.state].label})`}`;
   const facts = [`${daysWords(task.days)} at ${formatTime(new Date(`2026-01-01T${task.at}`).getTime())}`, short(task.repo), task.harness, task.model && modelName(task.model), task.effort && effortWord(task.effort), task.mode && MODE_WORDS[task.mode][0], machine];
-  const times = [task.paused ? 'Paused' : next && `${next < Date.now() ? 'Due since' : 'Next run:'} ${formatUntil(next)}`, ran];
+  const waits = !!next && next < Date.now();
+  const times = [task.paused ? 'Paused' : next && `${waits ? 'Due since' : 'Next run:'} ${formatUntil(next)}`, ran];
   return (
     <ListItem
       label={<span className={styles.text}>{task.text}</span>}
@@ -102,7 +103,8 @@ function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Schedul
         <>
           <span className={styles.line}>{facts.filter(Boolean).join(' · ')}</span>
           <span className={styles.line}>{times.filter(Boolean).join(' · ')}</span>
-          {skipped && <span className={styles.line}>Skipped: {formatListTime(skipped)}. Your computer was off, or the last run still worked.</span>}
+          {waits && <span className={styles.line}>It starts once its last run has ended and fewer than {LIMITS.scheduledRuns} other tasks work.</span>}
+          {skipped && <span className={styles.line}>Skipped: {formatListTime(skipped)}. Your computer was off, or other runs took too long.</span>}
           {state && <strong className={`${styles.line} ${styles[state] ?? ''}`}>{STATE_WORDS[state]}</strong>}
         </>
       }
@@ -192,7 +194,10 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
           {levels.length > 0 && <Select label="Effort" value={pick.effort} options={levels.map((e) => ({ value: e, label: effortWord(e) }))} onChange={(effort) => change({ harness: pick.harness, model: pick.model, effort })} />}
           <Select label="Permissions" value={mode} options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_WORDS[m][0] }))} onChange={(m) => change({ mode: m as PermissionMode })} />
         </div>
-        <p className={styles.note}>{MODE_WORDS[mode][1]}</p>
+        <p className={styles.note}>
+          {MODE_WORDS[mode][1]}
+          {mode !== 'auto' && ' A run that asks waits for you, and the next runs of this task wait for it.'}
+        </p>
       </form>
     </Dialog>
   );

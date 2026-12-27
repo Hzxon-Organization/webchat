@@ -24,6 +24,7 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
+  scheduled?: true;
   place?: Place & { repo?: string };
   closing?: string;
   working?: boolean;
@@ -106,6 +107,10 @@ export class Conversations {
 
   get activeRoots() {
     return [...this.turns.entries()].filter(([, t]) => t.queue.length > 0).map(([root]) => root);
+  }
+
+  get activeScheduled() {
+    return this.activeRoots.filter((root) => this.list.some((c) => c.root === root && c.scheduled));
   }
 
   get isTalking() {
@@ -211,7 +216,7 @@ export class Conversations {
 
   async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task) {
     if (this.list.some((c) => c.root === root)) return;
-    const conversation: Conversation = { root, chat, repo, apart: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
+    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
     this.list.push(conversation);
     await this.save();
     void this.turn(conversation, text);

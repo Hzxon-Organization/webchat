@@ -17,6 +17,7 @@ interface Held {
 }
 
 const dayOf = (at: number) => new Date(at).toDateString();
+const timing = ({ at, days, paused }: Task) => JSON.stringify([at, days, paused]);
 
 export class Schedules {
   private state: { account: number; tasks: Held[]; removed: string[]; told: string };
@@ -29,6 +30,7 @@ export class Schedules {
     private readonly file: string,
     private readonly start: (root: string, chat: number, task: Task) => Promise<void>,
     private readonly works: (root: string) => boolean,
+    private readonly running: () => number,
     private readonly ownerChat: () => number | undefined,
     private readonly fromOwner: (message: OpenedMessage, sentAt: number) => boolean,
   ) {
@@ -36,7 +38,7 @@ export class Schedules {
   }
 
   async load() {
-    const kept = await readState(this.file, this.state);
+    const kept = await readState(this.file, { ...this.state, told: '' });
     if (kept.account === this.client.id) this.state = kept;
   }
 
@@ -49,8 +51,12 @@ export class Schedules {
     if ('remove' in order) {
       removed.push(order.id);
       this.state.tasks = tasks.filter((t) => t !== held);
-    } else if (held) tasks[tasks.indexOf(held)] = { task: order, since: Date.now(), last: held.last };
-    else if (tasks.length < LIMITS.schedules) tasks.push({ task: order, since: Date.now() });
+    } else if (held && timing(order) === timing(held.task)) held.task = order;
+    else {
+      const next = { task: order, since: Math.min(order.sentAt, Date.now()), last: held?.last };
+      if (held) tasks[tasks.indexOf(held)] = next;
+      else if (tasks.length < LIMITS.schedules) tasks.push(next);
+    }
     await this.keep();
     await this.tell();
   }
@@ -63,7 +69,7 @@ export class Schedules {
     try {
       for (const held of [...this.state.tasks]) await this.look(held, now);
       await this.keep();
-      await this.tell(now);
+      await this.tell();
     } finally {
       this.ticking = false;
     }
@@ -76,31 +82,31 @@ export class Schedules {
     let due: number | undefined;
     for (let at = nextAt(task.at, held.since, task.days); at <= now; at = nextAt(task.at, at, task.days)) {
       if (dayOf(at) === held.ran) continue;
-      if (dayOf(at) === dayOf(now)) due = at;
+      if (dayOf(at) === dayOf(now) || now - at < LATE_MS) due = at;
       else held.since = held.skipped = at;
     }
     const chat = this.ownerChat();
-    if (due === undefined || chat === undefined || (held.last && this.works(held.last))) return;
+    if (due === undefined || chat === undefined || (held.last && this.works(held.last)) || this.running() >= LIMITS.scheduledRuns) return;
     const root = createHash('sha256').update(`${task.id} ${due}`).digest('base64url');
     await this.client.send(chat, { text: task.text, prompt: { kind: 'due', schedule: task.id, at: due } }, { kind: 'sync', clientId: root });
-    if (now - due > LATE_MS) await this.client.send(chat, { text: `This task was due at ${task.at}, so it starts late.`, prompt: { kind: 'note', to: root } }, { kind: 'sync' });
     await this.start(root, chat, task);
     if (held.skipped !== held.since) delete held.skipped;
     Object.assign(held, { since: due, ran: dayOf(due), last: root });
     await this.keep();
+    if (now - due >= LATE_MS) await this.client.send(chat, { text: `This task was due at ${task.at}, so it starts late.`, prompt: { kind: 'note', to: root } }, { kind: 'sync' });
   }
 
-  private list(now: number): ScheduledTaskDTO[] {
+  private list(): ScheduledTaskDTO[] {
     return this.state.tasks.map(({ task, since, ran, skipped }) => {
-      let next = nextAt(task.at, Math.max(now, since), task.days);
+      let next = nextAt(task.at, since, task.days);
       if (dayOf(next) === ran) next = nextAt(task.at, next, task.days);
       return { id: task.id, sentAt: task.sentAt, ...(!task.paused && { next }), ...(skipped && { skipped }) };
     });
   }
 
-  private tell(now = Date.now()) {
+  private tell() {
     this.telling = this.telling.catch(() => undefined).then(async () => {
-      const scheduleState = this.list(now);
+      const scheduleState = this.list();
       const told = JSON.stringify(scheduleState);
       const chat = this.ownerChat();
       if (told === this.state.told || chat === undefined) return;

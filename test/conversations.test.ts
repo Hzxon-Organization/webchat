@@ -310,3 +310,31 @@ test("a chat publishes only on its owner's signed press, once, within 10 minutes
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a scheduled run starts its chat once, also when the agent hears of it again after a crash (R-46)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const ran: string[] = [];
+  let end!: () => void;
+  const works = new Promise<void>((resolve) => (end = resolve));
+  const make = () => new Conversations(client, file, async ({ conversation }) => (ran.push(conversation.root), await works, { reply: 'Done.' }));
+  const task = { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it.', repo: 'acme/app' };
+  try {
+    const conversations = make();
+    await conversations.due('d-1', CHAT, task);
+    await conversations.due('d-1', CHAT, task);
+    void conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId: 'p-1', security: 'encrypted', content: { text: 'Hi', prompt: { kind: 'prompt', sentAt: Date.now() } } } as unknown as OpenedMessage);
+    while (ran.length < 2) await new Promise(setImmediate);
+    assert.deepEqual([ran, conversations.activeRoots, conversations.activeScheduled], [['d-1', 'p-1'], ['d-1', 'p-1'], ['d-1']]);
+    end();
+    while (conversations.busy) await new Promise(setImmediate);
+    assert.deepEqual(conversations.activeScheduled, []);
+    const restarted = make();
+    await restarted.load();
+    await restarted.due('d-1', CHAT, task);
+    assert.equal(restarted.busy, false);
+    assert.deepEqual(ran, ['d-1', 'p-1']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

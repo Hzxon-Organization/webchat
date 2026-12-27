@@ -5089,12 +5089,13 @@ ignore goes along. Instead of: the number kept on disk, which a crash would lose
 Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
-mode. The agent takes it like a prompt (D-102), keeps it in a file of its own, and starts each run
-with no new signature, exactly as signed, in a worktree of its own (D-401) or not at all. It looks
-at its clock right after each check-in, so a pause that waits on the server counts first, and
-offline it starts nothing. A time it missed runs once if it is still that day, and the chat says it
-is late; an older one is skipped. A run also waits while the task's last chat works. `scheduleState`
-names the version of each task the agent holds, so the page never shows a lost change as saved. A
-new agent account starts with no tasks (D-236). Why: nobody is there to sign when a task is due.
-Cost: the server sees when such a chat starts, and a task runs until its owner stops it. Instead of:
-a timer, which could start a task before the agent heard of its pause.
+mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
+no new signature, exactly as signed, in a worktree of its own (D-401) or not at all. It looks at its
+clock right after each check-in, so a pause that waits on the server counts first, and offline it
+starts nothing. A missed time runs once, within that day or 5 minutes, and a late chat says so; an
+older one is skipped. A run waits while the task's last chat works, or `LIMITS.scheduledRuns` (3)
+scheduled chats do, not counting those that wait for their owner: more could hit the send limit and
+lose an answer. `scheduleState` names the version of each task the agent holds, so no lost change or
+file shows as saved. The tasks end with the agent's account (D-236). Why: nobody is there to sign
+when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
+stops it. Instead of: a timer, which could start a task before its pause came.

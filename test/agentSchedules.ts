@@ -16,7 +16,7 @@ const { threadsOf } = await import(clientAgents);
 
 type Task = Extract<ScheduleDTO, { at: string }>;
 type Held = { task: Task; since: number; ran?: string; last?: string };
-type Inside = { setup: { choice: SetupChoice }; schedules: { tick: Schedules['tick']; state: { tasks: Held[] } }; updateLevel: () => Promise<void>; runSchedules: () => Promise<void> };
+type Inside = { setup: { choice: SetupChoice }; schedules: { tick: Schedules['tick']; running: () => number; state: { tasks: Held[] } }; updateLevel: () => Promise<void>; runSchedules: () => Promise<void> };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -162,6 +162,7 @@ export default function scheduleTests(w: World) {
       };
       const replied = say({ kind: 'reply', to: root, sentAt: Date.now() });
       await working;
+      assert.equal(inside.schedules.running(), 1);
       assert.deepEqual([turns.at(-1)!.cwd, turns.at(-1)!.session, turns.at(-1)!.resume], [turn!.cwd, turn!.session, true], 'a reply goes on in the same chat');
       held()[0]!.ran = undefined;
       held()[0]!.since = Date.now() - 1;
@@ -205,6 +206,7 @@ export default function scheduleTests(w: World) {
       await only({ repo: 'acme/elsewhere' });
       const { clientId } = await run('nocopy');
       assert.equal(turns.length, ran, 'with no copy to work in, nothing runs, in no folder of its owner');
+      assert.equal(inside.schedules.running(), 0, 'a chat that waits for its owner keeps no other task waiting');
       await say({ kind: 'cancel', to: clientId!, sentAt: Date.now() });
       await only({ mode: undefined });
       await run('answer');

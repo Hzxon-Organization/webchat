@@ -158,6 +158,7 @@ export class Plugin {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       this.problem = 'WebChat refused this agent’s sign-in: it was removed, or paired again. Run `webchat-agent setup` with a new code.';
+      await fs.rm(this.file('schedules.json'), { force: true });
     }
   }
 
@@ -230,13 +231,14 @@ export class Plugin {
       this.file('schedules.json'),
       (root, chat, task) => this.conversations!.due(root, chat, task),
       (root) => this.conversations!.activeRoots.includes(root),
+      () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
       () => this.ownerChat(),
       (message, sentAt) => this.fromOwner(message, sentAt),
     );
     this.recovering = true;
     await this.conversations.load();
     await this.bots.load();
-    await this.schedules.load();
+    if (!fresh) await this.schedules.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
@@ -480,9 +482,9 @@ export class Plugin {
   private async updateLevel() {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
-    const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees | AGENT_LEVEL.schedules : 0;
+    const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.schedules | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -492,8 +494,11 @@ export class Plugin {
   private workingNow() {
     if (!this.runs || !this.conversations || !this.bots || !this.permits) return false;
     if (this.bots.busy || this.conversations.isTalking) return true;
-    const waiting = (key: string) => this.permits!.waiting(key) || this.waitingFolders.has(key);
-    return this.runs.active.some((id) => !waiting(`run:${id}`)) || this.conversations.activeRoots.some((root) => !waiting(`chat:${root}`));
+    return this.runs.active.some((id) => !this.waits(`run:${id}`)) || this.conversations.activeRoots.some((root) => !this.waits(`chat:${root}`));
+  }
+
+  private waits(key: string) {
+    return this.permits!.waiting(key) || this.waitingFolders.has(key);
   }
 
   private syncBusy() {
