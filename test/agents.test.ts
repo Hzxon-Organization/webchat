@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -507,5 +507,27 @@ describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', ()
     const [finished] = threadsOf([prompt, a1, step, r1, later, replyAnswer], ME, AGENT, {}, 50);
     assert.equal(finished.state, 'answered');
     assert.deepEqual(finished.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1', 'a3']);
+  });
+});
+
+describe('A prompt that asks for a worktree (R-27)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'prompt', sentAt: 1, ...extra });
+
+  test('a prompt keeps worktree: true with a repository or a workspace', () => {
+    assert.deepEqual(read({ repo: 'team/app', worktree: true }), { kind: 'prompt', sentAt: 1, repo: 'team/app', worktree: true });
+    assert.deepEqual(read({ workspace: 'abcdef0123456789', worktree: true }), { kind: 'prompt', sentAt: 1, workspace: 'abcdef0123456789', worktree: true });
+  });
+
+  test('a prompt drops it with neither, and for any value but true, and a reply never carries it', () => {
+    assert.deepEqual(read({ worktree: true }), { kind: 'prompt', sentAt: 1 });
+    assert.deepEqual(read({ workspace: 'no', worktree: true }), { kind: 'prompt', sentAt: 1 });
+    for (const worktree of [false, 1, 'true', {}]) assert.deepEqual(read({ repo: 'team/app', worktree }), { kind: 'prompt', sentAt: 1, repo: 'team/app' }, JSON.stringify(worktree));
+    assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, repo: 'team/app', worktree: true }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.worktrees is its own bit', () => {
+    assert.equal(AGENT_LEVEL.worktrees, 4194304);
+    assert.equal(worksApart(AGENT_LEVEL.worktrees), true);
+    assert.equal(worksApart(AGENT_LEVEL.queues), false);
   });
 });
