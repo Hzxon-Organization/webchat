@@ -3,7 +3,7 @@ import type { BarkDTO } from '../../../shared/types';
 import { sound } from '../alerts';
 import { api } from '../api';
 import { refreshPushState } from '../chat';
-import { desktopApp, disablePushHere, enableNotifications } from '../push';
+import { desktopApp, enableNotifications, turnOffPushHere } from '../push';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { CodeBlock } from '../ui/CodeBlock';
@@ -144,7 +144,7 @@ export function NotificationSettings() {
           </button>
         )}
         {push?.subscribed && (
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void act(disablePushHere)}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void act(turnOffPushHere)}>
             Turn off on this device
           </button>
         )}

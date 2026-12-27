@@ -170,40 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-437: A failed update of the Mac app restarts it as if it had worked
-
-Status: Ready.
-
-Why: the app pipes the installer's download to `sh`. When the download fails, `sh` runs nothing and
-succeeds, so the app restarts in the old version and says nothing.
-
-Scope: the update in `desktop/main.ts` (D-183).
-
-Done when a failed download says so and restarts nothing.
-
-### K-438: The desktop app can run two agents
-
-Status: Ready.
-
-Why: a code or a quit that comes while the app still looks for another agent on the machine does not
-end that start. The app then runs a second agent that it does not know, and that a quit leaves
-running.
-
-Scope: `start`, `pair` and `stop` of `AppAgent` in `desktop/agent.ts`.
-
-Done when only the last start or pairing runs an agent, and a stopped app starts none.
-
-### K-439: Push that a person turned off on a device comes back
-
-Status: Ready.
-
-Why: each start of the page subscribes the browser again while it may show notifications, so Turn
-off on this device lasts until the next start.
-
-Scope: `client/src/push.ts` and `client/src/components/NotificationSettings.tsx`.
-
-Done when push stays off in that browser until its person turns it on again.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
