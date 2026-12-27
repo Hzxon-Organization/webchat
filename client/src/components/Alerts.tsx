@@ -4,6 +4,7 @@ import { actions, chatTitle, senderName, useAppState, type Toast } from '../stor
 import type { ChatMessage } from '../e2ee/keyring';
 import { useModal } from '../ui/Dialog';
 import { IconButton } from '../ui/IconButton';
+import { confirmAction } from './ConfirmHost';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
 
@@ -20,6 +21,13 @@ function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
   // Only a modal dialog shows above another one.
   useModal(dialog);
   useEffect(() => open.current?.focus(), [first.id]);
+
+  async function openChat() {
+    const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('dialog[open] textarea, dialog[open] input:is([type="text"], :not([type]))');
+    const typed = [...fields].some((field) => field.value.trim() !== '');
+    if (typed && !(await confirmAction({ title: 'Leave the open window?', body: 'What you typed in it may be lost.', confirmLabel: 'Leave' }))) return;
+    await openConversation(first.conversationId);
+  }
 
   const sender = senderName(users, first.senderId);
   const conversation = conversations[first.conversationId];
@@ -57,7 +65,7 @@ function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
           {more > 0 ? ` · ${more} more urgent` : ''}
         </p>
         <div className="urgent-actions">
-          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openConversation(first.conversationId)}>
+          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openChat()}>
             Open chat
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => dismissUrgent(first)}>

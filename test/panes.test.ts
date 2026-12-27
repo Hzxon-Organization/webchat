@@ -1526,4 +1526,31 @@ describe('The urgent alert, in client/src/components/Alerts.tsx', () => {
     Object.assign(alert, { isConnected: false }).dispatchEvent(new Event('close'));
     assert.equal(modal.length, 2, 'one that left the page stays closed');
   });
+
+  test('Open chat asks first when a window under it holds typed words (K-435)', async (t) => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    const { document } = globalThis as unknown as { document: { querySelectorAll?: unknown } };
+    const real = document.querySelectorAll;
+    const field = { value: 'Total is wrong' };
+    document.querySelectorAll = () => [field];
+    store.set((s: object) => ({ ...s, activeId: null, conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 } }, urgent: [{ id: 5, conversationId: 9, senderId: AGENT, createdAt: now, text: 'Server is down', security: 'encrypted' }] }));
+    const root = new FakeElement('main');
+    draw(React.createElement('div', null, React.createElement(UrgentAlert), React.createElement(ConfirmHost)), root);
+    t.after(() => {
+      draw(null, root);
+      document.querySelectorAll = real;
+      store.set((s: object) => ({ ...s, urgent: [] }));
+    });
+    const click = async (words: string) => {
+      root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!.click();
+      await settle();
+    };
+    await settle();
+    await click('Open chat');
+    assert.ok(root.all().some((el) => el.data === 'Leave the open window?'));
+    assert.notEqual(store.get().activeId, 9);
+    await click('Leave');
+    assert.equal(store.get().activeId, 9);
+  });
 });
