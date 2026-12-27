@@ -32,7 +32,7 @@ export class Schedules {
     private readonly works: (root: string) => boolean,
     private readonly running: () => number,
     private readonly ownerChat: () => number | undefined,
-    private readonly fromOwner: (message: OpenedMessage, sentAt: number) => boolean,
+    private readonly fromOwner: (message: OpenedMessage, sentAt: number, evenLate: boolean) => boolean,
   ) {
     this.state = { account: client.id, tasks: [], removed: [], told: '[]' };
   }
@@ -44,9 +44,9 @@ export class Schedules {
 
   async handle(message: OpenedMessage) {
     const order = message.content!.schedule!;
-    if (!this.fromOwner(message, order.sentAt)) return;
     const { tasks, removed } = this.state;
     const held = tasks.find((t) => t.task.id === order.id);
+    if (!this.fromOwner(message, order.sentAt, 'remove' in order || (!!order.paused && !!held))) return;
     if (removed.includes(order.id) || (held && order.sentAt <= held.task.sentAt)) return;
     if ('remove' in order) {
       removed.push(order.id);

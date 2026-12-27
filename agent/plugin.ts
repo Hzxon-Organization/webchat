@@ -20,7 +20,7 @@ import { WALLED } from './wall.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
-import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
+import { isLate, messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
@@ -225,7 +225,7 @@ export class Plugin {
       this.file('bots.json'),
       (job) => this.talkTurn({ ...job, bot: true }),
       () => this.ownerChat(),
-      (message, sentAt) => this.fromOwner(message, sentAt),
+      (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
       onBusy,
     );
     this.schedules = new Schedules(
@@ -235,7 +235,7 @@ export class Plugin {
       (root) => this.conversations!.activeRoots.includes(root),
       () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
       () => this.ownerChat(),
-      (message, sentAt) => this.fromOwner(message, sentAt),
+      (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
     );
     this.recovering = true;
     await this.conversations.load();
@@ -892,8 +892,8 @@ export class Plugin {
     }
   }
 
-  private fromOwner(message: OpenedMessage, sentAt: number) {
-    return this.ownersOwn(message) && this.client!.remember(message.clientId ?? '', sentAt) && Math.abs(Date.now() - sentAt) <= REQUEST_TTL_MS;
+  private fromOwner(message: OpenedMessage, sentAt: number, evenLate = false) {
+    return this.ownersOwn(message) && this.client!.remember(message.clientId ?? '', sentAt) && (evenLate || !isLate(sentAt));
   }
 
   private ownersOwn(message: OpenedMessage) {

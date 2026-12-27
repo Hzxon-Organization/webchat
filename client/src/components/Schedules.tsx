@@ -25,7 +25,7 @@ const STATE_WORDS: Record<NonNullable<Scheduled['state']>, string> = {
   saving: 'Waiting for your agent to save it',
   removing: 'Waiting for your agent to remove it',
   lost: 'Not saved: your agent did not confirm it in time',
-  stale: 'Your last change was not saved',
+  stale: 'Your agent has not confirmed your last change',
 };
 
 function send({ agent, task }: Pick<Scheduled, 'agent' | 'task'>, change: Partial<Task> | 'remove') {

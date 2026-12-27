@@ -3970,7 +3970,7 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late.
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
@@ -5110,7 +5110,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 
 ### D-410: A signed schedule is the order for each of its runs
 
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late.
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with

@@ -5,12 +5,14 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, mock, test } from 'node:test';
 import { nextAt } from '../agent/bots.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
+import { Plugin } from '../agent/plugin.ts';
 import { Schedules } from '../agent/schedules.ts';
 import { LIMITS, type MessageKind, type ScheduleDTO, type ScheduledTaskDTO } from '../shared/types.ts';
 import type { MessageContent } from '../shared/e2ee.ts';
 
 type Task = Extract<ScheduleDTO, { at: string }>;
 
+const { fromOwner } = Plugin.prototype as unknown as { fromOwner(this: object, message: OpenedMessage, sentAt: number, evenLate: boolean): boolean };
 const [AIDE, CHAT] = [2, 7];
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const at = (text: string) => new Date(text).getTime();
@@ -51,7 +53,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
       (root) => working.includes(root),
       () => working.length,
       () => CHAT,
-      () => true,
+      (message, sentAt, evenLate) => fromOwner.call({ client: { remember: () => true }, ownersOwn: () => true }, message, sentAt, evenLate),
     );
   };
   const restart = async (id?: number) => {
@@ -279,6 +281,23 @@ describe('the agent runs a scheduled task (R-46)', () => {
     };
     await clock('2026-12-28T09:00');
     assert.deepEqual(ran(), ['first']);
+  });
+
+  test('a pause or a removal counts however late it comes, and a late order to start does not (K-455)', async () => {
+    for (const id of ['paused', 'removed', 'moved', 'resumed']) await save(id);
+    await save('resumed', { sentAt: Date.now() + 1, paused: true });
+    const [signed, early] = [at('2026-12-28T08:10'), at('2026-12-28T07:59')];
+    mock.timers.setTime(at('2026-12-28T09:30'));
+    await save('paused', { sentAt: signed, paused: true });
+    await order({ id: 'removed', sentAt: signed, remove: true });
+    await save('moved', { sentAt: signed, at: '08:20' });
+    await save('moved', { sentAt: early, paused: true });
+    await save('resumed', { sentAt: signed });
+    await save('new', { sentAt: signed });
+    await save('off', { sentAt: signed, paused: true });
+    assert.deepEqual(said().map((t) => t.id), ['paused', 'moved', 'resumed']);
+    await schedules.tick();
+    assert.deepEqual(started.map((s) => [s.task.id, s.task.at]), [['moved', '09:00']]);
   });
 
   test('an older order that comes late undoes neither a pause nor a removal', async () => {

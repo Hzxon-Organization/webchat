@@ -96,6 +96,15 @@ describe('the bench', () => {
     assert.deepEqual([branch, files.sort()], ['sums', ['README.md', 'lib/new.js', 'sum.js']]);
   });
 
+  test('names at most as many changed files as the keyholder keeps, so a huge folder fits in one line (K-456)', async () => {
+    const dir = path.join(root, 'huge');
+    await bench.clone(dir, 'acme/app', await base('huge'), 'origin/main');
+    await fs.mkdir(path.join(dir, 'data'));
+    await Promise.all(Array.from({ length: LIMITS.changedPaths + 200 }, (_, i) => fs.writeFile(path.join(dir, 'data', `${i}`), '')));
+    const { branch, files } = await bench.changes(dir);
+    assert.deepEqual([branch, files.length], ['main', LIMITS.changedPaths]);
+  });
+
   test('commits what a harness that cannot commit left, by name, and nothing when it left none', async () => {
     const dir = path.join(root, 'work');
     await bench.clone(dir, 'acme/app', await base('work'), 'origin/main');

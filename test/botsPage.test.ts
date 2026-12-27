@@ -83,7 +83,7 @@ async function agentWith(t: TestContext, onSend: (bot: BotNoteDTO) => unknown = 
   };
   const client = { id: AGENT, owner: ME, users: new Map(), send } as unknown as AgentClient;
   const bots = new Bots(client, path.join(home, 'bots.json'), async () => ({ reply: 'Done.' }), () => (onTell(), 9), () => true);
-  const tell = async (command: BotCommand) => {
+  const tell = async (command: BotCommand & { sentAt?: number }) => {
     const sent = order(command, { text: 'Hi' });
     chat.push(sent);
     await bots.handle({ ...sent, content: { text: sent.text, bot: sent.bot } } as unknown as OpenedMessage);
@@ -115,7 +115,7 @@ test('an answer goes out once, also when the note that repeats a bot is refused 
   for (const bot of crew) await tell({ kind: 'save', bot });
   refused = 0;
   const before = chat.length;
-  for (let i = 0; i < 20; i++) await tell({ kind: 'say', bot: crew[0]!.id });
+  for (let i = 0; i < 20; i++) await tell({ kind: 'say', bot: crew[0]!.id, sentAt: Date.now() });
   assert.ok(refused > 0);
   assert.deepEqual(chat.slice(before).map((m) => m.text), Array.from({ length: 20 }, () => ['Hi', 'Done.']).flat());
 });
