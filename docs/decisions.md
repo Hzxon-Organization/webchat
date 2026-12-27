@@ -4968,8 +4968,9 @@ of the chat's first words>`, saves it on the conversation, and runs every turn t
 own setup (D-165). The page offers it only for a folder with a GitHub repository, to an agent whose
 level names `AGENT_LEVEL.worktrees`, sent only when a linked harness runs own setup. A folder with
 no Git, no GitHub repository or no commit gets one sentence and no turn. When the chat ends, the
-worktree goes only if it holds nothing uncommitted or untracked, and the branch only if it has no
-commit of its own; the chat says where work stays. Why: two chats on one repository overwrote each
-other, and a chat changed files its owner was editing. Cost: files Git ignores, such as `.env` and
-`node_modules`, are not in the copy, and a project's other folders stay shared.
+worktree goes only if it is still on its branch with nothing uncommitted or untracked, and the
+branch only if it has no commit of its own; a note in the chat says where work stays. Why: two chats
+on one repository overwrote each other, and a chat changed files its owner was editing. Cost: files
+Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
+deleted with a clean copy, unnamed. A project's other folders stay shared.
 Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.

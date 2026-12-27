@@ -583,7 +583,7 @@ export default function promptTests(w: World) {
       assert.match(path.basename(second.cwd), /^tidy-sum-js-/);
       for (const { cwd } of [first, second]) assert.deepEqual(read[cwd], ['sum\n', `${path.basename(cwd)}\n`], 'neither sees what the other wrote at the same time');
       assert.deepEqual(await owners(), ['main', head, '', 'sum\n'], "the owner's branch, commit, status and file stay as they were");
-      for (const words of ['on the branch agent/fix-the-sums', 'You may commit there, and you push nothing', '.env and node_modules, are not in the copy']) assert.ok(first.message.includes(words), words);
+      for (const words of ['on the branch agent/fix-the-sums', 'You may commit there, and you push nothing', '.env and node_modules, are not in the copy, and any you make there are deleted with it']) assert.ok(first.message.includes(words), words);
       assert.equal((await said(one))[0]!.text, 'Done.\n\nMy copy changes `sum.js`, which #1 changes too. Agree with its owner before you push.', 'the overlap note reads the copy');
       assert.ok((await said(one, 'events')).some((c) => c.prompt?.kind === 'events' && c.prompt.about?.own && c.prompt.about.branch === 'agent/fix-the-sums'), 'the details name its branch');
 
@@ -614,6 +614,18 @@ export default function promptTests(w: World) {
         assert.equal(await answered(refused, 'failed'), 'I could not answer. I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.');
       }
       assert.equal(turns.length, ran, 'nothing ran in a folder without Git, without a GitHub repository, or without a commit');
+      const walled = await ask('Fix it', { repo: 'acme/apart', worktree: true, own: undefined });
+      assert.equal(await answered(walled, 'failed'), 'I could not answer. A chat works in a copy of its own only in your own setup.');
+      assert.equal(turns.length, ran, "a restricted chat gets no worktree of the owner's folder");
+
+      const space = path.join(w.home, 'apart-space');
+      await sh('git', ['clone', '-q', origin, space]);
+      await git(space, 'remote', 'set-url', 'origin', 'https://github.com/acme/apart.git');
+      await plugin.connectPicked(space);
+      const spaced = await ask('Mend the space', { workspace: (await w.alice.sync()).findLast((m) => m.content?.workspaces)!.content!.workspaces!.find((s) => s.folder === space)!.id, worktree: true });
+      assert.equal(await answered(spaced), 'Done.', 'a project folder with a GitHub repository gets a copy too');
+      assert.match(turns.at(-1)!.cwd, new RegExp(`^${copies}/mend-the-space-`));
+      assert.equal((await git(space, 'status', '--porcelain')).stdout, '');
 
       work = async (cwd) => {
         await fs.writeFile(path.join(cwd, 'kept.txt'), 'kept\n');
@@ -629,7 +641,7 @@ export default function promptTests(w: World) {
       const fourth = turns.at(-1)!.cwd;
       await inside.conversations.sweep(Date.now() + 25 * 60 * 60_000);
       const note = async (to: string) => (await said(to, 'note')).map((c) => c.text);
-      assert.deepEqual(await note(one), [`This chat ended. Its copy holds work that is not committed, so I kept it: \`${first.cwd}\`, on the branch \`agent/fix-the-sums\`.`]);
+      assert.deepEqual(await note(one), [`This chat ended. I kept its copy, which holds changes that are not committed or has left the branch \`agent/fix-the-sums\`: \`${first.cwd}\`.`]);
       assert.equal(await fs.readFile(path.join(first.cwd, 'sum.js'), 'utf8'), `${path.basename(first.cwd)}\n`);
       assert.deepEqual(await note(three), ['This chat ended. I removed its copy, and kept its commits on the branch `agent/add-a-note`.']);
       assert.equal((await git(project, 'show', 'agent/add-a-note:kept.txt')).stdout, 'kept\n');

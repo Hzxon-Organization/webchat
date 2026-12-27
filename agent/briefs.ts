@@ -246,7 +246,7 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
                 `Your owner asks you this through WebChat, about ${repo}. You run with their own setup, as in their`,
                 `terminal, in a separate copy of their folder: a Git worktree on the branch ${place.branch}, which`,
                 `left ${place.base} at ${place.tip.slice(0, 7)}. You may commit there, and you push nothing. Files that Git`,
-                'ignores, such as .env and node_modules, are not in the copy.',
+                'ignores, such as .env and node_modules, are not in the copy, and any you make there are deleted with it.',
               ]
             : [
                 `Your owner asks you this through WebChat, about ${repo}. You run in their own copy of it, with their own`,

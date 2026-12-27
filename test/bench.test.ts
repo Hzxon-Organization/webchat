@@ -171,6 +171,32 @@ describe('the bench', () => {
     assert.deepEqual([await git(dir, 'symbolic-ref', '--short', 'HEAD'), await git(dir, 'status', '--porcelain')], ['main', ''], "the owner's folder stays as it was");
   });
 
+  test("when a chat ends, keeps a copy that left the chat's branch, with the commits made there (R-28)", async () => {
+    const dir = path.join(root, 'left');
+    await bench.clone(dir, 'acme/app', await base('left'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'left-runner'));
+    const leaves = { detached: ['checkout', '-q', '--detach'], switched: ['switch', '-q', '-c', 'feat/sums'], renamed: ['branch', '-m', 'mine'] };
+    for (const [slug, leave] of Object.entries(leaves)) {
+      const place = { ...(await runner.prepare({ dir, slug, taken: [], tip })), tip };
+      await git(place.worktree, ...leave);
+      await fs.writeFile(path.join(place.worktree, 'kept.txt'), 'kept\n');
+      const head = await bench.commit({ worktree: place.worktree, message: 'Keep', leftovers: true });
+      assert.equal(await bench.retire(place), 'worktree', slug);
+      assert.equal(await git(place.worktree, 'rev-parse', 'HEAD'), head, `${slug}: its commit is still in the copy`);
+    }
+  });
+
+  test('gives two chats that start at once with the same first words a branch and a folder each (R-28)', async () => {
+    const dir = path.join(root, 'same');
+    await bench.clone(dir, 'acme/app', await base('same'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'same-runner'));
+    const made = await Promise.all([1, 2].map(() => runner.prepare({ dir, slug: 'same', taken: [], tip })));
+    assert.deepEqual(made.map((m) => m.branch).sort(), ['agent/same', 'agent/same-2']);
+    assert.notEqual(made[0]!.worktree, made[1]!.worktree);
+  });
+
   test('the rulebook refuses what it can alone, here where the owner\'s paths are, and leaves the rest to the permit', async () => {
     const work = path.join(root, 'rules-work');
     const keys = path.join(root, 'rules-keys');

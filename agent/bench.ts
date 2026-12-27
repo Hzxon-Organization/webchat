@@ -131,6 +131,7 @@ export class LocalBench implements Bench {
   private list: Harness[];
   private choice?: SetupChoice;
   private labs = new Map<string, Promise<Lab | undefined>>();
+  private prepared: Promise<unknown> = Promise.resolve();
 
   constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '', private readonly worktrees = path.join(path.dirname(dataDir), 'worktrees')) {
     this.list = harnesses;
@@ -238,15 +239,19 @@ export class LocalBench implements Bench {
     }
   }
 
-  async prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
-    const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
-    let branch = `agent/${slug}`;
-    for (let n = 2; taken.includes(branch) || (await git('show-ref', '--quiet', `refs/heads/${branch}`).then(() => true, () => false)); n++) branch = `agent/${slug}-${n}`;
-    const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
-    await fs.mkdir(this.worktrees, { recursive: true });
-    await fs.writeFile(`${worktree}.checkout`, dir);
-    await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
-    return { branch, worktree };
+  prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
+    const made = this.prepared.then(async () => {
+      const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
+      let branch = `agent/${slug}`;
+      for (let n = 2; taken.includes(branch) || (await git('show-ref', '--quiet', `refs/heads/${branch}`).then(() => true, () => false)); n++) branch = `agent/${slug}-${n}`;
+      const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
+      await fs.mkdir(this.worktrees, { recursive: true });
+      await fs.writeFile(`${worktree}.checkout`, dir);
+      await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
+      return { branch, worktree };
+    });
+    this.prepared = made.catch(() => undefined);
+    return made;
   }
 
   async reopen({ dir, worktree, branch, to }: { dir: string; worktree: string; branch: string; to?: string }) {
@@ -265,10 +270,11 @@ export class LocalBench implements Bench {
   async retire({ worktree, branch, tip }: { worktree: string; branch: string; tip: string }) {
     const dir = await fs.readFile(`${worktree}.checkout`, 'utf8');
     const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]).then((r) => r.stdout.trim());
-    if (await worktreeGit(worktree, 'status', '--porcelain', '--untracked-files=all')) return 'worktree' as const;
+    if ((await worktreeGit(worktree, 'rev-parse', '--symbolic-full-name', 'HEAD')) !== `refs/heads/${branch}` || (await worktreeGit(worktree, 'status', '--porcelain', '--untracked-files=all'))) return 'worktree' as const;
+    const commits = await git('rev-list', '--count', `${tip}..refs/heads/${branch}`);
     await git('worktree', 'remove', worktree);
     await fs.rm(`${worktree}.checkout`);
-    if ((await git('rev-list', '--count', `${tip}..refs/heads/${branch}`)) !== '0') return 'branch' as const;
+    if (commits !== '0') return 'branch' as const;
     await git('branch', '-q', '-D', branch);
   }
 

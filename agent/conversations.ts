@@ -24,6 +24,7 @@ export interface Conversation {
   fetched?: string;
   apart?: true;
   place?: Place;
+  closing?: string;
   working?: boolean;
   last: number;
   ended?: boolean;
@@ -399,9 +400,16 @@ export class Conversations {
         const left = await this.retire(conversation.place).catch(() => 'unchecked' as const);
         delete conversation.place;
         changed = true;
-        const copy = `so I kept it: \`${worktree}\`, on the branch \`${branch}\`.`;
-        const said = { worktree: `Its copy holds work that is not committed, ${copy}`, unchecked: `I could not check its copy for work, ${copy}`, branch: `I removed its copy, and kept its commits on the branch \`${branch}\`.` };
-        if (left) await this.client.send(conversation.chat, { text: `This chat ended. ${said[left]}`, prompt: { kind: 'note', to: conversation.root } }).catch(() => undefined);
+        const said = {
+          worktree: `I kept its copy, which holds changes that are not committed or has left the branch \`${branch}\`: \`${worktree}\`.`,
+          unchecked: `I could not check its copy for work, so I kept it: \`${worktree}\`, on the branch \`${branch}\`.`,
+          branch: `I removed its copy, and kept its commits on the branch \`${branch}\`.`,
+        };
+        if (left) conversation.closing = `This chat ended. ${said[left]}`;
+      }
+      if (conversation.closing && (await this.client.send(conversation.chat, { text: conversation.closing, prompt: { kind: 'note', to: conversation.root } }).then(() => true, () => false))) {
+        delete conversation.closing;
+        changed = true;
       }
     }
     const kept = this.list.filter((c) => !c.ended || now - c.last < 7 * CONVERSATION_TTL_MS);
