@@ -18,6 +18,7 @@
     "vite.agent.config.ts",
     "test",
     "scripts",
-    "agent"
+    "agent",
+    ".claude/skills"
   ]
 }
