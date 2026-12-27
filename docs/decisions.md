@@ -4972,6 +4972,17 @@ characters, the search itself takes about 4 ms. Cost: one match for each chat, a
 agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
 Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
 
+### D-404: A chat asks its agent to publish its branch with a signed `publish`
+
+Status: Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
+
+The owner's `publish` names the chat by its first message's client id and carries the title of the
+pull request, at most 120 characters. An `answer` may name the pull request the agent opened, as a
+repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. Both are sealed
+`prompt` content. Why: the server must not learn the title, and an older message reads as before.
+Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
+Instead of: the pull request's address, which the reader can build from the two.
+
 ### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
