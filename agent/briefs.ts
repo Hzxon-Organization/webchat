@@ -228,6 +228,7 @@ export function talkRules(main?: { ref: string }) {
   return [
     'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
     'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
+    'Asked to close, drop or reopen a card, draft it as it is, with status set. They set any other status on the board.',
     'A reply with drafts starts with one paragraph of three short sentences at most, with no path, line or rule number:',
     'one says whether the card still holds, one what the drafts do, one which your owner adds first. Your findings,',
     'with files and lines, follow. Name each card or decision with its title the first time, such as R-3 (pairing again',

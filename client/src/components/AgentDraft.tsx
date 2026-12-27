@@ -184,8 +184,8 @@ export function AgentDraft({
       <strong className={marked(current?.title !== draft.title)}>
         {change ? `${change.card}: ${draft.title}` : draft.title}
       </strong>
+      {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
       <Collapsible trigger={change ? 'The new text, with its changes marked' : 'The text'} defaultIsOpen={inForm}>
-        {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
         <Markdown text={body} />
         {change && current && (
           <Collapsible trigger={`${change.card} as it is now`}>
