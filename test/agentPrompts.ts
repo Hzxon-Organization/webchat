@@ -605,6 +605,11 @@ export default function promptTests(w: World) {
       const plain = await ask('What is here?', { repo: 'acme/apart' });
       assert.equal(await answered(plain), 'Done.');
       assert.equal((await changesOf(plain)).text, 'Nothing changed in this folder.', "and not another chat's copy");
+      const refs = (await git(project, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes')).stdout.trim().split('\n').map((row) => row.split(' '));
+      await git(project, 'remote', 'set-head', 'origin', '-d').catch(() => undefined);
+      for (const [ref] of refs) await git(project, 'update-ref', '-d', ref!).catch(() => undefined);
+      assert.equal((await changesOf(plain)).text, 'Nothing is uncommitted here. I found no branch to compare the commits with, so only uncommitted changes were compared.');
+      for (const [ref, sha] of refs) await git(project, 'update-ref', ref!, sha!);
       await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
       assert.equal(turns.at(-1)!.cwd, project, 'a chat that asks for none works in the folder, as before');
 

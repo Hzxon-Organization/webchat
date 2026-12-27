@@ -739,7 +739,8 @@ export class Plugin {
     const list = dir ? await this.bench.changeList(dir, id).catch(problem) : undefined;
     if (typeof list === 'object') {
       const count = list.files.length + (list.more ?? 0);
-      return send(count ? `${count} changed files` : 'Nothing changed in this folder.', { changeList: list });
+      const none = list.base ? 'Nothing changed in this folder.' : 'Nothing is uncommitted here. I found no branch to compare the commits with, so only uncommitted changes were compared.';
+      return send(count ? `${count} changed files` : none, { changeList: list });
     }
     const none =
       list ??

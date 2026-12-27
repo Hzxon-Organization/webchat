@@ -345,6 +345,7 @@ describe('the bench', () => {
 
   test('lists all that a folder changed with its lines, committed or not, and shows one file at a time (R-26)', async () => {
     await commit('old.txt', 'old\n', 'Old');
+    await commit('same.txt', 'same\n', 'Same');
     const dir = path.join(root, 'view');
     await bench.clone(dir, 'acme/app', await base('view'), 'origin/main');
     await git(dir, 'checkout', '-q', '-b', 'sums');
@@ -357,7 +358,7 @@ describe('the bench', () => {
     await fs.writeFile(path.join(dir, 'new.js'), 'new\n');
     await fs.writeFile(path.join(dir, 'logo.bin'), Buffer.from([1, 0, 2]));
     const status = await git(dir, 'status', '--porcelain');
-    await fs.utimes(path.join(dir, 'sum.js'), new Date(), new Date(Date.now() - 60_000));
+    await fs.utimes(path.join(dir, 'same.txt'), new Date(), new Date(Date.now() - 60_000));
     const index = () => fs.readFile(path.join(dir, '.git', 'index'));
     const before = await index();
 
@@ -377,6 +378,13 @@ describe('the bench', () => {
     assert.ok(!(await diff('*.md')).includes('Changed'), 'a name is never a pattern');
     assert.deepEqual(await index(), before, 'the index stays as it was');
     assert.equal(await git(dir, 'status', '--porcelain'), status);
+
+    process.env.GIT_DIR = path.join(root, 'no-such-repository');
+    try {
+      assert.deepEqual((await bench.changeList(dir, 'ask'))!.files.length, 6, 'a GIT_DIR of the agent never picks the repository');
+    } finally {
+      delete process.env.GIT_DIR;
+    }
 
     const bare = path.join(root, 'bare');
     await fs.mkdir(bare);
@@ -486,6 +494,10 @@ describe('the bench', () => {
 
     await git(dir, 'config', '--remove-section', 'filter.big');
     assert.equal((await bench.changeList(dir, 'ask'))!.files.length, 2);
+    const shut = path.join(dir, 'shut');
+    await fs.mkdir(shut, { mode: 0 });
+    await assert.rejects(bench.changeList(dir, 'ask'), /could not open directory/, 'a folder Git cannot open');
+    await fs.rmdir(shut);
     await fs.writeFile(path.join(dir, '.git', 'index'), 'junk');
     await assert.rejects(bench.changeList(dir, 'ask'));
     assert.deepEqual(await bench.changes(dir), { branch: '', files: [] }, 'a turn goes on without the note on other pull requests');

@@ -24,7 +24,7 @@ const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'
 export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-relative', '--ignore-submodules=dirty', '--submodule=short'];
 const LOOK_MS = 30_000;
-// Git before 2.44 knows no GIT_NO_LAZY_FETCH, but fetches over no protocol that GIT_ALLOW_PROTOCOL leaves out.
+// Git before 2.45 knows no GIT_NO_LAZY_FETCH, but fetches over no protocol that GIT_ALLOW_PROTOCOL leaves out.
 const NO_FETCH = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
 
 export interface HarnessInfo {
@@ -450,8 +450,13 @@ export class LocalBench implements Bench {
   private async changed(dir: string) {
     if (!existsSync(dir)) return;
     const at = existsSync(`${dir}.checkout`) ? await worktreeAt(dir) : ['-C', dir];
-    const options = { maxBuffer: 64 << 20, signal: AbortSignal.timeout(LOOK_MS), env: { ...process.env, LC_ALL: 'C', ...NO_FETCH } };
-    const git = async (...args: string[]) => (await exec('git', [...at, ...NO_HOOKS, '--no-optional-locks', '--literal-pathspecs', ...args], options)).stdout;
+    const options = { maxBuffer: 64 << 20, signal: AbortSignal.timeout(LOOK_MS), env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, LC_ALL: 'C', ...NO_FETCH } };
+    const git = async (...args: string[]) => {
+      // --no-optional-locks does not stop git diff from rewriting the index.
+      const { stdout, stderr } = await exec('git', [...at, ...NO_HOOKS, '-c', 'diff.autoRefreshIndex=false', '--no-optional-locks', '--literal-pathspecs', ...args], options);
+      if (stderr.includes('could not open directory')) throw new Error(stderr);
+      return stdout;
+    };
     const find = (...args: string[]) =>
       git(...args).then(
         (out) => out.trim(),
