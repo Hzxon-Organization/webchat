@@ -89,9 +89,12 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   device holds an event stream open, which tells it nothing but when to check in (D-201), and, at
   sign-in, which account a browser signed in to last (D-306). It also keeps which account a browser's
   push subscription belongs to, after a sign-out or a deleted account too (D-140).
-- **When a scheduled task runs.** Your agent starts the chat of such a task itself. The server sees
-  when, so over some days it can tell the time you set. It never sees what the task is (D-410). It
-  could hold back your pause, and then the task still runs. The list shows that pause as not saved.
+- **When a scheduled task runs, or a chat goes on at a limit's reset.** Your agent starts both
+  itself. The server sees when, so over some days it can tell the time you set, and a chat that goes
+  on with no message from you hints at when your limit resets. It never sees what the task or the
+  message is (D-410, D-421). It could hold back your pause or your Stop, and then the task or the
+  chat still runs. The list shows that pause as not saved, and the chat says "Stopping…" until it
+  starts.
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
   has, who edited which section and when, who edits one now, and each section's padded size. It
   never sees a title or text. It could hide the newest edits, as it could hold back messages. On the

@@ -643,3 +643,209 @@ test('a scheduled run starts its chat once, also when the agent hears of it agai
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+describe('A message that waits for the reset of a limit (R-44)', () => {
+  const [MINUTE, HOUR] = [60_000, 60 * 60_000];
+  const NOW = Date.UTC(2027, 0, 4, 9);
+  const RESET = NOW + 3 * 24 * HOUR;
+  const USED_UP = new Error('The weekly limit is used up.');
+
+  async function chat(t: TestContext, turn: () => Promise<string> = async () => 'Done.') {
+    t.mock.timers.enable({ apis: ['Date'], now: NOW });
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const [inputs, said, ended, handled]: [string[], object[], string[], Set<string>] = [[], [], [], new Set()];
+    const told = {
+      ...client,
+      remember: (id: string) => !handled.has(id) && !!handled.add(id),
+      send: async (_: number, { text, prompt: { kind, queue, took } }: { text: string; prompt: { kind: string; queue?: string[]; took?: string } }) => said.push(took ? { took } : { [kind]: text, ...(queue && { queue }) }),
+    } as unknown as AgentClient;
+    const open = async () => {
+      const opened = new Conversations(told, path.join(dir, 'conversations.json'), async ({ input }) => (inputs.push(input), { reply: await turn() }), (c) => ended.push(c.root));
+      await opened.load();
+      await opened.recover();
+      return opened;
+    };
+    const w = {
+      conversations: await open(),
+      inputs,
+      said,
+      ended,
+      at: (now: number) => t.mock.timers.setTime(now),
+      next: (does: () => Promise<string>) => void (turn = does),
+      tell: (text: string, prompt: object) =>
+        w.conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId: text, security: 'encrypted', content: { text, prompt: { to: 'Fix it', sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage),
+      wait: (text = 'Continue', extra: object = {}) => w.tell(text, { kind: 'reply', startAt: RESET, ...extra }),
+      restart: async () => {
+        await w.conversations.save();
+        w.conversations = await open();
+      },
+      /** The agent checks in at `now`, after its sweep of old chats. */
+      checkIn: async (now: number) => {
+        w.at(now);
+        await w.conversations.sweep();
+        w.conversations.tick();
+        while (w.conversations.busy) await new Promise(setImmediate);
+        await w.conversations.save();
+      },
+    };
+    await w.tell('Fix it', { kind: 'prompt' });
+    w.next(() => Promise.reject(USED_UP));
+    await w.tell('And the test', { kind: 'reply' });
+    w.next(async () => 'Tested.');
+    inputs.length = said.length = 0;
+    return w;
+  }
+
+  test('starts once at its time, days later, after a restart and a sleep past it, and the chat does not end meanwhile', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    await w.checkIn(NOW + 30 * HOUR);
+    await w.restart();
+    await w.checkIn(RESET - 1);
+    assert.deepEqual([w.inputs, w.said, w.ended], [[], [], []], 'never before its time');
+    await w.checkIn(RESET + 30 * HOUR);
+    assert.deepEqual([w.inputs, w.said], [['Continue'], [{ took: 'Continue' }, { answer: 'Tested.' }]]);
+    await w.checkIn(RESET + 31 * HOUR);
+    await w.restart();
+    await w.checkIn(RESET + 32 * HOUR);
+    assert.deepEqual([w.inputs.length, w.ended], [1, []]);
+    await w.checkIn(RESET + 55 * HOUR);
+    assert.deepEqual(w.ended, ['Fix it'], 'a day after its answer the chat ends as any other');
+  });
+
+  test('a restart during its turn says so and starts nothing again', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    w.at(RESET);
+    w.next(() => new Promise(() => undefined));
+    w.conversations.tick();
+    await waitFor('its turn runs', () => w.inputs.length === 1);
+    w.next(async () => 'Tested.');
+    await w.restart();
+    await w.checkIn(RESET + MINUTE);
+    assert.equal(w.inputs.length, 1);
+    assert.deepEqual(w.said.slice(1), [{ failed: 'I stopped, because the coding agent closed on your machine. Send it again.' }]);
+    await w.tell('Again', { kind: 'reply' });
+    assert.equal(w.inputs.length, 2, 'and the chat has not ended');
+  });
+
+  test('Stop drops it, also one that the computer slept through, and the chat goes on', async (t) => {
+    for (const stopped of [RESET - HOUR, RESET + HOUR]) {
+      const w = await chat(t);
+      await w.wait();
+      w.at(stopped);
+      await w.tell('Stop', { kind: 'cancel', sentAt: RESET - HOUR });
+      await w.checkIn(stopped);
+      await w.restart();
+      await w.checkIn(RESET + 2 * HOUR);
+      assert.deepEqual([w.inputs, w.said, w.ended], [[], [{ failed: 'I stopped, as you asked, and dropped the message that waited.' }], []]);
+      await w.tell('Go on', { kind: 'reply' });
+      assert.deepEqual(w.inputs, ['Go on']);
+      t.mock.timers.reset();
+    }
+  });
+
+  test('a new message replaces it, also one that comes too late to be answered, and an older one does not', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    await w.tell('Old', { kind: 'reply', sentAt: NOW - 11 * MINUTE });
+    await w.tell('Old stop', { kind: 'cancel', sentAt: NOW - 11 * MINUTE });
+    assert.deepEqual(w.said.map((s) => (s as { queue?: string[] }).queue), [['Continue'], ['Continue']], 'what the agent says meanwhile names the message it still holds');
+    w.at(NOW + 1);
+    await w.wait('Later', { startAt: RESET + HOUR });
+    await w.checkIn(RESET);
+    assert.deepEqual(w.inputs, []);
+    await w.tell('Do this', { kind: 'reply' });
+    await w.checkIn(RESET + HOUR);
+    assert.deepEqual(w.inputs, ['Do this']);
+    await w.wait('Third', { startAt: RESET + 3 * HOUR });
+    w.at(RESET + 2 * HOUR);
+    await w.tell('Slept through', { kind: 'reply', sentAt: RESET + HOUR + 1 });
+    await w.checkIn(RESET + 4 * HOUR);
+    assert.deepEqual(w.inputs, ['Do this']);
+  });
+
+  test('a Stop or a new message from a device whose clock is 3 minutes behind drops it too', async (t) => {
+    for (const [text, kind] of [['Stop', 'cancel'], ['Do this', 'reply']] as const) {
+      const w = await chat(t);
+      await w.wait();
+      w.at(NOW + MINUTE);
+      await w.tell(text, { kind, sentAt: NOW - 2 * MINUTE });
+      await w.checkIn(RESET);
+      const answer = kind === 'cancel' ? { failed: 'I stopped, as you asked, and dropped the message that waited.' } : { answer: 'Tested.' };
+      assert.deepEqual([w.inputs, w.said], [kind === 'cancel' ? [] : ['Do this'], [answer]]);
+      t.mock.timers.reset();
+    }
+  });
+
+  test('starts nothing in a chat that its account does not have', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    (w.conversations as unknown as { list: Conversation[] }).list[0]!.chat = CHAT + 1;
+    await w.checkIn(RESET);
+    assert.deepEqual([w.inputs, w.said], [[], []]);
+  });
+
+  test('of the chats that one limit stopped, at most 3 start at a check-in', async (t) => {
+    const w = await chat(t);
+    await w.wait('Go 0');
+    for (const i of [1, 2, 3, 4]) {
+      await w.tell(`Chat ${i}`, { kind: 'prompt' });
+      await w.wait(`Go ${i}`, { to: `Chat ${i}` });
+    }
+    w.inputs.length = 0;
+    await w.checkIn(RESET);
+    assert.deepEqual(w.inputs, ['Go 0', 'Go 1', 'Go 2']);
+    await w.checkIn(RESET + MINUTE);
+    assert.deepEqual(w.inputs.slice(3), ['Go 3', 'Go 4']);
+  });
+
+  test('refuses a time that has passed or is more than 8 days away, and takes nothing else from that reply', async (t) => {
+    const w = await chat(t);
+    for (const startAt of [NOW - 1, NOW, NOW + 8 * 24 * HOUR + 1]) await w.wait(`At ${startAt}`, { startAt, model: 'opus', effort: 'high', mode: 'bypassPermissions' });
+    const { model, effort, mode } = (w.conversations as unknown as { list: Conversation[] }).list[0]!;
+    assert.deepEqual([model, effort, mode], [undefined, undefined, undefined]);
+    await w.checkIn(NOW + 9 * 24 * HOUR);
+    assert.deepEqual([w.inputs, w.said], [[], Array(3).fill({ failed: 'That time has passed or is more than 8 days away, so I dropped this message. Reply to go on now.' })]);
+    t.mock.timers.reset();
+    const edge = await chat(t);
+    await edge.wait('Edge', { startAt: NOW + 8 * 24 * HOUR });
+    await edge.checkIn(NOW + 8 * 24 * HOUR);
+    assert.deepEqual(edge.inputs, ['Edge']);
+  });
+
+  test('a limit that is used up at its time too fails as any turn, and nothing tries again', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    w.next(() => Promise.reject(USED_UP));
+    await w.checkIn(RESET);
+    await w.checkIn(RESET + HOUR);
+    await w.checkIn(RESET + 23 * HOUR);
+    assert.deepEqual([w.inputs, w.said], [['Continue'], [{ took: 'Continue' }, { failed: 'I could not answer. The weekly limit is used up.' }]]);
+  });
+
+  test('what the coding agent says on its own meanwhile, or a restart during another turn, names it and leaves it waiting', async (t) => {
+    const w = await chat(t);
+    await w.wait();
+    await w.conversations.later('Fix it', { failed: 'The background task failed.' });
+    await w.conversations.later('Fix it', { reply: 'The build is done.' });
+    const own = w.conversations as unknown as { list: Conversation[] };
+    own.list[0]!.working = true;
+    await w.restart();
+    assert.deepEqual(w.said.map((s) => (s as { queue?: string[] }).queue), [['Continue'], ['Continue'], ['Continue']]);
+    await w.checkIn(RESET);
+    assert.deepEqual(w.inputs, ['Continue']);
+  });
+
+  test('a first turn that failed starts with the words of its prompt, on the model of the waiting reply', async (t) => {
+    const w = await chat(t);
+    const own = w.conversations as unknown as { list: Conversation[] };
+    Object.assign(own.list[0]!, { answered: false, prompt: 'Fix it' });
+    await w.wait('Continue', { model: 'opus' });
+    await w.restart();
+    await w.checkIn(RESET);
+    assert.deepEqual(w.inputs, ['Fix it\n\nContinue']);
+    assert.equal((w.conversations as unknown as { list: Conversation[] }).list[0]!.model, 'opus');
+  });
+});

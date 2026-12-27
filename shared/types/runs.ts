@@ -71,8 +71,8 @@ export const isHeld = (decision: string) => !cardStatus(decision).toLowerCase().
 
 export const heldDecisions = (decisions: string[]) => decisions.filter(isHeld).map((d) => d.trim());
 
-/** A reply of words alone. One with a file, a card or its own mode, model or effort needs a turn of its own. */
-export const isPlainReply = (p: PromptDTO | null | undefined) => p?.kind === 'reply' && !(p.card || p.files || p.handover || p.mode || p.model || p.effort);
+/** A reply of words alone. One with a file, a card, a start time or its own mode, model or effort needs a turn of its own. */
+export const isPlainReply = (p: PromptDTO | null | undefined) => p?.kind === 'reply' && !(p.card || p.files || p.handover || p.mode || p.model || p.effort || p.startAt);
 
 export type PromptDTO =
   | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: { from: string; at: string } }

@@ -10,6 +10,7 @@ import {
   short,
   snoozeChoices,
   snoozedUntil,
+  startsAt,
   STARTING,
   THREAD_STATE,
   threadCard,
@@ -376,7 +377,7 @@ function FoldHeader({ name, count, open, onClick }: { name: string; count: numbe
 }
 
 function useSnoozeEnds(threads: Thread[]) {
-  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? Infinity));
+  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? startsAt(t) ?? Infinity));
   const [drawn, setDrawn] = useState(0);
   useEffect(() => {
     if (next === Infinity) return;
@@ -659,7 +660,7 @@ function AgentsSidebar({
         {groups.working.length > 0 && (
           <>
             <FoldHeader name="Working" count={groups.working.length} open={folds.working || !!q} onClick={() => fold('working')} />
-            {(folds.working || q) && groups.working.map((t) => row(t, undefined, undefined, t.kind === 'card' || undefined))}
+            {(folds.working || q) && groups.working.map((t) => row(t, undefined, startsAt(t) && <span className="agents-row-end">Until {formatUntil(startsAt(t)!)}</span>, t.kind === 'card' || undefined))}
           </>
         )}
         {partial && (

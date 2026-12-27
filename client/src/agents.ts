@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
-import { formatSince } from './components/format';
+import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { formatSince, formatUntil } from './components/format';
 import type { Tone } from './components/PullTags';
+import { receiptState } from './components/receipts';
 import type { CardKind } from '../../shared/board';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import type { Task } from './schedules';
@@ -20,7 +21,7 @@ export interface Thread {
   project?: number;
   messages: ChatMessage[];
   task?: Task;
-  state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking';
+  state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking' | 'later';
   last: number;
   progress?: string;
   ask?: { message: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }; answered: boolean };
@@ -49,7 +50,19 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   paused: { label: 'Paused', tone: 'warn' },
   planned: { label: 'Waiting for your word', tone: 'warn' },
   asking: { label: 'Asking you', tone: 'warn' },
+  later: { label: 'Continues later', tone: 'info' },
 };
+
+export const startAt = ({ prompt }: ChatMessage) => (prompt?.kind === 'reply' ? prompt.startAt : undefined);
+
+export const startsAt = ({ queued }: Thread, now = Date.now()) => queued?.map(startAt).find((at) => at && at > now);
+
+export function limitResets({ state, about }: Pick<Thread, 'state' | 'about'>, now = Date.now()) {
+  if (state !== 'failed') return;
+  const usedUp = (['session', 'week', 'fable'] as const).filter((key) => about?.limits?.[key] === 100 && (key !== 'fable' || /fable/i.test(about.model ?? '')));
+  const at = Math.max(...usedUp.map((key) => (about?.ends?.[key] ?? Infinity) * 1000));
+  return at > now && at - now <= RESUME_WITHIN_MS ? at : undefined;
+}
 
 export const snoozedUntil = ({ mark }: Pick<Thread, 'mark'>, now = Date.now()) => (mark?.until && mark.until > now ? mark.until : undefined);
 
@@ -72,7 +85,7 @@ export function threadGroup(thread: Pick<Thread, 'state' | 'last' | 'settle' | '
   if (settled || snoozedUntil(thread, now)) return 'settled';
   if (state === 'asking' || state === 'waiting' || state === 'planned' || state === 'paused') return 'waiting';
   if (settled === undefined && (merged || state === 'ended' || state === 'done' || state === 'stale')) return 'settled';
-  return state === 'working' ? 'working' : 'done';
+  return state === 'working' || state === 'later' ? 'working' : 'done';
 }
 
 const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
@@ -111,6 +124,17 @@ export const UPDATE = 'Your agent is too old for this. Run webchat-agent setup i
 
 export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
 
+const LATE = 'If this waits more than 10 minutes, your agent will ask you to send it again.';
+export const NO_ANSWER = `Your machine isn’t answering, so no answer can come yet. ${WAKE} ${LATE}`;
+
+export function laterLine({ queued }: Thread, chat: ChatConversation, online: boolean, now: number) {
+  const message = queued!.find(startAt)!;
+  const at = startAt(message)!;
+  if (message.id <= 0 || receiptState(chat, message.id, message.senderId!) === 'sent') return online ? `Waiting for your machine to take this. ${LATE}` : NO_ANSWER;
+  if (now < at) return `Waits until ${formatUntil(at)}. If your machine sleeps then, this starts once it wakes.`;
+  return online ? 'Starting…' : 'Your machine isn’t answering, so this starts once it does.';
+}
+
 export const asleep = (lastSeen: number | null) => `Your agent is asleep${lastSeen ? ` since ${formatSince(lastSeen)}` : ''}`;
 
 export const STARTING = 'Your agent is starting…';
@@ -130,7 +154,7 @@ export const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run
 
 export function isStopping({ state, about, messages }: Thread, pending: State['pending']) {
   const last = messages.at(-1)!;
-  const busy = state === 'working' || state === 'asking' || state === 'paused' || state === 'planned' || (state !== 'ended' && !!about?.tasks?.length);
+  const busy = state === 'working' || state === 'asking' || state === 'later' || state === 'paused' || state === 'planned' || (state !== 'ended' && !!about?.tasks?.length);
   return busy && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
 }
 
@@ -217,8 +241,11 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const list = waiting.get(thread);
     if (!list?.length) return;
     waiting.delete(thread);
+    const [first] = list as [ChatMessage];
+    const goesAfter = ({ createdAt, prompt }: ChatMessage) =>
+      createdAt > first.createdAt && (prompt?.kind === 'cancel' || ((prompt?.kind === 'failed' || (prompt?.kind === 'answer' && startAt(first))) && !prompt.queue?.includes(first.clientId!)));
     let at = thread.messages.length;
-    while (at > 0 && (thread.messages[at - 1]!.prompt?.kind === 'failed' || thread.messages[at - 1]!.prompt?.kind === 'cancel')) at--;
+    while (at > 0 && goesAfter(thread.messages[at - 1]!)) at--;
     thread.messages.splice(at, 0, ...list);
   };
   for (const message of messages) {
@@ -345,6 +372,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
         if (taken) {
           waiting.set(thread, waiting.get(thread)!.filter((m) => m !== taken));
           thread.messages.push({ ...taken, id: message.id, createdAt: message.createdAt });
+          if (thread.state === 'later') Object.assign(thread, { state: 'working', last: message.createdAt });
         }
         (thread.steps ??= []).push({ id: message.id, at: message.createdAt, events: prompt.events });
         if (prompt.about) thread.about = { ...thread.about, ...prompt.about };
@@ -361,6 +389,13 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     }
     if (!fromMe) delete thread.steered;
     if (prompt.kind !== 'note') wake(thread);
+    if (startAt(message)) {
+      flush(thread);
+      waiting.set(thread, [message]);
+      thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'later';
+      thread.last = Math.max(thread.last, message.createdAt);
+      continue;
+    }
     if (prompt.kind === 'reply' && !prompt.handover && (thread.state === 'working' || thread.state === 'asking')) {
       const list = waiting.get(thread) ?? [];
       list.push(message);
@@ -368,7 +403,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       thread.last = Math.max(thread.last, message.createdAt);
       continue;
     }
-    if (prompt.kind === 'reply' || prompt.kind === 'publish') flush(thread);
+    if (prompt.kind === 'reply' || (prompt.kind === 'publish' && thread.state !== 'later')) flush(thread);
     else if (!(prompt.kind === 'answer' && prompt.card)) advance(thread);
     const previous = thread.messages.at(-1)!;
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card && !m.prompt.pull;
@@ -380,27 +415,25 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };
     }
     if (prompt.kind === 'reply' || prompt.kind === 'clone' || prompt.kind === 'publish') thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'working';
-    else if (prompt.kind === 'answer') {
-      if (prompt.queue?.length) {
+    else if (prompt.kind === 'answer' || prompt.kind === 'failed') {
+      const later = waiting.get(thread)?.find(startAt)?.clientId;
+      const queue = prompt.queue?.filter((id) => id !== later);
+      if (queue?.length) {
         thread.state = 'working';
-        nextQueue.set(thread, prompt.queue);
-      } else thread.state = 'answered';
-    } else if (prompt.kind === 'failed') {
-      if (prompt.queue?.length) {
-        thread.state = 'working';
-        nextQueue.set(thread, prompt.queue);
-      } else thread.state = 'failed';
+        nextQueue.set(thread, queue);
+      } else if (queue && later) thread.state = 'later';
+      else thread.state = prompt.kind === 'answer' ? 'answered' : 'failed';
     } else if (prompt.kind === 'nocopy') thread.state = 'waiting';
     else if (prompt.kind === 'summary') thread.state = 'answered';
   }
   for (const t of threads.values()) {
     advance(t);
-    if (t.state !== 'working' && t.state !== 'asking') flush(t);
+    if (t.state !== 'working' && t.state !== 'asking' && t.state !== 'later') flush(t);
     const queued = waiting.get(t);
     if (queued?.length) t.queued = queued;
     if (t.state !== 'asking') delete t.ask;
   }
-  return [...threads.values()].map((t) => (t.kind === 'question' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
+  return [...threads.values()].map((t) => (t.kind === 'question' && t.state !== 'later' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
 }
 
 export function canSendNow(thread: Thread, { prompt }: ChatMessage, protocol: number, harnesses: { name: string; knobs?: string[] }[] | undefined) {
