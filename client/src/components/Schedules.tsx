@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { LIMITS, PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { attendedOnly, LIMITS, PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
 import { agentOf, blockedBy, short, THREAD_STATE, useAgentChats, type Thread } from '../agents';
-import { botPick } from '../bots';
+import { botPick, forUnattended } from '../bots';
 import { holdReloadWhile } from '../build';
 import { newClientId, tellSchedule, tooLong } from '../chat';
 import { DAYS, daysWords, foldSchedules, type Scheduled, type Task } from '../schedules';
@@ -136,8 +136,9 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
   const { task } = form;
   const change = (next: Partial<Task>) => setForm({ ...form, task: { ...task, ...next } });
   const agent = agents.find((a) => a.id === form.agent) ?? agents[0]!;
-  const { list } = useHarnessPick(agent, true);
+  const list = forUnattended(useHarnessPick(agent, true).list);
   const pick = botPick(list, task, offered);
+  const attended = list?.find((h) => h.reason === attendedOnly(h.name));
   const { models, efforts } = list?.find((h) => h.name === pick.harness) ?? {};
   const levels = efforts?.[pick.model ?? ''] ?? efforts?.[''] ?? [];
   const repos = [...new Set([...agent.agentRepos.map((s) => s.repo), ...(row ? [row.task.repo] : [])])];
@@ -187,7 +188,7 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
         <Field label="Time" type="time" required value={task.at} description="By the clock of the computer it runs on, which must be awake." onChange={(at) => change({ at })} />
         {!row && agents.length > 1 && <Select label="Runs on" value={String(agent.id)} options={agents.map((a) => ({ value: String(a.id), label: a.displayName }))} onChange={(id) => setForm({ agent: Number(id), task: { ...task, repo: '', harness: undefined, model: undefined, effort: undefined } })} />}
         <Select label="Repository" value={repo} options={repos.map((r) => ({ value: r, label: r }))} onChange={(r) => change({ repo: r })} />
-        {list && !pick.canRun && <Banner status="warning" title="No coding agent is linked on this machine. Link one in Agent settings." />}
+        {list && !pick.canRun && <Banner status="warning" title={attended ? `${attended.reason}. Link another one in Agent settings.` : 'No coding agent is linked on this machine. Link one in Agent settings.'} />}
         <div className={styles.pair}>
           <Select label="Coding agent" value={pick.harness} placeholder={list ? undefined : 'Loading…'} options={(list ?? []).map((h) => ({ value: h.name, label: h.name, description: h.reason, disabled: !!h.reason }))} onChange={(harness) => change({ harness, model: undefined, effort: undefined })} />
           {models && <Select label="Model" value={pick.model} options={models.map((m) => ({ value: m, label: modelName(m) }))} onChange={(model) => change({ harness: pick.harness, model, effort: pick.effort })} />}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { readsBoards, runsBots, type BotCardDTO, type BotDTO, type UserDTO } from '../../shared/types';
+import { attendedOnly, readsBoards, runsBots, type BotCardDTO, type BotDTO, type UserDTO } from '../../shared/types';
 import { agentOf, agentTeams, ownAgents, useAgentChats } from './agents';
 import type { HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
@@ -7,9 +7,13 @@ import { useAppState, type State } from './store';
 
 type Offer = (list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) => { model?: string; effort?: string };
 
-export const forBots = (list: HarnessChoice[] | undefined) =>
+export const forUnattended = (list: HarnessChoice[] | undefined) => list?.map((h) => (!h.reason && h.knobs?.includes('attended') ? { ...h, reason: attendedOnly(h.name) } : h));
+
+export function forBots(all: HarnessChoice[] | undefined) {
+  const list = forUnattended(all);
   // An older agent sends no `bot` knob at all.
-  list?.some((h) => h.knobs?.includes('bot')) ? list.map((h) => (h.reason || h.knobs?.includes('bot') ? h : { ...h, reason: `${h.name} cannot run a bot yet` })) : list;
+  return list?.some((h) => h.knobs?.includes('bot')) ? list.map((h) => (h.reason || h.knobs?.includes('bot') ? h : { ...h, reason: `${h.name} cannot run a bot yet` })) : list;
+}
 
 export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'harness' | 'model' | 'effort'>, offer: Offer) {
   if (!list) return { harness: form.harness, model: form.model, effort: form.effort, canRun: true };

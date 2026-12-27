@@ -262,6 +262,7 @@ finishes an item adds its row (D-237).
 | K-409: The test that a run's image reaches the server only sealed no longer fails at random. The test was at fault: it looked for the letters `IHDR` in rows whose base64 spells them in about one run of 18,000. Now it looks for the start of the image as base64, the form a row would hold, which it missed before. The tests of a push's text and of a saved agent chat look for words with a space for the same reason | #881 |
 | K-411: The panel of a card's run shows each line of a permission card on its own, as a session does, and a long path or command wraps inside it. It drew the text as one paragraph before | #883 |
 | K-416: An edit that Claude Code asks about comes back as it was sent, whatever language it is in. A character of several bytes, such as `é` or `日`, that fell across two pieces of the request became `�`, and Claude Code wrote that to the file | #916 |
+| K-420: Antigravity starts only on its owner's press, since Google may suspend an account for unattended runs. It runs no bot and no scheduled task, and says why, and a failed check or a conflict on its draft waits for the owner's go (D-422) | #922 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

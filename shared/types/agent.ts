@@ -72,6 +72,8 @@ export interface HarnessState {
   efforts?: Record<string, string[]>;
 }
 
+export const attendedOnly = (name: string) => `${name} runs only when you start it`;
+
 export type HarnessRow = 'linked' | 'attention' | 'found' | 'missing';
 
 export const HARNESS_WARNING: Record<string, string> = {

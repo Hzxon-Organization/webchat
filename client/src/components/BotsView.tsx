@@ -75,7 +75,7 @@ const Pair = ({ pair }: { pair: Talk['pair'] }) => (
 
 const isLive = (talk: Talk, users: State['users']) => talk.over === undefined && !!users[talk.agent]?.online;
 
-const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link Claude Code, Codex or Antigravity in the agent’s settings.');
+const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link Claude Code or Codex in the agent’s settings.');
 
 const NO_BOARDS = 'Your agent is too old to read a board. Update WebChat on that computer.';
 
@@ -110,7 +110,7 @@ export function BotsView() {
         {!canAdd && bots.bots.length === 0 ? (
           <>
             <Head title="Bots" />
-            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code, Codex or Antigravity linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
+            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code or Codex linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
               {!owned && <button type="button" className="btn btn-primary" onClick={() => setConnecting(true)}>Connect your agent</button>}
             </Empty>
           </>

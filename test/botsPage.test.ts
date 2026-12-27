@@ -199,6 +199,14 @@ test('bot harness picker defaults to the first usable model and effort', () => {
   assert.match(told[0].reason, /^Hermes cannot run a bot/);
   assert.equal(botPick(told, { harness: 'Hermes' }, offered).harness, 'Codex');
 
+  const antigravity = { name: 'Antigravity', knobs: ['own', 'attended'] };
+  const why = 'Antigravity runs only when you start it';
+  for (const list of [[antigravity], [antigravity, { ...codex, knobs: ['own', 'bot'], reason: 'You have not linked Codex.' }]]) {
+    assert.equal(forBots(list)[0].reason, why, 'one that only its owner may start (K-420)');
+    assert.equal(botPick(forBots(list), { harness: 'Antigravity' }, offered).canRun, false, 'also where it is the only one');
+  }
+  assert.equal(botPick(forBots([antigravity, { ...codex, knobs: ['own', 'bot'] }]), { harness: 'Antigravity' }, offered).harness, 'Codex');
+
   const loading = botPick(undefined, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' }, offered);
   assert.deepEqual({ harness: loading.harness, model: loading.model, effort: loading.effort, canRun: loading.canRun }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high', canRun: true });
 

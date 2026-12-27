@@ -31,6 +31,7 @@ export interface AcpAgent {
   refuseFiles?: string[];
   addDir?: string;
   asks?: string;
+  attended?: true;
   bot?: BotSetup;
   version?: string[];
   min: string;
@@ -111,6 +112,8 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     addDir: '--add-dir',
     // agy 1.6.2 sends each call of it as `elicitation/create` to a client that offers forms.
     asks: 'ask_question',
+    // Google's forum staff, 2026-12-01: unattended background automation on a personal login is still enforced against.
+    attended: true,
     // The line that starts the hook is quoted for sh, which Windows does not read.
     bot: process.platform === 'win32' ? undefined : {
       args: ['--sandbox', '--gemini-dir', '{data}'],

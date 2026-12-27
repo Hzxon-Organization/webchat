@@ -847,6 +847,10 @@ describe('the ACP adapter', () => {
     assert.ok(agy.isolation?.args.includes('--sandbox'));
   });
 
+  test('an agent that needs its owner there offers that and no bots, though its bots are set up (K-420)', () => {
+    assert.deepEqual([BOT, { ...BOT, attended: true as const }].map((agent) => adapter({}, agent).offers().knobs), [['own', 'bot'], ['own', 'attended']]);
+  });
+
   test('two bots at once start apart, each with settings, a working folder and a folder to read of its own, and their home serves the next bot (R-133)', async () => {
     process.env.FAKE_ACP_TOOLS = JSON.stringify([{ name: 'read_file', arguments: { path: 'notes.md' } }, { name: 'read_file', arguments: { path: '../secret.md' } }]);
     await fs.writeFile(path.join(root, 'secret.md'), 'KIWI');

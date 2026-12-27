@@ -8,8 +8,8 @@ bots.
 
 ## Drive it
 
-1. Make Ada on Antigravity, with "A set time comes, every day" two minutes from now, and Ben on
-   Hermes. Say `'FAKE_ACP_ANSWERS=[[{"reply":"Good morning.","done":true}]]'`, and write to both.
+1. Make Ada on Hermes, with "A set time comes, every day" two minutes from now, and Ben on Hermes
+   too. Say `'FAKE_ACP_ANSWERS=[[{"reply":"Good morning.","done":true}]]'`, and write to both.
 2. Wait for Ada's time.
 3. Make Cleo on Claude Code. Say
    `FAKE_CLAUDE_COMMIT=0 'FAKE_CLAUDE_ANSWER={"reply":"I asked Ben.","ask":{"bot":"Ben","title":"How much is left?","text":"How much?"}}'`,
@@ -31,7 +31,7 @@ No page offers these yet (R-134). So this part proves the agent, not the owner's
 the page, with a repository that is connected:
 
 ```sh
-browser evaluate_script "async () => { const { tellBots } = await import('/src/chat.ts'); const { store } = await import('/src/store.ts'); const agent = Object.values(store.get().users).find((u) => /agent/.test(u.displayName)); await tellBots(agent.id, { kind: 'save', bot: { id: 'aaaaaaaaaaaaaaaa', name: 'Fay', job: 'Reads the code', face: 1, tone: 'plain', persona: '', harness: 'Antigravity', folder: 'acme/app', web: true } }, 'Save Fay'); }" --pageId 2
+browser evaluate_script "async () => { const { tellBots } = await import('/src/chat.ts'); const { store } = await import('/src/store.ts'); const agent = Object.values(store.get().users).find((u) => /agent/.test(u.displayName)); await tellBots(agent.id, { kind: 'save', bot: { id: 'aaaaaaaaaaaaaaaa', name: 'Fay', job: 'Reads the code', face: 1, tone: 'plain', persona: '', harness: 'Hermes', folder: 'acme/app', web: true } }, 'Save Fay'); }" --pageId 2
 ```
 
 Say `'FAKE_ACP_TOOLS=[{"name":"list_files","arguments":{}},{"name":"read_file","arguments":{"path":"README.md"}}]'`
@@ -41,3 +41,4 @@ word that it searched, never a real one: see [What a bot must not do](bot-limits
 ## Traps
 
 - One setting answers for Antigravity and Hermes alike.
+- Antigravity is grey in the new bot form, since it runs only when its owner starts it (D-422).
