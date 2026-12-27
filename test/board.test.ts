@@ -857,7 +857,7 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.ok(filePath.startsWith('Your owner asks you this through WebChat'));
   });
 
-  const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 8934, draftIndex: 7893 };
+  const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 9049, draftIndex: 8008 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {
     const { cardAsk } = await import('../agent/briefs.ts');

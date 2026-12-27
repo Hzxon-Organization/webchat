@@ -1,6 +1,6 @@
 import { isCodePath, LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
-import { sourcesLine } from '../shared/board.ts';
+import { dateOf, sourcesLine } from '../shared/board.ts';
 
 export const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -54,6 +54,9 @@ export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, 
   return drafts;
 }
 
+const statusOf = (kind: CardDraftDTO['kind'], asked: unknown) =>
+  asked === 'Done' || asked === 'Dropped' ? `${asked} on ${dateOf(new Date())}` : asked === 'Open' ? (kind === 'R' ? 'Idea' : 'Open') : undefined;
+
 export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNullable<Conversation['seen']>, held: Set<string>): CardDraftDTO | undefined {
   const title = line(raw?.title, LIMITS.docTitleLength);
   const asked = raw?.kind === 'idea' ? 'R' : raw?.kind === 'issue' ? 'K' : raw?.kind === 'decision' ? 'D' : undefined;
@@ -62,6 +65,7 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const card = seen[replaced];
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
   const body = clip(raw.body, LIMITS.docSectionLength);
+  const status = card && kind !== 'D' ? statusOf(kind, raw.status) : undefined;
   const checked = checkedOf(raw);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);
@@ -73,6 +77,7 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
     title,
     body,
     ...(card && { replaces: { card: replaced, doc: card.doc, section: card.section, seen: card.hash } }),
+    ...(status && { status }),
     ...(checked && { checked }),
     ...(verdict && { verdict }),
     ...(related.length && { related: related.slice(0, LIMITS.relatedPerDraft) }),

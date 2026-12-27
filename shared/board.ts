@@ -23,6 +23,8 @@ const OLD_WORDS: Array<[RegExp, string]> = [
   [/^(next|planned)\b/i, 'Ready'],
 ];
 
+export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+
 export const newStatus = (status: string) => OLD_WORDS.reduce((s, [word, now]) => s.replace(word, now), status);
 
 function parts(text: string) {
