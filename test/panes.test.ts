@@ -35,7 +35,7 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelButton, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
+const { Checks, Files, MergeBox, PullDetails, ReviewBox } = await import(pullDetails);
 const { AgentThread, Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
@@ -52,6 +52,14 @@ const dialogModule = '../client/src/ui/Dialog.tsx';
 const { Dialog } = await import(dialogModule);
 const sessionControls = '../client/src/components/SessionControls.tsx';
 const { SetupButton } = await import(sessionControls);
+const boardView = '../client/src/components/BoardView.tsx';
+const { BoardView } = await import(boardView);
+const confirmHost = '../client/src/components/ConfirmHost.tsx';
+const { ConfirmHost } = await import(confirmHost);
+const clientApi = '../client/src/api.ts';
+const { api } = await import(clientApi);
+const clientKeyring = '../client/src/e2ee/keyring.ts';
+const { keyring } = await import(clientKeyring);
 const tabStrip = '../client/src/components/Tabs.tsx';
 const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
@@ -1297,5 +1305,78 @@ describe('A send that fails from the message box of an agent, in client/src/comp
     root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Send')!.click();
     await settle();
     assert.deepEqual(store.get().toasts.map((toast: { title: string }) => toast.title), ['Message not sent']);
+  });
+});
+
+describe('Words typed about a review are not lost without a yes', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  function page(element: ReturnType<typeof React.createElement>, t: TestContext) {
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, Element: FakeElement, CSS: { supports: () => true } });
+    const root = new FakeElement('main');
+    draw(React.createElement('div', null, element, React.createElement(ConfirmHost)), root);
+    t.after(() => draw(null, root));
+    const text = () => root.all().map((el) => el.data).join('');
+    const button = (words: string) => root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!;
+    return {
+      text,
+      async click(words: string) {
+        button(words).click();
+        await settle();
+      },
+      async type(field: string, value: string) {
+        Object.assign(root.all().find((el) => el.localName === field && (el as { type?: string }).type !== 'radio' && (field !== 'input' || (el as { 'aria-label'?: string })['aria-label'] === 'What to change'))!, { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
+      async close() {
+        root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Close')!.click();
+        await settle();
+      },
+    };
+  }
+
+  test("the note of Ask for changes on a card asks before the card closes (K-431)", async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'docWords', async () => [{ id: 1, section: 's1', authorId: AGENT, createdAt: 1, updatedAt: 1, envelope: {} }]);
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    t.mock.method(keyring, 'openDoc', async () => ({ text: '### R-1: Do the thing\n\nStatus: In review: acme/app#3.\n\nReview: @ann Review required', pos: 1 }));
+    store.set((s: object) => ({
+      ...s,
+      users: { [AGENT]: { id: AGENT, username: 'bo', displayName: 'Bo', agentOwner: null } },
+      projects: { 5: { id: 5, name: 'Capstone', ownerId: AGENT, memberIds: [ME, AGENT] } },
+      conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 } },
+      docs: { d: { id: 'd', board: 'roadmap', conversationId: 9, name: 'Roadmap', version: 1, createdAt: 1, updatedAt: 1, updatedBy: AGENT, locks: [] } },
+      boardOpen: 5,
+      boardCard: 's1',
+    }));
+    const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
+    await settle();
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await board.close();
+    assert.match(board.text(), /Discard your note\?/);
+    assert.equal(store.get().boardCard, 's1', 'the card stays open');
+    await board.click('Discard');
+    assert.equal(store.get().boardCard, null);
+  });
+
+  const pull = { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', draft: false, author: 'bo', base: 'main', branch: 'f', body: '', createdAt: now, additions: 1, deletions: 0, conflicts: false, review: null, checks: [], checksTotal: 0, rollup: null, reviews: [], requested: [], comments: { total: 0, list: [] }, files: { total: 0, list: [] }, methods: ['squash'], autoMerge: false, autoMergeBy: null, mergeable: true, fork: false, behind: 0, queue: false, line: null };
+
+  test('a pull request review asks before it goes, also with its box folded (K-431)', async (t) => {
+    t.mock.method(api, 'githubPull', async () => ({ ...pull, id: 'PR_7', title: 'Add a thing', head: 'c'.repeat(40) }));
+    let closed = 0;
+    const dialog = page(React.createElement(PullDetails, { pull, onClose: () => closed++ }), t);
+    await settle();
+    await dialog.click('Review');
+    await dialog.type('textarea', 'Ten minutes of remarks');
+    await dialog.click('Review');
+    await dialog.close();
+    assert.match(dialog.text(), /Discard this review\?/);
+    assert.equal(closed, 0);
+    await dialog.click('Discard');
+    assert.equal(closed, 1);
   });
 });

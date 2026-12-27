@@ -268,6 +268,7 @@ finishes an item adds its row (D-237).
 | K-428: Ctrl+B and Ctrl+G move the cursor in a text box on a Mac again, and only Cmd opens the board and the pull requests there. Under an open window, no shortcut of the sidebar or of the desktop tabs acts, and a number key answers no question behind it, so typed text stays | #927 |
 | K-429: Escape with the model picker, the permissions menu, the list of files or the Quote button open in a card's window closes only that, and the next press closes the card. It closed the card at once before | #927 |
 | K-430: When a message with a file does not upload to the agent, the box gets it back above what was typed meanwhile, with its files, and a toast says that it was not sent. It replaced the next message before, without a word | #927 |
+| K-431: A card's Ask for changes note and a pull request's review ask before Escape or Close drops them, also with the review's box folded. Both went without a question before | #927 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

@@ -470,6 +470,10 @@ function BoardColumnView({
   const avatarOf = (id: number, size: number) => <Face person={personOf(id)} size={size} />;
   const titleOf = (card: Card) => (card.failed ? 'This card could not be decrypted.' : card.title || 'Untitled');
 
+  async function closeCard() {
+    if (changes?.trim() && !(await confirmAction({ title: 'Discard your note?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))) return;
+    openCard(null);
+  }
   function openCard(id: string | null) {
     if (editing) {
       setEditing(null);
@@ -1237,7 +1241,7 @@ function BoardColumnView({
           tools={page && [{ label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) }]}
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
-          onClose={() => openCard(null)}
+          onClose={() => void closeCard()}
           isEditing={editsPeek}
           editOff={editOff}
           onEditing={(on) => {

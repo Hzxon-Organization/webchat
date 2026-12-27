@@ -170,18 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-431: Escape loses the typed words of a review
-
-Status: Ready.
-
-Why: the note of Ask for changes on a card goes without a question. So does a pull request's review
-once its box is folded.
-
-Scope: `client/src/components/BoardView.tsx` and `client/src/components/PullDetails.tsx` ask with
-`confirmAction`.
-
-Done when neither closes with typed words before a yes.
-
 ### K-432: Sessions from your terminal waits for ever after a change of machine
 
 Status: Ready.
