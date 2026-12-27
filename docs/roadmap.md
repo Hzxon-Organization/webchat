@@ -156,20 +156,6 @@ Scope: the picker (`.model-picker` in `client/src/styles/agents.css`) shows whol
 
 Done when an owner picks another harness in the new card form at 1100 pixels wide.
 
-### K-414: New project covers the approval it waits for
-
-Status: Ready.
-
-Why: **Choose…** in New project opens a folder window on the agent's machine, and then says "Waiting
-for the folder…". The agent's request with its **Approve** button shows behind the window, where no
-click reaches it. The note that says to approve it is gone after a moment, so the window waits for
-ever. Closing it shows the request, but loses the name typed.
-
-Scope: `client/src/components/NewProject.tsx` shows the request it waits for, with the same buttons
-and words as the pane. In the desktop app nothing changes, since a picked folder needs no approval.
-
-Done when an owner makes a project from a folder they choose, without closing the window.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

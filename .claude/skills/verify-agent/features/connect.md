@@ -27,6 +27,5 @@ keeps all three.
 - The code counts for 10 minutes, and once.
 - The approval in step 3 takes up to 15 seconds to show.
 - The page names `alice.localhost`, and the agent uses the server's own address. `world` swaps them.
-- **New project** connects a folder too, but its window covers the approval (K-414): close it first.
-  Use a world of its own, since a folder connected that way runs no card, and `connect` then
-  refuses it.
+- **New project** connects a folder too. Use a world of its own, since a folder connected that way
+  runs no card, and `connect` then refuses it.

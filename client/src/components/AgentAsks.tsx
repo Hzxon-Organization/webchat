@@ -15,7 +15,7 @@ type Shown =
   | { key: string; chat: number; note: string }
   | { key: string; chat: number; to: string; request: Extract<AskDTO, { step: 'request' }>; agent: string };
 
-export function AgentAsks() {
+export function AgentAsks({ folder }: { folder?: { agentId: number; after: number } }) {
   const chats = useAgentChats();
   const meId = useAppState((s) => s.me?.id);
   const users = useAppState((s) => s.users);
@@ -27,8 +27,10 @@ export function AgentAsks() {
     const list = messages[chat.id] ?? [];
     const answered = new Set(list.flatMap((m) => (m.senderId === meId && m.ask && 'to' in m.ask && pending[m.clientId ?? ''] !== 'failed' ? [m.ask.to] : [])));
     const agent = users[chat.members.find((member) => member.userId !== meId)?.userId ?? 0];
+    if (folder && agent?.id !== folder.agentId) return [];
     return list.flatMap((m): Shown[] => {
       if (m.senderId === meId || !m.ask || now - m.createdAt > FRESH_MS) return [];
+      if (folder && (m.ask.kind !== 'connect' || m.id <= folder.after)) return [];
       if (m.ask.step === 'failed') return [{ key: `${m.id}`, chat: chat.id, note: m.text }];
       return m.ask.step === 'request' && m.clientId && !answered.has(m.clientId)
         ? [

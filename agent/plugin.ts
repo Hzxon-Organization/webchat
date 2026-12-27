@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { pairingId, readOptions, textHash, type MessageContent } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, folderConnected, isHeld, isRepoName, LIMITS, noFolderWindow, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
@@ -929,9 +929,9 @@ export class Plugin {
   private async pickOnWord(message: OpenedMessage) {
     if (!this.fromOwner(message, message.content!.pick!.sentAt)) return;
     const say = (text: string) => this.client!.send(message.conversationId, { text });
-    const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(`I could not open a folder window: ${messageOf(error)}`)));
+    const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(noFolderWindow(messageOf(error)))));
     if (!dir) return;
-    if (this.connected(dir)) return void (await say(`${shown(dir)} is connected already.`));
+    if (this.connected(dir)) return void (await say(folderConnected(shown(dir))));
     await this.fileAsk({ kind: 'connect', dir, workspace: true });
     await this.sendAsks();
   }

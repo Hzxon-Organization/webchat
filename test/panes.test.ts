@@ -90,6 +90,14 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
     store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
     assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
   });
+
+  test('New project shows only the folder that its own agent asks about since Choose… (K-414)', () => {
+    const folder = (id: number, name: string) => message(id, AGENT, `r${id}`, { kind: 'connect', step: 'request', folder: name });
+    store.set((s: object) => ({ ...s, messages: { 9: [folder(1, '~/older'), message(2, AGENT, 'r2', { kind: 'link', step: 'request', harness: 'Codex' }), folder(3, '~/thesis')] } }));
+    const asked = (agentId: number) => [...renderToStaticMarkup(React.createElement(AgentAsks, { folder: { agentId, after: 1 } })).matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(asked(AGENT), ['Approve connecting ~/thesis']);
+    assert.deepEqual(asked(AGENT + 1), []);
+  });
 });
 
 test('one ask for terminal sessions shows the list of each coding agent that answered it, and says which one could not be read (R-36)', () => {
