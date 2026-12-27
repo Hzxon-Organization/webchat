@@ -16,14 +16,12 @@ export const countOf = (value: unknown) => (Number.isSafeInteger(value) && (valu
 
 export const costs = ({ tokens, usd }: ModelSpend) => sizeOf(tokens) > 0 || !!usd;
 
-/** `since` is a time of `performance.now()`. */
 export const turnNote = (since: number, models: ModelSpend[]): UsageNote => ({
   kind: 'turn',
   turn: { ms: Math.round(performance.now() - since), models: models.map((m) => (MODEL_NAME.test(m.model) ? m : { ...m, model: '' })) },
 });
 
-/** The running totals that a harness last gave for each of its sessions, which its next process may go on from. */
-export class Totals<T> {
+export class SessionTotals<T> {
   constructor(private readonly file: string) {}
 
   private read() {

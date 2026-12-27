@@ -74,7 +74,6 @@ export function doingOf(open: Map<string, SessionEventDTO>) {
 
 export type Later = { kind: 'began' } | { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown; at?: string } | { kind: 'failed'; why: string; reply?: string; at?: string };
 
-/** What a harness says of the owner's plan, or of a turn that ended, whoever asked for it. */
 export type UsageNote = { kind: 'plan'; plan: PlanLimits } | { kind: 'turn'; turn: TurnSpend };
 
 export class ForkRefused extends Error {}
@@ -130,7 +129,6 @@ export interface Harness {
   steer?(session: string, text: string): Promise<void>;
   sessions?(cwd: string): Promise<TerminalSessionDTO[]>;
   end?(session?: string): Promise<void>;
-  /** Sets who hears the harness's usage notes. */
   meter?(hear: (note: UsageNote) => void): void;
 }
 

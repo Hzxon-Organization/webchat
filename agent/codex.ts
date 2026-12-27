@@ -15,7 +15,7 @@ import { fitsCard } from './permits.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { real, shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
-import { countOf, covers, minus, NONE, plus, sizeOf, Totals, turnNote } from './spend.ts';
+import { countOf, covers, minus, NONE, plus, sizeOf, SessionTotals, turnNote } from './spend.ts';
 import { named, walled } from './wall.ts';
 
 const exec = promisify(execFile);
@@ -113,7 +113,6 @@ const botWall = (home: string, cwd: string) => ({
   keeps: [named(home, '(auth\\.json|\\.auth-[^/]+|auth\\.json\\.lock|auth\\.lock|installation_id|tmp)')],
 });
 
-/** Asks an app-server that lives only for it, with none of the owner's servers or hooks. */
 async function askOnce<T>(program: string, servers: string[], ask: (peer: Peer) => Promise<T>) {
   const child = spawn(program, codexArgs(servers), { stdio: ['pipe', 'pipe', 'ignore'] });
   const peer = new Peer({ input: child.stdout, output: child.stdin });
@@ -145,7 +144,7 @@ interface RateLimits {
 // Codex 0.180.0 also reports the quota of single models, each under a limit id of its own.
 const ofPlan = (limits?: RateLimits | null) => ((limits?.limitId ?? 'codex') === 'codex' ? limits : undefined);
 
-// Codex 0.150.0 refuses this request with params, as it takes none.
+// Codex 0.150.0 refuses this request with params.
 const readLimits = async (peer: Peer) => {
   const { rateLimits, rateLimitsByLimitId } = await peer.request<{ rateLimits?: RateLimits; rateLimitsByLimitId?: Record<string, RateLimits> | null }>('account/rateLimits/read');
   return ofPlan(rateLimits) ?? Object.values(rateLimitsByLimitId ?? {}).find(ofPlan);
@@ -159,6 +158,8 @@ function merged(held: RateLimits, said: RateLimits): RateLimits {
   };
   return { primary: window(held.primary, said.primary), secondary: window(held.secondary, said.secondary) };
 }
+
+const notReset = (window?: Window | null) => (window?.resetsAt && window.resetsAt * 1000 <= Date.now() ? undefined : window);
 
 const LENGTHS = { session: 5 * 60, week: 7 * 24 * 60 };
 const lengthsNoted = new Set<number>();
@@ -206,7 +207,7 @@ async function look(program: string, servers: string[], limitsMs: number) {
   const shown = data.filter((m) => !m.hidden);
   const efforts = (m: (typeof shown)[number]) => (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort);
   const fallback = shown.find((m) => m.isDefault);
-  return { models: shown.map((m) => m.model), efforts: Object.fromEntries([...shown.map((m) => [m.model, efforts(m)]), ...(fallback ? [['', efforts(fallback)]] : [])]), plan: limits && planOf(limits) };
+  return { models: shown.map((m) => m.model), efforts: Object.fromEntries([...shown.map((m) => [m.model, efforts(m)]), ...(fallback ? [['', efforts(fallback)]] : [])]), limits };
 }
 
 /** A request that an older Codex may not know. */
@@ -468,9 +469,8 @@ interface Live {
   turn?: { id?: string; cwd: string; about?: Turn['about']; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; given: string[]; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
   model: string;
-  limits?: RateLimits;
-  /** The last total of the thread and of each subagent's. */
-  totals: Map<string, TokenCounts>;
+  limitsAsked?: boolean;
+  threadTotals: Map<string, TokenCounts>;
   spent: TokenCounts;
 }
 
@@ -485,23 +485,24 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
   const opening = new Map<AbortController, string>();
   let models: string[] | undefined;
   let efforts: Record<string, string[]> | undefined;
-  const totals = new Totals<TokenCounts>(path.join(dataDir, 'codex-totals.json'));
+  const totals = new SessionTotals<TokenCounts>(path.join(dataDir, 'codex-totals.json'));
   let hear: ((note: UsageNote) => void) | undefined;
+  let limits: RateLimits = {};
 
-  function limited(live: Live, limits: RateLimits) {
-    live.limits = limits;
+  function limited(said: RateLimits, live?: Live) {
+    limits = said;
     const plan = planOf(limits);
     if (!plan) return;
     hear?.({ kind: 'plan', plan });
-    live.turn?.about?.(plan);
+    live?.turn?.about?.(plan);
   }
 
   // Codex 0.180.0 says a thread's total again when it resumes it, and when only the limits changed.
   function spend(live: Live, thread: string, total: TokenCounts, last: TokenCounts) {
     if (!sizeOf(total)) return;
-    const known = live.totals.get(thread) ?? totals.get(thread);
+    const known = live.threadTotals.get(thread) ?? totals.get(thread);
     const before = !live.turn ? total : known && covers(total, known) ? known : minus(total, last);
-    live.totals.set(thread, total);
+    live.threadTotals.set(thread, total);
     live.spent = plus(live.spent, minus(total, before));
   }
 
@@ -526,7 +527,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
       : [program, t.own ? ['app-server', ...(alone ? ['-c', PATCH_HOOK] : [])] : codexArgs(servers)];
     const child = spawn(command, args, { cwd: t.cwd, env: { ...process.env, WEBCHAT_SESSION: t.session, ...(t.bot && { TMPDIR: t.cwd }), ...(folder && { [BOT_TOKEN]: folder.token }) }, stdio: ['pipe', 'pipe', 'inherit'] });
     keep(child);
-    const live = { child, folder, session: t.session, key, changes: new Map(), holds: new Map(), model: '', totals: new Map(), spent: NONE } as Live;
+    const live = { child, folder, session: t.session, key, changes: new Map(), holds: new Map(), model: '', threadTotals: new Map(), spent: NONE } as Live;
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
@@ -541,8 +542,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
         // The hook's name ends with the item's id, and with `:retry` for a second question.
         if (method === 'hook/completed' && params.run?.source === 'sessionFlags') live.holds.set(params.run.id.replace(/^.*config\.toml:|:retry$/g, ''), Number(params.run.entries[0]?.text));
         if (method === 'thread/tokenUsage/updated') spend(live, params.threadId, tokensOf(params.tokenUsage?.total), tokensOf(params.tokenUsage?.last));
-        const limits = method === 'account/rateLimits/updated' && ofPlan(params.rateLimits);
-        if (limits && live.limits) limited(live, merged(live.limits, limits));
+        const changed = method === 'account/rateLimits/updated' && ofPlan(params.rateLimits);
+        if (changed) limited(merged(limits, changed), live);
         live.turn?.note(method, params);
       },
     });
@@ -704,7 +705,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
         const failed = error && !(error instanceof NoForm);
         const { spent } = live;
         live.spent = NONE;
-        if (!t.bot && live.totals.size) totals.keep(live.totals);
+        if (!t.bot && live.threadTotals.size) totals.keep(live.threadTotals);
         if (!failed || sizeOf(spent)) hear?.(turnNote(since, [{ model: live.model, ...(sizeOf(spent) && { tokens: spent }) }]));
         if (failed) void close(live);
         else {
@@ -789,6 +790,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
           finish(noForm(text.trim().slice(0, 500) || 'Codex stopped without an answer.', text.trim()));
         }
       }
+      const known = planOf({ primary: notReset(limits.primary), secondary: notReset(limits.secondary) });
+      if (known) t.about?.(known);
       hold(live.child, true);
       live.peer
         .request<{ turn: { id: string } }>('turn/start', { threadId: live.thread, input: [{ type: 'text', text: t.message }], outputSchema: strictSchema(t.schema as Schema), ...(t.effort && { effort: t.effort }) })
@@ -797,8 +800,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
           if (early?.turn?.id === turn.id) complete(early);
         }, finish);
       // With an API key there is no plan, and Codex refuses.
-      if (!live.limits) void readLimits(live.peer).then((limits) => limits && limited(live, limits), () => undefined);
-      live.limits ??= {};
+      if (!live.limitsAsked) void readLimits(live.peer).then((said) => said && limited(said, live), () => undefined);
+      live.limitsAsked = true;
     });
   }
 
@@ -823,7 +826,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
       if (!skipModels) {
         models = listed?.models;
         efforts = listed?.efforts;
-        if (listed?.plan) hear?.({ kind: 'plan', plan: listed.plan });
+        if (listed?.limits) limited(listed.limits);
       }
       return { path: program, version, signedIn };
     },

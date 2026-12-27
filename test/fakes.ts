@@ -43,7 +43,6 @@ const hear = (uuid, input) => {
   fs.appendFileSync(kept(id), JSON.stringify({ uuid, input }) + '\\n');
   return uuid;
 };
-// With FAKE_CLAUDE_USAGE, what each turn spends: [input, output, cache read, cache written, USD] by model, the main loop's first.
 // As Claude Code since 2.1.277, the totals run over the session, and one that resumes goes on from them.
 const spentFile = (session) => kept(session) + '.spent';
 const spent = resume && fs.existsSync(spentFile(flag('--resume'))) ? JSON.parse(fs.readFileSync(spentFile(flag('--resume')), 'utf8')) : {};
@@ -133,7 +132,6 @@ for await (const text of lines) {
     say('assistant', [{ type: 'tool_use', id: 'plan1', name: 'TodoWrite', input: { todos: [{ content: 'Read the board export code', status: 'completed' }, { content: 'Add the CSV button', status: 'in_progress' }, { content: 'Test with two rows', status: 'pending' }] } }]);
     say('assistant', [{ type: 'tool_use', id: 'edit1', name: 'Edit', input: { file_path: process.cwd() + '/client/board.ts', old_string: 'export {}', new_string: 'export { toCsv }' } }], { usage: { input_tokens: 1200, cache_read_input_tokens: 41000 } });
   }
-  // How full the owner's plan is, in a turn that goes on (R-55).
   if (env('FAKE_CLAUDE_PLAN')) console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: JSON.parse(env('FAKE_CLAUDE_PLAN')) } }));
   // A turn that a used-up limit ends: the windows as Claude Code 2.1.337 sends them (D-190), and words of our own.
   if (env('FAKE_CLAUDE_LIMIT') && !check) {
@@ -263,7 +261,7 @@ let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
 // What a thread heard, as the stand-in for Claude Code keeps it.
 const kept = (id) => process.env.FAKE_CODEX_LOG + '.' + id;
 const heardIn = (id) => (fs.existsSync(kept(id)) ? fs.readFileSync(kept(id), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : []);
-// With FAKE_CODEX_USAGE, what each turn spends. As in Codex 0.180.0, the total runs over the thread, which says it again when it resumes.
+// As in Codex 0.180.0, the total runs over the thread, which says it again when it resumes.
 const spentFile = (id) => kept(id) + '.spent';
 const spentOn = (id) => (fs.existsSync(spentFile(id)) ? JSON.parse(fs.readFileSync(spentFile(id), 'utf8')) : undefined);
 function spend(id, last) {
@@ -313,7 +311,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === env('FAKE_CODEX_REFUSE')) send({ id: message.id, error: { code: -32603, message: 'Refused' } });
   else if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
   else if (message.method === 'model/list') send({ id: message.id, result: { data: process.env.FAKE_CODEX_NO_MODELS ? [] : [{ model: 'gpt-5.5-codex', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }] }, { model: 'gpt-5.5-mini', hidden: false, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }, { model: 'internal', hidden: true }], nextCursor: null } });
-  // As Codex 0.150.0 checks it. Without FAKE_CODEX_LIMITS there is no plan, as with an API key.
+  // Codex 0.150.0 refuses this request with params, and any Codex refuses it with an API key.
   else if (message.method === 'account/rateLimits/read') send({ id: message.id, ...(env('FAKE_CODEX_LIMITS') && !message.params ? { result: JSON.parse(env('FAKE_CODEX_LIMITS')) } : { error: { code: -32600, message: 'chatgpt authentication required to read rate limits' } }) });
   else if (message.method === 'thread/list') {
     log({ method: message.method, params: message.params });
@@ -494,7 +492,7 @@ async function prompt(params) {
   if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
   if (env.FAKE_ACP_CALLS) for (const update of JSON.parse(env.FAKE_ACP_CALLS)) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
-  // What a turn costs in USD, or in FAKE_ACP_CURRENCY. The amount runs over the session, and starts at zero in each process.
+  // In ACP the amount runs over the session.
   if (env.FAKE_ACP_COST) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'usage_update', used: 41000, size: 200000, cost: { amount: prompts * Number(env.FAKE_ACP_COST), currency: env.FAKE_ACP_CURRENCY ?? 'USD' } } } });
   // Two chunks of one message, as an agent streams it.
   const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });

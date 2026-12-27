@@ -15,7 +15,7 @@ import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, isSlashC
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
-import { Totals, turnNote } from './spend.ts';
+import { SessionTotals, turnNote } from './spend.ts';
 import { named, selfFiles, walled } from './wall.ts';
 
 const exec = promisify(execFile);
@@ -280,9 +280,8 @@ interface Live {
   turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; calls: Map<string, Update>; fail?: (error: Error) => void; over: () => void; ended: Promise<void> };
   about: SessionAboutDTO;
   options?: ConfigOption[];
-  /** What the session cost so far, and how much of it is counted. */
-  cost?: number;
-  counted?: number;
+  sessionCost?: number;
+  countedCost?: number;
 }
 
 const tell = (turn: NonNullable<Live['turn']>) => {
@@ -311,7 +310,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const { name } = agent;
   const file = path.join(dataDir, `acp-${agent.id}.json`);
   const optionsFile = path.join(dataDir, `acp-${agent.id}-options.json`);
-  const totals = new Totals<number>(path.join(dataDir, `acp-${agent.id}-costs.json`));
+  const totals = new SessionTotals<number>(path.join(dataDir, `acp-${agent.id}-costs.json`));
   let hear: ((note: UsageNote) => void) | undefined;
   const lives = new Map<string, Live>();
   const busy = new Set<string>();
@@ -427,9 +426,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   }
 
   function count(live: Live, session: string, since: number, failed: boolean) {
-    const { cost, counted } = live;
+    const { sessionCost: cost, countedCost: counted } = live;
     const usd = cost === undefined || counted === undefined ? undefined : cost >= counted ? cost - counted : cost;
-    live.counted = cost ?? counted;
+    live.countedCost = cost ?? counted;
     if (cost !== undefined && !live.bot) totals.keep([[session, cost]]);
     if (!failed || usd) hear?.(turnNote(since, [{ model: live.about.model ?? '', ...(usd !== undefined && { usd }) }]));
   }
@@ -442,7 +441,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       live.options = update.configOptions;
       see(update.configOptions);
     }
-    if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD' && typeof update.cost.amount === 'number') live.cost = update.cost.amount;
+    if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD' && typeof update.cost.amount === 'number') live.sessionCost = update.cost.amount;
     const more = acpAbout(update);
     if (more) {
       live.about = { ...live.about, ...more };
@@ -680,7 +679,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     live.options = options;
     see(options, !goesOn);
     live.about = { ...live.about, ...configAbout(options) };
-    live.counted = goesOn ? (live.cost ?? totals.get(session)) : 0;
+    live.countedCost = goesOn ? (live.sessionCost ?? totals.get(session)) : 0;
     if (!goesOn && !bot) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));

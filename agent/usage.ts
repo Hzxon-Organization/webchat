@@ -81,8 +81,7 @@ const linesOf = (entries: UsageEntry[]) => entries.map((e) => `${JSON.stringify(
 export class Usage {
   private readonly plans: Map<string, Plan>;
   private entries: UsageEntry[] = [];
-  /** How many of `entries` the log holds. With none, it is written anew. */
-  private logged = 0;
+  private entriesInLog = 0;
   private plansAt = 0;
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -94,7 +93,6 @@ export class Usage {
     this.plans = new Map(plans.map((plan) => [plan.harness, plan]));
   }
 
-  /** What another account's owner spent goes before anything of this one is read or written. */
   static async open(dir: string, account: string, now = Date.now()) {
     const kept = JSON.parse((await textOf(path.join(dir, 'usage.json'))) || '{}') as { account?: string; plans: Plan[] };
     const usage = new Usage(dir, account, kept.account === account ? kept.plans : []);
@@ -104,7 +102,7 @@ export class Usage {
     }
     const text = await textOf(usage.log);
     usage.entries = pruned(text.split('\n').flatMap(readEntry), now);
-    if (text === linesOf(usage.entries)) usage.logged = usage.entries.length;
+    if (text === linesOf(usage.entries)) usage.entriesInLog = usage.entries.length;
     else await usage.write(() => usage.saveTurns(now));
     return usage;
   }
@@ -139,12 +137,12 @@ export class Usage {
 
   private async saveTurns(now: number) {
     const left = pruned(this.entries, now);
-    const from = left.length === this.entries.length ? this.logged : 0;
+    const from = left.length === this.entries.length ? this.entriesInLog : 0;
     const to = left.length;
     this.entries = left;
-    this.logged = 0;
+    this.entriesInLog = 0;
     if (from) await fs.appendFile(this.log, linesOf(left.slice(from)));
     else await writeState(this.log, linesOf(left));
-    this.logged = to;
+    this.entriesInLog = to;
   }
 }

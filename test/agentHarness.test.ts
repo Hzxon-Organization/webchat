@@ -1691,7 +1691,6 @@ test('gives a message to the turn that Codex runs, and says so only once that tu
   await assert.rejects(crashed.turn, /exited with code 3/);
 });
 
-/** A harness on a stand-in, with what it said of the plan and of its turns, without how long they took. */
 async function metered(fake: string, make: (program: string, dir: string) => Harness) {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-usage-')));
   const program = path.join(dir, 'program');
@@ -1838,7 +1837,18 @@ test('Codex says how full the plan is when a thread opens, as it changes, and wh
     await harness.end!();
     await heard([], answer(plan));
     await waitFor('the plan of the new thread', () => plans.length > 0);
-    assert.deepEqual(plans, [full]);
+    assert.deepEqual(plans.splice(0), [full]);
+
+    const told = async (from: Harness, env: Record<string, string>) => {
+      const seen: SessionAboutDTO[] = [];
+      await turn(from, env, { resume: true, about: (a) => a.limits && seen.push(a) }).catch(() => undefined);
+      return seen[0];
+    };
+    assert.deepEqual(await told(harness, { FAKE_CODEX_FAIL: 'You hit your usage limit.' }), full, 'a turn that fails before Codex says anything of the plan shows what it last said');
+    await harness.end!();
+    const fresh = start();
+    await withEnv(answer({ primary: window(100, 300, soon), secondary: window(43, 10080, 1000) }), () => fresh.found());
+    assert.deepEqual(await told(fresh, {}), { limits: { session: 100 }, ends: { session: soon } }, 'a first turn too, without a window that has reset since');
   } finally {
     await end();
   }

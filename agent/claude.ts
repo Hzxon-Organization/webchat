@@ -18,7 +18,7 @@ import { line } from './plugin.ts';
 import { readState, writeState } from './pluginFiles.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
-import { costs, countOf, covers, minus, NONE, plus, sizeOf, Totals, turnNote } from './spend.ts';
+import { costs, countOf, covers, minus, NONE, plus, sizeOf, SessionTotals, turnNote } from './spend.ts';
 import { named, walled, type Wall } from './wall.ts';
 
 const exec = promisify(execFile);
@@ -135,10 +135,9 @@ export function claudeSaid(line: string) {
 }
 
 /**
- * What one turn spent, and the totals that the session's next result starts from. A result's `modelUsage` runs over
- * the whole session. Since 2.1.277 a process that resumes or forks a session goes on from its earlier totals when the
- * process before it exited normally, and starts at zero when it did not. A crashed one can end with zeroed totals.
- * `usage` covers the turn alone, without its subagents.
+ * A result's `modelUsage` runs over the whole session. Since 2.1.277 a process that resumes or forks a session goes on
+ * from its earlier totals when the process before it exited normally, and starts at zero when it did not. A crashed one
+ * can end with zeroed totals. `usage` covers the turn alone, without its subagents.
  */
 export function claudeSpent({ own, total }: ReturnType<typeof claudeSaid>, last: ModelSpend[] | undefined, model: string): { models: ModelSpend[]; last?: ModelSpend[] } {
   if (!last || !total.length) return { models: [{ model, ...(sizeOf(own) && { tokens: own }) }], last: total.length ? total : last };
@@ -556,7 +555,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   const versionOf = () => (version ??= exec(program, ['--version'], { timeout: 10_000 }).then((r) => /^\d[\w.-]*/.exec(r.stdout.trim())?.[0], () => undefined));
   let listed: ClaudeModels | undefined;
   const lives = new Map<string, Live>();
-  const totals = new Totals<ModelSpend[]>(path.join(dataDir, 'laptop', 'claude-totals.json'));
+  const totals = new SessionTotals<ModelSpend[]>(path.join(dataDir, 'laptop', 'claude-totals.json'));
   let hear: ((note: UsageNote) => void) | undefined;
   let attribution = false;
   const writeSettings = async () => {

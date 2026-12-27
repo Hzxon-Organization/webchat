@@ -88,7 +88,6 @@ export interface Bench {
   changeList(dir: string, to: string): Promise<MessageContent['changeList']>;
   patch(dir: string, to: string, file: string): Promise<MessageContent['patch']>;
   files(dir: string): Promise<string[]>;
-  /** Hears the usage notes of every harness. */
   metered?: (harness: string, note: UsageNote) => void;
 }
 
