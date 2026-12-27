@@ -340,7 +340,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
 
     const page = await openDocPage(tab, id);
     await page.press('Edit section');
-    await page.shows('This section changed after you wrote your text');
+    await page.shows('This text changed after you wrote yours');
     assert.equal(page.box()!.value, TYPED);
     assert.match(page.words(), /We present on Monday\./, 'the newer text shows beside it');
     await page.type(`${TYPED} Maybe.`);
@@ -352,7 +352,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
 
     const again = await openDocPage(tab, id);
     await again.press('Edit section');
-    await again.shows('This section changed after you wrote your text');
+    await again.shows('This text changed after you wrote yours');
     assert.equal(again.box()!.value, `${TYPED} Maybe.`);
     await again.press('Done');
     await until(async () => (await tab.text(id, section.id)) === `${TYPED} Maybe.`);
@@ -371,7 +371,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
     tab.saveDraft(tab.draftName(id, section.id), TYPED);
     const page = await openDocPage(tab, id);
     await page.press('Edit section');
-    await page.shows('This section changed after you wrote your text');
+    await page.shows('This text changed after you wrote yours');
     await page.press('Use the newer text');
     await page.shows('What you wrote here is lost.');
     await page.press('Use the newer text');

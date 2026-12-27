@@ -355,7 +355,7 @@ export function SectionEditor({
         <>
           <Banner
             status="warning"
-            title="This section changed after you wrote your text"
+            title="This text changed after you wrote yours"
             description="Yours is not saved yet. Done puts it in place of the newer one, which stays in the history."
             endContent={
               <button type="button" className="btn btn-secondary" onClick={() => void useNewer()}>
