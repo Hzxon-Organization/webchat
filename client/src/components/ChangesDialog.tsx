@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { threadPull, type Thread } from '../agents';
 import { askChanges } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -20,18 +20,28 @@ const NOTES: Array<[RegExp, string]> = [
   [/^Binary files/m, 'A binary file, so it has no lines to show.'],
 ];
 
-const useAnswer = ({ thread, agentId }: Asked, field: 'changeList' | 'patch', ask: string | undefined) =>
-  useAppState((s) => (ask ? s.messages[thread.conversationId]?.findLast((m) => m.senderId === agentId && m[field]?.to === ask) : undefined));
+const ANSWER_MS = 45_000;
+
+function useAnswer({ thread, agentId }: Asked, field: 'changeList' | 'patch', ask: string | undefined, waiting: string) {
+  const [late, setLate] = useState<string>();
+  useEffect(() => {
+    if (!ask) return;
+    const timer = setTimeout(() => setLate(ask), ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [ask]);
+  const answer = useAppState((s) => (ask ? s.messages[thread.conversationId]?.findLast((m) => m.senderId === agentId && m[field]?.to === ask) : undefined));
+  return { answer, wait: !answer && <p className={styles.muted}>{ask && late === ask ? 'No answer came from your agent. Press Refresh to ask again.' : waiting}</p> };
+}
 
 function ChangedFile({ file, room, ...asked }: Asked & { file: File; room: Room }) {
   const [ask, setAsk] = useState<string>();
-  const answer = useAnswer(asked, 'patch', ask);
+  const { answer, wait } = useAnswer(asked, 'patch', ask, 'Loading…');
   const text = answer?.patch?.text ?? '';
   const hunk = text.search(/^@@ /m);
   const notes = NOTES.filter(([mark]) => mark.test(hunk < 0 ? text : text.slice(0, hunk))).map(([, words]) => words);
   return (
     <FileRow path={file.path} added={file.added} removed={file.removed} onOpen={() => ask ?? setAsk(askChanges(asked.thread.conversationId, asked.thread.root, file.path))}>
-      {!answer && <p className={styles.muted}>Loading…</p>}
+      {wait}
       {answer && (notes.length > 0 || hunk < 0) && <p className={styles.muted}>{notes.join(' ') || answer.text}</p>}
       {hunk >= 0 && <FileDiff path={file.path} patch={text.slice(hunk)} room={room} cut={answer!.patch!.cut} />}
     </FileRow>
@@ -42,7 +52,7 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
   const { thread } = asked;
   const [ask, setAsk] = useState(() => askChanges(thread.conversationId, thread.root));
   const [room] = useState(() => ({ left: PAGE_ROOM }));
-  const answer = useAnswer(asked, 'changeList', ask);
+  const { answer, wait } = useAnswer(asked, 'changeList', ask, 'Asking your agent…');
   const list = answer?.changeList;
   const sum = (field: 'added' | 'removed') => list!.files.reduce((n, file) => n + (file[field] ?? 0), 0);
   const total = list ? list.files.length + (list.more ?? 0) : 0;
@@ -60,7 +70,7 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
         </button>
       }
     >
-      {!list && <p className={styles.muted}>Asking your agent…</p>}
+      {wait}
       {list && total === 0 && (
         <p className={styles.muted}>
           {answer.text} {pull && githubLink(`See ${pull.repo}#${pull.number}`, `https://github.com/${pull.repo}/pull/${pull.number}`)}
@@ -70,11 +80,16 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
         <>
           <p className={styles.muted}>
             <strong>{where}</strong>
-            {list.branch && ` on ${list.branch}`}, compared with {list.base || 'its last commit'}. {total} {total === 1 ? 'file' : 'files'}, <span className={styles.added}>+{sum('added')}</span>{' '}
-            <span className={styles.deleted}>−{sum('removed')}</span>
-            {list.more && ' in those listed here'}.
+            {list.branch && ` on ${list.branch}`}, compared with {list.base || 'its last commit'}. {total} {total === 1 ? 'file' : 'files'}
+            {list.files.some((file) => file.added !== undefined) && (
+              <>
+                , <span className={styles.added}>+{sum('added')}</span> <span className={styles.deleted}>−{sum('removed')}</span>
+                {list.more && ' in those listed here'}
+              </>
+            )}
+            .
           </p>
-          <p className={styles.muted}>This is everything changed in that folder, also what you or another chat changed.</p>
+          <p className={styles.muted}>This is everything changed there, also what you or another chat changed.</p>
           <ul className={styles.rows}>
             {list.files.map((file) => (
               <ChangedFile key={`${ask} ${file.path}`} file={file} room={room} {...asked} />

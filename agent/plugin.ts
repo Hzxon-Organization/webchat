@@ -12,7 +12,7 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
-import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
@@ -724,23 +724,39 @@ export class Plugin {
     const held = (p: { taken: TakenRequest }) => p.taken.clientId === to && p.taken.conversation === chat;
     const run = [...this.watched, ...this.plans].find(held);
     const asked = this.conversations!.find(to, chat);
-    const dir = run?.worktree ?? (asked?.workspace ? this.spaces.get(asked.workspace)?.dir : this.readable(asked?.repo ?? ''));
+    const dir = run?.worktree ?? (asked?.apart ? asked.place?.worktree : asked?.workspace ? this.spaces.get(asked.workspace)?.dir : this.readable(asked?.repo ?? ''));
     const send = (text: string, content: Pick<MessageContent, 'changeList' | 'patch'>) => this.client!.send(chat, { text, ...content }, { kind: 'events' });
+    const problem = (error: unknown) => {
+      log(error);
+      return [NO_OLD_VERSION, NO_RUNNER].find((words) => words === messageOf(error)) ?? 'Git could not read this folder, so I cannot tell what changed in it. Run git status there to see why.';
+    };
     if (file !== undefined) {
-      const patch = dir && (await this.bench.patch(dir, id, file));
-      return send(patch ? (patch.text ? `The changes in ${file}` : 'This file shows no difference now.') : 'That file is not among the changes now. Refresh the list.', { patch: patch || { to: id, text: '' } });
+      const patch = dir ? await this.bench.patch(dir, id, file).catch(problem) : undefined;
+      if (typeof patch === 'string') return send(patch, { patch: { to: id, text: '' } });
+      const none = !patch ? 'That file is not among the changes now. Refresh the list.' : file.endsWith('/') ? 'This is a Git repository of its own, so what changed in it does not show here.' : 'This file shows no difference now.';
+      return send(patch?.text ? `The changes in ${file}` : none, { patch: patch ?? { to: id, text: '' } });
     }
-    const list = dir && (await this.bench.changeList(dir, id));
-    const count = list ? list.files.length + (list.more ?? 0) : 0;
+    const list = dir ? await this.bench.changeList(dir, id).catch(problem) : undefined;
+    if (typeof list === 'object') {
+      const count = list.files.length + (list.more ?? 0);
+      return send(count ? `${count} changed files` : 'Nothing changed in this folder.', { changeList: list });
+    }
     const none =
-      run || this.merged.some(held)
+      list ??
+      (run || this.merged.some(held)
         ? 'This run’s worktree is gone. Its pull request holds what it changed.'
-        : dir
-          ? 'This folder has no Git repository, so I cannot tell what changed in it.'
-          : asked?.workspace || asked?.repo
-            ? 'That folder is no longer connected on this machine. Add it again under Add folder.'
-            : 'I keep no folder for this chat, so I cannot tell what it changed.';
-    await send(list ? (count ? `${count} changed files` : 'Nothing changed in this folder.') : none, { changeList: list || { to: id, branch: '', base: '', files: [] } });
+        : this.client!.running.some((taken) => held({ taken }))
+          ? 'This run has not begun its work yet, so it has changed nothing. Refresh once it has.'
+          : !asked
+            ? 'I no longer follow this chat, so I cannot tell what it changed. A run that failed, or whose pull request was closed, leaves its work on its branch.'
+            : asked.apart
+              ? 'This chat’s own copy is not on this machine. I make it at the first turn and put it away when the chat ends. Its commits stay on its branch.'
+              : dir
+                ? 'This folder has no Git repository, so I cannot tell what changed in it.'
+                : asked.workspace || asked.repo
+                  ? 'That folder is no longer connected on this machine. Add it again under Add folder.'
+                  : 'I keep no folder for this chat, so I cannot tell what it changed.');
+    await send(none, { changeList: { to: id, branch: '', base: '', files: [] } });
   }
 
   private async sendSetupState(chat: number, to: string) {

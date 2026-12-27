@@ -593,8 +593,19 @@ export default function promptTests(w: World) {
       assert.equal(await answered(one), 'Done.');
       assert.deepEqual([turns.at(-1)!.cwd, turns.at(-1)!.session, turns.at(-1)!.resume], [first.cwd, first.session, true], 'a reply after a restart goes on in the same copy and session');
 
+      const changesOf = async (to: string, file?: string) => {
+        const { clientId } = await w.alice.send(direct, { text: 'Changes', changes: { to, ...(file && { file }), sentAt: Date.now() } });
+        await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+        heard.push(...(await w.alice.sync()).filter((m) => m.senderId === agent.id));
+        return heard.find((m) => (m.content?.changeList ?? m.content?.patch)?.to === clientId)!.content!;
+      };
+      assert.deepEqual({ ...(await changesOf(one)).changeList, to: '' }, { to: '', branch: 'agent/fix-the-sums', base: 'origin/main', files: [{ path: 'sum.js', added: 1, removed: 1 }] }, 'See changes shows its own copy (R-26)');
+      assert.ok((await changesOf(one, 'sum.js')).patch!.text.endsWith(`-sum\n+${path.basename(first.cwd)}`));
+
       const plain = await ask('What is here?', { repo: 'acme/apart' });
       assert.equal(await answered(plain), 'Done.');
+      assert.equal((await changesOf(plain)).text, 'Nothing changed in this folder.', "and not another chat's copy");
+      await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
       assert.equal(turns.at(-1)!.cwd, project, 'a chat that asks for none works in the folder, as before');
 
       const bare = path.join(w.home, 'apart-bare');
@@ -647,6 +658,7 @@ export default function promptTests(w: World) {
       assert.equal((await git(project, 'show', 'agent/add-a-note:kept.txt')).stdout, 'kept\n');
       assert.deepEqual(await note(four), [], 'a chat that left nothing says nothing');
       assert.deepEqual([existsSync(third), existsSync(fourth)], [false, false]);
+      assert.match((await changesOf(four)).text!, /^This chat’s own copy is not on this machine\./, 'never the folder instead');
       assert.deepEqual((await git(project, 'branch', '--format=%(refname:short)')).stdout.trim().split('\n').sort(), ['agent/add-a-note', 'agent/fix-the-sums', 'agent/tidy-sum-js', 'main', 'theirs']);
       assert.deepEqual(await owners(), ['main', head, '', 'sum\n']);
     } finally {

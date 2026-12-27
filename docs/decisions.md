@@ -5013,15 +5013,14 @@ Instead of: a worktree for every chat, which hides the owner's uncommitted work 
 
 ### D-400: The agent shows a chat's changes only from a list it computes again
 
-Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399 and D-195.
+Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
 
-"See changes" in a chat's details asks the agent with `changes`. `to` picks the folder: a card run's
-worktree, or a question's connected folder or project. `Bench.changeList` lists what `Bench.changes`
-names, with each file's added and removed lines. `Bench.patch` computes that list again and gives a
-diff only for a path in it. Git runs with hooks and optional locks off, `--no-ext-diff`,
-`--no-textconv` and literal paths, and a new file through `--no-index`, so a link shows as a link
-and nothing is written. Both answers are kind `events`, and their text says why one is empty.
-Why: a review needs neither the steps nor an editor, and a page must never name a file to read.
-Cost: each look and each opened file is two more messages, the view does not follow a turn, and a
-clean filter the owner configured, such as Git LFS, runs as it does for `git status`.
-Instead of: a path taken as the page sends it, which reads any file of the machine.
+"See changes" asks with `changes`, and `to` picks the folder: a run's worktree, a chat's own copy
+or the connected folder. `Bench.patch` computes the list of `Bench.changes` again and gives a diff only
+for a path in it, inside that folder. Git runs without hooks, locks, external diffs, converters,
+fetches or a submodule's settings, for 30 seconds at most, and the agent reads a new file itself, a
+link as a link. A Git that fails gets words, never an empty list. Both answers are kind `events`.
+Why: a review needs no editor, and a page must never name a file to read. Cost: two messages a look,
+no counts where a clone lacks old versions, and a clean filter runs, also one from the repository's
+own `.git/config`: Git cannot compare a working file without it, and `git status` runs it too.
+Instead of: a path as the page sends it, which reads any file; `--no-index`, which follows links.

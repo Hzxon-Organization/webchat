@@ -791,7 +791,17 @@ export function serveTests(w: World) {
         for (const file of ['README.md', '../app.git/config', path.join(w.home, 'gitconfig')]) assert.deepEqual(await changesOf(hi, file), { kind: 'events', text: 'That file is not among the changes now. Refresh the list.', list: undefined, patch: '' }, 'a file outside the list gets no content');
         assert.equal(await changesOf(hi, undefined, w.carol, general), undefined, 'someone else gets no answer');
         assert.equal(await changesOf(hi, undefined, w.alice, general), undefined, 'and neither does Alice outside her chat with the agent');
-        assert.match((await changesOf('no-chat'))!.text!, /^I keep no folder for this chat/);
+        const unfollowed = /^I no longer follow this chat, so I cannot tell what it changed\. A run that failed, or whose pull request was closed, leaves its work on its branch\.$/;
+        assert.match((await changesOf('no-chat'))!.text!, unfollowed);
+        const inner = path.join(project, 'src', 'inner');
+        await sh('git', ['init', '-q', inner]);
+        assert.equal((await changesOf(hi, 'src/inner/'))!.text, 'This is a Git repository of its own, so what changed in it does not show here.');
+        await fs.rm(inner, { recursive: true });
+        const index = path.join(project, '.git', 'index');
+        const indexWas = await fs.readFile(index);
+        await fs.writeFile(index, 'junk');
+        for (const file of [undefined, 'src/sum.ts']) assert.equal((await changesOf(hi, file))!.text, 'Git could not read this folder, so I cannot tell what changed in it. Run git status there to see why.', 'a Git that fails never reads as no change');
+        await fs.writeFile(index, indexWas);
         assert.equal((await git(project, 'status', '--porcelain')).stdout, statusBefore, 'the view changes nothing');
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
@@ -859,13 +869,15 @@ export function serveTests(w: World) {
           await waitFor('the agent offers a clone', async () => (seen ||= (await reportsOn(id)).includes(`I have no copy of ${repo} on this machine.`)));
         };
         const clone = (from: AgentClient, chat: number, id: number, repo: string) => from.send(chat, { text: `Clone ${repo}`, run: { kind: 'clone', request: id, repo, sentAt: Date.now() } });
-        const unlinked = await inDirect('acme/other');
+        const { id: unlinked, clientId: unlinkedRoot } = await w.alice.send(direct, { text: 'Run K-7 with Claude Code', run: { ...request, repo: 'acme/other', sentAt: Date.now() } });
         const waits = (await checkIn()).handled;
         await offered(unlinked, 'acme/other');
+        assert.equal((await changesOf(unlinkedRoot!))!.text, 'This run has not begun its work yet, so it has changed nothing. Refresh once it has.');
         await clone(w.alice, direct, unlinked, 'acme/other');
         await (await checkIn()).handled;
         await waits;
         assert.deepEqual(await reportsOn(unlinked), ['I could not run K-7: None of your teams links acme/other, so I do not clone it.']);
+        assert.match((await changesOf(unlinkedRoot!))!.text!, unfollowed, 'a run that failed');
         const webRun = await inDirect('acme/web');
         const webWaits = (await checkIn()).handled;
         await offered(webRun, 'acme/web');

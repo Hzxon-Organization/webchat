@@ -31,7 +31,6 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
   const [viewing, setViewing] = useState(false);
   const machine = agent?.displayName;
   const blocked = blockedBy(agent) || (showsChanges(agent!.protocol) ? '' : UPDATE);
-  const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (folder ? folderName(folder) : thread.repo);
   const { plan, changed } = useMemo(() => {
     const events = (thread.steps ?? []).flatMap((s) => s.events);
     return {
@@ -44,6 +43,8 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
   const asked = thread.messages[0]!.prompt;
   const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
+  const place = folder ? folderName(folder) : thread.repo;
+  const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
