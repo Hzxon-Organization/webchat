@@ -8,10 +8,10 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
-import { MODEL_NAME, readAbout, readChangeList, readEfforts, readEvents, readMessage, readPatch, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
+import { MODEL_NAME, readAbout, readChangeList, readEfforts, readEvents, readMessage, readPatch, readPlanLimits, readQuestions, readTerminalSessions, readTurnSpend } from '../shared/e2ee.ts';
 import { fits, NoForm } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
-import { CANCELLED, ForkRefused, type Ask, type Later, type Reply } from './harness.ts';
+import { CANCELLED, ForkRefused, type Ask, type Later, type Reply, type UsageNote } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
 import { Quiet } from './runner.ts';
@@ -64,6 +64,14 @@ function readLater(raw: unknown): Later | undefined {
   const at = typeof note.at === 'string' && { at: note.at.slice(0, 200) };
   if (note.kind === 'answer') return { kind: 'answer', answer: note.answer, ...at };
   if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }), ...at };
+}
+
+function readUsageNote(raw: unknown): UsageNote | undefined {
+  const note = record(raw);
+  const plan = note.kind === 'plan' ? readPlanLimits(note.plan) : undefined;
+  if (plan) return { kind: 'plan', plan };
+  const turn = note.kind === 'turn' ? readTurnSpend(note.turn) : undefined;
+  if (turn) return { kind: 'turn', turn };
 }
 
 class Cap extends Transform {
@@ -307,6 +315,9 @@ export class Room {
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
         const note = role === 'runner' && method === 'later' ? readLater(record(params).note) : undefined;
         if (note) this.laters.get(String(record(params).session))?.(note);
+        const usage = role === 'runner' && method === 'usage' ? readUsageNote(record(params).note) : undefined;
+        const from = SUPPORTED.find((s) => s.name === record(params).harness);
+        if (usage && from) this.bench.metered?.(from.name, usage);
       },
     });
     socket.once('close', () => {
@@ -395,6 +406,8 @@ export class Room {
 }
 
 export class SocketBench implements Bench {
+  metered?: Bench['metered'];
+
   constructor(private readonly room: Room) {}
 
   private call<T = unknown>(method: string, params: object) {
@@ -707,6 +720,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
       if (method === 'cancel') turns.get(String(record(p).id))?.abort();
     },
   );
+  bench.metered = (harness, note) => peer.notify('usage', { harness, note });
   void gone.then(() => turns.forEach((c) => c.abort()));
   return { closed: gone, close: () => socket.destroy() };
 }

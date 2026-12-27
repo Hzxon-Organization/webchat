@@ -43,6 +43,22 @@ const hear = (uuid, input) => {
   fs.appendFileSync(kept(id), JSON.stringify({ uuid, input }) + '\\n');
   return uuid;
 };
+// With FAKE_CLAUDE_USAGE, what each turn spends: [input, output, cache read, cache written, USD] by model, the main loop's first.
+// As Claude Code since 2.1.277, the totals run over the session, and one that resumes goes on from them.
+const spentFile = (session) => kept(session) + '.spent';
+const spent = resume && fs.existsSync(spentFile(flag('--resume'))) ? JSON.parse(fs.readFileSync(spentFile(flag('--resume')), 'utf8')) : {};
+const usage = () => {
+  const turn = Object.entries(JSON.parse(env('FAKE_CLAUDE_USAGE') || '{}'));
+  if (!turn.length) return {};
+  for (const [model, counts] of turn) spent[model] = counts.map((n, i) => n + (spent[model]?.[i] ?? 0));
+  fs.writeFileSync(spentFile(id), JSON.stringify(spent));
+  const [input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens] = turn[0][1];
+  return {
+    usage: { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens },
+    total_cost_usd: Object.values(spent).reduce((sum, counts) => sum + counts[4], 0),
+    modelUsage: Object.fromEntries(Object.entries(spent).map(([model, [inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, costUSD]]) => [model, { inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, costUSD, contextWindow: 200000 }])),
+  };
+};
 let turns = 0;
 let interrupted = false;
 const lines = readline.createInterface({ input: process.stdin });
@@ -117,6 +133,8 @@ for await (const text of lines) {
     say('assistant', [{ type: 'tool_use', id: 'plan1', name: 'TodoWrite', input: { todos: [{ content: 'Read the board export code', status: 'completed' }, { content: 'Add the CSV button', status: 'in_progress' }, { content: 'Test with two rows', status: 'pending' }] } }]);
     say('assistant', [{ type: 'tool_use', id: 'edit1', name: 'Edit', input: { file_path: process.cwd() + '/client/board.ts', old_string: 'export {}', new_string: 'export { toCsv }' } }], { usage: { input_tokens: 1200, cache_read_input_tokens: 41000 } });
   }
+  // How full the owner's plan is, in a turn that goes on (R-55).
+  if (env('FAKE_CLAUDE_PLAN')) console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: JSON.parse(env('FAKE_CLAUDE_PLAN')) } }));
   // A turn that a used-up limit ends: the windows as Claude Code 2.1.337 sends them (D-190), and words of our own.
   if (env('FAKE_CLAUDE_LIMIT') && !check) {
     console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: JSON.parse(env('FAKE_CLAUDE_LIMIT')) } }));
@@ -195,13 +213,13 @@ for await (const text of lines) {
   const failed = env('FAKE_CLAUDE_FAIL') && { subtype: 'success', is_error: true, result: env('FAKE_CLAUDE_FAIL') };
   if (answer === null || failed) {
     speak();
-    console.log(JSON.stringify({ type: 'result', session_id: id, ...(failed || formless) }));
+    console.log(JSON.stringify({ type: 'result', session_id: id, ...(failed || formless), ...usage() }));
     turns++;
     continue;
   }
   console.log(JSON.stringify({ type: 'assistant', uuid: hear(randomUUID(), input), message: { content: [{ type: 'tool_use', id: 'form', name: 'StructuredOutput', input: answer }] } }));
   if (env('FAKE_CLAUDE_SUBAGENT')) console.log(JSON.stringify({ type: 'assistant', uuid: randomUUID(), message: { content: [{ type: 'text', text: 'Read.' }] }, parent_tool_use_id: 'bg1' }));
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }) }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }), ...usage() }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
   // With "hold", that turn never ends. With "fail", it ends with an error. With "subagent", the line is a subagent's, which still works.
   if (later && !check) {
@@ -213,7 +231,7 @@ for await (const text of lines) {
       if (ends) say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
       say({ type: 'assistant', uuid: ends ? hear(randomUUID(), 'its own turn') : randomUUID(), message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
       if (unformed) speak();
-      if (ends) say({ type: 'result', session_id: id, ...(unformed ?? { subtype: 'success', is_error: false, result: '', structured_output: JSON.parse(later) }), origin: { kind: 'task-notification' } });
+      if (ends) say({ type: 'result', session_id: id, ...(unformed ?? { subtype: 'success', is_error: false, result: '', structured_output: JSON.parse(later) }), ...usage(), origin: { kind: 'task-notification' } });
     }, laterMs);
   }
   turns++;
@@ -245,6 +263,15 @@ let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
 // What a thread heard, as the stand-in for Claude Code keeps it.
 const kept = (id) => process.env.FAKE_CODEX_LOG + '.' + id;
 const heardIn = (id) => (fs.existsSync(kept(id)) ? fs.readFileSync(kept(id), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : []);
+// With FAKE_CODEX_USAGE, what each turn spends. As in Codex 0.180.0, the total runs over the thread, which says it again when it resumes.
+const spentFile = (id) => kept(id) + '.spent';
+const spentOn = (id) => (fs.existsSync(spentFile(id)) ? JSON.parse(fs.readFileSync(spentFile(id), 'utf8')) : undefined);
+function spend(id, last) {
+  const total = { ...spentOn(id)?.total };
+  for (const [kind, count] of Object.entries(last)) total[kind] = (total[kind] ?? 0) + count;
+  fs.writeFileSync(spentFile(id), JSON.stringify({ total, last, modelContextWindow: 200000 }));
+}
+const spentNote = (id, turnId) => ({ method: 'thread/tokenUsage/updated', params: { threadId: id, turnId, tokenUsage: spentOn(id) } });
 let readOnly = false;
 // The turn that FAKE_CODEX_HOLD keeps open, until that file exists or for a minute.
 let held;
@@ -286,6 +313,8 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === env('FAKE_CODEX_REFUSE')) send({ id: message.id, error: { code: -32603, message: 'Refused' } });
   else if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
   else if (message.method === 'model/list') send({ id: message.id, result: { data: process.env.FAKE_CODEX_NO_MODELS ? [] : [{ model: 'gpt-5.5-codex', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }] }, { model: 'gpt-5.5-mini', hidden: false, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }, { model: 'internal', hidden: true }], nextCursor: null } });
+  // As Codex 0.150.0 checks it. Without FAKE_CODEX_LIMITS there is no plan, as with an API key.
+  else if (message.method === 'account/rateLimits/read') send({ id: message.id, ...(env('FAKE_CODEX_LIMITS') && !message.params ? { result: JSON.parse(env('FAKE_CODEX_LIMITS')) } : { error: { code: -32600, message: 'chatgpt authentication required to read rate limits' } }) });
   else if (message.method === 'thread/list') {
     log({ method: message.method, params: message.params });
     // As Codex 0.180.0: with no source kinds it lists the interactive ones, and a thread only under the folder it started in.
@@ -299,6 +328,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     counts = message.params.config?.['hooks.state']?.count?.trusted_hash === 'sha256:1';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
     send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: { type: env('FAKE_CODEX_SANDBOX') } }) } });
+    if (message.method === 'thread/resume' && spentOn(thread)) send(spentNote(thread, 'turn-' + heardIn(thread).length));
   } else if (message.method === 'thread/fork') {
     const heard = heardIn(message.params.threadId);
     const at = heard.findIndex((turn) => turn.id === message.params.lastTurnId);
@@ -353,7 +383,8 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       // What the session's details read: its plan, a file it changed and the context it sent.
       const plan = { method: 'turn/plan/updated', params: { threadId: thread, turnId: turn, explanation: null, plan: [{ step: 'Read', status: 'completed' }, { step: 'Fix', status: 'inProgress' }, { step: 'Test', status: 'pending' }] } };
       const edit = { method: 'item/completed', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id: 'f1', changes: [{ path: process.cwd() + '/sum.js', kind: { type: 'update' }, diff: '+ fixed' }], status: 'completed' } } };
-      const usage = { method: 'thread/tokenUsage/updated', params: { threadId: thread, turnId: turn, tokenUsage: { last: { inputTokens: 12000 }, total: {}, modelContextWindow: null } } };
+      if (env('FAKE_CODEX_USAGE')) spend(thread, JSON.parse(env('FAKE_CODEX_USAGE')));
+      const usage = env('FAKE_CODEX_USAGE') ? spentNote(thread, turn) : { method: 'thread/tokenUsage/updated', params: { threadId: thread, turnId: turn, tokenUsage: { last: { inputTokens: 12000 }, total: {}, modelContextWindow: null } } };
       const more = JSON.parse(env('FAKE_CODEX_MORE') || '[]').map(({ method, params, writes = {} }) => {
         for (const [file, text] of Object.entries(writes)) text === null ? fs.rmSync(file) : fs.writeFileSync(file, text);
         return { method, params: { threadId: thread, turnId: turn, ...params } };
@@ -463,6 +494,8 @@ async function prompt(params) {
   if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
   if (env.FAKE_ACP_CALLS) for (const update of JSON.parse(env.FAKE_ACP_CALLS)) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
+  // What a turn costs in USD, or in FAKE_ACP_CURRENCY. The amount runs over the session, and starts at zero in each process.
+  if (env.FAKE_ACP_COST) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'usage_update', used: 41000, size: 200000, cost: { amount: prompts * Number(env.FAKE_ACP_COST), currency: env.FAKE_ACP_CURRENCY ?? 'USD' } } } });
   // Two chunks of one message, as an agent streams it.
   const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
   if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);

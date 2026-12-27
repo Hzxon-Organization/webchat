@@ -20,7 +20,7 @@ import { Peer } from '../agent/rpc.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
-import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
+import type { Ask, Harness, Reply, Turn, UsageNote } from '../agent/harness.ts';
 import { askQuestion, grantingPermits } from './agentHelpers.ts';
 import { FAKE_ACP, logLines } from './fakes.ts';
 import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
@@ -145,6 +145,34 @@ describe('the ACP adapter', () => {
     assert.deepEqual(acpAbout({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'auto', options: [{ value: 'default', name: 'Default' }, { value: 'auto', name: 'Auto' }] }, { category: 'model', currentValue: 'gemini-3-pro' }] }), { model: 'gemini-3-pro', mode: 'Auto' }, 'its mode by the name the agent gives it');
     assert.deepEqual(acpAbout({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review' }, {}] }), { commands: ['review'] });
     assert.equal(acpAbout({ sessionUpdate: 'agent_message_chunk' }), undefined);
+  });
+
+  test('counts what each turn cost, from an amount that runs over the session, and never its context as tokens (R-55)', async () => {
+    const notes: UsageNote[] = [];
+    const start = () => {
+      const harness = adapter();
+      harness.meter!((note) => notes.push(note));
+      return harness;
+    };
+    const spent = async (run: Promise<unknown>) => {
+      await run.catch(() => undefined);
+      return notes.splice(0).map((note) => (assert.ok(note.kind === 'turn' && note.turn.ms >= 0), note.turn.models));
+    };
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    const [model, first] = ['gemini-4', start()];
+    Object.assign(process.env, { FAKE_ACP_RESUME: '1', FAKE_ACP_COST: '0.25', FAKE_ACP_ANSWERS: '[[{"reply":"It adds."}],[{"reply":"Still."}]]' });
+    assert.deepEqual(await spent(first.turn(turn())), [[{ model, usd: 0.25 }]]);
+    assert.deepEqual(await spent(first.turn(turn({ resume: true }))), [[{ model, usd: 0.25 }]]);
+    await first.end!();
+    process.env.FAKE_ACP_COST = '0.75';
+    assert.deepEqual(await spent(start().turn(turn({ resume: true }))), [[{ model, usd: 0.25 }]], 'after a restart that brought the amount back');
+    process.env.FAKE_ACP_COST = '0.125';
+    assert.deepEqual(await spent(start().turn(turn({ resume: true }))), [[{ model, usd: 0.125 }]], 'and one that started at zero');
+    process.env.FAKE_ACP_CURRENCY = 'EUR';
+    assert.deepEqual(await spent(start().turn(turn({ session: 's2' }))), [[{ model }]]);
+    delete process.env.FAKE_ACP_COST;
+    assert.deepEqual(await spent(start().turn(turn({ session: 's3' }))), [[{ model }]], 'an agent that says no cost');
+    assert.deepEqual(await spent(start().turn(turn({ session: 's4', signal: AbortSignal.abort() }))), []);
   });
 
   test('a peer whose input breaks throws nothing: on Linux a child that exits resets its pipe', async () => {

@@ -8,13 +8,14 @@ import pkg from '../package.json' with { type: 'json' };
 import { readQuestions } from '../shared/e2ee.ts';
 import { HARNESS_WARNING, LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
-import { listenForAnswers, noForm, replyOf, SOCKET_FOLDER } from './answer.ts';
+import { listenForAnswers, NoForm, noForm, replyOf, SOCKET_FOLDER } from './answer.ts';
 import { strings } from './drafts.ts';
 import { writeState } from './pluginFiles.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Ask, type Harness, type Turn, type UsageNote } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
+import { Totals, turnNote } from './spend.ts';
 import { named, selfFiles, walled } from './wall.ts';
 
 const exec = promisify(execFile);
@@ -128,6 +129,7 @@ type Update = {
   entries?: { content?: string; status?: string }[];
   used?: number;
   size?: number;
+  cost?: { amount?: unknown; currency?: unknown } | null;
   configOptions?: ConfigOption[];
   availableCommands?: { name?: string }[];
 };
@@ -278,6 +280,9 @@ interface Live {
   turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; calls: Map<string, Update>; fail?: (error: Error) => void; over: () => void; ended: Promise<void> };
   about: SessionAboutDTO;
   options?: ConfigOption[];
+  /** What the session cost so far, and how much of it is counted. */
+  cost?: number;
+  counted?: number;
 }
 
 const tell = (turn: NonNullable<Live['turn']>) => {
@@ -306,6 +311,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const { name } = agent;
   const file = path.join(dataDir, `acp-${agent.id}.json`);
   const optionsFile = path.join(dataDir, `acp-${agent.id}-options.json`);
+  const totals = new Totals<number>(path.join(dataDir, `acp-${agent.id}-costs.json`));
+  let hear: ((note: UsageNote) => void) | undefined;
   const lives = new Map<string, Live>();
   const busy = new Set<string>();
   const opening = new Map<string, { promise: Promise<Live>; stop: () => void }>();
@@ -419,6 +426,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return Promise.reject(new RpcError(-32601, `${method} is not offered.`));
   }
 
+  function count(live: Live, session: string, since: number, failed: boolean) {
+    const { cost, counted } = live;
+    const usd = cost === undefined || counted === undefined ? undefined : cost >= counted ? cost - counted : cost;
+    live.counted = cost ?? counted;
+    if (cost !== undefined && !live.bot) totals.keep([[session, cost]]);
+    if (!failed || usd) hear?.(turnNote(since, [{ model: live.about.model ?? '', ...(usd !== undefined && { usd }) }]));
+  }
+
   function onNote(live: Live, method: string, params?: { update?: Update }) {
     const { turn } = live;
     const update = params?.update;
@@ -427,6 +442,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       live.options = update.configOptions;
       see(update.configOptions);
     }
+    if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD' && typeof update.cost.amount === 'number') live.cost = update.cost.amount;
     const more = acpAbout(update);
     if (more) {
       live.about = { ...live.about, ...more };
@@ -664,6 +680,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     live.options = options;
     see(options, !goesOn);
     live.about = { ...live.about, ...configAbout(options) };
+    live.counted = goesOn ? (live.cost ?? totals.get(session)) : 0;
     if (!goesOn && !bot) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
@@ -789,6 +806,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       return { path: program, version };
     },
     async apply() {},
+    meter: (listener) => void (hear = listener),
     async turn(t) {
       if (t.signal.aborted) throw stopped(t.signal);
       const unsafe = !t.own && agent.refuseFiles?.find((file) => existsSync(path.join(t.cwd, file)));
@@ -827,11 +845,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         let over!: () => void;
         const ended = new Promise<void>((resolve) => (over = resolve));
         const turn = (live.turn = { over, ended, progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map(), calls: new Map() });
+        const since = performance.now();
+        let failed = false;
         try {
           await configure(live, t);
           t.about?.(live.about);
           return await converse(live, t, turn);
         } catch (error) {
+          failed = !(error instanceof NoForm);
           live.peer.notify('session/cancel', { sessionId: live.acp });
           over();
           const answerWritten = new Promise(setImmediate);
@@ -839,6 +860,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           await close(live);
           throw error;
         } finally {
+          count(live, t.session, since, failed);
           if (t.events) {
             for (const step of turn.open.values()) if (step.kind === 'command') t.events(step);
             turn.open.clear();
