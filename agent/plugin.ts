@@ -457,7 +457,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {

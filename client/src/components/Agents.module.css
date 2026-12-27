@@ -155,6 +155,10 @@
     margin-top: 16px;
   }
 
+  .queued :global(.bubble) {
+    border: 1px dashed var(--line);
+  }
+
   .workedBlock {
     margin-block: 16px;
   }

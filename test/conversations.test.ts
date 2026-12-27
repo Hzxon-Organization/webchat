@@ -111,3 +111,134 @@ test('Stop says that a background task goes on, and how to end it (D-248)', asyn
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('queued replies persist, attach queue on last part, drafts, failed and later, and keep running after a failure (D-102)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const sent: Array<{ text: string; prompt?: { kind: string; queue?: string[]; card?: { title: string } } }> = [];
+  const told = { ...client, send: async (_: number, m: (typeof sent)[number]) => sent.push(m) } as unknown as AgentClient;
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  let releaseFirst!: () => void;
+  const firstStarted = new Promise<void>((r) => (releaseFirst = r));
+  let finishFirst!: () => void;
+  const firstGate = new Promise<void>((r) => (finishFirst = r));
+  const inputs: string[] = [];
+  let savedWhileBusy: string[] | undefined;
+  const conversations = new Conversations(told, file, async ({ input }) => {
+    inputs.push(input);
+    if (inputs.length === 1) {
+      releaseFirst();
+      await firstGate;
+      const long = `${'a'.repeat(3000)}\n${'b'.repeat(3000)}`;
+      return { reply: long, drafts: [{ kind: 'K', title: 'Bug', body: 'Details' }] };
+    }
+    if (inputs.length === 2) throw new Error('Transient.');
+    return { reply: 'Third answered.' };
+  });
+  try {
+    const t1 = conversations.handle(say(1, 'First', { kind: 'prompt' }));
+    await firstStarted;
+    const t2 = conversations.handle(say(2, 'Second', { kind: 'reply', to: 'p-1' }));
+    const t3 = conversations.handle(say(3, 'Third', { kind: 'reply', to: 'p-1' }));
+    for (let i = 0; i < 100; i++) {
+      try {
+        const saved = (JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ queue?: string[] }>)[0]?.queue;
+        if (saved?.length === 3) {
+          savedWhileBusy = saved;
+          break;
+        }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    finishFirst();
+    await Promise.all([t1, t2, t3]);
+
+    assert.deepEqual(savedWhileBusy, ['p-1', 'p-2', 'p-3'], 'waiting ids are saved on disk while the first turn runs');
+    assert.deepEqual(inputs, ['First', 'Second', 'Third']);
+    assert.equal(sent.length, 5, 'two parts of first answer, its draft, second failure, third answer');
+    assert.equal(sent[0]!.prompt?.queue, undefined, 'earlier part of a multi-part answer carries no queue');
+    assert.deepEqual(sent[1]!.prompt?.queue, ['p-2', 'p-3'], 'last part carries waiting ids');
+    assert.deepEqual([sent[2]!.prompt?.card?.title, sent[2]!.prompt?.queue], ['Bug', ['p-2', 'p-3']], 'draft carries waiting ids');
+    assert.deepEqual([sent[3]!.prompt?.kind, sent[3]!.prompt?.queue], ['failed', ['p-3']], 'a turn failure keeps the queue');
+    assert.deepEqual([sent[4]!.prompt?.kind, sent[4]!.prompt?.queue], ['answer', undefined], 'last answer omits queue');
+    assert.equal((JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ queue?: string[] }>)[0]?.queue, undefined);
+
+    sent.length = 0;
+    let releaseLater!: () => void;
+    const waitingTurn = new Promise<void>((r) => (releaseLater = r));
+    let onFourth!: () => void;
+    const fourthReady = new Promise<void>((r) => (onFourth = r));
+    const laterConvs = new Conversations(told, path.join(dir, 'later.json'), async ({ input }) => {
+      if (input === 'Fourth') {
+        onFourth();
+        await waitingTurn;
+        return { reply: 'After background.' };
+      }
+      return { reply: 'Initial.' };
+    });
+    await laterConvs.handle(say(10, 'Start', { kind: 'prompt' }));
+    sent.length = 0;
+    const t4 = laterConvs.handle(say(11, 'Fourth', { kind: 'reply', to: 'p-10' }));
+    await fourthReady;
+    await laterConvs.later('p-10', { reply: 'Background finished.' });
+    releaseLater();
+    await t4;
+    assert.deepEqual(
+      sent.map((m) => [m.text, m.prompt?.queue]),
+      [['Background finished.', ['p-11']], ['After background.', undefined]],
+      'later names the waiting message, which answers after it',
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Stop and restart recover drop waiting messages with one line (D-102, D-248)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const sent: Array<{ text: string; prompt?: { kind: string; queue?: string[] } }> = [];
+  const told = { ...client, send: async (_: number, m: (typeof sent)[number]) => sent.push(m) } as unknown as AgentClient;
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  const started: string[] = [];
+  let onRunning!: () => void;
+  let runningGate = new Promise<void>((r) => (onRunning = r));
+  const conversations: Conversations = new Conversations(told, file, async ({ input, signal }) => {
+    started.push(input);
+    onRunning();
+    await new Promise<void>((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted.')), { once: true }));
+    return { reply: 'Never.' };
+  });
+  try {
+    const t1 = conversations.handle(say(1, 'First', { kind: 'prompt' }));
+    await runningGate;
+    const t2 = conversations.handle(say(2, 'Second', { kind: 'reply', to: 'p-1' }));
+    const t3 = conversations.handle(say(3, 'Third', { kind: 'reply', to: 'p-1' }));
+    await conversations.handle(say(4, 'Stop', { kind: 'cancel', to: 'p-1' }));
+    await Promise.all([t1, t2, t3]);
+    assert.deepEqual(started, ['First'], 'waiting turns never started');
+    assert.deepEqual(sent.map((m) => [m.text, m.prompt?.queue]), [['I stopped, as you asked, and dropped the 2 messages that waited.', undefined]]);
+
+    sent.length = 0;
+    started.length = 0;
+    runningGate = new Promise<void>((r) => (onRunning = r));
+    await conversations.running('p-1', true);
+    const t4 = conversations.handle(say(5, 'Fourth', { kind: 'reply', to: 'p-1' }));
+    await runningGate;
+    const t5 = conversations.handle(say(6, 'Fifth', { kind: 'reply', to: 'p-1' }));
+    await conversations.handle(say(7, 'Stop', { kind: 'cancel', to: 'p-1' }));
+    await Promise.all([t4, t5]);
+    assert.deepEqual(sent.map((m) => m.text), ['I stopped, as you asked, and dropped the message that waited. What runs in the background goes on. Press Stop again to end it.']);
+
+    sent.length = 0;
+    const cut = { chat: CHAT, answered: true, working: true, harness: 'Codex', last: Date.now() };
+    await fs.writeFile(file, JSON.stringify([{ ...cut, root: 'p-9', session: 's-9', queue: ['p-9', 'p-10', 'p-11'] }]));
+    const restarted = new Conversations(told, file, async () => ({ reply: 'Never.' }));
+    await restarted.load();
+    await restarted.recover();
+    assert.deepEqual(sent.map((m) => [m.text, m.prompt?.queue]), [['I stopped, because Codex closed on your machine, and dropped the 2 messages that waited. Send them again.', undefined]]);
+    const [saved] = JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ working?: boolean; queue?: string[] }>;
+    assert.deepEqual([saved!.working, saved!.queue], [false, undefined]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

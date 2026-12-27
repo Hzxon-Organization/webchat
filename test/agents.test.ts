@@ -423,4 +423,89 @@ describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', ()
     assert.equal(queuesReplies(AGENT_LEVEL.queues), true);
     assert.equal(queuesReplies(allBits ^ AGENT_LEVEL.queues), false);
   });
+
+  test('threadsOf queues replies while working, merges multi-part answers with drafts, and moves each reply after the prior answer (D-102)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 2 }, 'r1', 2);
+    const r2 = say(ME, { kind: 'reply', to: 'p1', sentAt: 3 }, 'r2', 3);
+
+    const [whileFirst] = threadsOf([prompt, r1, r2], ME, AGENT, {}, 100);
+    assert.equal(whileFirst.state, 'working');
+    assert.deepEqual(whileFirst.messages.map((m: { clientId: string }) => m.clientId), ['p1']);
+    assert.deepEqual(whileFirst.queued?.map((m: { clientId: string }) => m.clientId), ['r1', 'r2']);
+
+    const part1 = { ...say(AGENT, { kind: 'answer', to: 'p1' }, 'a1a', 4), text: 'Part 1\n' };
+    const part2 = { ...say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1', 'r2'] }, 'a1b', 5), text: 'Part 2' };
+    const draft = say(AGENT, { kind: 'answer', to: 'p1', card: { kind: 'K', title: 'Bug', body: '' }, queue: ['r1', 'r2'] }, 'd1', 6);
+    const [whileSecond] = threadsOf([prompt, r1, r2, part1, part2, draft], ME, AGENT, {}, 100);
+    assert.equal(whileSecond.state, 'working');
+    assert.deepEqual(whileSecond.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1']);
+    assert.equal(whileSecond.messages[1].text, 'Part 1\nPart 2');
+    assert.deepEqual(answerDrafts(whileSecond).map((d: { draft: { title: string } }) => d.draft.title), ['Bug']);
+    assert.deepEqual(whileSecond.queued?.map((m: { clientId: string }) => m.clientId), ['r2']);
+
+    const failedSecond = say(AGENT, { kind: 'failed', to: 'p1', queue: ['r2'] }, 'f2', 7);
+    const [whileThird] = threadsOf([prompt, r1, r2, part1, part2, draft, failedSecond], ME, AGENT, {}, 100);
+    assert.equal(whileThird.state, 'working');
+    assert.deepEqual(whileThird.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1', 'f2', 'r2']);
+    assert.equal(whileThird.queued, undefined);
+
+    const thirdAnswer = say(AGENT, { kind: 'answer', to: 'p1' }, 'a3', 8);
+    const [done] = threadsOf([prompt, r1, r2, part1, part2, draft, failedSecond, thirdAnswer], ME, AGENT, {}, 100);
+    assert.equal(done.state, 'answered');
+    assert.deepEqual(done.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1', 'f2', 'r2', 'a3']);
+    assert.equal(done.queued, undefined);
+  });
+
+  test('threadsOf keeps an open question when a queued reply arrives, stays working on an unsent queued reply, and clears the queue on Stop (D-102)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const ask = { ...say(AGENT, {}, 'q1', 2), prompt: null, permit: { kind: 'question', to: 'p1', what: 'run', detail: 'npm test', expires: 99 } };
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 3 }, 'r1', 3);
+    const [asking] = threadsOf([prompt, ask, r1], ME, AGENT, {}, 50);
+    assert.equal(asking.state, 'asking');
+    assert.equal(asking.ask?.message.clientId, 'q1');
+    assert.deepEqual(asking.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const settled = { ...say(AGENT, {}, 's1', 4), prompt: null, permit: { kind: 'settled', to: 'q1', outcome: 'allowed' } };
+    const a1 = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a1', 5);
+    const a2 = say(AGENT, { kind: 'answer', to: 'p1' }, 'a2', 6);
+    const [afterAsk] = threadsOf([prompt, ask, r1, settled, a1, a2], ME, AGENT, {}, 50);
+    assert.equal(afterAsk.state, 'answered');
+    assert.equal(afterAsk.ask, undefined);
+    assert.deepEqual(afterAsk.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'q1', 'a1', 'r1', 'a2']);
+
+    const [unsentQueued] = threadsOf([prompt, r1], ME, AGENT, { r1: 'failed' }, 50);
+    assert.equal(unsentQueued.state, 'working', 'an unsent queued reply leaves the chat Working');
+    assert.deepEqual(unsentQueued.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const r2 = say(ME, { kind: 'reply', to: 'p1', sentAt: 4 }, 'r2', 4);
+    const cancel = say(ME, { kind: 'cancel', to: 'p1', sentAt: 5 }, 'c1', 5);
+    const stopped = say(AGENT, { kind: 'failed', to: 'p1' }, 'f1', 6);
+    const [afterStop] = threadsOf([prompt, r1, r2, cancel, stopped], ME, AGENT, {}, 50);
+    assert.equal(afterStop.state, 'failed');
+    assert.equal(afterStop.queued, undefined);
+    assert.deepEqual(afterStop.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'r1', 'r2', 'c1', 'f1']);
+  });
+
+  test('threadsOf queues a reply sent during an unprompted turn and places it after the later answer (D-102, D-248)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const a1 = say(AGENT, { kind: 'answer', to: 'p1' }, 'a1', 2);
+    const step = say(AGENT, { kind: 'events', to: 'p1', events: [{ kind: 'task', title: 'Background done', at: 3 }] }, 'e1', 3);
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 4 }, 'r1', 4);
+    const later = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a2', 5);
+    const replyAnswer = say(AGENT, { kind: 'answer', to: 'p1' }, 'a3', 6);
+
+    const [duringUnprompted] = threadsOf([prompt, a1, step, r1], ME, AGENT, {}, 50);
+    assert.equal(duringUnprompted.state, 'working');
+    assert.deepEqual(duringUnprompted.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const [afterLater] = threadsOf([prompt, a1, step, r1, later], ME, AGENT, {}, 50);
+    assert.equal(afterLater.state, 'working');
+    assert.deepEqual(afterLater.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1']);
+    assert.equal(afterLater.queued, undefined);
+
+    const [finished] = threadsOf([prompt, a1, step, r1, later, replyAnswer], ME, AGENT, {}, 50);
+    assert.equal(finished.state, 'answered');
+    assert.deepEqual(finished.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1', 'a3']);
+  });
 });
