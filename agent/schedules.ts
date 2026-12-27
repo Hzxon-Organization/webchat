@@ -6,7 +6,7 @@ import { readState, writeState } from './pluginFiles.ts';
 
 const LATE_MS = 5 * 60_000;
 
-type Task = Extract<ScheduleDTO, { at: string }>;
+export type Task = Extract<ScheduleDTO, { at: string }>;
 
 interface Held {
   task: Task;

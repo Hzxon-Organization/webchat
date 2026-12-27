@@ -42,15 +42,15 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   const messages = useAppState((s) => s.messages);
   const pending = useAppState((s) => s.pending);
   const loading = useAppState((s) => chats.some((c) => !s.historyComplete[c.id]));
-  const [now, setNow] = useState(Date.now);
+  const [, setDrawn] = useState(0);
   const [edited, setEdited] = useState<Scheduled | 'new'>();
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    const timer = setInterval(() => setDrawn(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
   const rows = chats.flatMap((chat) => {
     const agent = agents.find((a) => a.id === agentOf({ users, me }, chat)?.id);
-    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending, Math.max(now, Date.now())) : [];
+    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending) : [];
   });
   if (edited) return <TaskForm agents={agents} rows={rows} row={edited === 'new' ? undefined : edited} onBack={() => setEdited(undefined)} onClose={onClose} />;
 
@@ -76,7 +76,6 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
               machine={agents.length > 1 ? users[row.agent]?.displayName : undefined}
               blocked={!!blockedBy(users[row.agent])}
               last={threads.filter((t) => t.task?.id === row.task.id).sort((a, b) => b.messages[0]!.id - a.messages[0]!.id)[0]}
-              now={now}
               onEdit={() => setEdited(row)}
               onOpen={(root) => {
                 onClose();
@@ -90,12 +89,12 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   );
 }
 
-function TaskRow({ row, machine, blocked, last, now, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; last?: Thread; now: number; onEdit: () => void; onOpen: (root: string) => void }) {
+function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; last?: Thread; onEdit: () => void; onOpen: (root: string) => void }) {
   const { task, state, next, skipped } = row;
   const due = last?.messages[0]!.prompt;
   const ran = due?.kind === 'due' && `Last run: ${formatListTime(due.at)}${last!.state === 'ended' ? '' : ` (${THREAD_STATE[last!.state].label})`}`;
   const facts = [`${daysWords(task.days)} at ${formatTime(new Date(`2026-01-01T${task.at}`).getTime())}`, short(task.repo), task.harness, task.model && modelName(task.model), task.effort && effortWord(task.effort), task.mode && MODE_WORDS[task.mode][0], machine];
-  const times = [task.paused ? 'Paused' : next && `${next < now ? 'Due since' : 'Next run:'} ${formatUntil(next)}`, ran];
+  const times = [task.paused ? 'Paused' : next && `${next < Date.now() ? 'Due since' : 'Next run:'} ${formatUntil(next)}`, ran];
   return (
     <ListItem
       label={<span className={styles.text}>{task.text}</span>}
@@ -108,20 +107,22 @@ function TaskRow({ row, machine, blocked, last, now, onEdit, onOpen }: { row: Sc
         </>
       }
       endContent={
-        <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label={`More for ${task.text.slice(0, 80)}`} icon={<MoreIcon width={16} height={16} />} />}>
-          {last && <MenuItem label="Open the last run" onClick={() => onOpen(last.root)} />}
-          {!blocked && <MenuItem label="Change" onClick={onEdit} />}
-          {!blocked && <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />}
-          {!blocked && (
-            <MenuItem
-              label="Remove"
-              destructive
-              onClick={() =>
-                void confirmAction({ title: 'Remove this task?', body: 'It never runs again. The chats it started stay.', confirmLabel: 'Remove' }).then((yes) => yes && send(row, 'remove'))
-              }
-            />
-          )}
-        </Menu>
+        (last || !blocked) && (
+          <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label={`More for ${task.text.slice(0, 80)}`} icon={<MoreIcon width={16} height={16} />} />}>
+            {last && <MenuItem label="Open the last run" onClick={() => onOpen(last.root)} />}
+            {!blocked && (
+              <>
+                <MenuItem label="Change" onClick={onEdit} />
+                <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />
+                <MenuItem
+                  label="Remove"
+                  destructive
+                  onClick={() => void confirmAction({ title: 'Remove this task?', body: 'It never runs again. The chats it started stay.', confirmLabel: 'Remove' }).then((yes) => yes && send(row, 'remove'))}
+                />
+              </>
+            )}
+          </Menu>
+        )
       }
     />
   );
