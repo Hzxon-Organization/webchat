@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, takesFiles, TERMINAL, worksApart, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -597,6 +597,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
   const [picked, setPicked] = useState<Start>(start);
+  const [apart, setApart] = useState(false);
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const mine = useMemo(
     () =>
@@ -618,9 +619,9 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
   };
   const askable = mine.filter((p) => agentIn(p.id));
   const spaceList = projectsOf(spaces);
-  const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string; teams?: number[] }> = [
+  const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string; teams?: number[]; hosted?: boolean }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), path: s.repo, repo: s.repo }))),
-    ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id, teams: w.teams })),
+    ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id, teams: w.teams, hosted: !!w.repo })),
   ];
   const last = threads[0];
   const lastSpace = folderOf(spaceList, last?.workspace);
@@ -643,6 +644,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
   const machines = folder ? [folder.agent] : project ? membersOf(project.id) : agents;
   const { harness, model, effort, mode, setMode, button } = useStartPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
+  const canApart = !!agent && worksApart(agent.protocol) && !!(repo || where?.hosted);
   const blocked = !agent
     ? 'Connect your agent first: Connect agent, in the gear menu above the list.'
     : agent.lastSeen === null
@@ -664,6 +666,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
           own: true,
           mode,
           ...(where?.workspace && { workspace: where.workspace }),
+          ...(apart && canApart && { worktree: true as const }),
           attachments,
         }),
       );
@@ -813,6 +816,16 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
               {where?.workspace && folderName(where.path).toLowerCase() !== where.name.toLowerCase() && (
                 <span className="agents-where-path" title={where.path}>
                   {folderName(where.path)}
+                </span>
+              )}
+              {canApart && (
+                <span className="agents-pick">
+                  {apart ? <BranchIcon /> : <FolderIcon width={16} height={16} />}
+                  <select aria-label="Where the agent works" value={apart ? 'copy' : ''} onChange={(e) => setApart(e.target.value === 'copy')}>
+                    <option value="">Your folder</option>
+                    <option value="copy">Its own copy</option>
+                  </select>
+                  <DownIcon className="agents-pick-arrow" />
                 </span>
               )}
               {agent && <MachinePick agents={machines} agent={agent} onPick={(id) => setPicked({ ...at, agent: id })} />}

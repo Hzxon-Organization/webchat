@@ -1409,20 +1409,19 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them.
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-397).
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
-in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
-project and, unless it links none, one of its repositories. Replies, cancels, answers and failures
-name the prompt's signed client id. The agent heeds only its owner's prompts, replies and cancels,
-signed within 10 minutes, once each (D-089, K-47). Each conversation is one session of its harness
-(D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
-branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
-own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the
-session until a hand over (D-156), or repeats the first brief after a first turn with no answer.
-Replies sent while a turn runs queue one at a time up to `LIMITS.queuedReplies`; each answer or
-failure names the waiting client ids in `queue`, Stop and restarts drop them, and 24 idle hours end
-a conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
+in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
+links none, one of its repositories; replies, cancels, answers and failures name its signed client
+id. The agent heeds only its owner's, signed within 10 minutes, once each (D-089, K-47). Each
+conversation is one session of its harness (D-119). Own setup runs it in the owner's folder as it
+stands (D-207), or in a worktree of that folder when the prompt says `worktree` (D-397). A
+restricted one gets a scratch copy (D-094), never a worktree, whose `.git` it would share; no folder
+runs in an empty one (D-103). Nothing is pushed. A reply resumes the session until a hand over
+(D-156), or repeats the first brief after a turn with no answer. Replies sent while a turn runs
+queue up to `LIMITS.queuedReplies`; Stop and restarts drop them, and 24 idle hours end a
+conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
@@ -3084,15 +3083,16 @@ Instead of: a scan model, which needs a trigger, a second model and a tool-less 
 
 ### D-207: An own-setup turn checks against the fetched default branch
 
-Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157.
+Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-397).
 
-A conversation in the owner's own setup still works in their folder as it stands. Each turn now
-fetches the repository's default branch into that folder's `refs/remotes` only, as a restricted
-turn does, and the first brief names that ref and commit to check a draft against. Nothing moves
-the owner's branch or files. Why: with the sandbox off, every check of a draft, Check again too,
-read whatever branch the checkout held, and its verdict gates the card with no override (D-194).
-Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may still
-read the working tree, since the brief only names the ref.
+A conversation in the owner's own setup works in their folder as it stands, or in a worktree of it
+(D-397). Each turn fetches the repository's default branch into that folder's `refs/remotes` only,
+as a restricted turn does, and the first brief names that ref and commit to check a draft against. A
+chat's worktree starts at that commit, and a project's folder is fetched only for that start.
+Nothing moves the owner's branch or files. Why: with the sandbox off, every check of a draft, Check
+again too, read whatever branch the checkout held, and its verdict gates the card with no override
+(D-194). Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may
+still read the working tree, since the brief only names the ref.
 
 ### D-208: A check may name a file of the code as related
 
@@ -4919,3 +4919,19 @@ the newest value of each field on its own. An empty title brings back the first 
 Why: all three have to reach the owner's other devices, and the server must read none of them, so
 it learns only that a message was sent. Cost: each change is one more message in the chat's history.
 Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
+
+### D-397: A chat can work in a worktree of its own
+
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
+
+A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
+branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
+of the chat's first words>`, saves it on the conversation, and runs every turn there, in the owner's
+own setup (D-165). The page offers it only for a folder with a GitHub repository, to an agent whose
+level names `AGENT_LEVEL.worktrees`, sent only when a linked harness runs own setup. A folder with
+no Git, no GitHub repository or no commit gets one sentence and no turn. When the chat ends, the
+worktree goes only if it holds nothing uncommitted or untracked, and the branch only if it has no
+commit of its own; the chat says where work stays. Why: two chats on one repository overwrote each
+other, and a chat changed files its owner was editing. Cost: files Git ignores, such as `.env` and
+`node_modules`, are not in the copy, and a project's other folders stay shared.
+Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.

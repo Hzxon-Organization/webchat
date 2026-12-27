@@ -545,3 +545,15 @@ describe('A prompt that asks for a worktree (R-27)', () => {
     assert.equal(worksApart(AGENT_LEVEL.queues), false);
   });
 });
+
+describe('A chat in its own worktree, in client/src/agents.ts (R-28)', () => {
+  test('its thread keeps the ask on its first message and the branch its agent names, and the line about work that stays starts no turn', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', worktree: true, sentAt: 1 }, 'w1', 1);
+    const about = say(AGENT, { kind: 'events', to: 'w1', events: [], about: { own: true, branch: 'agent/fix-the-sums' } }, 'w2', 2);
+    const answer = say(AGENT, { kind: 'answer', to: 'w1' }, 'w3', 3);
+    const kept = say(AGENT, { kind: 'note', to: 'w1' }, 'w4', 4);
+    const [thread] = threadsOf([prompt, about, answer, kept], ME, AGENT, {}, 5);
+    assert.deepEqual([thread.messages[0].prompt.worktree, thread.about.branch], [true, 'agent/fix-the-sums']);
+    assert.deepEqual([thread.messages.at(-1), thread.state], [kept, 'answered']);
+  });
+});

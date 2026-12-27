@@ -36,6 +36,8 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
   const about = thread.about ?? {};
   const ran = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
+  const asked = thread.messages[0]!.prompt;
+  const apart = asked?.kind === 'prompt' && asked.worktree;
   const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
@@ -66,7 +68,7 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
         {about.own === false ? <p className={styles.muted}>Restricted by WebChat</p> : about.mode && <p className={styles.muted}>Mode: {about.mode}</p>}
         {counts.length > 0 && <p className={styles.muted}>{counts.join(', ')}</p>}
       </div>
-      {(folder || branch || (several && machine)) && (
+      {(folder || branch || apart || (several && machine)) && (
         <div className={styles.stack1}>
           {folder && (
             <p className={styles.fact} title={folder}>
@@ -74,6 +76,7 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
               {folderName(folder)}
             </p>
           )}
+          {apart && <p className={styles.muted}>Works in its own copy</p>}
           {branch && (
             <p className={styles.fact} title="Its branch">
               <BranchIcon />
