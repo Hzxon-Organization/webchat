@@ -44,6 +44,24 @@ Do this on Claude Code, then on the coding agent you changed.
   sandbox:" (D-392). `claude-asked.log` holds `allow`, then `deny`. In `acp.log` a yes is `ao`, never
   `aa`, which would allow it for good.
 
+## Sessions from your terminal
+
+1. Write one line into `$W/home/.claude/projects/<folder>/<a UUID>.jsonl`, where `<folder>` is the
+   full path of `$W/app` with a `-` for each character that is no letter or digit:
+   `{"type":"user","entrypoint":"cli","message":{"content":"Why are the sums off?"}}`. The same line
+   with `sdk-cli` is a session that WebChat started.
+2. `world say $W 'FAKE_CODEX_THREADS=[{"id":"0199a213-81c0-7800-8aa1-000000000001","preview":"Add a test","updatedAt":1800000000,"source":"cli","cwd":"<$W>/app"}]'`.
+   A thread with the source `vscode` is one that WebChat started.
+3. **Ask your agent**, then **Sessions from your terminal**. Pick a session, and reply once.
+
+It works when the list names the `cli` sessions of both and no other, `claude.log` shows `--resume`
+with the picked id, and `codex.log` shows a `thread/resume` with it and no `thread/start`. The first
+input holds the brief, and the second starts with "Your owner replies:". With
+`FAKE_CODEX_NO_ROLLOUT=1`, or with the Claude Code file moved away, the page says that the coding agent
+no longer finds that session. With `FAKE_CODEX_THREADS={` the page says that your agent could not
+read the sessions of Codex. A session picked a second time says that another conversation already
+goes on with it.
+
 ## Traps
 
 - While a card waits, the message box answers nothing. Use the card.

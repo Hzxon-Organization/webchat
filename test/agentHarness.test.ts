@@ -1429,6 +1429,37 @@ test('setup reads the answer to each of its questions on the terminal, the secon
   assert.match(stdout, /DONE \["a","b"\]/, stdout);
 });
 
+test("Codex lists a folder's terminal threads, goes on with one by its id, and says so when it no longer finds it (R-36)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-terminal-')));
+  const program = path.join(dir, 'codex');
+  const log = path.join(dir, 'codex.log');
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const [terminal, own, elsewhere] = ['0199a213-81c0-7800-8aa1-000000000001', '0199a213-81c0-7800-8aa1-000000000002', '0199a213-81c0-7800-8aa1-000000000003'];
+  const threads = [
+    { id: terminal, preview: 'Why are sums off?\nLook at sum.js.', updatedAt: 1_800_000_000, source: 'cli', cwd: dir },
+    { id: own, preview: 'Your owner asks.', updatedAt: 1_800_000_100, source: 'vscode', cwd: dir },
+    { id: elsewhere, preview: 'Another folder.', updatedAt: 1_800_000_200, source: 'cli', cwd: path.join(dir, 'other') },
+    { id: '../../etc', preview: 'No id of a thread.', updatedAt: 1_800_000_300, source: 'cli', cwd: dir },
+  ];
+  const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_THREADS: JSON.stringify(threads) });
+  const harness = codexHarness(program, dir);
+  const turn = (session: string) => harness.turn({ cwd: dir, session, resume: 'terminal', message: 'Go on', schema: { type: 'object' }, setup: {}, own: true, signal: new AbortController().signal });
+  try {
+    assert.ok(harness.offers().knobs.includes('sessions'));
+    assert.deepEqual(await harness.sessions!(dir), [{ id: terminal, title: 'Why are sums off?', at: 1_800_000_000_000 }], "only a terminal's threads of this folder");
+    assert.deepEqual(await turn(terminal), { reply: 'It adds.' });
+    const calls = await logLines<{ method?: string; params?: { threadId?: string; sourceKinds?: string[] }; thread?: string }>(log);
+    assert.deepEqual(calls.filter((c) => c.method?.startsWith('thread/')).map((c) => [c.method, c.params?.threadId ?? c.params?.sourceKinds]), [['thread/list', ['cli']], ['thread/resume', terminal]], 'it starts no thread of its own');
+    assert.equal(calls.find((c) => c.method === 'turn/start')?.thread, terminal);
+    await harness.end?.();
+    await assert.rejects(withEnv({ FAKE_CODEX_NO_ROLLOUT: '1' }, () => turn(elsewhere)), { message: 'Codex no longer finds that session on this machine, so I cannot go on with it.' });
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a turn that may have a session resumes it, and starts it under the same id when Claude Code kept none', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-maybe-')));
   const program = path.join(dir, 'claude');
@@ -1448,6 +1479,12 @@ test('a turn that may have a session resumes it, and starts it under the same id
     const runs = await logLines<{ pid: number; resumed: boolean }>(log);
     assert.deepEqual(runs.map((r) => r.resumed), [false, false, true]);
     assert.equal(runs[1]!.pid, runs[0]!.pid, 'a live process of the session is kept');
+    await harness.end?.();
+    const terminal = (session: string) => harness.turn({ cwd: dir, session, resume: 'terminal', message: 'Go on', schema: { type: 'object' }, setup: {}, signal: new AbortController().signal });
+    await terminal('s-maybe');
+    assert.equal((await logLines<{ resumed: boolean }>(log)).at(-1)!.resumed, true, "a terminal's session is resumed");
+    await assert.rejects(terminal('s-gone'), { message: 'Claude Code no longer finds that session on this machine, so I cannot go on with it.' });
+    assert.equal((await logLines(log)).length, 4, 'and one it no longer keeps starts nothing');
   } finally {
     restore();
     await harness.end?.();

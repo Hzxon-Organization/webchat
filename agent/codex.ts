@@ -6,11 +6,11 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { readQuestions } from '../shared/e2ee.ts';
+import { readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
 import type { AgentQuestion, SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
-import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, doingOf, inputLines, lost, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { fitsCard } from './permits.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { real, shellPaths } from './rulebook.ts';
@@ -112,24 +112,29 @@ const botWall = (home: string, cwd: string) => ({
   keeps: [named(home, '(auth\\.json|\\.auth-[^/]+|auth\\.json\\.lock|auth\\.lock|installation_id|tmp)')],
 });
 
-async function listModels(program: string, servers: string[]) {
+/** One question to an app-server that lives only for it, with none of the owner's servers or hooks. */
+async function askOnce<T>(program: string, servers: string[], method: string, params: object) {
   const child = spawn(program, codexArgs(servers), { stdio: ['pipe', 'pipe', 'ignore'] });
   const peer = new Peer({ input: child.stdout, output: child.stdin });
   const timer = setTimeout(() => child.kill(), 10_000);
-  const fail = () => peer.fail(new Error('Codex listed no models.'));
+  const fail = () => peer.fail(new Error(`Codex did not answer ${method}.`));
   child.on('error', fail).on('close', fail);
   try {
     await peer.request('initialize', { clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version } });
     peer.notify('initialized');
-    const { data } = await peer.request<{ data: { model: string; hidden?: boolean; isDefault?: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }[] }>('model/list', {});
-    const shown = data.filter((m) => !m.hidden);
-    const efforts = (m: (typeof shown)[number]) => (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort);
-    const fallback = shown.find((m) => m.isDefault);
-    return { models: shown.map((m) => m.model), efforts: Object.fromEntries([...shown.map((m) => [m.model, efforts(m)]), ...(fallback ? [['', efforts(fallback)]] : [])]) };
+    return await peer.request<T>(method, params);
   } finally {
     clearTimeout(timer);
     child.kill();
   }
+}
+
+async function listModels(program: string, servers: string[]) {
+  const { data } = await askOnce<{ data: { model: string; hidden?: boolean; isDefault?: boolean; supportedReasoningEfforts?: { reasoningEffort: string }[] }[] }>(program, servers, 'model/list', {});
+  const shown = data.filter((m) => !m.hidden);
+  const efforts = (m: (typeof shown)[number]) => (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort);
+  const fallback = shown.find((m) => m.isDefault);
+  return { models: shown.map((m) => m.model), efforts: Object.fromEntries([...shown.map((m) => [m.model, efforts(m)]), ...(fallback ? [['', efforts(fallback)]] : [])]) };
 }
 
 /** A request that an older Codex may not know. */
@@ -460,14 +465,15 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
         ...(t.bot ? { approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true } : t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
         config: { ...(t.also?.length && { sandbox_workspace_write: { writable_roots: t.also } }), ...(t.own && (await trustCount(live.peer, t.cwd))) },
       };
-      const stored = t.resume ? threads[t.session] : undefined;
+      const stored = t.resume ? (threads[t.session] ?? (t.resume === 'terminal' ? t.session : undefined)) : undefined;
       const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
       const start = () => request('thread/start', settings);
       // Codex keeps nothing of a thread before its first turn, and refuses to resume it.
       const opened = !stored
         ? await start()
         : await request('thread/resume', { threadId: stored, ...settings }).catch((error: Error) => {
-            if (t.resume !== 'maybe' || !error.message.includes('no rollout found')) throw error;
+            if (t.resume === true || !error.message.includes('no rollout found')) throw error;
+            if (t.resume === 'terminal') throw new Error(lost('Codex'));
             return start();
           });
       live.thread = opened.thread.id;
@@ -687,7 +693,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
       if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
-    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot', 'steers'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
+    offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own', 'bot', 'sessions', 'steers'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
     async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
@@ -724,6 +730,12 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
         }
       }
       return converse(live, t);
+    },
+    async sessions(cwd) {
+      const servers = mcpServerNames(await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''));
+      // Codex 0.180.0 keeps `cli` for a thread that its terminal started, and gives one of WebChat's `vscode`.
+      const { data } = await askOnce<{ data: { id: string; preview: string; updatedAt: number }[] }>(program, servers, 'thread/list', { cwd: await fs.realpath(cwd), sourceKinds: ['cli'], sortKey: 'updated_at', limit: 10 });
+      return readTerminalSessions(data.flatMap((t) => (t.preview.trim() ? [{ id: t.id, title: t.preview.trim().split('\n')[0], at: t.updatedAt * 1000 }] : [])));
     },
     async steer(session, text) {
       const live = lives.get(session);

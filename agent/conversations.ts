@@ -187,6 +187,8 @@ export class Conversations {
       if (prompt.kind === 'reply' || prompt.kind === 'publish') await this.client.send(message.conversationId, { text: 'I no longer know this conversation. Start a new one.', prompt: { kind: 'failed', to: prompt.to } });
       return;
     }
+    if (fresh && conversation.resumed && this.list.some((c) => !c.ended && c.session === conversation.session))
+      return this.say(conversation, 'failed', 'Another conversation here already goes on with that session, so reply in that one.');
     const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
     if (prompt.kind === 'steer') return this.steer(conversation, prompt.message, late);
     if (conversation.waits && (prompt.kind === 'reply' || prompt.kind === 'cancel') && (!late || prompt.sentAt > conversation.waits.sentAt)) {

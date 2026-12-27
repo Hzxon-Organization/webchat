@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -15,7 +16,7 @@ import { TALK_ONLY } from '../agent/conversations.ts';
 import { WALLED } from '../agent/wall.ts';
 import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
-import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
+import { AGENT_LEVEL, briefText, harnessRow, LIMITS, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 import { sh, git, connect, disconnect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -298,8 +299,8 @@ export function serveTests(w: World) {
         const offer = { claudeMd: true, skills: [{ name: 'commit-style', description: 'Writes commit messages.' }, { name: 'other', description: 'Does other things.' }] };
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
-        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
-        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot', 'steers'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
+        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk', 'bot', 'sessions'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
+        const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own', 'bot', 'sessions', 'steers'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         const dynamicModels = [
           { value: 'default', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -596,7 +597,9 @@ export function serveTests(w: World) {
         assert.ok((await lastTurn()).args.includes('--restricted'), 'the switch is off at first');
         assert.deepEqual((harnesses.find((h) => h.name === 'Claude Code')?.knobs as string[] | undefined)?.includes('own'), true, 'Claude Code offers it');
         assert.equal(plugin.client!.protocol & 16, 16, 'the check-in says the agent runs own setups');
+        assert.deepEqual([plugin.client!.protocol & AGENT_LEVEL.sessions, plugin.client!.protocol & AGENT_LEVEL.terminals], [AGENT_LEVEL.sessions, 0], 'with no coding agent in her own setup it lists no terminal session, so the level does not say it does');
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code'] });
+        assert.equal(plugin.client!.protocol & AGENT_LEVEL.terminals, AGENT_LEVEL.terminals, 'and says it once one runs there');
         await ownPrompt(true);
         const ownTurn = await lastTurn();
         assert.equal(ownTurn.cwd, await fs.realpath(project), 'in her connected folder');
@@ -723,12 +726,25 @@ export function serveTests(w: World) {
         const terminal = '33333333-3333-4333-8333-333333333333';
         const sessionsDir = path.join(claudeDir, 'projects', (await fs.realpath(project)).replace(/[^a-zA-Z0-9]/g, '-'));
         await fs.mkdir(sessionsDir, { recursive: true });
-        await fs.writeFile(path.join(sessionsDir, `${terminal}.jsonl`), JSON.stringify({ type: 'user', message: { content: 'Why are sums off?' } }) + '\n');
-        const listAsk = await w.alice.send(direct, { text: 'Sessions', sessions: { repo: 'acme/app', sentAt: Date.now() } });
-        await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
-        const listed = (await w.alice.sync()).find((m) => m.senderId === agent.id && m.content?.sessionList)!;
-        assert.equal(listed.kind, 'sync', 'the list is quiet');
-        assert.deepEqual(listed.content!.sessionList, { to: listAsk.clientId, repo: 'acme/app', harness: 'Claude Code', sessions: [{ id: terminal, title: 'Why are sums off?', at: listed.content!.sessionList!.sessions[0]!.at }] });
+        const said = (entrypoint: string, content: string) => JSON.stringify({ type: 'user', entrypoint, message: { content } }) + '\n';
+        await fs.writeFile(path.join(sessionsDir, `${terminal}.jsonl`), said('cli', 'Why are sums off?'));
+        await fs.writeFile(path.join(sessionsDir, '44444444-4444-4444-8444-444444444444.jsonl'), said('sdk-cli', 'What does sum.js do?'));
+        const thread = '0199a213-81c0-7800-8aa1-000000000001';
+        const threads = [
+          { id: thread, preview: 'Why is the total wrong?', updatedAt: 1_800_000_000, source: 'cli', cwd: await fs.realpath(project) },
+          { id: '0199a213-81c0-7800-8aa1-000000000002', preview: 'What does sum.js do?', updatedAt: 1_800_000_100, source: 'vscode', cwd: await fs.realpath(project) },
+        ];
+        const lists = async (codexThreads = JSON.stringify(threads)) => {
+          const listAsk = await w.alice.send(direct, { text: 'Sessions', sessions: { repo: 'acme/app', sentAt: Date.now() } });
+          await withEnv({ FAKE_CODEX_THREADS: codexThreads }, async () => void (await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)))));
+          const listed = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.sessionList);
+          assert.deepEqual(listed.map((m) => [m.kind, m.content!.sessionList!.to, m.content!.sessionList!.repo]), listed.map(() => ['sync', listAsk.clientId, 'acme/app']), 'each list is quiet and answers her ask');
+          return listed.map((m) => [m.content!.sessionList!.harness, m.content!.sessionList!.failed ? 'failed' : m.content!.sessionList!.sessions.map((s) => [s.id, s.title])]).sort();
+        };
+        assert.deepEqual(await lists(), [['Claude Code', [[terminal, 'Why are sums off?']]]], 'only of the coding agent that runs in her own setup, and no session that WebChat started');
+        await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code', 'Codex'] });
+        assert.deepEqual(await lists(), [['Claude Code', [[terminal, 'Why are sums off?']]], ['Codex', [[thread, 'Why is the total wrong?']]]], 'the terminal sessions of both, and none that WebChat started');
+        assert.deepEqual(await lists('{'), [['Claude Code', [[terminal, 'Why are sums off?']]], ['Codex', 'failed']], 'a list that Codex does not give says so, and never reads as no sessions');
         const goOn = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Going on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.'));
         const resumedTurn = await lastTurn();
         assert.deepEqual([flagOf(resumedTurn.args, '--resume'), resumedTurn.cwd, resumedTurn.args.includes('--restricted')], [terminal, await fs.realpath(project), false], 'it resumes the session in her folder, in her own setup');
@@ -748,20 +764,32 @@ export function serveTests(w: World) {
         assert.deepEqual(await holds(), [true, true, true], 'the turn after a compaction holds the rules again');
         await reply('And once more?');
         assert.deepEqual(await holds(), [false, false, false], 'and the one after that holds none');
-        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
+        await w.alice.sync();
+        const turnsHeld = (await turns()).length;
+        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
+        assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]), [['failed', 'Another conversation here already goes on with that session, so reply in that one.']], 'a session that an open conversation holds starts no second one');
+        assert.equal((await turns()).length, turnsHeld, 'and no turn');
+        await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
-        TERMINAL.on = false;
-        try {
-          await w.alice.send(direct, { text: 'Sessions', sessions: { repo: 'acme/app', sentAt: Date.now() } });
-          await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
-          assert.ok(!(await w.alice.sync()).some((m) => m.content?.sessionList), 'no list');
-          const before = (await turns()).length;
-          await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
-          assert.equal((await turns()).length, before, 'no turn');
-          assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /waits for a later version/);
-        } finally {
-          TERMINAL.on = true;
-        }
+        const codexCalls = () => logLines<{ method?: string; params?: { threadId?: string }; input?: string; thread?: string }>(path.join(w.home, 'codex.log'));
+        const codexWas = (await codexCalls()).length;
+        const onCodex = await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Codex', resume: thread }, 'Go on.');
+        await tell({ kind: 'reply', to: onCodex, sentAt: Date.now() }, 'And then?');
+        const onThread = (await codexCalls()).slice(codexWas);
+        assert.deepEqual(onThread.filter((l) => l.method?.startsWith('thread/')).map((l) => [l.method, l.params?.threadId]), [['thread/resume', thread]], "Codex goes on with the terminal's thread, and starts none of its own");
+        const codexHeard = onThread.filter((l) => l.method === 'turn/start');
+        assert.deepEqual(codexHeard.map((l) => [l.thread, ...firstRules.map((rule) => l.input!.includes(rule))]), [[thread, true, true, true], [thread, false, false, false]], 'its first turn holds the rules, and its second does not');
+        await withEnv({ FAKE_CODEX_ANSWER: '{"reply":"Goal: the total."}' }, () => tell({ kind: 'reply', to: onCodex, sentAt: Date.now(), handover: { harness: 'Claude Code' } }, 'Hand over to Claude Code'));
+        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Going on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'reply', to: onCodex, sentAt: Date.now(), handover: { harness: 'Claude Code', summary: 'Goal: the total.' } }, 'Hand over to Claude Code'));
+        const handedOn = await lastTurn();
+        assert.deepEqual([handedOn.input.includes('Goal: the total.'), handedOn.resumed, handedOn.session === thread], [true, false, false], 'a hand over starts a session of its own in the other coding agent, from the summary');
+        await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code'] });
+        await w.alice.sync();
+        const turnsWas = (await turns()).length;
+        await tell({ kind: 'prompt', repo: 'acme/gone', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
+        const refused = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]);
+        assert.deepEqual(refused, [['failed', 'I could not answer. acme/gone is no longer connected on this machine, so I cannot go on with a session from its folder.']], 'a folder that is no longer connected gets one sentence, and no offer to clone');
+        assert.equal((await turns()).length, turnsWas, 'and no turn');
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         await fs.mkdir(path.join(project, 'src'), { recursive: true });
