@@ -598,21 +598,22 @@ export default function promptTests(w: World) {
       assert.equal(turns.at(-1)!.cwd, project, 'a chat that asks for none works in the folder, as before');
 
       const bare = path.join(w.home, 'apart-bare');
+      const local = path.join(w.home, 'apart-local');
       const empty = path.join(w.home, 'apart-empty');
       await fs.mkdir(bare);
+      await sh('git', ['init', '-q', local]);
       await sh('git', ['init', '-q', empty]);
       await git(empty, 'remote', 'add', 'origin', 'https://github.com/acme/none.git');
       await sh('git', ['init', '-q', '--bare', `${empty}.git`]);
       await fs.appendFile(gitConfig, `[url "${empty}.git"]\n\tinsteadOf = https://github.com/acme/none.git\n`);
-      await plugin.connectPicked(bare);
-      await plugin.connectPicked(empty);
+      for (const dir of [bare, local, empty]) await plugin.connectPicked(dir);
       const spaces = (await w.alice.sync()).findLast((m) => m.content?.workspaces)!.content!.workspaces!;
       const ran = turns.length;
-      for (const dir of [bare, empty]) {
+      for (const dir of [bare, local, empty]) {
         const refused = await ask('Fix it', { workspace: spaces.find((s) => s.folder === dir)!.id, worktree: true });
         assert.equal(await answered(refused, 'failed'), 'I could not answer. I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.');
       }
-      assert.equal(turns.length, ran, 'nothing ran in a folder without Git, or without a commit');
+      assert.equal(turns.length, ran, 'nothing ran in a folder without Git, without a GitHub repository, or without a commit');
 
       work = async (cwd) => {
         await fs.writeFile(path.join(cwd, 'kept.txt'), 'kept\n');
