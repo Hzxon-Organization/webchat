@@ -457,7 +457,7 @@ export function forkAt(thread: Thread, i: number, level: number): ForkPoint | un
   if (answers(thread.messages[i]!)) return { fork: { from: thread.root, at: clientId! } };
   if ((prompt?.kind !== 'prompt' && (prompt?.kind !== 'reply' || prompt.handover)) || prompt.card) return undefined;
   const before = thread.messages.slice(0, i).findLast(answers);
-  if (!before && prompt.kind !== 'prompt') return undefined;
+  if (!before && (prompt.kind !== 'prompt' || prompt.resume)) return undefined;
   return { edits: text, fork: before ? { from: thread.root, at: before.clientId! } : prompt.kind === 'prompt' ? prompt.fork : undefined, ...(prompt.files?.length && { files: true }) };
 }
 

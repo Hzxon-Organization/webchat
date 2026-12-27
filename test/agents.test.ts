@@ -731,6 +731,11 @@ describe('Where a chat can be forked, in client/src/agents.ts (R-39)', () => {
     assert.deepEqual(at(reply('r1'), reply('q1'), reply('t1'), took, covers).slice(0, 3), [['r1', before], ['t1', before], ['a4', { fork: { from: 'p1', at: 'a4' } }]]);
   });
 
+  test("not at the first message of a chat that goes on with a terminal's session, which the changed one would not", () => {
+    const first = { ...chat[0]!, prompt: { ...(chat[0] as { prompt: object }).prompt, resume: 's-terminal' } };
+    assert.deepEqual(points([first, ...chat.slice(1, 5)]), [['p1', undefined], ...points().slice(1, 4)]);
+  });
+
   test('the first message of a fork goes on from where that fork did, and a message with no answer before it from nowhere', () => {
     const fork = { from: 'p0', at: 'a0' };
     const first = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1, fork }, 'p1', 1);
