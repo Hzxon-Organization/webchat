@@ -965,6 +965,25 @@ async function askingCodex(sandbox = '') {
   return { dir, cwd, harness, run, heard, asking, end: () => harness.end?.(), close };
 }
 
+test('a torn file of Codex threads or grants fails no turn and gives no wider access, and a save never writes into the old one (K-426)', async () => {
+  const { dir, cwd, run, close } = await askingCodex('readOnly');
+  try {
+    const notes = path.join(dir, 'notes');
+    await fs.mkdir(notes);
+    const [threads, grants] = [path.join(dir, 'codex-threads.json'), path.join(dir, 'codex-writes.json')];
+    for (const file of [threads, grants]) await fs.writeFile(file, '{"torn');
+    await fs.link(threads, `${threads}.was`);
+    const permissions = { network: null, fileSystem: { read: [notes], write: null, entries: [{ path: { type: 'path', path: notes }, access: 'read' }] } };
+    const request = { method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions } };
+    assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: {}, scope: 'turn' }]);
+    assert.ok(JSON.parse(await fs.readFile(threads, 'utf8'))['s-1']);
+    assert.equal(await fs.readFile(`${threads}.was`, 'utf8'), '{"torn');
+    assert.equal((JSON.parse(await fs.readFile(grants, 'utf8')) as object[]).length, 1);
+  } finally {
+    await close();
+  }
+});
+
 test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
   const { run, asking, close } = await askingCodex();
   // As Codex 0.180.0 sends them.

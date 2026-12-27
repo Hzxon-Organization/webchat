@@ -5,6 +5,7 @@ import { GROUPS, isPlainReply, LIMITS, RESUME_WITHIN_MS, type CardAskDTO, type C
 import { fence, OWNER, retelling, type Said } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
+import { writeState } from './pluginFiles.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 import type { Task } from './schedules.ts';
@@ -618,7 +619,7 @@ export class Conversations {
   save() {
     this.written = this.written
       .catch(() => undefined)
-      .then(() => fs.writeFile(this.file, JSON.stringify(this.list, null, 2)));
+      .then(() => writeState(this.file, JSON.stringify(this.list, null, 2)));
     return this.written.catch(() => undefined);
   }
 }

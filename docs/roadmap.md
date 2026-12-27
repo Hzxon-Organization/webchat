@@ -170,18 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-426: A crash while the agent saves can lose every chat's session
-
-Status: Ready.
-
-Why: `conversations.json` is written in place. A crash in the middle leaves half a file, and the
-next start reads it as no sessions at all.
-
-Scope: `save` in `agent/conversations.ts` writes as the other state files do, with `writeState`. The
-files of Codex and the ACP agents do the same.
-
-Done when a kill in the middle of a save loses nothing saved before.
-
 ### K-427: A link or connect request is lost while the server restarts
 
 Status: Ready.

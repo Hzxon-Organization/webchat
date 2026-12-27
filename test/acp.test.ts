@@ -1252,6 +1252,21 @@ describe('the ACP adapter', () => {
     assert.ok(await gone());
   });
 
+  test('a save of the session or options file replaces it and never writes into it (K-426)', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    const files = ['acp-fake.json', 'acp-fake-options.json'].map((name) => path.join(data, name));
+    for (const file of files) {
+      await fs.writeFile(file, '{"torn');
+      await fs.rm(`${file}.was`, { force: true });
+      await fs.link(file, `${file}.was`);
+    }
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
+    for (const file of files) {
+      assert.ok(JSON.parse(await fs.readFile(file, 'utf8')));
+      assert.equal(await fs.readFile(`${file}.was`, 'utf8'), '{"torn');
+    }
+  });
+
   test('failed turn omits denial when owner approved, and reports owner denial reason when denied', async () => {
     process.env.FAKE_ACP_ANSWERS = '[]';
     process.env.FAKE_ACP_ASK = JSON.stringify([{ toolCall: { toolCallId: 'sh', title: 'run cmd', kind: 'execute', rawInput: { command: 'echo hi' } } }]);
