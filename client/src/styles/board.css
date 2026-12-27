@@ -800,6 +800,23 @@
   background: none;
 }
 
+@media (min-width: 761px) {
+  .peek-run .model-button {
+    position: static;
+  }
+
+  .peek-run .model-picker {
+    right: 0;
+    left: 0;
+    width: auto;
+    max-height: calc(90dvh - 200px);
+  }
+
+  .peek-run .model-picker-side {
+    flex-basis: 128px;
+  }
+}
+
 .run-ask {
   display: grid;
   gap: 10px;

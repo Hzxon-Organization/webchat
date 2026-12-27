@@ -143,19 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-413: The new card form cuts off the harness picker
-
-Status: Ready.
-
-Why: in New task and New bug, **Harness and model** opens a picker wider than the pane beside the
-form, which cuts off its left side. The tabs of the harnesses are there, so the owner cannot change
-the harness in the form. It keeps the one they used last. Seen at 1100, 1440 and 1920 pixels wide.
-
-Scope: the picker (`.model-picker` in `client/src/styles/agents.css`) shows whole inside
-`.peek-run` of `client/src/components/CardPeek.tsx`.
-
-Done when an owner picks another harness in the new card form at 1100 pixels wide.
-
 ### K-414: New project covers the approval it waits for
 
 Status: Ready.

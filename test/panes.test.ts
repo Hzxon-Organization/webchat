@@ -123,6 +123,12 @@ test("a permission card keeps its lines and wraps a long path, in a run's panel 
   }
 });
 
+test('beside a card the harness picker spans the message box, not its button, so the pane cuts off no tab (K-413)', () => {
+  const css = fs.readFileSync('client/src/styles/board.css', 'utf8');
+  assert.match(css, /\.peek-run \.model-button \{\n    position: static;\n  \}/);
+  assert.match(css, /\.peek-run \.model-picker \{\n    right: 0;\n    left: 0;\n    width: auto;/);
+});
+
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
   assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
