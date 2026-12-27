@@ -51,6 +51,12 @@ import {
   type SetupState,
   SKILL_NAME,
   SESSION_CODE,
+  LIMIT_WINDOWS,
+  type HarnessSpend,
+  type ModelSpend,
+  type PlanLimits,
+  type TurnSpend,
+  type UsageDTO,
 } from './types.js';
 import { readEntry, type ContextEntry } from './context.js';
 
@@ -686,6 +692,54 @@ export function readPatch(raw: Record<string, unknown> | undefined): MessageCont
   if (to && typeof text === 'string' && jsonBytes(text) <= LIMITS.patchBytes) return { to, text, ...(raw!.cut === true && { cut: true }) };
 }
 
+const readWindows = (fits: (n: number) => boolean) => (raw: unknown): PlanLimits['limits'] | undefined => {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const kept = Object.fromEntries(LIMIT_WINDOWS.flatMap((k) => (Number.isInteger(r[k]) && fits(r[k] as number) ? [[k, r[k]]] : [])));
+  return Object.keys(kept).length ? kept : undefined;
+};
+const readUsed = readWindows((n) => n >= 0 && n <= 100);
+const readEnds = readWindows((n) => n > 0 && n < 1e11);
+
+export function readPlanLimits(raw: unknown): PlanLimits | undefined {
+  const { limits: used, ends: resets } = (raw ?? {}) as Record<string, unknown>;
+  const [limits, ends] = [readUsed(used), readEnds(resets)];
+  return limits && { limits, ...(ends && { ends }) };
+}
+
+const isCost = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
+
+function readModelSpend(raw: unknown): ModelSpend[] {
+  const { model, tokens, usd } = (raw ?? {}) as Record<string, unknown>;
+  if (typeof model !== 'string' || (model && !MODEL_NAME.test(model))) return [];
+  const { input, output, cacheRead, cacheWrite } = (tokens ?? {}) as Record<string, unknown>;
+  const counted = isCount(input) && isCount(output) && isCount(cacheRead) && isCount(cacheWrite);
+  return [{ model, ...(counted && { tokens: { input, output, cacheRead, cacheWrite } }), ...(isCost(usd) && { usd }) }];
+}
+
+export function readTurnSpend(raw: unknown): TurnSpend | undefined {
+  const { ms, models } = (raw ?? {}) as Record<string, unknown>;
+  return isCount(ms) && Array.isArray(models) ? { ms, models: models.slice(0, LIMITS.usageModels).flatMap(readModelSpend) } : undefined;
+}
+
+function readHarnessSpend(raw: unknown): HarnessSpend[] {
+  const { harness, turns } = (raw ?? {}) as Record<string, unknown>;
+  const [name, spend] = [short(harness, LIMITS.harnessFieldLength), readTurnSpend(raw)];
+  return name && isCount(turns) && spend ? [{ harness: name, turns, ...spend }] : [];
+}
+
+export function readUsage(raw: unknown): UsageDTO | undefined {
+  const { plans, spent } = (raw ?? {}) as { plans?: unknown; spent?: Record<string, unknown> | null };
+  if (!Array.isArray(plans) || !spent || typeof spent !== 'object') return;
+  const span = (list: unknown) => (Array.isArray(list) ? list.slice(0, LIMITS.harnesses).flatMap(readHarnessSpend) : []);
+  return {
+    plans: (plans as Array<Record<string, unknown> | null>).slice(0, LIMITS.harnesses).flatMap((p) => {
+      const [harness, plan] = [short(p?.harness, LIMITS.harnessFieldLength), readPlanLimits(p)];
+      return harness && plan && isId(p!.at) ? [{ harness, at: p!.at, ...plan }] : [];
+    }),
+    spent: { today: span(spent.today), week: span(spent.week), month: span(spent.month) },
+  };
+}
+
 export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const a = raw as Record<string, unknown> | null | undefined;
   if (!a || typeof a !== 'object') return;
@@ -693,13 +747,8 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const text = (v: unknown) => short(v, LIMITS.harnessFieldLength);
   const mcp = Array.isArray(a.mcp) ? a.mcp.filter((n): n is string => !!text(n)).slice(0, 50) : undefined;
   const commands = readCommands(a.commands);
-  const windows = (raw: unknown, fits: (n: number) => boolean) => {
-    const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-    const kept = Object.fromEntries((['session', 'week', 'fable'] as const).flatMap((k) => (Number.isInteger(r[k]) && fits(r[k] as number) ? [[k, r[k]]] : [])));
-    return Object.keys(kept).length ? kept : undefined;
-  };
-  const limits = windows(a.limits, (n) => n >= 0 && n <= 100);
-  const ends = windows(a.ends, (n) => n > 0 && n < 1e11);
+  const limits = readUsed(a.limits);
+  const ends = readEnds(a.ends);
   const tasks = Array.isArray(a.tasks) ? a.tasks.filter((t): t is string => short(t, LIMITS.eventTitleLength) !== undefined).slice(0, 20) : undefined;
   const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), window: count(a.window), limits, ends, commands, tasks, watch: short(a.watch, LIMITS.eventTitleLength), doing: short(a.doing, LIMITS.eventTitleLength) };
   return Object.fromEntries(Object.entries(about).filter(([, v]) => v !== undefined)) as SessionAboutDTO;
@@ -810,7 +859,8 @@ function readSetupState(raw: Record<string, unknown> | undefined): SetupState | 
   const applied = readChoice(raw.applied);
   const at = (raw.applied as { at?: unknown } | undefined)?.at;
   const harnesses = readHarnesses(raw.harnesses);
-  return { to, claudeMd: raw.claudeMd, skills: skills.slice(0, LIMITS.setupSkills), choice, ...(applied && isId(at) && { applied: { ...applied, at } }), ...(harnesses && { harnesses }) };
+  const usage = readUsage(raw.usage);
+  return { to, claudeMd: raw.claudeMd, skills: skills.slice(0, LIMITS.setupSkills), choice, ...(applied && isId(at) && { applied: { ...applied, at } }), ...(harnesses && { harnesses }), ...(usage && { usage }) };
 }
 
 function readBoardSync(raw: Record<string, unknown> | undefined): BoardSyncDTO | undefined {
