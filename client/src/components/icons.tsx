@@ -292,6 +292,12 @@ export const PencilIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const PinIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 16v6M8 3h8M9 3v7l-4 6h14l-4-6V3" />
+  </Icon>
+);
+
 export const PlayIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M7 4.5v15l12-7.5z" />
