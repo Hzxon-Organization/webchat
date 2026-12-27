@@ -1461,7 +1461,7 @@ test('gives a message to the turn that Codex runs, and says so only once that tu
   const [log, go] = [path.join(dir, 'codex.log'), path.join(dir, 'go')];
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
   const restore = setEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_HOLD: go, FAKE_CODEX_STEER: '', FAKE_CODEX_HANG: '', FAKE_CODEX_EXIT: '', CODEX_HOME: path.join(dir, 'home') });
-  const harness = codexHarness(program, dir);
+  const harness = codexHarness(program, dir, undefined, 2000);
   t.after(async () => {
     restore();
     await harness.end?.();
@@ -1514,6 +1514,18 @@ test('gives a message to the turn that Codex runs, and says so only once that tu
   await answered.end();
   assert.deepEqual(await answered.turn, { reply: 'It adds. Then: Use tabs.' });
   assert.deepEqual(steps.map((s) => [s.kind, s.detail]), [['command', 'completed'], ['command', 'completed'], ['text', 'It adds.']], 'what it answered before stays among the steps');
+
+  for (const how of ['bare', 'stale']) {
+    const unclear = await running({ FAKE_CODEX_STEER: how });
+    await assert.rejects(steer(), /did not say/, how);
+    await unclear.end();
+    await unclear.turn;
+  }
+
+  const hung = await running({ FAKE_CODEX_HANG: 'turn/steer' });
+  await assert.rejects(steer(), /did not say/, 'it answers no order within the limit');
+  await hung.end();
+  assert.deepEqual(await hung.turn, { reply: 'It adds.' }, 'and the turn goes on');
 
   const stopped = await running({ FAKE_CODEX_HANG: 'turn/steer' });
   const order = assert.rejects(steer(), /exited/);

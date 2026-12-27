@@ -869,6 +869,8 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     assert.deepEqual(read([prompt, r1, order], { [order.clientId]: 'failed' }).steered, undefined, 'the order did not leave the page');
     const missed = read([prompt, r1, order, events([step('one')])]);
     assert.deepEqual([missed.steered, ids(missed.queued)], [undefined, ['r1']]);
+    const refused = read([prompt, r1, order, events([])]);
+    assert.deepEqual([refused.steered, ids(refused.queued), refused.state], [undefined, ['r1'], 'working'], 'a refusal is a word with no step');
     assert.deepEqual(read([prompt, r1, order, say(AGENT, { kind: 'failed', to: 'p1', queue: ['r1'] })]).steered, undefined);
   });
 
@@ -891,5 +893,6 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     assert.equal(shows({ ...codex, state: 'asking' }), false);
     assert.equal(shows(codex, reply('r1', { files: [{ id: 'f' }] })), false);
     assert.equal(shows(codex, reply('r1', { card: { kind: 'K', title: '', body: '' } })), false);
+    for (const own of [{ mode: 'plan' }, { model: 'gpt-5.5-mini' }, { effort: 'high' }]) assert.equal(shows(codex, reply('r1', own)), false, 'the running turn keeps the ones it began with');
   });
 });

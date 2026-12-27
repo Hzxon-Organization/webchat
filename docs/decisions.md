@@ -5091,10 +5091,11 @@ ignore goes along. Instead of: the number kept on disk, which a crash would lose
 
 Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
 
-The owner's `steer` names a waiting reply. The agent hands its words to the running turn through
-`Harness.steer`, and takes it off the queue only once that resolves; then an `events` prompt with
-`took` tells the page. A refusal leaves it queued, and a turn that ends waits for the outcome before
-its answer names the queue. Only a harness with the knob `steers` has the button: Codex. Why: a
-reply that leaves the queue first is lost when the turn ends at that moment. Cost: an agent that
-dies between Codex's yes and its own save drops the reply with the queue, and says so.
-Instead of: stop the turn and ask again, which throws its work away.
+The owner's `steer` names a waiting reply of plain words: one with a file, a card, or its own mode,
+model or effort needs its own turn. The agent takes it off the queue only once Codex names the
+running turn as its holder, and tells the page with `took`. A refusal, or no answer in 10 seconds,
+leaves it queued and sends empty `events`. A turn that ended holds its answer until then, or until
+Stop. After a restart the chat names all the messages the turn worked on, and a first turn's next
+prompt holds them. Only a harness with the knob `steers` has the button: Codex. Why: a reply that
+leaves the queue first is lost when the turn ends at that moment. Cost: a yes after the 10 seconds
+is answered twice. Instead of: stop the turn and ask again, which throws its work away.

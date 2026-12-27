@@ -17,8 +17,9 @@ Do this on Claude Code, then on the coding agent you changed.
    each time with **Submit**:
    `'FAKE_CLAUDE_ASK=[{"tool_name":"Bash","input":{"command":"npm test","dangerouslyDisableSandbox":true}}]' FAKE_CLAUDE_ANSWER=`
    Then take it back with `FAKE_CLAUDE_ASK=`, or every later turn asks.
-4. On Codex, hold a turn, send a reply, and press **Send now** on it. Then make `$W/go`. Do it again with
-   `FAKE_CODEX_STEER=ended`, which refuses. A held Claude Code turn shows no such button.
+4. On Codex, hold a turn, send a reply, and press **Send now** on it. Then make `$W/go`. Remove it,
+   or the next turn is not held, and do it again with `FAKE_CODEX_STEER=ended`, which refuses. A held
+   Claude Code turn shows no such button.
 
 | | Answer | Hold | Ask |
 | --- | --- | --- | --- |

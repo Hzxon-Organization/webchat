@@ -275,22 +275,24 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
   const REFUSED = new Error('no active turn to steer');
   type Said = { text: string; prompt: { kind: string; queue?: string[]; took?: string } };
 
-  async function chat(t: TestContext, steer: (conversation: Conversation, text: string) => Promise<void>) {
+  const NONE = { events: [] };
+
+  async function chat(t: TestContext, steer: (conversation: Conversation, text: string) => Promise<void>, { onEnd, stays, lost = 0 }: { onEnd?: () => void; stays?: boolean; lost?: number } = {}) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'conversations.json');
     const [inputs, said]: [string[], Said[]] = [[], []];
     const ends: Array<(result: string | Error) => void> = [];
     const handled = new Set<string>();
-    const told = { ...client, send: async (_: number, m: Said) => said.push(m), remember: (id: string) => !handled.has(id) && !!handled.add(id) } as unknown as AgentClient;
+    const told = { ...client, send: async (_: number, m: Said) => (m.prompt.took && lost-- > 0 ? Promise.reject(new Error('Offline.')) : said.push(m)), remember: (id: string) => !handled.has(id) && !!handled.add(id) } as unknown as AgentClient;
     const answer: Answerer = ({ input, signal }) => {
       inputs.push(input);
       return new Promise((resolve, reject) => {
         ends.push((result) => (typeof result === 'string' ? resolve({ reply: result }) : reject(result)));
-        signal.addEventListener('abort', () => reject(new Error('Aborted.')));
+        if (!stays) signal.addEventListener('abort', () => reject(new Error('Aborted.')));
       });
     };
-    const open = () => new Conversations(told, file, answer, undefined, undefined, undefined, undefined, undefined, undefined, steer);
+    const open = () => new Conversations(told, file, answer, onEnd, undefined, undefined, undefined, undefined, undefined, steer);
     const conversations = open();
     let id = 0;
     const tell = (text: string, prompt: object, clientId = text, senderId = OWNER) =>
@@ -302,12 +304,13 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
       inputs,
       ends,
       open,
+      load: () => conversations.load(),
       tell,
       first,
       reply: (text: string, extra: object = {}) => tell(text, { kind: 'reply', to: 'p-1', ...extra }),
       steer: (message: string, extra: object = {}, senderId = OWNER) => tell(`steer ${message} ${++id}`, { kind: 'steer', to: 'p-1', message, ...extra }, undefined, senderId),
       saved: async () => (await conversations.save(), JSON.parse(await fs.readFile(file, 'utf8')) as Conversation[])[0]!,
-      said: () => said.map(({ text, prompt: { kind, queue, took } }) => (took ? { took } : { [kind]: text, ...(queue && { queue }) })),
+      said: () => said.map(({ text, prompt: { kind, queue, took } }) => (took ? { took } : kind === 'events' ? NONE : { [kind]: text, ...(queue && { queue }) })),
     };
   }
 
@@ -325,9 +328,11 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     c.ends[0]!('One.');
     await waitFor('the next turn runs', () => c.inputs.length === 2);
     c.ends[1]!('Two.');
-    await Promise.all([c.first, ...replies]);
-    assert.deepEqual(c.inputs, ['p-1', 'r-1']);
+    await waitFor('the second answer', () => c.said().length === 3);
+    await sleep(20);
+    assert.deepEqual(c.inputs, ['p-1', 'r-1'], 'no third turn');
     assert.deepEqual(c.said(), [{ took: 'r-2' }, { answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]);
+    await Promise.all([c.first, ...replies]);
   });
 
   test('stays queued when the harness refuses, can be sent again, and is answered next', async (t) => {
@@ -339,12 +344,12 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     const reply = c.reply('r-1');
     await c.steer('r-1');
     await c.steer('r-1');
-    assert.deepEqual([refused, (await c.saved()).queue, c.said()], [2, ['p-1', 'r-1'], []]);
+    assert.deepEqual([refused, (await c.saved()).queue, c.said()], [2, ['p-1', 'r-1'], [NONE, NONE]], 'and each refusal is a word of the agent, so the page offers the button again');
     c.ends[0]!('One.');
     await waitFor('the next turn runs', () => c.inputs.length === 2);
     c.ends[1]!('Two.');
     await Promise.all([c.first, reply]);
-    assert.deepEqual([c.inputs, c.said()], [['p-1', 'r-1'], [{ answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]]);
+    assert.deepEqual([c.inputs, c.said()], [['p-1', 'r-1'], [NONE, NONE, { answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]]);
   });
 
   for (const taken of [true, false]) {
@@ -364,36 +369,41 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
       }
       await Promise.all([c.first, reply]);
       assert.deepEqual(c.inputs, taken ? ['p-1'] : ['p-1', 'r-1']);
-      assert.deepEqual(c.said(), taken ? [{ took: 'r-1' }, { answer: 'One.' }] : [{ answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]);
+      assert.deepEqual(c.said(), taken ? [{ took: 'r-1' }, { answer: 'One.' }] : [NONE, { answer: 'One.', queue: ['r-1'] }, { answer: 'Two.' }]);
       assert.equal((await c.saved()).queue, undefined);
     });
   }
 
   test('two orders for one message give it once, also when the second comes before the first is settled', async (t) => {
-    let take!: () => void;
-    let asked = 0;
-    const c = await chat(t, () => (asked++, new Promise((resolve) => (take = resolve))));
+    const takes: Array<() => void> = [];
+    const c = await chat(t, () => new Promise((resolve) => takes.push(resolve)));
     const reply = c.reply('r-1');
     const orders = [c.steer('r-1'), c.steer('r-1')];
-    take();
+    assert.equal(takes.length, 1, 'the second waits for the outcome of the first');
+    takes[0]!();
     await Promise.all(orders);
-    await c.steer('r-1');
+    void c.steer('r-1');
     c.ends[0]!('One.');
+    await waitFor('the answer', () => c.said().some((m) => 'answer' in m));
+    void c.steer('r-1');
+    await sleep(20);
+    assert.deepEqual([takes.length, c.inputs, c.said()], [1, ['p-1'], [{ took: 'r-1' }, NONE, { answer: 'One.' }, NONE]]);
     await Promise.all([c.first, reply]);
-    await c.steer('r-1');
-    assert.deepEqual([asked, c.inputs, c.said()], [1, ['p-1'], [{ took: 'r-1' }, { answer: 'One.' }]]);
   });
 
   test('takes the order only from its owner, signed within 10 minutes, for a plain message that waits', async (t) => {
     let asked = 0;
     const c = await chat(t, async () => void asked++);
     const file = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'shot.png', type: 'image/png', size: 4 };
-    const replies = [c.reply('r-1'), c.reply('r-2', { files: [file] }), c.reply('r-3', { card: { kind: 'K', title: '', body: '' } })];
+    const own = { 'r-2': { files: [file] }, 'r-3': { card: { kind: 'K', title: '', body: '' } }, 'r-4': { mode: 'plan' }, 'r-5': { model: 'gpt-5.5-mini' }, 'r-6': { effort: 'high' } };
+    const replies = [c.reply('r-1'), ...Object.entries(own).map(([id, extra]) => c.reply(id, extra))];
     await c.steer('r-1', {}, OWNER + 1);
-    await c.steer('r-1', { sentAt: Date.now() - 11 * 60_000 });
-    for (const id of ['p-1', 'r-2', 'r-3', 'r-9']) await c.steer(id);
     await c.steer('r-1', { to: 'p-9' });
-    assert.deepEqual([asked, (await c.saved()).queue, c.said()], [0, ['p-1', 'r-1', 'r-2', 'r-3'], []], 'the rest does nothing and says nothing');
+    assert.deepEqual(c.said(), [], 'no chat of theirs waits for a word');
+    await c.steer('r-1', { sentAt: Date.now() - 11 * 60_000 });
+    for (const id of ['p-1', 'r-9', ...Object.keys(own)]) await c.steer(id);
+    assert.deepEqual([asked, (await c.saved()).queue], [0, ['p-1', 'r-1', ...Object.keys(own)]], 'a reply with a file, a card, a mode, a model or an effort needs a turn of its own');
+    assert.deepEqual(c.said(), Array(8).fill(NONE), 'and the page hears that no turn took it');
     await c.tell('Stop', { kind: 'cancel', to: 'p-1' });
     await Promise.all([c.first, ...replies]);
     await c.steer('r-1');
@@ -414,6 +424,24 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     assert.deepEqual([c.inputs, c.said()], [['p-1'], [{ took: 'r-1' }, { failed: 'I stopped, as you asked, and dropped the message that waited.' }]]);
   });
 
+  test('a turn that writes a pull request takes no message, since its answer is the description', async (t) => {
+    let asked = 0;
+    const c = await chat(t, async () => void asked++);
+    c.ends[0]!('One.');
+    await c.first;
+    const disk = await c.saved();
+    await fs.writeFile(c.file, JSON.stringify([{ ...disk, place: { branch: 'agent/fix', worktree: '/copies/fix', base: 'origin/main', tip: 'a'.repeat(40), repo: 'acme/app' } }]));
+    await c.load();
+    const replies = [c.tell('Open it', { kind: 'publish', to: 'p-1', title: 'Fix it' }), c.reply('r-1')];
+    await waitFor('the turn writes it', () => c.inputs.length === 2);
+    await c.steer('r-1');
+    c.ends[1]!('A description.');
+    await waitFor('the message is next', () => c.inputs.length === 3);
+    c.ends[2]!('Two.');
+    await Promise.all(replies);
+    assert.deepEqual([asked, c.inputs[2]], [0, 'r-1']);
+  });
+
   test('a turn that writes the summary for another coding agent takes no message', async (t) => {
     let asked = 0;
     const c = await chat(t, async () => void asked++);
@@ -429,7 +457,7 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     assert.deepEqual([asked, c.inputs[2]], [0, 'r-1']);
   });
 
-  test('a restart between the order and its answer drops the message once, as any that waited, and one that was taken is not asked for again', async (t) => {
+  test('a restart between the order and its answer drops the message, and one after the take names both that the turn worked on', async (t) => {
     let take: (() => void) | undefined;
     const c = await chat(t, () => new Promise((resolve) => (take = resolve)));
     void c.reply('r-1');
@@ -440,17 +468,92 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
       const again = c.open();
       await again.load();
       await again.recover();
-      await again.handle({ id: 90, conversationId: CHAT, senderId: OWNER, clientId: 'late', security: 'encrypted', content: { text: '', prompt: { kind: 'steer', to: 'p-1', message: 'r-1', sentAt: Date.now() } } } as unknown as OpenedMessage);
+      await again.handle({ id: 90, conversationId: CHAT, senderId: OWNER, clientId: `late-${before}`, security: 'encrypted', content: { text: '', prompt: { kind: 'steer', to: 'p-1', message: 'r-1', sentAt: Date.now() } } } as unknown as OpenedMessage);
       return c.said().slice(before);
     };
     await waitFor('the queue is saved', async () => (await c.saved()).queue?.length === 3);
     const disk = await fs.readFile(c.file);
-    assert.deepEqual(await restarted(), [{ failed: 'I stopped, because Codex closed on your machine, and dropped the 2 messages that waited. Send them again.' }]);
+    assert.deepEqual(await restarted(), [{ failed: 'I stopped, because Codex closed on your machine, and dropped the 2 messages that waited. Send them again.' }, NONE]);
     await fs.writeFile(c.file, disk);
     take!();
-    await waitFor('the turn took it', () => c.said().length === 2);
-    assert.deepEqual(await restarted(), [{ failed: 'I stopped, because Codex closed on your machine, and dropped the message that waited. Send them again.' }]);
+    await waitFor('the turn took it', () => c.said().some((m) => 'took' in m));
+    assert.deepEqual(await restarted(), [{ failed: 'I stopped work on 2 messages, because Codex closed on your machine, and dropped the message that waited. Send them again.' }, NONE]);
     assert.deepEqual(c.inputs, ['p-1']);
+  });
+
+  test('a restart after a first turn took a message keeps its words for the next prompt, and after a later turn it asks for both', async (t) => {
+    const c = await chat(t, async () => undefined);
+    const restart = async () => {
+      await c.saved();
+      const before = c.said().length;
+      const again = c.open();
+      await again.load();
+      await again.recover();
+      assert.deepEqual(c.said().slice(before), [{ failed: 'I stopped work on 2 messages, because Codex closed on your machine. Send them again.' }]);
+      return again;
+    };
+    void c.reply('r-1');
+    await c.steer('r-1');
+    const again = await restart();
+    const next = again.handle({ id: 91, conversationId: CHAT, senderId: OWNER, clientId: 'r-2', security: 'encrypted', content: { text: 'r-2', prompt: { kind: 'reply', to: 'p-1', sentAt: Date.now() } } } as unknown as OpenedMessage);
+    await waitFor('the next turn runs', () => c.inputs.length === 2);
+    assert.equal(c.inputs[1], 'p-1\n\nr-1\n\nr-2');
+    c.ends[1]!('Two.');
+    await next;
+    c.ends[0]!('One.');
+    await c.first;
+    void c.reply('r-3');
+    void c.reply('r-4');
+    await waitFor('a later turn runs', () => c.inputs.length === 3);
+    await c.steer('r-4');
+    await restart();
+  });
+
+  test('a Stop while an ended turn waits for the outcome of an order ends the session, sends the answer and names the drop', async (t) => {
+    let refuse!: () => void;
+    let ended = 0;
+    const c = await chat(t, () => new Promise((_, reject) => (refuse = () => reject(REFUSED))), { onEnd: () => (ended++, refuse()) });
+    const reply = c.reply('r-1');
+    void c.steer('r-1');
+    c.ends[0]!('One.');
+    await sleep(20);
+    await c.tell('Stop', { kind: 'cancel', to: 'p-1' });
+    assert.equal(ended, 1, 'at the first Stop');
+    await Promise.all([c.first, reply]);
+    assert.deepEqual([c.inputs, c.said()], [['p-1'], [{ answer: 'One.' }, { failed: 'I stopped, as you asked, and dropped the message that waited.' }]]);
+  });
+
+  test('sends the word that a turn took a message once more when the first send fails', async (t) => {
+    const c = await chat(t, async () => undefined, { lost: 1 });
+    const reply = c.reply('r-1');
+    await c.steer('r-1');
+    assert.deepEqual([(await c.saved()).queue, c.said()], [['p-1'], [{ took: 'r-1' }]]);
+    c.ends[0]!('One.');
+    await Promise.all([c.first, reply]);
+  });
+
+  test('asks nothing of a turn that has ended, or that its owner stopped, though the coding agent would say yes', async (t) => {
+    const takes: Array<() => void> = [];
+    const c = await chat(t, () => new Promise((resolve) => takes.push(resolve)), { stays: true });
+    const replies = [c.reply('r-1'), c.reply('r-2')];
+    void c.steer('r-1');
+    c.ends[0]!('One.');
+    await sleep(20);
+    void c.steer('r-2');
+    await sleep(20);
+    assert.equal(takes.length, 1, 'the turn has its answer, and waits only for the first order');
+    takes[0]!();
+    await waitFor('the next turn runs', () => c.inputs.length === 2);
+    await c.tell('Stop', { kind: 'cancel', to: 'p-1' });
+    replies.push(c.reply('r-3'));
+    void c.steer('r-3');
+    await sleep(20);
+    assert.equal(takes.length, 1, 'a stopped turn is about to end');
+    c.ends[1]!(new Error('Aborted.'));
+    await waitFor('the message is next', () => c.inputs.length === 3);
+    c.ends[2]!('Three.');
+    await Promise.all([c.first, ...replies]);
+    assert.deepEqual(c.inputs, ['p-1', 'r-2', 'r-3']);
   });
 
   test('a first turn that fails keeps what it took, for the next reply to go on with', async (t) => {

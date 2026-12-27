@@ -267,6 +267,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   else if (message.method === 'turn/steer') {
     // As Codex 0.180.0 answers it (turn_steer_inner in its turn_processor.rs). With FAKE_CODEX_STEER, the turn ends just before the
     // order ("ended") or just before the answer to it ("late"), another turn runs ("other"), or the turn has written its answer ("answered").
+    // "bare" and "stale" answer with no turn and with another one, which no Codex that WebChat knows does.
     const { threadId, expectedTurnId, input } = message.params;
     const how = env('FAKE_CODEX_STEER');
     log({ method: message.method, params: message.params });
@@ -280,7 +281,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     if (how === 'answered') held.say();
     held.take(input);
     if (how === 'late') held.end();
-    send({ id: message.id, result: { turnId: running } });
+    send({ id: message.id, ...(how !== 'bare' && { result: { turnId: how === 'stale' ? 'turn-other' : running } }) });
   } else if (message.method === 'turn/start') {
     const turn = 'turn-' + ++turns;
     log({ method: message.method, input: message.params.input[0].text, schema: message.params.outputSchema, thread: message.params.threadId, effort: message.params.effort, pid: process.pid });

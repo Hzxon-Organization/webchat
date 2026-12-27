@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, mentions, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, mentions, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -365,8 +365,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
 }
 
 export function canSendNow(thread: Thread, { prompt }: ChatMessage, protocol: number, harnesses: { name: string; knobs?: string[] }[] | undefined) {
-  const plain = prompt?.kind === 'reply' && !prompt.card && !prompt.files;
-  return plain && thread.state === 'working' && steersTurns(protocol) && !!harnesses?.find((h) => h.name === thread.harness)?.knobs?.includes('steers');
+  return isPlainReply(prompt) && thread.state === 'working' && steersTurns(protocol) && !!harnesses?.find((h) => h.name === thread.harness)?.knobs?.includes('steers');
 }
 
 export function threadProject(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
