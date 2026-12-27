@@ -428,8 +428,8 @@ export function AgentThread({
   useEffect(() => {
     if (forking && onComputer()) list.current?.querySelector<HTMLElement>('.composer textarea')?.focus();
   }, [forking]);
+  const begun = thread.messages[0]!.prompt;
   const startFork = async (text: string, attachments: Attachment[]) => {
-    const begun = thread.messages[0]!.prompt;
     const { harness, workspace } = thread;
     actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: begun?.kind === 'prompt' ? begun.worktree : undefined, fork: forking!.fork, attachments }));
   };
@@ -509,10 +509,9 @@ export function AgentThread({
     waiting = `${live?.thinking ? 'Thinking…' : 'Working…'}${minutes > 0 ? ` ${minutes} min` : ''}${doing ? ` · ${doing}` : ''}`;
   }
 
-  const origin = thread.messages[0]!.prompt;
   const rows = (
     <>
-        {origin?.kind === 'prompt' && origin.fork && <ForkedFrom root={origin.fork.from} />}
+        {begun?.kind === 'prompt' && begun.fork && <ForkedFrom root={begun.fork.from} />}
         {thread.messages.map((message, i) => {
           const status = message.clientId ? pending[message.clientId] : undefined;
           const unsent = status === 'failed' && (

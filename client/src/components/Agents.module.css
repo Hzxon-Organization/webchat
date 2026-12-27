@@ -207,9 +207,8 @@
     margin-top: 16px;
   }
 
-  .fork {
-    margin: -4px 0 -4px 8px;
-    padding: 4px;
+  .fork,
+  .forked button {
     border: 0;
     background: none;
     color: inherit;
@@ -217,6 +216,11 @@
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
+  }
+
+  .fork {
+    margin: -4px 0 -4px 8px;
+    padding: 4px;
   }
 
   @media (hover: hover) {
@@ -240,16 +244,10 @@
     max-width: 24ch;
     overflow: hidden;
     padding: 0;
-    border: 0;
-    background: none;
     color: var(--text);
-    font: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
-    cursor: pointer;
   }
 
   .queued :global(.bubble) {
