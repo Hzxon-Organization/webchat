@@ -111,7 +111,7 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **A pull request's description, comments, checks and files, when you open its details, and its
   code, when you open a changed file.** The server loads them from GitHub with your token and passes
   them to your page. The first file you open loads the changed code of up to 50 files. The server
-  keeps none of it, but it sees it, and it learns which pull request you opened (R-096, D-396). The
+  keeps none of it, but it sees it, and it learns which pull request you opened (R-096, D-397). The
   same holds for the older pull requests that Show more loads (D-189).
 - **The pull requests in your lists.** The server keeps their titles and states, and the GitHub names
   of the people on them, such as the last ten who commented and the last ten who reviewed with a
