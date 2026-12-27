@@ -137,6 +137,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   const asked = new Map<string, Thread>();
   const waiting = new Map<Thread, ChatMessage[]>();
   const nextQueue = new Map<Thread, string[]>();
+  const schedules = new Map<string, Extract<NonNullable<ChatMessage['schedule']>, { at: string }>>();
   const advance = (thread: Thread) => {
     const q = nextQueue.get(thread);
     if (!q) return;
@@ -212,6 +213,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (thread) thread.mark = { ...thread.mark, ...fields };
       continue;
     }
+    if (message.schedule && !('remove' in message.schedule) && message.senderId === meId) {
+      schedules.set(message.schedule.id, message.schedule);
+      continue;
+    }
     if (message.board?.kind === 'proposal') {
       const { project, repo } = message.board;
       if (message.senderId === agentId && message.clientId) {
@@ -255,6 +260,13 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (message.senderId === meId && message.clientId) {
         const state = pending[message.clientId] === 'failed' ? 'unsent' : 'working';
         threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: prompt.repo ?? '', ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, project: prompt.project, messages: [message], state, last: message.createdAt, added: {}, ...(prompt.code && { code: prompt.code }) });
+      }
+      continue;
+    }
+    if (prompt.kind === 'due') {
+      const task = schedules.get(prompt.schedule);
+      if (task && message.senderId === agentId && message.clientId) {
+        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: task.repo, harness: task.harness, project: task.project, messages: [message], state: 'working', last: message.createdAt, added: {} });
       }
       continue;
     }
