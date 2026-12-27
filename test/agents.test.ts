@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEV
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -938,7 +938,7 @@ describe('A chat that waits for the reset of its limit (R-44)', () => {
   test('waits with its message below the chat, does not end after a day, and goes on when the agent says it started', () => {
     for (const now of [NOW + 1, RESET - 1, RESET + 2 * DAY]) {
       const thread = read([...failed, wait], now);
-      assert.deepEqual([thread.state, startsAt(thread), ids(thread.queued)], ['later', RESET, ['w1']]);
+      assert.deepEqual([thread.state, startsAt(thread, NOW), ids(thread.queued)], ['later', RESET, ['w1']]);
       assert.equal(threadGroup(thread, false, now), 'working', 'it needs nothing of its owner');
       assert.equal(canSendNow({ ...thread, harness: 'Codex', state: 'working' }, wait, AGENT_LEVEL.steers, [{ name: 'Codex', knobs: ['steers'] }]), false);
     }
@@ -960,9 +960,35 @@ describe('A chat that waits for the reset of its limit (R-44)', () => {
     const replaced = read([...failed, wait, mine({ kind: 'reply' }, 'r1', NOW + 1)]);
     assert.deepEqual([replaced.state, replaced.queued, ids(replaced.messages).slice(-2)], ['working', undefined, ['w1', 'r1']]);
     const moved = read([...failed, wait, mine({ kind: 'reply', startAt: RESET + HOUR }, 'w2', NOW + 1)]);
-    assert.deepEqual([moved.state, startsAt(moved), ids(moved.queued)], ['later', RESET + HOUR, ['w2']]);
+    assert.deepEqual([moved.state, startsAt(moved, NOW), ids(moved.queued)], ['later', RESET + HOUR, ['w2']]);
     const unsent = read([...failed, wait], NOW + 1, { w1: 'failed' });
     assert.deepEqual([unsent.state, unsent.queued, ids(unsent.messages).at(-1)], ['unsent', undefined, 'w1']);
+  });
+
+  test('promises a start only once the agent has fetched the message', () => {
+    const line = (fetched: number, online: boolean, now = NOW + 1, message: object = { ...wait, id: 50 }) =>
+      laterLine(read([...failed, message], now), { members: [{ userId: ME, lastDeliveredId: 50, lastReadId: 50 }, { userId: AGENT, lastDeliveredId: fetched, lastReadId: 0 }] }, online, now);
+    for (const online of [true, false]) {
+      assert.match(line(49, online), /more than 10 minutes, your agent will ask you to send it again/);
+      assert.doesNotMatch(line(49, online), /until|starts/i);
+      assert.match(line(50, online), /^Waits until .* this starts once it wakes\.$/);
+    }
+    assert.match(line(49, false, RESET + 1), /isn’t answering.*10 minutes/, 'its time does not change that');
+    assert.match(line(50, true, NOW + 1, { ...wait, id: -1 }), /10 minutes/, 'the server does not have it yet');
+    assert.deepEqual([line(50, true, RESET), line(50, false, RESET)], ['Starting…', 'Your machine isn’t answering, so this starts once it does.']);
+  });
+
+  test('a page that has not loaded the steps of the chat shows no time that has passed, and the message above its answer', () => {
+    assert.equal(startsAt(read([...failed, wait], RESET), RESET), undefined);
+    const note = theirs({ kind: 'failed', queue: ['w1'] }, NOW + 5);
+    const [answer, more] = [theirs({ kind: 'answer' }, RESET + 2), theirs({ kind: 'answer' }, RESET + 3)];
+    const kinds = (thread: { messages: { clientId?: string; prompt: { kind: string } }[] }) => thread.messages.slice(2).map((m) => m.prompt.kind);
+    const answered = read([...failed, wait, note, answer, more], RESET + 4);
+    assert.deepEqual([answered.state, answered.queued, kinds(answered)], ['answered', undefined, ['failed', 'reply', 'answer']]);
+    const wentOn = read([...failed, wait, answer, mine({ kind: 'reply' }, 'r1', RESET + 5)], RESET + 6);
+    assert.deepEqual([wentOn.state, kinds(wentOn)], ['working', ['reply', 'answer', 'reply']]);
+    const own = read([...failed, wait, theirs({ kind: 'answer' }, NOW + 5), theirs({ kind: 'answer', queue: ['w1'] }, NOW + 6)]);
+    assert.deepEqual([own.state, ids(own.queued)], ['later', ['w1']], 'only the last part of a long answer names it');
   });
 
   test('goes on waiting through what the agent says meanwhile, as long as it names the message', () => {

@@ -49,7 +49,7 @@ export interface Conversation {
   tasks?: true;
   queue?: string[];
   took?: string[];
-  waits?: { id: string; at: number; sentAt: number; text: string; card?: CardAskDTO; files?: FileDTO[] };
+  waits?: { id: string; at: number; sentAt: number; text: string };
 }
 
 export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void>; publish?: string }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; pull?: { repo: string; number: number } }>;
@@ -134,6 +134,11 @@ export class Conversations {
     }
   }
 
+  async dropWaits() {
+    for (const conversation of this.list) delete conversation.waits;
+    await this.save();
+  }
+
   find(root: string, chat: number) {
     return this.list.find((c) => c.root === root && c.chat === chat);
   }
@@ -184,7 +189,7 @@ export class Conversations {
     }
     const late = Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS;
     if (prompt.kind === 'steer') return this.steer(conversation, prompt.message, late);
-    if (conversation.waits && (prompt.kind === 'reply' || prompt.kind === 'cancel') && prompt.sentAt > conversation.waits.sentAt) {
+    if (conversation.waits && (prompt.kind === 'reply' || prompt.kind === 'cancel') && (!late || prompt.sentAt > conversation.waits.sentAt)) {
       delete conversation.waits;
       conversation.last = Date.now();
       const saved = this.save();
@@ -227,14 +232,14 @@ export class Conversations {
       if (refused) return this.say(conversation, 'failed', refused, undefined, this.waiting(conversation));
       return this.turn(conversation, '', undefined, undefined, undefined, undefined, message.clientId ?? undefined, prompt.title);
     }
+    const startAt = prompt.kind === 'reply' ? prompt.startAt : undefined;
+    if (startAt && (startAt <= Date.now() || startAt > Date.now() + RESUME_WITHIN_MS)) return this.say(conversation, 'failed', 'That time has passed or is more than 8 days away, so I dropped this message. Reply to go on now.', undefined, this.waiting(conversation));
     if (fresh) this.list.push(conversation);
     if (prompt.model) conversation.model = prompt.model;
     if (prompt.effort) conversation.effort = prompt.effort;
     if (prompt.mode) conversation.mode = prompt.mode;
-    if (prompt.kind === 'reply' && prompt.startAt) {
-      const wait = prompt.startAt - Date.now();
-      if (wait <= 0 || wait > RESUME_WITHIN_MS) return this.say(conversation, 'failed', 'That time has passed or is more than 8 days away, so I dropped this message. Reply to go on now.', undefined, this.waiting(conversation));
-      conversation.waits = { id: message.clientId!, at: prompt.startAt, sentAt: prompt.sentAt, text, card: prompt.card, files: prompt.files };
+    if (startAt) {
+      conversation.waits = { id: message.clientId!, at: startAt, sentAt: prompt.sentAt, text };
       return this.save();
     }
     const handover = prompt.kind === 'reply' ? prompt.handover : undefined;
@@ -257,14 +262,14 @@ export class Conversations {
   }
 
   tick(now = Date.now()) {
-    for (const conversation of this.list) {
-      const { waits } = conversation;
-      if (!waits || waits.at > now) continue;
+    const due = this.list.filter((c) => c.waits && c.waits.at <= now && this.client.conversations.has(c.chat));
+    for (const conversation of due.slice(0, LIMITS.scheduledRuns)) {
+      const waits = conversation.waits!;
       delete conversation.waits;
       conversation.last = now;
       const say = () => this.sayTook(conversation, waits.id);
       void say().catch(say).catch(() => undefined);
-      void this.turn(conversation, waits.text, waits.card, undefined, undefined, waits.files, waits.id);
+      void this.turn(conversation, waits.text, undefined, undefined, undefined, undefined, waits.id);
     }
   }
 

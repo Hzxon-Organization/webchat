@@ -377,7 +377,7 @@ function FoldHeader({ name, count, open, onClick }: { name: string; count: numbe
 }
 
 function useSnoozeEnds(threads: Thread[]) {
-  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? Infinity));
+  const next = Math.min(...threads.map((t) => snoozedUntil(t) ?? startsAt(t) ?? Infinity));
   const [drawn, setDrawn] = useState(0);
   useEffect(() => {
     if (next === Infinity) return;

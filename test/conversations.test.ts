@@ -765,9 +765,46 @@ describe('A message that waits for the reset of a limit (R-44)', () => {
     assert.deepEqual(w.inputs, ['Do this']);
   });
 
-  test('refuses a time that has passed or is more than 8 days away', async (t) => {
+  test('a Stop or a new message from a device whose clock is 3 minutes behind drops it too', async (t) => {
+    for (const [text, kind] of [['Stop', 'cancel'], ['Do this', 'reply']] as const) {
+      const w = await chat(t);
+      await w.wait();
+      w.at(NOW + MINUTE);
+      await w.tell(text, { kind, sentAt: NOW - 2 * MINUTE });
+      await w.checkIn(RESET);
+      const answer = kind === 'cancel' ? { failed: 'I stopped, as you asked, and dropped the message that waited.' } : { answer: 'Tested.' };
+      assert.deepEqual([w.inputs, w.said], [kind === 'cancel' ? [] : ['Do this'], [answer]]);
+      t.mock.timers.reset();
+    }
+  });
+
+  test('starts nothing in a chat that its account does not have', async (t) => {
     const w = await chat(t);
-    for (const startAt of [NOW - 1, NOW, NOW + 8 * 24 * HOUR + 1]) await w.wait(`At ${startAt}`, { startAt });
+    await w.wait();
+    (w.conversations as unknown as { list: Conversation[] }).list[0]!.chat = CHAT + 1;
+    await w.checkIn(RESET);
+    assert.deepEqual([w.inputs, w.said], [[], []]);
+  });
+
+  test('of the chats that one limit stopped, at most 3 start at a check-in', async (t) => {
+    const w = await chat(t);
+    await w.wait('Go 0');
+    for (const i of [1, 2, 3, 4]) {
+      await w.tell(`Chat ${i}`, { kind: 'prompt' });
+      await w.wait(`Go ${i}`, { to: `Chat ${i}` });
+    }
+    w.inputs.length = 0;
+    await w.checkIn(RESET);
+    assert.deepEqual(w.inputs, ['Go 0', 'Go 1', 'Go 2']);
+    await w.checkIn(RESET + MINUTE);
+    assert.deepEqual(w.inputs.slice(3), ['Go 3', 'Go 4']);
+  });
+
+  test('refuses a time that has passed or is more than 8 days away, and takes nothing else from that reply', async (t) => {
+    const w = await chat(t);
+    for (const startAt of [NOW - 1, NOW, NOW + 8 * 24 * HOUR + 1]) await w.wait(`At ${startAt}`, { startAt, model: 'opus', effort: 'high', mode: 'bypassPermissions' });
+    const { model, effort, mode } = (w.conversations as unknown as { list: Conversation[] }).list[0]!;
+    assert.deepEqual([model, effort, mode], [undefined, undefined, undefined]);
     await w.checkIn(NOW + 9 * 24 * HOUR);
     assert.deepEqual([w.inputs, w.said], [[], Array(3).fill({ failed: 'That time has passed or is more than 8 days away, so I dropped this message. Reply to go on now.' })]);
     t.mock.timers.reset();

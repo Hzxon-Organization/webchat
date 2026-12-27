@@ -160,6 +160,7 @@ export class Plugin {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       this.problem = 'WebChat refused this agent’s sign-in: it was removed, or paired again. Run `webchat-agent setup` with a new code.';
       await fs.rm(this.file('schedules.json'), { force: true });
+      await this.conversations?.dropWaits();
     }
   }
 
@@ -239,7 +240,8 @@ export class Plugin {
     this.recovering = true;
     await this.conversations.load();
     await this.bots.load();
-    if (!fresh) await this.schedules.load();
+    if (fresh) await this.conversations.dropWaits();
+    else await this.schedules.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);

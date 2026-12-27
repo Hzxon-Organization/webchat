@@ -1,7 +1,7 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, resumesLater, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, isCancel, isStopping, limitResets, QUEUE_FULL, startAt, startsAt, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, isCancel, isStopping, laterLine, limitResets, NO_ANSWER, QUEUE_FULL, startAt, THREAD_STATE, threadProject, useAgentChat, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -437,7 +437,6 @@ export function AgentThread({
   }, []);
 
   const resets = !inForm && seat && resumesLater(seat.protocol) ? limitResets(thread, now) : undefined;
-  const starts = startsAt(thread) ?? 0;
   const steps = thread.steps ?? [];
   const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
@@ -492,10 +491,9 @@ export function AgentThread({
   const blocked = blockedBy(seat);
   let waiting: string;
   if (stopping) waiting = 'Stopping…';
-  else if (later) waiting = now < starts ? `Waits until ${formatUntil(starts)}. If your machine sleeps then, this starts once it wakes.` : seat?.online ? 'Starting…' : 'Your machine isn’t answering, so this starts once it does.';
-  else if (!seat?.online) {
-    waiting = `Your machine isn’t answering, so no answer can come yet. ${WAKE} If this waits more than 10 minutes, your agent will ask you to send it again.`;
-  } else {
+  else if (later) waiting = laterLine(thread, conversations[thread.conversationId]!, !!seat?.online, now);
+  else if (!seat?.online) waiting = NO_ANSWER;
+  else {
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
     );
@@ -688,7 +686,7 @@ export function AgentThread({
         {queued.map((message, i) => {
           const status = message.clientId ? pending[message.clientId] : undefined;
           const steered = thread.steered?.includes(message.clientId ?? '');
-          const time = status === 'sending' || steered ? 'Sending…' : status === 'failed' ? 'Not sent' : startAt(message) ? `Starts ${formatUntil(startAt(message)!)}` : 'Queued';
+          const time = status === 'sending' || steered ? 'Sending…' : status === 'failed' ? 'Not sent' : (startAt(message) ?? 0) > now ? `Starts ${formatUntil(startAt(message)!)}` : 'Queued';
           return (
             <div key={message.clientId ?? message.id} data-message={message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
               <div className="bubble-line">

@@ -5119,13 +5119,13 @@ stops it. Instead of: a timer, which could start a task before its pause came.
 Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410.
 
 After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
-when each such limit has reset, from `limits` and `ends` (D-190); Fable's counts only for a Fable
-model. The button sends a `reply` with `startAt`. The agent refuses a time that has passed or is
-more than 8 days away, and keeps the reply on the conversation, outside the queue: no turn runs, and
-"Send now" does not show. It looks right after each check-in, as for schedules, so a Stop that waits
-on the server counts first and a computer that slept starts it once. The chat is saved without it
-before its turn, and `took` tells the page. Stop or a newer message drops it, also one too late to
-be answered. A restart keeps it, what the agent says meanwhile names it in `queue`, and the chat
-ends only after it. A limit still used up fails the turn, and nothing tries again. Why: a limit
-often resets at night. Cost: only Claude Code reports its limits, and its session must hold the
-message that the limit refused. Instead of: trying again by itself, unasked.
+when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
+`reply` with `startAt`. The agent refuses a time that has passed or is over 8 days away, and keeps
+the reply on the conversation, outside the queue, also through a restart. It looks right after each
+check-in, as for schedules, and starts at most `LIMITS.scheduledRuns` (3) such chats then, since one
+limit stops them all. The chat is saved without the reply first, so it starts once, and `took` tells
+the page. Any Stop or new message drops it, whatever the clock of its device says, and one over 10
+minutes late if it is signed later. It ends with the agent's account (D-236). The page promises a
+start only once the agent has the reply. Nothing tries again. Why: a limit often resets at night.
+Cost: the server sees a chat go on with no message, which hints at the reset, and could hold back a
+Stop; only Claude Code reports limits. Instead of: trying again by itself, unasked.

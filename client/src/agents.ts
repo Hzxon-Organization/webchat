@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { AGENT_LEVEL, ASK_WAIT_MS, isPlainReply, LIMITS, mentions, queuesReplies, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
-import { formatSince } from './components/format';
+import { formatSince, formatUntil } from './components/format';
 import type { Tone } from './components/PullTags';
+import { receiptState } from './components/receipts';
 import type { CardKind } from '../../shared/board';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import type { Task } from './schedules';
@@ -54,7 +55,7 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
 
 export const startAt = ({ prompt }: ChatMessage) => (prompt?.kind === 'reply' ? prompt.startAt : undefined);
 
-export const startsAt = ({ queued }: Thread) => queued?.map(startAt).find(Boolean);
+export const startsAt = ({ queued }: Thread, now = Date.now()) => queued?.map(startAt).find((at) => at && at > now);
 
 export function limitResets({ state, about }: Pick<Thread, 'state' | 'about'>, now = Date.now()) {
   if (state !== 'failed') return;
@@ -122,6 +123,17 @@ export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
 export const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
 
 export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
+
+const LATE = 'If this waits more than 10 minutes, your agent will ask you to send it again.';
+export const NO_ANSWER = `Your machine isn’t answering, so no answer can come yet. ${WAKE} ${LATE}`;
+
+export function laterLine({ queued }: Thread, chat: ChatConversation, online: boolean, now: number) {
+  const message = queued!.find(startAt)!;
+  const at = startAt(message)!;
+  if (message.id <= 0 || receiptState(chat, message.id, message.senderId!) === 'sent') return online ? `Waiting for your machine to take this. ${LATE}` : NO_ANSWER;
+  if (now < at) return `Waits until ${formatUntil(at)}. If your machine sleeps then, this starts once it wakes.`;
+  return online ? 'Starting…' : 'Your machine isn’t answering, so this starts once it does.';
+}
 
 export const asleep = (lastSeen: number | null) => `Your agent is asleep${lastSeen ? ` since ${formatSince(lastSeen)}` : ''}`;
 
@@ -229,8 +241,11 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const list = waiting.get(thread);
     if (!list?.length) return;
     waiting.delete(thread);
+    const [first] = list as [ChatMessage];
+    const goesAfter = ({ createdAt, prompt }: ChatMessage) =>
+      createdAt > first.createdAt && (prompt?.kind === 'cancel' || ((prompt?.kind === 'failed' || (prompt?.kind === 'answer' && startAt(first))) && !prompt.queue?.includes(first.clientId!)));
     let at = thread.messages.length;
-    while (at > 0 && thread.messages[at - 1]!.createdAt > list[0]!.createdAt && (thread.messages[at - 1]!.prompt?.kind === 'failed' || thread.messages[at - 1]!.prompt?.kind === 'cancel')) at--;
+    while (at > 0 && goesAfter(thread.messages[at - 1]!)) at--;
     thread.messages.splice(at, 0, ...list);
   };
   for (const message of messages) {
