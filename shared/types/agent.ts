@@ -26,8 +26,6 @@ export interface TerminalSessionDTO {
 
 export const mentions = (text: string, name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
 
-export const TERMINAL = { on: false };
-
 export const WATCH_HANDED = 'Someone else pushed to it · I only wait for its merge or close';
 
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { pairingId, readOptions, textHash } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
@@ -455,7 +455,7 @@ export class Plugin {
   private async updateLevel() {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
-    const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
+    const sessions = (own ? AGENT_LEVEL.switches : 0) | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('sessions')) ? AGENT_LEVEL.sessions : 0);
     const usable = !(await this.noHarness());
     this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
@@ -675,7 +675,7 @@ export class Plugin {
     if (message.content?.pick) return this.pickOnWord(message).catch(log);
     if (message.content?.sleep) return this.sleepOnWord(message).catch(log);
     if (message.content?.setup) return this.setupOnWord(message).catch(log);
-    if (message.content?.sessions) return TERMINAL.on ? this.listSessions(message).catch(log) : undefined;
+    if (message.content?.sessions) return this.listSessions(message).catch(log);
     if (message.content?.files) return this.listFiles(message).catch(log);
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
@@ -699,9 +699,13 @@ export class Plugin {
     const { repo, sentAt } = message.content!.sessions!;
     if (!this.fromOwner(message, sentAt)) return;
     const folder = this.folderOf(repo);
-    const harness = this.linkedHarnesses().find((h) => turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
-    const sessions = folder && this.usable(folder) && harness ? await this.bench.sessions(harness.name, folder.dir) : [];
-    await this.client!.send(message.conversationId, { text: `${sessions.length} sessions in ${repo}`, sessionList: { to: message.clientId!, repo, harness: harness?.name ?? '', sessions } }, { kind: 'sync' });
+    const listing = this.linkedHarnesses().filter((h) => h.offers.knobs.includes('sessions') && turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
+    await Promise.all(
+      listing.map(async ({ name }) => {
+        const sessions = folder && this.usable(folder) ? await this.bench.sessions(name, folder.dir).catch((error: unknown) => (log(error), [])) : [];
+        await this.client!.send(message.conversationId, { text: `${sessions.length} sessions of ${name} in ${repo}`, sessionList: { to: message.clientId!, repo, harness: name, sessions } }, { kind: 'sync' });
+      }),
+    );
   }
 
   private async listFiles(message: OpenedMessage) {
@@ -1167,8 +1171,8 @@ export class Plugin {
     const harness = await this.harnessFor(conversation.harness);
     conversation.harness = harness.name;
     const { own, mode } = turnSetup(harness.offers.knobs, { own: !!conversation.own && !!this.setup.choice.own?.includes(harness.name), mode: conversation.mode });
-    if (conversation.resumed && !TERMINAL.on) throw new Error('Going on with a session from your terminal waits for a later version. Start a new chat here.');
     if (conversation.resumed && !(own && conversation.repo)) throw new Error(`I go on with a session from your terminal only in your own setup for ${harness.name}. Turn it on in my settings under Coding agents.`);
+    if (conversation.resumed && !this.folderOf(conversation.repo!)) throw new Error(`${conversation.repo} is no longer connected on this machine, so I cannot go on with a session from its folder.`);
     if (resume && own !== !!conversation.ownSetup) throw new Error(SANDBOX.on ? `You turned your own setup ${own ? 'on' : 'off'} for ${harness.name} since this conversation started. Switch it under the shield below the box, or start a new one.` : 'This conversation started in WebChat’s sandbox, which no longer runs. Start a new chat: it runs in your own setup.');
     conversation.ownSetup = own;
     const { repo, workspace } = conversation;
@@ -1239,7 +1243,7 @@ export class Plugin {
         return { reply };
       }
     };
-    const answer = await afterReads(await ask(told, resume || (!!conversation.begun && 'maybe')), items.map((c) => c.text), ask);
+    const answer = await afterReads(await ask(told, conversation.resumed ? 'terminal' : resume || (!!conversation.begun && 'maybe')), items.map((c) => c.text), ask);
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];

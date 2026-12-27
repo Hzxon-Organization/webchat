@@ -2313,7 +2313,7 @@ on the device starts with nobody verified. Another device of the same user has i
 
 ### D-161: Codex runs the owner's own setup and lists its models
 
-Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own.
+Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own. Changed in #893: Codex lists its terminal sessions (D-213).
 
 Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
 own-setup turn runs `codex app-server` in the connected folder, so the owner's config, hooks, MCP
@@ -2325,8 +2325,8 @@ read once each time the agent looks for harnesses, so a new release's model need
 Why: the New chat greyed the switch to the owner's own setup and offered only Codex's default
 model.
 
-Cost: each look for harnesses starts a short-lived app-server. Codex lists no terminal sessions,
-so Sessions from your terminal finds none for it.
+Cost: each look for harnesses starts a short-lived app-server, and so does each list of Codex's
+terminal sessions (D-213).
 
 ### D-162: A session switches setup by a hand over, and Auto is the default mode
 
@@ -3160,16 +3160,21 @@ model reads in every turn, and D-206's longer index lines went unnoticed. Cost: 
 grows a brief raises its budget by hand, and a shrink leaves slack until someone lowers it. The test
 measures size, never what the model does (D-210).
 
-### D-213: Going on with a terminal's session waits for a later version
+### D-213: A terminal's session goes on in WebChat, for each coding agent that lists them
 
-Status: Accepted 2026-12-07 in #504, for R-072.
+Status: Accepted 2026-12-07 in #504, for R-072. Changed in #893, for R-36: the switch `TERMINAL` is gone, and Codex lists too.
 
-One switch, `TERMINAL` in `shared/types/agent.ts`, is off. The Coding agents pane shows no
-Sessions from your terminal, the agent answers no `sessions` ask, and a prompt that names `resume`
-fails with a sentence that says it waits. A chat started here keeps working as before. Why: a
-resumed session starts as already answered, so it gets no brief and no check rules (K-119), and
-the owner wants it out of the current version. Cost: an owner who started work in a terminal
-starts again in WebChat. The code and its tests stay, and `test/agentSuite.ts` turns it on.
+A linked harness with the knob `sessions`, in own setup, answers the one ask with a `sessionList`
+of its own: Claude Code and Codex. A list holds only what the program itself marks as a terminal's:
+the `entrypoint` `cli` in Claude Code's session file, and Codex's source kind `cli`. So a session
+that WebChat started takes none of the ten places. A picked session's turns say `Turn.resume`
+`'terminal'`: the id is then the harness's own, and Codex resumes it as a thread. One that its
+harness no longer finds, or whose folder is no longer connected, fails with one sentence and no
+offer to clone. The list says to close the session in the terminal first. Why: work that started in
+a terminal had to start again here, and K-119 gave a resumed session its brief (#501). Cost: both
+marks are the programs' own and undocumented, so check them after an update. An editor's or
+another app's session is not listed, and nothing keeps an open terminal from writing to it too.
+Instead of: a record of the ids WebChat started, which ends when it forgets a conversation.
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 

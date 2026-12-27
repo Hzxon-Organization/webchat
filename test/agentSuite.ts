@@ -16,11 +16,9 @@ import { KDF_ROUNDS, PASSWORD, approve, newChatKey, type World } from './agentHe
 import { createTestApp } from './database.ts';
 import { SANDBOX } from '../agent/harness.ts';
 import { BOARD } from '../agent/briefs.ts';
-import { TERMINAL } from '../shared/types.ts';
 import { GROUPS } from '../shared/types.ts';
 
 SANDBOX.on = true;
-TERMINAL.on = true;
 GROUPS.on = true;
 BOARD.budget = 0;
 

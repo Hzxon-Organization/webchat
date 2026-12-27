@@ -12,7 +12,7 @@ import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, publishFolder, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { FOLDER_TOOLS } from './folder.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { readState, writeState } from './pluginFiles.ts';
@@ -581,6 +581,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   }
 
   async function open(t: Turn, schema: Schema, key: string): Promise<Live> {
+    const resume = typeof t.resume === 'string' ? await kept(t.session) : t.resume;
+    if (t.resume === 'terminal' && !resume) throw new Error(lost('Claude Code'));
     const live = { key, session: t.session, real: realpathSync(t.cwd), open: new Map(), tries: [[]] as string[][] } as Live;
     live.approver = t.ask
       ? await openApprover(approveDir, async (call) => {
@@ -606,7 +608,6 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           }),
         })
       : t.bot?.folder && (await publishFolder(approveDir, t.bot.folder));
-    const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
     const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined, bot: t.bot });
     const [command, given] = t.bot ? await walled(program, args, botWall(t.cwd, live.approver?.file)) : [program, args];
     const child = (live.child = spawn(command, given, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }), ...(t.bot && { TMPDIR: t.cwd, CLAUDE_CODE_TMPDIR: t.cwd, MCP_CONNECTION_NONBLOCKING: '0' }) } }));
@@ -722,7 +723,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     offers: () => ({
       instructions: path.join(claudeHome(), 'CLAUDE.md'),
       skills: path.join(claudeHome(), 'skills'),
-      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot'],
+      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot', 'sessions'],
       models: listed?.models ?? CLAUDE_MODELS,
       ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
       team: true,
@@ -794,13 +795,15 @@ export async function claudeSessions(dir: string, max = 10) {
   const read = async ({ name, at }: { name: string; at: number }): Promise<TerminalSessionDTO[]> => {
     const file = await fs.open(path.join(dir, name));
     const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(64 * 1024) }).finally(() => file.close());
+    let from: string | undefined;
     const said = buffer
       .subarray(0, bytesRead)
       .toString('utf8')
       .split('\n')
       .map((l) => {
         try {
-          const e = JSON.parse(l) as { type?: string; isMeta?: boolean; message?: { content?: unknown } };
+          const e = JSON.parse(l) as { type?: string; isMeta?: boolean; entrypoint?: string; message?: { content?: unknown } };
+          from ??= e.entrypoint;
           const c = e.type === 'user' && !e.isMeta ? e.message?.content : undefined;
           return typeof c === 'string' ? c : Array.isArray(c) ? (c.find((b: { type?: string }) => b?.type === 'text') as { text?: string } | undefined)?.text : undefined;
         } catch {
@@ -808,9 +811,12 @@ export async function claudeSessions(dir: string, max = 10) {
         }
       })
       .find((t) => t?.trim() && !t.startsWith('<'));
-    return said ? [{ id: name.slice(0, -6), title: said.trim().split('\n')[0]!.slice(0, LIMITS.eventTitleLength), at: Math.round(at) }] : [];
+    // Claude Code 2.1.358 writes `cli` in a session that a terminal started, and `sdk-cli` in one that `claude -p` started.
+    return said && from === 'cli' ? [{ id: name.slice(0, -6), title: said.trim().split('\n')[0]!.slice(0, LIMITS.eventTitleLength), at: Math.round(at) }] : [];
   };
-  return (await Promise.all(dated.sort((a, b) => b.at - a.at).slice(0, max).map(read))).flat();
+  const found: TerminalSessionDTO[] = [];
+  for (const entry of dated.sort((a, b) => b.at - a.at)) if (found.length < max) found.push(...(await read(entry)));
+  return found;
 }
 
 export const pathDirs = () => (process.env.PATH ?? '').split(path.delimiter).filter((d) => path.isAbsolute(d));

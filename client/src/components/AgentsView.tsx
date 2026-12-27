@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, takesFiles, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -699,7 +699,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
           What should your agent look at?
         </h1>
         <div className="agents-new-form">
-          {TERMINAL.on && agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
+          {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
             <div className="agents-new-sessions">
               <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
             </div>
