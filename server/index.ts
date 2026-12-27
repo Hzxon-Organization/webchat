@@ -10,6 +10,7 @@ const { app, inviteCode, pollGithub, githubConfigured, landPulls, ringUrgent, sw
 const server = http.createServer(app);
 await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
 
+const SWEEP_MS = 10 * 60_000;
 const host = config.host === '0.0.0.0' ? 'localhost' : config.host;
 config.logger.info(`WebChat is running at http://${host}:${config.port}`);
 config.logger.info(`Database: ${config.databaseUrl ? 'Postgres from DATABASE_URL' : `embedded PGlite in ${config.pgliteDir}`}`);
@@ -27,8 +28,7 @@ const ring = () => ringUrgent().catch((error: unknown) => config.logger.error('U
 setInterval(ring, URGENT_RING_SECONDS * 1000).unref();
 
 const sweep = () => sweepFiles().catch((error: unknown) => config.logger.error('The sweep of old files failed', error));
-void sweep();
-setInterval(sweep, 3600_000).unref();
+setInterval(sweep, SWEEP_MS).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
