@@ -642,7 +642,7 @@ there.
 
 ### D-048: A check-in says when it left messages behind
 
-Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265), #872 (K-355) and #876 (K-389).
+Status: Accepted 2026-11-01 after a review of main. Changed in #858 (K-265), #872 (K-355), #876 (K-389) and #915 (K-415).
 
 A check-in returns at most 500 messages, and its queries each see their own moment. While the newest
 id is past its cursor, or when a message committed since the fingerprint it read first, a new one
@@ -654,6 +654,8 @@ a late message is its chat's newest at or below the cursor. An answer brings it,
 the client's fingerprint lists a lower id, and repeats the last 15 seconds, for a client without
 one. These and the new ones take turns, each nearest to the cursor first, so new ones cannot crowd a
 late one out. New ones are read chat by chat, or a person with quiet chats has all of theirs read.
+When a round fails, an agent acts at once on what the rounds before it brought, since its cursor is
+past them. The page moves its cursor only after it applied an answer.
 Cost: catching up after a long sleep takes several full check-ins in a row.
 
 ### D-049: Only messages new to the user alert
@@ -1448,18 +1450,19 @@ in an agent chat without a `prompt` field no longer show. No project drafts no c
 
 ### D-104: An agent drafts cards, and its owner's page adds them
 
-Status: Accepted 2026-11-06 in #121 (R-035), changed in #166 (R-041) and #168 (R-042).
+Status: Accepted 2026-11-06 in #121 (R-035), changed in #166 (R-041) and #168 (R-042). Changed in #918: a change may close, drop or reopen a card (K-418).
 
-When its owner asks, an agent's answer may carry drafts: a new decision, idea or issue, or a change
-to one, named by its doc and section with the hash of the text the agent saw, and checked first
-(D-116). A card run's reports carry them too: the card's new status when it no longer holds, the
-decision it waits for, and what its work asks of the board (D-118). The brief holds only the board
-the owner's page named in the signed prompt, fenced as teammates' text. A reply also shows the cards
-and decisions that changed since. Nothing reaches the board until the owner presses the draft's
-button. Their page then writes it as them: a new card with the next free number of its kind, or the
-change, under the card's lock, only while it has the text the agent saw; otherwise it says who
-changed it. A note outside `prompt` tells the owner's other devices. Why: the agent needs no write
-access to the board, and nothing lands unseen.
+When its owner asks, an agent's answer may carry drafts: a new decision, idea or issue, or a change to
+one, named by its doc and section with the hash of the text the agent saw, and checked first (D-116).
+A change may close, drop or reopen a card. Any other status follows a check or a run, and the page
+refuses a close that the board would not count (D-147, D-148). A card run's reports carry them too:
+the card's new status when it no longer holds, the decision it waits for, and what its work asks of
+the board (D-118). The brief holds only the board the owner's page named in the signed prompt, fenced
+as teammates' text. A reply also shows the cards and decisions that changed since. Nothing reaches the
+board until the owner presses the draft's button. Their page then writes it as them: a new card with
+the next free number of its kind, or the change, under the card's lock, only while it has the text the
+agent saw; otherwise it says who changed it. A note outside `prompt` tells the owner's other devices.
+Why: the agent needs no write access to the board, and nothing lands unseen.
 
 Cost: each turn reads the board. An agent in two projects that share a card id cannot change it.
 
@@ -2846,18 +2849,18 @@ a warning. The documented `usage_report` stays unused: it is experimental and ar
 
 ### D-191: The board is the only place, and no repository keeps a copy
 
-Status: Accepted 2026-12-03 in #412 (R-086). Supersedes D-117.
+Status: Accepted 2026-12-03 in #412 (R-086). Supersedes D-117. Changed in #918: a drafted change moves a card too (D-104).
 
 A team's roadmap and decisions live only on its board. The agent no longer imports a repository's
-entries, writes `docs/roadmap.md` and `docs/decisions.md` to `agent/board`, turns proposal files
-into drafts, or reads `Claims K-12` from open pull requests. A card moves through its run's reports
-(D-100, D-118) and picks by hand. The Pull requests page and `webchat-agent card` find a team's
-board through the repositories the team links (D-050), not a link on the board. Copy as Markdown
-stays the export. This repository keeps its own files by hand (D-163). Why: students use only the
-board, and agents in WebChat read the decisions and taken numbers from it (D-116). The copy served
-only readers outside WebChat, needed the owner's laptop awake, and put card text on GitHub in plain
-text. Cost: nobody outside WebChat sees a team's cards, and a pull request opened outside a run
-never moves its card. An old `agent/board` draft stays open until its owner closes it. Without the
+entries, writes `docs/roadmap.md` and `docs/decisions.md` to `agent/board`, turns proposal files into
+drafts, or reads `Claims K-12` from open pull requests. A card moves through its run's reports (D-100,
+D-118), by hand, and by a change its owner adds (D-104). The Pull requests page and `webchat-agent
+card` find a team's board through the repositories the team links (D-050), not a link on the board.
+Copy as Markdown stays the export. This repository keeps its own files by hand (D-163). Why: students
+use only the board, and agents in WebChat read the decisions and taken numbers from it (D-116). The
+copy served only readers outside WebChat, needed the owner's laptop awake, and put card text on GitHub
+in plain text. Cost: nobody outside WebChat sees a team's cards, and a pull request opened outside a
+run never moves its card. An old `agent/board` draft stays open until its owner closes it. Without the
 GitHub App no team links a repository, so neither the page nor the command finds a board.
 
 ### D-192: People see "machine", never "laptop"

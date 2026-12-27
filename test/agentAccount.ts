@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { ApiError } from '../agent/api.ts';
 import { claudeHarness } from '../agent/claude.ts';
 import { AgentClient, type AccountFile } from '../agent/client.ts';
 import type { Conversation, Conversations } from '../agent/conversations.ts';
@@ -77,6 +78,26 @@ export default function accountTests(w: World) {
     try {
       assert.deepEqual((await w.bot.sync()).map((m) => m.content?.text), ['Once']);
       assert.equal(pages, 2);
+    } finally {
+      w.bot.request = request;
+    }
+  });
+
+  test('keeps the messages of a page when the next page of the check-in fails, and hands each over once (K-415)', async () => {
+    await w.bot.sync();
+    const sent = await w.alice.send(w.generalId, { text: 'Stop' });
+    await w.instance.sql.query('UPDATE webchat.messages SET created_at = created_at - 60000 WHERE id = $1', [sent.id]);
+    const { request } = w.bot;
+    let pages = 0;
+    w.bot.request = async <T>(method: string, route: string, body?: unknown) => {
+      if (route === '/sync' && ++pages === 2) throw new ApiError(0, 'Cannot reach the server.');
+      const answer = (await request.call(w.bot, method, route, body)) as SyncResponse;
+      return (route === '/sync' && pages === 1 ? { ...answer, more: true, stamp: answer.stamp.split('.')[0] } : answer) as T;
+    };
+    const texts = async () => (await w.bot.sync()).map((m) => m.content?.text);
+    try {
+      assert.deepEqual(await texts(), ['Stop'], 'at once, since a Stop needs no server to act on');
+      assert.deepEqual([pages, await texts()], [2, []]);
     } finally {
       w.bot.request = request;
     }

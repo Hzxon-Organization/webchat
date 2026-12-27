@@ -84,7 +84,12 @@ function reloadWhenIdle() {
     clearInterval(timer);
     void dropSamePage()
       .catch(() => undefined)
-      .then(() => location.replace(target()));
+      .then(() => {
+        const address = target();
+        location.replace(address);
+        // A browser takes an address that differs only after the # as a jump inside the page, and loads nothing.
+        if (address.startsWith('/#')) location.reload();
+      });
   };
   for (const type of ACTIVITY) window.addEventListener(type, onActivity, { capture: true, passive: true });
   const timer = setInterval(tryReload, 5000);
