@@ -574,7 +574,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const harness = short(handover?.harness, LIMITS.harnessFieldLength);
     const summary = short(handover?.summary, LIMITS.messageLength);
     const own = typeof handover?.own === 'boolean' ? handover.own : undefined;
-    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }) } : undefined;
+    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }), ...(isId(raw.startAt) && { startAt: raw.startAt }) } : undefined;
   }
   if (raw.kind === 'summary') {
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
@@ -585,9 +585,14 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
   if (raw.kind === 'nocopy' || raw.kind === 'note') return { kind: raw.kind, to };
   if (raw.kind === 'events') {
     const about = readAbout(raw.about);
-    return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }) };
+    const took = short(raw.took, 64);
+    return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }), ...(took && { took }) };
   }
   if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
+  if (raw.kind === 'steer') {
+    const message = short(raw.message, 64);
+    return message && isId(raw.sentAt) ? { kind: 'steer', to, message, sentAt: raw.sentAt } : undefined;
+  }
   if (raw.kind === 'publish') {
     const title = short(raw.title, 120);
     return isId(raw.sentAt) && title?.trim() ? { kind: 'publish', to, sentAt: raw.sentAt, title } : undefined;
