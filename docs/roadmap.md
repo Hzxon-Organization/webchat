@@ -170,6 +170,29 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-421: An agent can stay in a team its owner left
+
+Status: Ready.
+
+Why: the server checks that an agent's owner is in the team or group before it takes the lock. A
+leave in between takes the owner and not the agent, so the agent gets the next keys (D-044).
+
+Scope: `addProjectMembers` in `server/db/projects.ts` and `addGroupMembers` in
+`server/db/conversations.ts` check again under the lock.
+
+Done when an add that a leave overtakes is refused as stale.
+
+### K-422: Somebody else's Leave the line says nothing to who pressed Land
+
+Status: Ready.
+
+Why: anyone who sees a pull request can take it out of the landing line, and the person who pressed
+Land is not told. They wait for a merge that never comes.
+
+Scope: `leave` in `server/land.ts` sends the event that a failure sends (D-238).
+
+Done when the person who pressed Land hears who took it out.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
