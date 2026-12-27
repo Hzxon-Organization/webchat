@@ -5,6 +5,7 @@ import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FakeElement } from './fakeBrowser.ts';
+import { rows as disk } from './fakeDisk.ts';
 
 Object.assign(globalThis, { React });
 
@@ -714,6 +715,7 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
         root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Refresh')!.click();
         await settle();
       },
+      all: () => root.all(),
       close: () => draw(null, root),
     };
   }
@@ -789,5 +791,116 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
     assert.match(page.text(), /This file shows no difference now\./);
     assert.doesNotMatch(page.text(), none);
     page.close();
+  });
+
+  describe('comments on its lines (R-30)', () => {
+    const patch = { text: '@@ -1,2 +1,2 @@\n-old\n+new\n same' };
+    const online = { id: AGENT, displayName: 'Laptop', agentOwner: ME, agentRepos: [], protocol: AGENT_LEVEL.answers | AGENT_LEVEL.changes, online: true, lastSeen: 1 };
+    const files = (...paths: string[]) => ({ ...list, files: paths.map((path) => ({ path })) });
+    const kept = () => JSON.parse((disk.get('draft:comments:q1') as { text: string } | undefined)?.text ?? '[]').map((c: { path: string; line: number; note: string }) => `${c.path}:${c.line} ${c.note}`);
+    const sent = () => (store.get().messages[9] ?? []).filter((m: { prompt?: object; run?: object }) => m.prompt || m.run).map(({ text, prompt, run }: { text: string; prompt?: { kind: string; to: string }; run?: { kind: string; request: number; note: string; review?: number } }) => ({ text, ...(prompt && { reply: prompt.to }), ...(run && { fix: run.request, note: run.note, review: run.review }) }));
+    async function openWith(thread = {}) {
+      const page = await open({ state: 'answered', messages: [{ id: 5, text: 'Go' }], ...thread });
+      const button = (words: string) => page.all().find((el) => el.localName === 'button' && el.firstChild?.data === words) as (FakeElement & { disabled?: boolean }) | undefined;
+      return {
+        ...page,
+        button,
+        async pick(words: string) {
+          page.all().find((el) => el.localName === 'tr' && el.all().some((d) => d.data === words))!.click();
+          await page.settle();
+        },
+        async write(note: string, n = -1) {
+          const field = page.all().filter((el) => el.localName === 'textarea').at(n)!;
+          Object.assign(field, { value: note }).dispatchEvent(new Event('input'));
+          await page.settle();
+        },
+      };
+    }
+
+    beforeEach(() => {
+      disk.clear();
+      disk.set('identity', { userId: 0 });
+      Object.assign(globalThis, { getSelection: () => '' });
+      store.set((s: { users: object }) => ({ ...s, users: { ...s.users, [AGENT]: online } }));
+    });
+
+    for (const [name, thread, whole] of [
+      ['a conversation', {}, (text: string) => ({ text, reply: 'q1' })],
+      ["a card's run, with the review it waits on", { kind: 'card', request: 5, state: 'waiting', messages: [{ id: 5, text: 'Go' }, { id: 7, run: { kind: 'review' } }] }, (text: string) => ({ text, fix: 5, note: text, review: 7 })],
+    ] as const) {
+      test(`three in two files reach ${name} as one reply, survive a reload before it and are gone after`, async () => {
+        let page = await openWith(thread);
+        await page.answer('changeList', files('a.js', 'b.js'));
+        await page.toggle(0);
+        await page.answer('patch', patch);
+        await page.pick('old');
+        await page.write('Why?');
+        await page.pick('same');
+        await page.pick('new');
+        await page.write('Name it', 1);
+        await page.toggle(1);
+        await page.answer('patch', patch);
+        assert.deepEqual(kept(), ['a.js:1 Why?', 'a.js:1 Name it'], 'a field left empty goes when the next one opens');
+        page.close();
+
+        page = await openWith(thread);
+        await page.answer('changeList', files('a.js', 'b.js'));
+        assert.match(page.text(), /a\.js2 comments/);
+        await page.toggle(1);
+        await page.answer('patch', patch);
+        await page.pick('same');
+        await page.write('Keep it');
+        const reply = 'a.js, removed line 1:\n> old\nWhy?\n\na.js, line 1:\n> new\nName it\n\nb.js, line 2:\n> same\nKeep it';
+        assert.match(page.text(), new RegExp(`3 comments, ${reply.length} of 4,000 characters`));
+        page.button('Send comments')!.click();
+        await page.settle();
+        assert.deepEqual(sent(), [whole(reply)]);
+        assert.equal(disk.has('draft:comments:q1'), false);
+        page.close();
+      });
+    }
+
+    test('one whose line changed or went away says so with the old text, can be removed, and a file that is gone keeps its own', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js', 'b.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      await page.write('Name it');
+      assert.doesNotMatch(page.text(), /changed or is gone/);
+
+      await page.refresh();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', { text: '@@ -1 +1 @@\n-old\n+newer' });
+      assert.match(page.text(), /a\.js, line 1: this line changed or is gone\. It was:new/);
+      await page.refresh();
+      await page.answer('changeList', files('b.js'));
+      assert.match(page.text(), /a\.js, line 1: this line changed or is gone\. It was:new/);
+      page.button('Remove')!.click();
+      await page.settle();
+      assert.deepEqual([kept(), page.button('Send comments')], [[], undefined]);
+      page.close();
+    });
+
+    test('a set that is too long, or a chat that takes no reply, turns the button off and says why', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      assert.equal(page.button('Send comments')!.disabled, true, 'an empty field sends nothing');
+      await page.write('x'.repeat(4_000));
+      assert.match(page.text(), /This is 20 characters too long to send in one message\./);
+      assert.equal(page.button('Send comments')!.disabled, true);
+      await page.write('x'.repeat(3_980));
+      assert.match(page.text(), /4,000 of 4,000 characters/);
+      assert.equal(page.button('Send comments')!.disabled, false);
+      store.set((s: { users: object }) => ({ ...s, users: { ...s.users, [AGENT]: { ...online, online: false } } }));
+      await page.settle();
+      assert.match(page.text(), /Your agent is asleep/);
+      assert.equal(page.button('Send comments')!.disabled, true);
+      page.close();
+    });
   });
 });
