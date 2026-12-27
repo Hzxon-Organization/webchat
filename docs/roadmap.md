@@ -170,22 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-418: An agent cannot change a card's status from a chat
-
-Status: Ready.
-
-Why: when an owner asks their agent in a chat to close, drop or reopen a card, the change it drafts
-keeps the old status. The form of a draft (`DRAFTS` in `agent/pluginSchemas.ts`) has no field for a
-status, and `draftOf` in `agent/drafts.ts` drops one that the agent writes anyway. The page then says
-"Updated K-7", though nothing moved.
-
-Scope: a change to a card may carry `Done`, `Dropped`, or `Open` or `Idea` to reopen it, and the draft
-shows the new status before the owner adds it. `Ready`, `Running` and `In review` stay out: they
-follow a clear check or a run (D-194, D-100).
-
-Done when an owner asks for each of the three in a chat, adds the draft, and the board shows the card
-with its new status.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
