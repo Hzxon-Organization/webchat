@@ -20,6 +20,10 @@ Do this on Claude Code, then on the coding agent you changed.
 4. On Codex, hold a turn, send a reply, and press **Send now** on it. Then make `$W/go`. Remove it,
    or the next turn is not held, and do it again with `FAKE_CODEX_STEER=ended`, which refuses. A held
    Claude Code turn shows no such button.
+5. On Claude Code, use a limit up with
+   `'FAKE_CLAUDE_LIMIT={"five_hour":{"utilization":1,"resetsAt":<seconds, some minutes from now>}}'`, ask,
+   and press **Continue at**. Take the limit back, and restart the agent before that time. Do it again
+   and press **Stop**.
 
 | | Answer | Hold | Ask |
 | --- | --- | --- | --- |
@@ -34,6 +38,8 @@ Do this on Claude Code, then on the coding agent you changed.
 - After Stop, the page says "I stopped, as you asked." and the held answer never comes.
 - A message sent now moves up between the steps, and the one answer covers it. A refused one gets a turn
   of its own.
+- A chat that continues says until when it waits. At that time, and not before, `claude.log` shows one more
+  turn with the same `session`. After Stop it shows none.
 - The card names the command, and for Claude Code starts with "Claude Code may run this outside its
   sandbox:" (D-392). `claude-asked.log` holds `allow`, then `deny`. In `acp.log` a yes is `ao`, never
   `aa`, which would allow it for good.

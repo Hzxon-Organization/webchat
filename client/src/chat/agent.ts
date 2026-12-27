@@ -109,7 +109,7 @@ export function askPublish(conversationId: number, to: string, title: string, te
   return sendContent(conversationId, { text, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
 }
 
-export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover'>>;
+export type ReplyExtra = Partial<Pick<Extract<PromptDTO, { kind: 'reply' }>, 'card' | 'model' | 'effort' | 'mode' | 'handover' | 'startAt'>>;
 
 export function noteAdded(conversationId: number, to: string, draft: string, card: string) {
   return sendContent(conversationId, { text: `Added ${card} to the board.`, added: { to, draft, card } }, false);

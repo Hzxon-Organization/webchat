@@ -97,6 +97,13 @@ for await (const text of lines) {
     say('assistant', [{ type: 'tool_use', id: 'plan1', name: 'TodoWrite', input: { todos: [{ content: 'Read the board export code', status: 'completed' }, { content: 'Add the CSV button', status: 'in_progress' }, { content: 'Test with two rows', status: 'pending' }] } }]);
     say('assistant', [{ type: 'tool_use', id: 'edit1', name: 'Edit', input: { file_path: process.cwd() + '/client/board.ts', old_string: 'export {}', new_string: 'export { toCsv }' } }], { usage: { input_tokens: 1200, cache_read_input_tokens: 41000 } });
   }
+  // A turn that a used-up limit ends: the windows as Claude Code 2.1.337 sends them (D-190), and words of our own.
+  if (env('FAKE_CLAUDE_LIMIT') && !check) {
+    console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: JSON.parse(env('FAKE_CLAUDE_LIMIT')) } }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'The limit is used up.', session_id: id }));
+    turns++;
+    continue;
+  }
   // A work turn its owner will stop: it says what it does, twice within a second, then holds.
   if (env('FAKE_CLAUDE_HOLD') && !check) {
     const use = (name, input) => console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input }] } }));
