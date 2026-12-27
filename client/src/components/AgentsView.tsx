@@ -18,6 +18,7 @@ import {
   projectsOf,
   agentTeams,
   codeTitle,
+  searchThreads,
   folderOf,
   homeOf,
   sessionCodes,
@@ -81,6 +82,9 @@ export function AgentsView() {
   const begun = useAppState((s) => s.agentStart);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
 
+  const [found, setFound] = useState<Found>();
+  useEffect(() => setFound((f) => (f?.root === open ? f : undefined)), [open]);
+
   const ids = chats.map((c) => c.id).join();
   useEffect(() => {
     for (const id of ids.split(',').filter(Boolean)) void loadChat(Number(id));
@@ -89,7 +93,7 @@ export function AgentsView() {
   const gridded = grid && wide;
   const shown = thread || gridded ? 'thread' : brief ? 'brief' : begun ? 'new' : null;
   const [width, setWidth] = useState(300);
-  const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} onRename={setRenaming} />;
+  const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} found={found?.root === t.root ? found : undefined} onRename={setRenaming} />;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -114,6 +118,7 @@ export function AgentsView() {
         selected={thread?.root ?? (brief ? '' : 'new')}
         panes={wide ? grid?.panes : undefined}
         wide={wide}
+        onFound={setFound}
         onRename={setRenaming}
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
@@ -213,7 +218,7 @@ function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }
   );
 }
 
-const SessionPane = memo(function SessionPane({ thread, agent, spaces, onRename }: { thread: Thread; agent: UserDTO | undefined; spaces: Spaces; onRename: (thread: Thread) => void }) {
+const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, onRename }: { thread: Thread; agent: UserDTO | undefined; spaces: Spaces; found: Found | undefined; onRename: (thread: Thread) => void }) {
   const meId = useAppState((s) => s.me?.id);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -233,6 +238,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, onRename 
       />
       <AgentThread
         thread={thread}
+        found={found}
         rail={
           rail && (
             <>
@@ -331,6 +337,7 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
 }
 
 type Spaces = ReturnType<typeof useWorkspaces>;
+type Found = { root: string; message: number };
 
 const FOLDS = { done: true, working: true, settled: false };
 type FoldGroup = keyof typeof FOLDS;
@@ -366,6 +373,7 @@ function AgentsSidebar({
   selected,
   panes,
   wide,
+  onFound,
   onRename,
   onNew,
   onConnect,
@@ -378,6 +386,7 @@ function AgentsSidebar({
   selected: string;
   panes: string[] | undefined;
   wide: boolean;
+  onFound: (found: Found | undefined) => void;
   onRename: (thread: Thread) => void;
   onNew: (at?: Start) => void;
   onConnect: () => void;
@@ -389,11 +398,12 @@ function AgentsSidebar({
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
+  const unsearched = useAppState((s) => chats.some((c) => !s.historyComplete[c.id]));
   const pullOf = usePullOf();
   const [query, setQuery] = useState<string | null>(null);
-  const q = query?.trim().toLowerCase();
+  const q = query?.trim();
   const codes = useAppState(sessionCodes)?.codes;
-  const shown = useMemo(() => (q ? all.filter((t) => codeTitle(codes?.get(t.root), t).toLowerCase().includes(q)) : all), [all, q, codes]);
+  const { threads: shown, lines } = useMemo(() => (q ? searchThreads(all, q, codes) : { threads: all, lines: undefined }), [all, q, codes]);
   const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
   const [pending, setPending] = useState<string[]>([]);
   const folderProjects = useMemo(() => projectsOf(spaces.filter((w) => !pending.includes(w.id))), [spaces, pending]);
@@ -432,6 +442,7 @@ function AgentsSidebar({
 
   const row = (t: Thread, start?: ReactNode, end?: ReactNode, settle?: boolean) => {
     const pull = pullOf(t);
+    const line = lines?.get(t.root);
     const pane = panes?.indexOf(t.root) ?? -1;
     const home = homes.get(t.root)!;
     const team = home.startsWith('t:') ? projects[Number(home.slice(2))] : undefined;
@@ -439,9 +450,12 @@ function AgentsSidebar({
     const button = (
       <button
         type="button"
-        className="agents-row"
+        className={`agents-row${line ? ` ${styles.foundRow}` : ''}`}
         aria-current={selected === t.root || undefined}
-        onClick={(event) => ((!panes || event.metaKey || event.ctrlKey) && pickInTabs({ kind: 'agents', thread: t.root }, event)) || actions.openSession(t.root)}
+        onClick={(event) => {
+          onFound(line && { root: t.root, message: line.message });
+          ((!panes || event.metaKey || event.ctrlKey) && pickInTabs({ kind: 'agents', thread: t.root }, event)) || actions.openSession(t.root);
+        }}
       >
         {start ?? (team ? <ProjectTile project={team} size={18} /> : folder && <FolderIcon width={18} height={18} />)}
         <span className="agents-row-title" title={team?.name ?? folder?.title}>
@@ -452,6 +466,13 @@ function AgentsSidebar({
         {pane >= 0 && (
           <span className={styles.paneMark} title={`In pane ${pane + 1}`}>
             {pane + 1}
+          </span>
+        )}
+        {line && (
+          <span className={styles.found}>
+            {line.before}
+            <mark>{line.match}</mark>
+            {line.after}
           </span>
         )}
       </button>
@@ -572,6 +593,7 @@ function AgentsSidebar({
           <NewChatIcon width={18} height={18} />
           Ask your agent
         </button>
+        {q && unsearched && <p className={styles.unsearched}>Older messages are not searched yet.</p>}
         {groups.waiting.length + groups.done.length > 0 && (
           <>
             <FoldHeader name="Done" count={groups.waiting.length + groups.done.length} open={folds.done || !!q} onClick={() => fold('done')} />

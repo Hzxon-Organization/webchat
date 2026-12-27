@@ -267,6 +267,7 @@ export function AgentThread({
   filling,
   rail,
   panel,
+  found,
 }: {
   thread: Thread;
   seat: Seat | undefined;
@@ -275,6 +276,7 @@ export function AgentThread({
   filling?: string | null;
   rail?: ReactNode;
   panel?: boolean;
+  found?: { message: number };
 }) {
   const pending = useAppState((s) => s.pending);
   const meId = useAppState((s) => s.me?.id);
@@ -451,9 +453,16 @@ export function AgentThread({
     if (stick.current || queued.length > queuedCount.current) pin();
     queuedCount.current = queued.length;
   }, [queued.length]);
+  const shown = useRef<{ found?: typeof found; top?: number }>({});
   useEffect(() => {
-    if (stick.current) pin();
-  }, [steps.length, liveSteps.length, liveText]);
+    const el = list.current;
+    const row = found && el?.querySelector<HTMLElement>(`[data-message="${found.message}"]`);
+    if (el && row && (shown.current.found !== found || el.scrollTop === shown.current.top)) {
+      stick.current = false;
+      row.scrollIntoView({ block: row.offsetHeight > el.clientHeight ? 'start' : 'center' });
+      shown.current = { found, top: el.scrollTop };
+    } else if (stick.current) pin();
+  }, [found, steps.length, liveSteps.length, liveText]);
   const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
@@ -512,7 +521,7 @@ export function AgentThread({
             return (
               <Fragment key={message.clientId ?? message.id}>
                 {stepsBefore(i)}
-                <p className={`${styles.muted} ${styles.status}`}>You asked it to stop.</p>
+                <p data-message={message.id} className={`${styles.muted} ${styles.status}`}>You asked it to stop.</p>
                 {unsent}
               </Fragment>
             );
@@ -638,7 +647,7 @@ export function AgentThread({
                   {after}
                 </>
               ) : (
-                <div className={`bubble-row ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''}`}>
+                <div data-message={message.id} className={`bubble-row ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${found?.message === message.id ? 'is-flash' : ''}`}>
                   <div className="bubble-line">
                     <div className={`bubble ${failed ? 'agents-failed' : ''}`}>
                       {mine ? body : <div data-agent-answer="">{body}</div>}
@@ -663,7 +672,7 @@ export function AgentThread({
           const status = message.clientId ? pending[message.clientId] : undefined;
           const time = status === 'sending' ? 'Sending…' : status === 'failed' ? 'Not sent' : 'Queued';
           return (
-            <div key={message.clientId ?? message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
+            <div key={message.clientId ?? message.id} data-message={message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
               <div className="bubble-line">
                 <div className="bubble">
                   {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
@@ -891,7 +900,8 @@ export function AgentThread({
     );
   return (
     <div className="agents-session">
-      <div className="messages" ref={list}>
+      {/* Scroll anchoring holds the top of the list, not the message found, when steps arrive between them. */}
+      <div className="messages" ref={list} style={found && { overflowAnchor: 'none' }}>
         <div>{rows}</div>
         <footer className="composer">
           <JumpToNewest shown={away} onJump={jump} above />

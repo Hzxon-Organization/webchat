@@ -323,6 +323,30 @@ export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${cod
 
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
 
+const TITLE_SHOWN = 50;
+const [LINE_BEFORE, LINE_AFTER] = [18, 120];
+
+export function searchThreads(threads: Thread[], query: string, codes: Map<string, string> | undefined) {
+  const words = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'i');
+  const [titled, said]: [Thread[], Thread[]] = [[], []];
+  const lines = new Map<string, { message: number; before: string; match: string; after: string }>();
+  for (const t of threads) {
+    if (words.test(codeTitle(codes?.get(t.root), t).slice(0, TITLE_SHOWN))) {
+      titled.push(t);
+      continue;
+    }
+    const message = [...t.messages, ...(t.queued ?? [])].findLast((m) => words.test(m.text));
+    if (!message) continue;
+    const { 0: match, index } = words.exec(message.text)!;
+    const from = index - LINE_BEFORE;
+    const end = index + match.length;
+    const before = from > 0 ? `…${message.text.slice(from, index).replace(/^\S*\s+/, '')}` : message.text.slice(0, index);
+    lines.set(t.root, { message: message.id, before, match, after: message.text.slice(end, end + LINE_AFTER) });
+    said.push(t);
+  }
+  return { threads: [...titled, ...said], lines };
+}
+
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
   const projectId = threadProject(thread, docs, conversations);
