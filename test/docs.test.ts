@@ -14,7 +14,10 @@ const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
 const { addCard, addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
-const { cardText } = await import('../shared/board.ts');
+const { cardText, dateOf, readCard } = await import('../shared/board.ts');
+const { fits } = await import('../agent/answer.ts');
+const { draftOf } = await import('../agent/drafts.ts');
+const { DRAFTS } = await import('../agent/pluginSchemas.ts');
 const { withChecked } = await import(clientBoard);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
@@ -189,6 +192,70 @@ describe('A drafted change to a card in client/src/docs.ts (K-144)', () => {
     assert.deepEqual([calls, added], [[], []]);
     await add('s1');
     assert.deepEqual([calls, added, saved], [['lock doc1 s1', 'unlock doc1 s1'], ['D-3'], ['s1 ### D-3: New']]);
+  });
+});
+
+describe('An agent asked in a chat to close, drop or reopen a card (K-418)', () => {
+  const [ANN, BO] = [1, 2];
+  const today = dateOf(new Date());
+  const answer = (id: string, status?: string) => ({ kind: 'issue', title: 'Sums', body: 'Seen: here', replaces: id, sources: { files: [], decisions: [], cards: [id], pulls: [] }, verdict: 'clear', ...(status && { status }) });
+
+  async function press(id: string, was: string, status: string | undefined, { owner = ANN, lines = '', reviewed = '' } = {}) {
+    const words = [
+      { by: owner, text: cardText(id, 'Sums', was, `${lines}Seen: here`), opened: true },
+      ...(reviewed ? [{ by: BO, text: cardText(id, 'Sums', was, `${reviewed}\n\nSeen: here`), opened: undefined }] : []),
+    ];
+    const saved: string[] = [];
+    store.set((s: object) => ({
+      ...s,
+      me: { id: ANN, username: 'ann', displayName: 'Ann', agentOwner: null },
+      users: { [BO]: { id: BO, username: 'bo', displayName: 'Bo', agentOwner: null } },
+      projects: { 10: { id: 10, memberIds: [ANN, BO] } },
+      conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } },
+    }));
+    Object.assign(api, {
+      docWords: async () => words.map(({ by }, i) => ({ id: i + 1, section: 's1', authorId: by, createdAt: i, updatedAt: i, envelope: i })),
+      saveSection: async (_doc: string, _section: string, envelope: { text: string }) => void saved.push(envelope.text),
+    });
+    Object.assign(keyring, {
+      sealingKey: async () => ({}),
+      openDoc: async ({ envelope }: { envelope: number }) => ({ text: words[envelope]!.text, pos: 1, opened: words[envelope]!.opened }),
+      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
+    });
+    const draft = draftOf(answer(id, status), { [id]: { doc: 'doc1', section: 's1', hash: await textHash(words.at(-1)!.text) } }, new Set([id]));
+    const added: string[] = [];
+    await addDrafts({ ...doc, board: 'roadmap' }, [{ draft }], async (_item: object, card: string) => void added.push(card));
+    assert.deepEqual([added, saved.length], [[id], 1]);
+    return readCard(saved[0]!)!.status;
+  }
+
+  test('the card gets the status the owner asked for, and keeps its own when they asked for none', async () => {
+    assert.equal(await press('K-7', 'Ready', 'Done'), `Done on ${today}`);
+    assert.equal(await press('R-7', 'Idea', 'Dropped'), `Dropped on ${today}`);
+    assert.equal(await press('K-7', 'Done on 2026-12-01', 'Open'), 'Open');
+    assert.equal(await press('R-7', 'Dropped on 2026-12-01', 'Open'), 'Idea', 'an idea starts again as one');
+    assert.equal(await press('K-7', 'Ready', undefined), 'Ready');
+  });
+
+  test('a decision and a new card take none, and the form refuses what follows a check or a run', () => {
+    const seen = { 'D-3': { doc: 'doc1', section: 's1', hash: 'h' } };
+    assert.equal(draftOf(answer('D-3', 'Done'), seen, new Set())!.status, undefined);
+    assert.equal(draftOf(answer('', 'Done'), {}, new Set())!.status, undefined);
+    for (const status of ['Done', 'Dropped', 'Open']) assert.equal(fits(DRAFTS, [answer('K-7', status)]), undefined);
+    for (const status of ['Ready', 'Running', 'In review']) assert.match(fits(DRAFTS, [answer('K-7', status)])!, /status: expected one of/);
+  });
+
+  test('a card its owner did not close stays as it is, and the page says why', async () => {
+    await assert.rejects(press('K-7', 'Ready', 'Done', { owner: BO }), /Only Bo, who opened K-7, can/);
+    await assert.rejects(press('K-7', 'Ready', 'Dropped', { owner: BO }), /Only Bo, who opened K-7, can/);
+    assert.equal(await press('K-7', 'Ready', 'Open', { owner: BO }), 'Open', 'anyone may open it again');
+  });
+
+  test('a card in review closes only after an approval, as its Close button does', async () => {
+    const ask = 'Review: @bo Review required. Asked by @ann 2026-12-01.\n\n';
+    await assert.rejects(press('K-7', 'In review', 'Done', { lines: ask }), /once it is approved/);
+    assert.equal(await press('K-7', 'In review', 'Done', { lines: ask, reviewed: 'Review: @bo Approved 2026-12-02.' }), `Done on ${today}`);
+    assert.equal(await press('K-7', 'In review', 'Dropped', { lines: ask }), `Dropped on ${today}`);
   });
 });
 
