@@ -77,11 +77,12 @@ export type PromptDTO =
   | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean } }
   | { kind: 'summary'; to: string; harness: string; own?: boolean }
   | { kind: 'cancel'; to: string; sentAt: number }
-  | { kind: 'answer'; to: string; card?: CardDraftDTO; options?: string[]; queue?: string[] }
+  | { kind: 'answer'; to: string; card?: CardDraftDTO; options?: string[]; queue?: string[]; pull?: { repo: string; number: number } }
   | { kind: 'failed'; to: string; queue?: string[] }
   | { kind: 'nocopy'; to: string }
   | { kind: 'clone'; to: string; repo: string; sentAt: number; pick?: ClonePick }
   | { kind: 'note'; to: string }
+  | { kind: 'publish'; to: string; sentAt: number; title: string }
   | { kind: 'due'; schedule: string; at: number };
 
 export type ScheduleDTO =

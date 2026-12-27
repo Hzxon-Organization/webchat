@@ -466,6 +466,11 @@ const CARD_ID = /^[DRKQ]-\d{1,6}$/;
 const REPORT_KINDS: ReadonlyArray<RunReport['kind']> = ['claimed', 'done', 'failed', 'fixing', 'review', 'ended', 'nocopy', 'stale', 'decision', 'merged', 'closed', 'draft', 'progress', 'paused', 'planned', 'note', 'overlap', 'reverted'];
 const short = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : undefined);
 
+function readPullRef(raw: unknown): { pull?: { repo: string; number: number } } {
+  const pull = raw as { repo?: unknown; number?: unknown } | null | undefined;
+  return typeof pull?.repo === 'string' && isRepoName(pull.repo) && isId(pull.number) ? { pull: { repo: pull.repo, number: pull.number } } : {};
+}
+
 export function readOptions(raw: unknown): { options?: string[] } {
   const options = Array.isArray(raw) ? [...new Set(raw.flatMap((o) => short(o, 200)?.trim() || []))].slice(0, 4) : [];
   return options.length > 1 ? { options } : {};
@@ -514,8 +519,8 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
   if (raw.more === true) run.more = true;
   const branch = short(raw.branch, LIMITS.branchLength);
   if (branch) run.branch = branch;
-  const pull = raw.pull as { repo?: unknown; number?: unknown } | undefined;
-  if (typeof pull?.repo === 'string' && isRepoName(pull.repo) && isId(pull.number)) run.pull = { repo: pull.repo, number: pull.number };
+  const { pull } = readPullRef(raw.pull);
+  if (pull) run.pull = pull;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
   if (card) run.card = card;
   const decisions = Array.isArray(raw.decisions) ? raw.decisions.filter((d): d is string => typeof d === 'string' && CARD_ID.test(d) && d.startsWith('D-')) : [];
@@ -576,10 +581,15 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }) };
   }
   if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
+  if (raw.kind === 'publish') {
+    const title = short(raw.title, 120);
+    return isId(raw.sentAt) && title?.trim() ? { kind: 'publish', to, sentAt: raw.sentAt, title } : undefined;
+  }
   if (raw.kind !== 'answer') return;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
   const queue = readQueue(raw.queue);
-  return card ? { kind: 'answer', to, card, ...queue } : { kind: 'answer', to, ...readOptions(raw.options), ...queue };
+  const pull = readPullRef(raw.pull);
+  return card ? { kind: 'answer', to, card, ...pull, ...queue } : { kind: 'answer', to, ...readOptions(raw.options), ...pull, ...queue };
 }
 
 export const MODEL_NAME = /^[\w.:[\]-]{1,64}$/;
