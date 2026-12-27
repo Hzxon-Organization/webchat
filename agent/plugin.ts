@@ -24,7 +24,7 @@ import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -83,6 +83,10 @@ const NONE_LINKED = 'You have linked no coding agent on this machine, so I start
 const CARD_WAIT_MS = 30 * 60_000;
 
 const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
+
+const failed = (what: string) => (error: unknown) => {
+  throw new Error(`${what}: ${(error as { stderr?: string }).stderr?.trim() || messageOf(error)}`);
+};
 
 const recordLost = (file: string, state: string) =>
   `Your agent stopped: its record of the keys and chats it knows is ${state}. The record is ${shown(file)}. Without it your agent cannot tell when someone's keys changed, so it sends nothing and starts nothing. The stop changed nothing in your chats or your folders.
@@ -459,7 +463,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -1162,7 +1166,7 @@ export class Plugin {
     return { answer, seen, drafts, head };
   }
 
-  private async converse({ conversation, input, resume, signal, card, talk, sent }: Parameters<Answerer>[0]) {
+  private async converse({ conversation, input, resume, signal, card, talk, sent, publish }: Parameters<Answerer>[0]): ReturnType<Answerer> {
     if (talk) return { reply: String((await this.talkTurn({ input, schema: TALK, project: conversation.project, signal })).reply ?? ''), drafts: [] };
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
@@ -1192,7 +1196,7 @@ export class Plugin {
     if (starts) {
       if (!hosted || !fetchedBase) throw new Error(NOT_APART);
       const made = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip });
-      conversation.place = { ...made, base: fetchedBase.ref, tip: fetchedBase.tip };
+      conversation.place = { ...made, base: fetchedBase.ref, tip: fetchedBase.tip, repo: hosted.repo };
       await this.conversations!.save();
     } else if (conversation.place) await this.bench.reopen({ dir: folder!.dir, worktree: conversation.place.worktree, branch: conversation.place.branch });
     const { place } = conversation;
@@ -1251,6 +1255,11 @@ export class Plugin {
         return { reply };
       }
     };
+    if (publish) {
+      const published = await this.publishChat(place!, line(publish, Infinity), signal, ask);
+      if (compacted) conversation.seen = undefined;
+      return published;
+    }
     const answer = await afterReads(await ask(told, resume || (!!conversation.begun && 'maybe')), items.map((c) => c.text), ask);
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
@@ -1260,6 +1269,28 @@ export class Plugin {
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
+  }
+
+  private async publishChat({ repo, branch, worktree, base, tip: since }: NonNullable<Conversation['place']>, title: string, signal: AbortSignal, ask: (message: string) => Promise<Record<string, unknown>>) {
+    if ((await this.bench.changes(worktree)).branch !== branch) throw new Error(`The copy left \`${branch}\`, the only branch I push for this chat.`);
+    await this.bench.commit({ worktree, message: title, leftovers: true });
+    return this.bundled(async (file) => {
+      const made = await this.bench.bundle({ worktree, branch, since, file });
+      if (!made) return { reply: 'This chat’s branch holds no changes, so I pushed nothing.' };
+      const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid,isCrossRepository']).catch(failed('GitHub did not list its pull requests'))) as Array<{ number: number; state: string; headRefOid: string; isCrossRepository: boolean }>;
+      // GitHub lists a fork's pull request too, when its branch has the same name.
+      const mine = listed.filter((p) => !p.isCrossRepository);
+      const held = mine.find((p) => p.headRefOid === made.head);
+      if (held) return { reply: `${repo}#${held.number} already holds all the work of this chat.`, pull: { repo, number: held.number } };
+      const open = mine.find((p) => p.state === 'OPEN');
+      const body = open ? '' : String((await ask(describeBrief(title, base))).reply ?? '').trim();
+      signal.throwIfAborted();
+      await this.keep.acceptBundle(repo, file, { branch, since, reported: made });
+      await this.keep.push(repo, branch).catch(failed('The push failed'));
+      if (open) return { reply: `I pushed the new commits to ${repo}#${open.number}.`, pull: { repo, number: open.number } };
+      const pull = await this.openDraft(branch, base, title, body, repo).catch(failed('The branch is pushed, but GitHub opened no pull request'));
+      return { reply: `I opened the draft pull request ${repo}#${pull.number}.`, pull };
+    });
   }
 
   private talkers(teammate: boolean) {

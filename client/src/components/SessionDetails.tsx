@@ -1,7 +1,11 @@
-import { Fragment, useMemo } from 'react';
-import { folderName, useAgentChats, type Thread } from '../agents';
+import { Fragment, useMemo, useState } from 'react';
+import { LIMITS, publishesBranches, type UserDTO } from '../../../shared/types';
+import { blockedBy, folderName, threadPull, threadTitle, useAgentChats, type Thread } from '../agents';
+import { askPublish } from '../chat';
 import { BranchIcon } from './AgentThread';
 import { BotIcon, FolderIcon } from './icons';
+import { Dialog } from '../ui/Dialog';
+import { Field } from '../ui/Field';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 
@@ -25,7 +29,53 @@ const Bar = ({ used, ran }: { used: number; ran?: number }) => (
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-export function SessionDetails({ thread, folder, machine }: { thread: Thread; folder?: string; machine?: string }) {
+function Publish({ thread, agent, repo, branch }: { thread: Thread; agent: UserDTO; repo?: string; branch: string }) {
+  const asked = thread.messages.findLast((m) => m.prompt?.kind === 'publish')?.prompt;
+  const last = asked?.kind === 'publish' ? asked.title : threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
+  const [title, setTitle] = useState<string>();
+  const pull = threadPull(thread);
+  const blocked = blockedBy(agent) || (thread.state === 'working' || thread.state === 'asking' ? 'Wait until your agent has answered.' : '');
+  return (
+    <div className={styles.stack1}>
+      {pull && (
+        <a href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener noreferrer">
+          {pull.repo}#{pull.number}
+        </a>
+      )}
+      {thread.state !== 'ended' && publishesBranches(agent.protocol) && (
+        <>
+          <button type="button" className="btn btn-secondary sm" disabled={!!blocked} onClick={() => (pull ? void askPublish(thread.conversationId, thread.root, last, pull) : setTitle(last))}>
+            {pull ? 'Push new commits' : 'Open a pull request'}
+          </button>
+          {blocked && <p className={styles.muted}>{blocked}</p>}
+        </>
+      )}
+      {title !== undefined && (
+        <Dialog title="Open a pull request" onClose={() => setTitle(undefined)}>
+          <form
+            className={styles.rename}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void askPublish(thread.conversationId, thread.root, title);
+              setTitle(undefined);
+            }}
+          >
+            <p className={styles.muted}>
+              Your agent commits everything left in its copy, writes the description, and opens a draft in <strong>{repo}</strong> from the branch {branch}.
+            </p>
+            <Field label="Title" value={title} maxLength={LIMITS.docTitleLength} onChange={setTitle} data-autofocus />
+            <button type="submit" className="btn btn-primary" disabled={!title.trim() || !!blocked}>
+              Open a draft
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread; folder?: string; repo?: string; agent?: UserDTO }) {
+  const machine = agent?.displayName;
   const { plan, changed } = useMemo(() => {
     const events = (thread.steps ?? []).flatMap((s) => s.events);
     return {
@@ -83,6 +133,7 @@ export function SessionDetails({ thread, folder, machine }: { thread: Thread; fo
               {branch}
             </p>
           )}
+          {apart && agent && <Publish thread={thread} agent={agent} repo={repo} branch={branch!} />}
           {several && machine && (
             <p className={styles.fact} title="Its agent: one per machine, with its own account">
               <BotIcon width={16} height={16} />

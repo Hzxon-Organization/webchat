@@ -99,6 +99,10 @@ async function answerGh(stateFile: string, args: string[]) {
     return JSON.stringify({ state: 'OPEN', isDraft: true, headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [], reviews: [], comments: [], ...pull.view });
   }
   if (verb === 'list' && flag('--state') === 'merged') return JSON.stringify(state.merged ?? []);
+  if (verb === 'list' && flag('--state') === 'all') {
+    const mine = state.pulls.map(async ({ head }: { head: string }, i: number) => ({ number: i + 1, headRefName: head, headRefOid: await inOrigin('rev-parse', `refs/heads/${head}`), state: state.landed?.[i + 1] ?? 'OPEN', isCrossRepository: false }));
+    return JSON.stringify([...(state.open ?? []), ...(await Promise.all(mine))].filter((p) => p.headRefName === flag('--head')));
+  }
   if (verb === 'list') {
     const changed = async (p: { head: string }) => (await inOrigin('diff', '--name-only', `main...${p.head}`)).split('\n').filter(Boolean).map((path) => ({ path }));
     const mine = [];

@@ -8,6 +8,7 @@ paths:
   - "agent/room.ts"
   - "agent/plugin.ts"
   - "test/conversations.test.ts"
+  - "test/publish.test.ts"
   - "test/permits.test.ts"
   - "test/agentChannel.ts"
   - "test/agentPrompts.ts"
@@ -28,6 +29,7 @@ docs/decisions.md that explains it.
 - A mention's turn reads at most one page (`LIMITS.pageSize`) of the chat since its last turn there, through `inChat`, fenced as teammates' text, and posts no drafts there (D-169, D-104).
 - A restricted conversation runs in a scratch repository in the temp folder, never a worktree of the owner's checkout, whose `.git` it would share. Nothing from it is pushed (D-102, R-038).
 - A chat works in a worktree only when its signed prompt says `worktree`, and only in own setup, which shares the owner's `.git` already: `converse` saves the place on the `Conversation` before the turn, and a folder that cannot have one fails with `NOT_APART`, never a turn in the owner's folder. The chat's end removes the worktree and its branch only through `Bench.retire`: it keeps a copy that left its branch or holds uncommitted or untracked files, and a branch with a commit, but files Git ignores go with a clean copy. What stays is named in a `note` that waits as `closing` on the `Conversation` until the server takes it, and a `note` never moves a thread's `last` (D-401).
+- A chat's branch is pushed only through `Plugin.publishChat`, on its owner's signed `publish`, once, between turns: the branch and repository come from the `place` saved when its worktree was made, never from a message, the folder's origin or the harness, and the bundle is made before the turn that writes the description, whose text becomes the draft's body and nothing else (D-409).
 - The keyholder forgets a folder only on its owner's signed `forget`, and removes its mark, never its files (D-101).
 - While the `asleep` file exists the keyholder starts nothing. Only the owner's signed `sleep` or `webchat-agent sleep` writes it, and only `webchat-agent wake` removes it; neither command carries authority (D-113).
 - The page asks only an agent whose check-in names `AGENT_LEVEL.answers` or above; older agents ignore prompts (D-103).

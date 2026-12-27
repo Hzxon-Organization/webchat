@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEV
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -644,6 +644,21 @@ describe('A chat that asks to publish its branch (R-47)', () => {
     assert.equal(publishesBranches(AGENT_LEVEL.publishes), true);
     assert.equal(publishesBranches(AGENT_LEVEL.changes), false);
     assert.ok(AGENT_LEVEL.publishes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A chat whose branch is published, in client/src/agents.ts (R-48)', () => {
+  test("a press shows Working, and its answer's pull request stays the chat's through later answers", () => {
+    const pull = { repo: 'team/app', number: 7 };
+    const said = [say(ME, { kind: 'prompt', repo: 'team/app', worktree: true, sentAt: 1 }, 'w1', 1), say(AGENT, { kind: 'answer', to: 'w1' }, 'w2', 2), say(ME, { kind: 'publish', to: 'w1', title: 'Fix it', sentAt: 3 }, 'w3', 3)];
+    const read = (...more: typeof said) => threadsOf([...said, ...more], ME, AGENT, {}, 9)[0]!;
+    assert.deepEqual([read().state, read().messages.length, threadPull(read())], ['working', 3, undefined]);
+    assert.equal(threadsOf(said, ME, AGENT, { w3: 'failed' }, 9)[0]!.state, 'unsent');
+    const forged = say(AGENT, { kind: 'publish', to: 'w1', title: 'Fix it', sentAt: 3 }, 'w4', 4);
+    assert.equal(threadsOf([...said.slice(0, 2), forged], ME, AGENT, {}, 9)[0]!.state, 'answered', 'only the owner presses it');
+    const opened = say(AGENT, { kind: 'answer', to: 'w1', pull }, 'w5', 5);
+    const later = read(opened, say(AGENT, { kind: 'answer', to: 'w1' }, 'w6', 6));
+    assert.deepEqual([later.state, later.messages.length, threadPull(later)], ['answered', 5, pull], 'an answer of its own does not take the link away');
   });
 });
 
