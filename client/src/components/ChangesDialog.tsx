@@ -71,7 +71,8 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
           <p className={styles.muted}>
             <strong>{where}</strong>
             {list.branch && ` on ${list.branch}`}, compared with {list.base || 'its last commit'}. {total} {total === 1 ? 'file' : 'files'}, <span className={styles.added}>+{sum('added')}</span>{' '}
-            <span className={styles.deleted}>−{sum('removed')}</span>.
+            <span className={styles.deleted}>−{sum('removed')}</span>
+            {list.more && ' in those listed here'}.
           </p>
           <p className={styles.muted}>This is everything changed in that folder, also what you or another chat changed.</p>
           <ul className={styles.rows}>
