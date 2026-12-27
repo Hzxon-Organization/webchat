@@ -11,19 +11,48 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, resetKey: unk
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    let top = 0;
+    let opening = 0;
+    const settle = (still = false) => {
+      stick.current = still || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      setAway(!stick.current);
+    };
+    // A browser tells of a scroll a frame later, when more may have loaded below the end it went to.
     const onScroll = () => {
-      const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      stick.current = near;
-      setAway(!near);
+      settle(stick.current && el.scrollTop >= top);
+      top = el.scrollTop;
     };
-    const onDrawn = () => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+    const onClick = () => {
+      if (!stick.current) return;
+      opening++;
+      // A browser sends `toggle` after the click, so what an opened `details` draws then can miss the next frame.
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          opening--;
+          if (!opening) settle();
+        }, 100),
+      );
     };
+    const sizes = new ResizeObserver(() => {
+      if (stick.current && !opening) el.scrollTop = el.scrollHeight;
+    });
+    const watch = (nodes: NodeList) => nodes.forEach((row) => row instanceof Element && sizes.observe(row));
+    const rows = new MutationObserver((changes) => {
+      for (const { addedNodes, removedNodes } of changes) {
+        removedNodes.forEach((row) => row instanceof Element && sizes.unobserve(row));
+        watch(addedNodes);
+      }
+    });
+    sizes.observe(el);
+    watch(el.childNodes);
+    rows.observe(el, { childList: true });
     el.addEventListener('scroll', onScroll, { passive: true });
-    addEventListener('drawn', onDrawn);
+    el.addEventListener('click', onClick, true);
     return () => {
+      sizes.disconnect();
+      rows.disconnect();
       el.removeEventListener('scroll', onScroll);
-      removeEventListener('drawn', onDrawn);
+      el.removeEventListener('click', onClick, true);
     };
   }, [scroller]);
 

@@ -5,10 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { promisify } from 'node:util';
-import { LocalBench, PrerequisitesMissing } from '../agent/bench.ts';
+import { LocalBench, NO_OLD_VERSION, PrerequisitesMissing } from '../agent/bench.ts';
 import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
+import { LIMITS } from '../shared/types.ts';
 
 const sh = promisify(execFile);
 
@@ -201,7 +202,7 @@ describe('the bench', () => {
     });
 
     test('is made whole from more untracked files than a megabyte of names', async () => {
-      const { first, fork } = await start('many');
+      const { first, fork } = await start('long-names');
       const folder = path.join(first.worktree, 'a'.repeat(200), 'b'.repeat(200));
       await fs.mkdir(folder, { recursive: true });
       for (let i = 0; i < 2700; i += 300) await Promise.all(Array.from({ length: 300 }, (_, n) => fs.writeFile(path.join(folder, `${i + n}-${'c'.repeat(20)}`), '')));
@@ -427,5 +428,219 @@ describe('the bench', () => {
       { model: 'claude-haiku-5-5', effort: undefined, talk: true },
       { model: undefined, effort: 'medium', talk: true },
     ]);
+  });
+
+  test('lists all that a folder changed with its lines, committed or not, and shows one file at a time (R-26)', async () => {
+    await commit('old.txt', 'old\n', 'Old');
+    await commit('same.txt', 'same\n', 'Same');
+    const dir = path.join(root, 'view');
+    await bench.clone(dir, 'acme/app', await base('view'), 'origin/main');
+    await git(dir, 'checkout', '-q', '-b', 'sums');
+    await fs.writeFile(path.join(dir, 'sum.js'), 'one\ntwo\n');
+    await fs.writeFile(path.join(dir, '*.md'), 'starred\n');
+    await fs.rm(path.join(dir, 'old.txt'));
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'Sums');
+    await fs.writeFile(path.join(dir, 'README.md'), '# Changed\n');
+    await fs.writeFile(path.join(dir, 'new.js'), 'new\n');
+    await fs.writeFile(path.join(dir, 'logo.bin'), Buffer.from([1, 0, 2]));
+    const status = await git(dir, 'status', '--porcelain');
+    await fs.utimes(path.join(dir, 'same.txt'), new Date(), new Date(Date.now() - 60_000));
+    const index = () => fs.readFile(path.join(dir, '.git', 'index'));
+    const before = await index();
+
+    const list = await bench.changeList(dir, 'ask');
+    assert.deepEqual({ ...list, files: list!.files.sort((a, b) => a.path.localeCompare(b.path)) }, {
+      to: 'ask',
+      branch: 'sums',
+      base: 'origin/main',
+      files: [{ path: '*.md', added: 1, removed: 0 }, { path: 'logo.bin' }, { path: 'new.js', added: 1, removed: 0 }, { path: 'old.txt', added: 0, removed: 1 }, { path: 'README.md', added: 1, removed: 1 }, { path: 'sum.js', added: 2, removed: 0 }],
+    });
+    const diff = async (file: string) => (await bench.patch(dir, 'ask', file))?.text ?? 'no diff';
+    assert.match(await diff('sum.js'), /^new file mode 100644\n[^]*^\+one\n\+two$/m, 'a file the branch committed');
+    assert.match(await diff('old.txt'), /^deleted file mode 100644\n[^]*^-old$/m, 'a deleted file');
+    assert.match(await diff('README.md'), /^-# App\n\+# Changed$/m, 'a file that is not committed');
+    assert.match(await diff('new.js'), /^new file mode 100644\n[^]*^\+new$/m, 'a new file git does not know');
+    assert.match(await diff('logo.bin'), /^Binary files differ$/m, 'a binary file');
+    assert.ok(!(await diff('*.md')).includes('Changed'), 'a name is never a pattern');
+    assert.deepEqual(await index(), before, 'the index stays as it was');
+    assert.equal(await git(dir, 'status', '--porcelain'), status);
+
+    process.env.GIT_DIR = path.join(root, 'no-such-repository');
+    try {
+      assert.deepEqual((await bench.changeList(dir, 'ask'))!.files.length, 6, 'a GIT_DIR of the agent never picks the repository');
+    } finally {
+      delete process.env.GIT_DIR;
+    }
+
+    const bare = path.join(root, 'bare');
+    await fs.mkdir(bare);
+    assert.equal(await bench.changeList(bare, 'ask'), undefined, 'a folder with no Git repository');
+    await sh('git', ['init', '-q', '-b', 'main', bare]);
+    await fs.writeFile(path.join(bare, 'first.txt'), 'first\n');
+    await git(bare, 'add', 'first.txt');
+    assert.deepEqual(await bench.changeList(bare, 'ask'), { to: 'ask', branch: 'main', base: '', files: [{ path: 'first.txt', added: 1, removed: 0 }] }, 'a repository with no commit yet');
+    assert.match((await bench.patch(bare, 'ask', 'first.txt'))!.text, /^\+first$/m);
+  });
+
+  test('a diff names only a file of the list, starts no program the repository configures and never reads where a link points (R-26)', async () => {
+    const dir = path.join(root, 'safe');
+    await bench.clone(dir, 'acme/app', await base('safe'), 'origin/main');
+    const [ran, tool, secret] = [path.join(root, 'ran'), path.join(root, 'tool.sh'), path.join(root, 'secret.txt')];
+    await fs.writeFile(tool, `#!/bin/sh\necho ran >> '${ran}'\n`, { mode: 0o755 });
+    await fs.writeFile(secret, 'the key\nits second line\n');
+    for (const name of ['diff.external', 'diff.tool.command', 'diff.tool.textconv', 'core.fsmonitor']) await git(dir, 'config', name, tool);
+    await fs.writeFile(path.join(dir, '.gitattributes'), '* diff=tool\n');
+    await fs.writeFile(path.join(dir, 'README.md'), '# Changed\n');
+    await fs.symlink(secret, path.join(dir, 'link'));
+
+    const list = await bench.changeList(dir, 'ask');
+    assert.deepEqual(list!.files.find((f) => f.path === 'link'), { path: 'link', added: 1, removed: 0 }, 'a link counts as its one line');
+    const link = (await bench.patch(dir, 'ask', 'link'))!.text;
+    assert.ok(/^new file mode 120000$/m.test(link) && link.includes(`\n+${secret}`) && !link.includes('the key'), 'a link shows as a link');
+    assert.match((await bench.patch(dir, 'ask', 'README.md'))!.text, /^\+# Changed$/m);
+    assert.equal(await fs.readFile(ran, 'utf8').catch(() => ''), '', 'no external diff, text converter or file monitor ran');
+    for (const file of [secret, '../secret.txt', 'two.txt', '.git/config', '.', '*']) assert.equal(await bench.patch(dir, 'ask', file), undefined, `${file} is not in the list`);
+
+    const outside = path.join(root, 'outside');
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'null'), 'the key\n');
+    await fs.symlink(outside, path.join(dir, 'folder'));
+    assert.equal((await bench.patch(dir, 'ask', 'folder'))!.text, `new file mode 120000\n@@ -0,0 +1,1 @@\n+${outside}\n\\ No newline at end of file`, 'a link to a folder shows as a link too');
+  });
+
+  test('a folder inside a bigger repository shows only itself, and one whose repository keeps its files elsewhere shows nothing (R-26)', async () => {
+    const home = path.join(root, 'home-repo');
+    const dir = path.join(home, 'code', 'proj');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.mkdir(path.join(home, '.ssh'));
+    await sh('git', ['init', '-q', '-b', 'main', home]);
+    await fs.writeFile(path.join(home, 'notes.txt'), 'old\n');
+    await fs.writeFile(path.join(dir, 'app.js'), 'old\n');
+    await git(home, 'add', '-A');
+    await git(home, 'commit', '-q', '-m', 'Home');
+    await git(home, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await fs.writeFile(path.join(home, 'committed.txt'), 'committed\n');
+    await git(home, 'add', '-A');
+    await git(home, 'commit', '-q', '-m', 'More');
+    for (const file of [path.join(home, 'notes.txt'), path.join(home, '.ssh', 'id_test'), path.join(dir, 'app.js'), path.join(dir, 'new.js')]) await fs.writeFile(file, 'changed\n');
+    await git(home, 'config', 'diff.relative', 'true');
+    assert.deepEqual((await bench.changeList(dir, 'ask'))!.files, [{ path: 'code/proj/app.js', added: 1, removed: 1 }, { path: 'code/proj/new.js', added: 1, removed: 0 }]);
+    assert.match((await bench.patch(dir, 'ask', 'code/proj/app.js'))!.text, /^-old\n\+changed$/m);
+    assert.match((await bench.patch(dir, 'ask', 'code/proj/new.js'))!.text, /^\+changed$/m);
+    for (const file of ['notes.txt', 'committed.txt', '.ssh/id_test']) assert.equal(await bench.patch(dir, 'ask', file), undefined, `${file} is outside the folder`);
+
+    const away = path.join(root, 'away');
+    await sh('git', ['init', '-q', '-b', 'main', away]);
+    await git(away, 'config', 'core.worktree', home);
+    assert.equal(await bench.changeList(away, 'ask'), undefined);
+    assert.equal(await bench.patch(away, 'ask', 'notes.txt'), undefined);
+  });
+
+  test('in a clone that lacks an old version, the view fetches nothing and starts no program (R-26)', async () => {
+    const dir = path.join(root, 'partial');
+    const [ran, tool] = [path.join(root, 'fetched'), path.join(root, 'fetch.sh')];
+    await fs.writeFile(tool, `#!/bin/sh\necho ran >> '${ran}'\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+    const source = path.join(root, 'partial-source');
+    await sh('git', ['init', '-q', '-b', 'main', source]);
+    for (const text of ['one\n', 'two\n']) {
+      await fs.writeFile(path.join(source, 'a.txt'), text);
+      await git(source, 'add', '-A');
+      await git(source, 'commit', '-q', '-m', text.trim());
+    }
+    await git(source, 'config', 'uploadpack.allowFilter', 'true');
+    await sh('git', ['clone', '-q', '--filter=blob:none', `file://${source}`, dir]);
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+    await git(dir, 'config', 'remote.origin.uploadpack', tool);
+    await git(dir, 'config', 'protocol.file.allow', 'always');
+    await fs.writeFile(path.join(dir, 'new.txt'), 'new\n');
+    const packs = () => fs.readdir(path.join(dir, '.git', 'objects', 'pack'));
+    const before = await packs();
+    assert.deepEqual((await bench.changeList(dir, 'ask'))!.files, [{ path: 'a.txt' }, { path: 'new.txt' }], 'the files show, with no count');
+    await assert.rejects(bench.patch(dir, 'ask', 'a.txt'), { message: NO_OLD_VERSION });
+    assert.deepEqual([await packs(), await fs.readFile(ran, 'utf8').catch(() => '')], [before, '']);
+  });
+
+  test('a look that Git fails or never ends is an error, never an empty list (R-26)', async (t) => {
+    const dir = path.join(root, 'failing');
+    await bench.clone(dir, 'acme/app', await base('failing'), 'origin/main');
+    await fs.writeFile(path.join(dir, '.gitattributes'), '*.md filter=big\n');
+    await fs.writeFile(path.join(dir, 'README.md'), '# Changed\n');
+    await git(dir, 'config', 'filter.big.required', 'true');
+    await git(dir, 'config', 'filter.big.clean', '/nowhere/git-lfs');
+    await assert.rejects(bench.changeList(dir, 'ask'));
+    await assert.rejects(bench.patch(dir, 'ask', 'README.md'));
+
+    await git(dir, 'config', 'filter.big.clean', 'sleep 20; cat');
+    const { timeout } = AbortSignal;
+    const waits: number[] = [];
+    t.mock.method(AbortSignal, 'timeout', (ms: number) => (waits.push(ms), timeout.call(AbortSignal, 500)));
+    await assert.rejects(bench.changeList(dir, 'ask'), { name: 'AbortError' });
+    assert.ok(waits.length === 1 && waits[0]! < 45_000, 'one limit for the whole look, shorter than the page waits');
+    t.mock.restoreAll();
+
+    await git(dir, 'config', '--remove-section', 'filter.big');
+    assert.equal((await bench.changeList(dir, 'ask'))!.files.length, 2);
+    const shut = path.join(dir, 'shut');
+    await fs.mkdir(shut, { mode: 0 });
+    await assert.rejects(bench.changeList(dir, 'ask'), /could not open directory/, 'a folder Git cannot open');
+    await fs.rmdir(shut);
+    await fs.writeFile(path.join(dir, '.git', 'index'), 'junk');
+    await assert.rejects(bench.changeList(dir, 'ask'));
+    assert.deepEqual(await bench.changes(dir), { branch: '', files: [] }, 'a turn goes on without the note on other pull requests');
+  });
+
+  test('counts every file of a long list, and shows a diff whatever colors, submodules or repositories a folder holds (R-26)', async () => {
+    const dir = path.join(root, 'many');
+    await bench.clone(dir, 'acme/app', await base('many'), 'origin/main');
+    const long = path.join(dir, 'd'.repeat(200));
+    await fs.mkdir(long);
+    for (let i = 0; i < 6000; i++) await fs.writeFile(path.join(long, `${i}`), '');
+    const list = (await bench.changeList(dir, 'ask'))!;
+    assert.equal(list.files.length + list.more!, 6000);
+    await fs.rm(long, { recursive: true });
+
+    await fs.writeFile(path.join(dir, 'README.md'), '# Changed\n');
+    await git(dir, 'config', 'color.ui', 'always');
+    assert.match((await bench.patch(dir, 'ask', 'README.md'))!.text, /^@@ .*\n-# App\n\+# Changed$/m);
+
+    await sh('git', ['init', '-q', path.join(dir, 'nested')]);
+    assert.deepEqual((await bench.changeList(dir, 'ask'))!.files.at(-1), { path: 'nested/' });
+    assert.equal((await bench.patch(dir, 'ask', 'nested/'))!.text, '');
+
+    const [ran, tool, sub] = [path.join(root, 'sub-ran'), path.join(root, 'sub-tool.sh'), path.join(dir, 'sub')];
+    await fs.writeFile(tool, `#!/bin/sh\necho ran >> '${ran}'\n`, { mode: 0o755 });
+    await git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source, 'sub');
+    await git(dir, 'commit', '-q', '-m', 'Sub');
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    await git(dir, 'config', 'submodule.sub.ignore', 'none');
+    await git(dir, 'config', 'diff.submodule', 'diff');
+    for (const name of ['diff.external', 'core.fsmonitor']) await git(sub, 'config', name, tool);
+    await fs.writeFile(path.join(sub, 'README.md'), '# In the submodule\n');
+    assert.equal((await bench.changeList(dir, 'ask'))!.files.find((f) => f.path === 'sub'), undefined, 'what is not committed in a submodule shows only there');
+    await git(sub, '-c', 'core.fsmonitor=false', 'commit', '-q', '-a', '-m', 'Moved');
+    assert.deepEqual((await bench.changeList(dir, 'ask'))!.files.find((f) => f.path === 'sub'), { path: 'sub', added: 1, removed: 1 });
+    assert.match((await bench.patch(dir, 'ask', 'sub'))!.text, /^-Subproject commit \w+\n\+Subproject commit \w+$/m, 'a submodule shows the commit it moved to');
+    assert.equal(await fs.readFile(ran, 'utf8').catch(() => ''), '', 'and nothing of its own configuration ran');
+  });
+
+  test('a run\'s worktree shows through the checkout, whatever its own .git says, and a long diff or list is cut (R-26)', async () => {
+    const dir = path.join(root, 'apart');
+    await bench.clone(dir, 'acme/app', await base('apart'), 'origin/main');
+    const { worktree } = await new LocalBench([], undefined, path.join(root, 'runner')).prepare({ dir, slug: 'k-9-view', taken: [], tip: await git(dir, 'rev-parse', 'origin/main') });
+    await fs.writeFile(path.join(worktree, '.git'), 'gitdir: /nowhere\n');
+    await fs.writeFile(path.join(worktree, 'long.txt'), `${'x'.repeat(63)}\n`.repeat(2 << 14));
+    for (let i = 0; i < 400; i++) await fs.writeFile(path.join(worktree, `${i}-${'n'.repeat(60)}.txt`), '');
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+    const list = (await bench.changeList(worktree, 'a'.repeat(64)))!;
+    assert.equal(list.branch, 'agent/k-9-view');
+    assert.ok(list.more! > 0 && list.files.length + list.more! === 401, 'the list says how many files are missing');
+    assert.ok(bytes(list) <= LIMITS.fileListBytes && bytes(list) > LIMITS.fileListBytes - 200, 'and fills one message');
+    const long = (await bench.patch(worktree, 'ask', 'long.txt'))!;
+    assert.ok(long.cut && long.text.includes(`\n+${'x'.repeat(63)}\n`), 'a long diff keeps its start and says it is cut');
+    assert.ok(bytes(long.text) <= LIMITS.patchBytes && bytes(long.text) > LIMITS.patchBytes - 200);
+    await fs.rm(worktree, { recursive: true });
+    assert.equal(await bench.changeList(worktree, 'ask'), undefined, 'a worktree that is gone');
   });
 });

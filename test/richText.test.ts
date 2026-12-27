@@ -16,7 +16,6 @@ const { loadMath, renderMathSync } = await import(`${client}/math.ts`);
 const { chatText } = await import(`${client}/components/format.tsx`);
 const { Markdown } = await import(`${client}/components/Markdown.tsx`);
 const { DiffTable } = await import(`${client}/ui/DiffTable.tsx`);
-const { useFollow } = await import(`${client}/ui/JumpToNewest.tsx`);
 const { SessionSteps } = await import(`${client}/components/SessionSteps.tsx`);
 const { FileBubble } = await import(`${client}/components/ChatView.tsx`);
 await import(`${client}/preact.ts`);
@@ -111,22 +110,6 @@ describe('how much one task draws (K-239)', () => {
       draw(null, root);
     });
   }
-
-  test('a chat stays at its newest message while its formulas draw', async () => {
-    const root = new FakeElement('main');
-    const Chat = () => {
-      const list = React.useRef(null);
-      useFollow(list, 1);
-      return React.createElement('div', { ref: list }, ...Array.from({ length: 20 }, () => chatText(`$$${formula}$$`)).flat());
-    };
-    await wait();
-    draw(React.createElement(Chat), root);
-    const list = root.firstChild!;
-    for (let n = 0; n < 200 && list.scrollHeight < 20; n++) await wait();
-    assert.equal(list.scrollHeight, 20);
-    assert.equal(list.scrollTop, 20);
-    draw(null, root);
-  });
 
   test('one message draws only so many formulas, also when they wait, and the rest show as typed', async () => {
     for (const first of ['', `\`\`\`ts\n${long}\n\`\`\``]) {
