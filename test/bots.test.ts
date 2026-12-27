@@ -307,6 +307,14 @@ test('a bot goes to sleep or away, and a talk ends, however late the order comes
   assert.deepEqual([late()!.name, late()!.daily], ['Late', '08:00']);
   await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now - 20 * 60_000);
   assert.equal(late()!.asleep, true);
+  await order(alice, { kind: 'save', bot: bot('e', 'Woken', { daily: '08:00' }) }, 'x', now - 19 * 60_000);
+  assert.equal(late()!.asleep, true, 'a late order wakes no changed bot');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { daily: '08:00' }) }, 'x', now - 18 * 60_000);
+  assert.deepEqual([late()!.name, late()!.asleep], ['Late', undefined], 'and undoes a late sleep');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now + 24 * 60 * 60_000);
+  assert.equal(late()!.asleep, undefined, 'from a clock that is a day ahead');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now - 17 * 60_000);
+  assert.equal(late()!.asleep, true);
   state().talks.push({ id: 'd'.repeat(16), title: 'Slow', pair: [bot('a', 'Mira'), bot('e', 'Late')], lines: [], said: 1 } as never);
   await order(alice, { kind: 'end', talk: 'd'.repeat(16) }, 'x', now - 20 * 60_000);
   assert.deepEqual(state().talks, []);
@@ -328,7 +336,7 @@ test('a bot that had a team goes on as a personal one: it reads and writes in no
   assert.deepEqual((await told(alice)).at(-1)!.content!.text, 'The agent closed on your machine during this talk.');
   alice.say = () => ({ reply: 'Hello.', posts: [{ channel: 'general', text: 'Hello team.' }], ask: { bot: 'Sage', title: 'Survey?', text: 'Is it fair?' } });
   await order(alice, { kind: 'say', bot: MIRA }, 'Say hello to the team');
-  assert.deepEqual((await told(alice)).map((m) => m.content!.text), ['Hello.']);
+  assert.deepEqual((await told(alice)).filter((m) => m.content!.bot?.kind === 'said').map((m) => m.content!.text), ['Hello.']);
   const { input } = alice.turns.at(-1)!;
   assert.ok(!input.includes('marmalade') && !input.includes('#general') && !input.includes('Sage') && !input.includes('Survey'), 'it knows no channel and no teammate’s bot');
   assert.deepEqual((await carol.sync()).filter((m) => m.senderId === alice.agent.id), [], 'the team hears nothing from it');

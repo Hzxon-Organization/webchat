@@ -300,6 +300,30 @@ describe('the agent runs a scheduled task (R-46)', () => {
     assert.deepEqual(started.map((s) => [s.task.id, s.task.at]), [['moved', '09:00']]);
   });
 
+  test('a late resume undoes a pause that came late too, as signed before it, and nothing else', async () => {
+    for (const id of ['back', 'changed', 'again', 'held']) await save(id);
+    await save('held', { sentAt: Date.now() + 1, paused: true });
+    const minute = (n: number) => at('2026-12-28T08:10') + n * 60_000;
+    mock.timers.setTime(at('2026-12-28T08:30'));
+    for (const id of ['back', 'changed', 'again', 'held']) await save(id, { sentAt: minute(0), paused: true });
+    await restart();
+    await save('back', { sentAt: minute(2) });
+    await save('changed', { sentAt: minute(2), text: 'Do more.' });
+    await save('again', { sentAt: minute(2) });
+    await save('again', { sentAt: minute(4), paused: true });
+    await save('again', { sentAt: minute(2) });
+    await save('held', { sentAt: minute(2) });
+    await clock('2026-12-28T09:00');
+    assert.deepEqual(ran(), ['back']);
+  });
+
+  test('a pause from a device whose clock is ahead counts no more than on time', async () => {
+    await save('deps');
+    await save('deps', { sentAt: Date.now() + 24 * 60 * 60_000, paused: true });
+    await clock('2026-12-28T09:00');
+    assert.deepEqual(ran(), ['deps']);
+  });
+
   test('an older order that comes late undoes neither a pause nor a removal', async () => {
     const old = Date.now();
     mock.timers.setTime(old + 60_000);

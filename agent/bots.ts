@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { LIMITS, type BotCardDTO, type BotDTO, type BotOrder, type BotReport } from '../shared/types.ts';
 import { fence } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
@@ -22,6 +23,7 @@ interface State {
   account: number;
   bots: BotDTO[];
   saved?: Record<string, number>;
+  before?: Record<string, BotDTO>;
   next: Record<string, number>;
   log: Record<string, string[]>;
   used: Record<string, { day: string; turns: number }>;
@@ -124,8 +126,12 @@ export class Bots {
   }
 
   private countsLate(order: BotOrder) {
-    if (order.kind === 'save') return !!order.bot.asleep && order.sentAt > (this.state.saved?.[order.bot.id] ?? Infinity);
-    return order.kind === 'say' || order.kind === 'remove' || order.kind === 'end';
+    if (order.kind === 'say') return true;
+    if (order.sentAt > Date.now()) return false;
+    if (order.kind !== 'save') return order.kind === 'remove' || order.kind === 'end';
+    const { saved, before } = this.state;
+    const { bot } = order;
+    return order.sentAt > (saved?.[bot.id] ?? Infinity) && (!!bot.asleep || (!!before?.[bot.id] && isDeepStrictEqual({ ...bot, asleep: undefined }, { ...before[bot.id], asleep: undefined })));
   }
 
   private async obey(order: BotOrder, text: string, clientId: string) {
@@ -150,6 +156,8 @@ export class Bots {
     const { bots, next } = this.state;
     this.state.saved = { ...this.state.saved, [bot.id]: sentAt };
     const at = bots.findIndex((b) => b.id === bot.id);
+    const { [bot.id]: awake = at < 0 || bots[at]!.asleep ? undefined : bots[at], ...before } = this.state.before ?? {};
+    this.state.before = { ...before, ...(bot.asleep && awake && isLate(sentAt) && { [bot.id]: awake }) };
     bots.splice(at < 0 ? bots.length : at, 1, bot);
     delete next[bot.id];
     if (bot.daily) next[bot.id] = nextAt(bot.daily);
@@ -161,7 +169,7 @@ export class Bots {
     const bot = this.bot(id);
     if (!bot) return;
     this.state.bots = this.state.bots.filter((b) => b !== bot);
-    for (const kept of [this.state.next, this.state.log, this.state.used, this.state.saved ?? {}]) delete kept[id];
+    for (const kept of [this.state.next, this.state.log, this.state.used, this.state.saved ?? {}, this.state.before ?? {}]) delete kept[id];
     await this.leave(bot);
     await this.tell({ kind: 'removed', bot: id }, `Removed ${bot.name}.`);
   }

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { LIMITS, type ScheduleDTO, type ScheduledTaskDTO } from '../shared/types.ts';
 import { nextAt } from './bots.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { readState, writeState } from './pluginFiles.ts';
+import { isLate } from './runs.ts';
 
 const LATE_MS = 5 * 60_000;
 
@@ -14,9 +16,11 @@ interface Held {
   ran?: string;
   skipped?: number;
   last?: string;
+  before?: Task;
 }
 
 const dayOf = (at: number) => new Date(at).toDateString();
+const undoes = (order: Task, before?: Task) => !!before && isDeepStrictEqual({ ...order, sentAt: 0, paused: undefined }, { ...before, sentAt: 0, paused: undefined });
 const timing = ({ at, days, paused }: Task) => JSON.stringify([at, days, paused]);
 
 export class Schedules {
@@ -46,14 +50,16 @@ export class Schedules {
     const order = message.content!.schedule!;
     const { tasks, removed } = this.state;
     const held = tasks.find((t) => t.task.id === order.id);
-    if (!this.fromOwner(message, order.sentAt, 'remove' in order || (!!order.paused && !!held))) return;
+    const evenLate = 'remove' in order || (!!held && (!!order.paused || undoes(order, held.before)));
+    if (!this.fromOwner(message, order.sentAt, evenLate && order.sentAt < Date.now())) return;
     if (removed.includes(order.id) || (held && order.sentAt <= held.task.sentAt)) return;
     if ('remove' in order) {
       removed.push(order.id);
       this.state.tasks = tasks.filter((t) => t !== held);
     } else if (held && timing(order) === timing(held.task)) held.task = order;
     else {
-      const next = { task: order, since: Math.min(order.sentAt, Date.now()), last: held?.last };
+      const before = held?.before ?? (held?.task.paused ? undefined : held?.task);
+      const next = { task: order, since: Math.min(order.sentAt, Date.now()), last: held?.last, ...(order.paused && isLate(order.sentAt) && { before }) };
       if (held) tasks[tasks.indexOf(held)] = next;
       else if (tasks.length < LIMITS.schedules) tasks.push(next);
     }
