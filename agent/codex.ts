@@ -398,6 +398,8 @@ interface Live {
   timer?: NodeJS.Timeout;
 }
 
+const ANYWHERE = '*';
+
 export function codexHarness(program: string, dataDir: string, startMs = 60_000, steerMs = 10_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
@@ -406,7 +408,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
   // What a torn file held is unknown, so it counts as the whole disk until the computer restarts.
   const writes = (): { dir: string; at: number }[] => {
     let held = readStateSync<{ dir: string; at: number }[] | null>(grants, [], null);
-    if (!held) writeStateSync(grants, JSON.stringify((held = [{ dir: path.parse(grants).root, at: Date.now() }])));
+    if (!held) writeStateSync(grants, JSON.stringify((held = [{ dir: ANYWHERE, at: Date.now() }])));
     return held.filter((w) => w.at > Date.now() - os.uptime() * 1000);
   };
   let threads: Record<string, string> | undefined;
@@ -560,7 +562,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
     // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
     const fixed = () =>
       [...read, ...write].every(isPlain) &&
-      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
+      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => dir === ANYWHERE || inside(file, dir))) &&
       !write.some((dir) => [...read, ...write, ...turn.given].some((file) => inside(path.dirname(file), dir)));
     // With a folder it may write, Codex 0.180.0 takes more from a yes than the request names. A subagent has a turn of its own, which can outlast this one.
     const whole = known && live.readOnly && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();

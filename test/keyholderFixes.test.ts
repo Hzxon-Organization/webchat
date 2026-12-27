@@ -177,6 +177,51 @@ test('a report cut off halfway repeats no part, and one the server refuses is no
   assert.deepEqual(client.running, []);
 });
 
+test('a report the server has not heard outlives the next round of its run, and no older one replaces a newer (K-425)', async () => {
+  const card = { kind: 'K' as const, title: 'Sums are wrong', body: 'Why.' };
+  const { request } = draft(1, 'acme/app');
+  const run: RunRequest = { ...request, kind: 'request', title: 'Add', runtime: BOT };
+  const said: string[] = [];
+  let down = true;
+  let hold: Promise<void> | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string; request: number } }) => {
+      const wasDown = down;
+      if (run.request === 1) await hold;
+      if (wasDown) throw new Error('Cannot reach the server.');
+      said.push(`${run.request} ${run.kind}`);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  const taken = (message: number) => ({ message, conversation: CHAT, card: `K-${message}` });
+
+  await runs.done(taken(1), { branch: 'b', drafts: [card] });
+  await runs.follow(taken(1), run, 'CI failed', { branch: 'b' }, async () => {
+    assert.deepEqual(client.running.map((t) => Boolean(t.owed)), [true, false], 'the first report waits beside the new round');
+    down = false;
+    return { branch: 'b' };
+  });
+  assert.deepEqual([said.splice(0), client.running], [['1 done', '1 draft', '1 done'], []], 'oldest first');
+
+  down = true;
+  await runs.done(taken(1), { branch: 'b' });
+  await runs.done(taken(2), { kind: 'planned', branch: 'c', note: 'Which one?' });
+  down = false;
+  let release = () => {};
+  hold = new Promise((resolve) => (release = resolve));
+  const resending = runs.resend();
+  await new Promise(setImmediate);
+  down = true;
+  await runs.fail(taken(2), 'No word came within 7 days.');
+  const newer = runs.fail(taken(1), 'Its pull request was closed.');
+  down = false;
+  release();
+  await Promise.all([resending, newer]);
+  assert.deepEqual([said, client.running], [['1 done', '1 failed', '2 planned', '2 failed'], []]);
+});
+
 test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
   const { plugin, inside, dataDir } = await stubPlugin([]);
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } };

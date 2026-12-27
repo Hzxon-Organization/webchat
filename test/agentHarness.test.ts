@@ -984,7 +984,7 @@ test('a torn file of Codex threads or grants fails no turn and gives no wider ac
     assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: {}, scope: 'turn' }]);
     assert.ok(JSON.parse(await fs.readFile(threads, 'utf8'))['s-1']);
     assert.equal(await fs.readFile(`${threads}.was`, 'utf8'), '{"torn');
-    assert.equal((JSON.parse(await fs.readFile(grants, 'utf8')) as object[]).length, 1);
+    assert.deepEqual((JSON.parse(await fs.readFile(grants, 'utf8')) as { dir: string }[]).map((w) => w.dir), ['*'], 'every drive, on Windows too');
   } finally {
     await close();
   }

@@ -33,7 +33,7 @@ const cardOf = (run: RunRequest) => `${run.docId}/${run.section}`;
 export class Runs {
   private readonly current = new Map<string, { run: RunRequest; message: number; stop: AbortController }>();
   readonly cancelled = new Set<number>();
-  private readonly telling = new Set<number>();
+  private readonly sending = new Map<number, Promise<void>>();
 
   constructor(
     private readonly client: AgentClient,
@@ -60,7 +60,7 @@ export class Runs {
   }
 
   async resend() {
-    for (const { owed, ...taken } of this.client.running) if (owed && !this.telling.has(taken.message)) await this.tell(taken, owed);
+    for (const message of new Set(this.client.running.flatMap((t) => (t.owed ? [t.message] : [])))) await this.sendOwed(message);
   }
 
   async handle(message: OpenedMessage) {
@@ -101,6 +101,7 @@ export class Runs {
   async follow(taken: TakenRequest, run: RunRequest, why: string, last: RunResult, work: (signal: AbortSignal) => Promise<RunResult>) {
     if (this.current.has(cardOf(run))) return false;
     await this.execute(taken, run, async (signal) => {
+      await this.sendOwed(taken.message);
       await this.report(taken, { kind: 'fixing', note: why, branch: last.branch, pull: last.pull }, `I am back on ${run.card}: ${why}`).catch(() => undefined);
       return work(signal);
     });
@@ -118,7 +119,7 @@ export class Runs {
     this.current.set(card, { run, message: taken.message, stop });
     this.onChange();
     try {
-      await this.client.saveRunning([...this.client.running.filter((t) => t.message !== taken.message), taken]);
+      await this.client.saveRunning([...this.owedOr(taken.message), taken]);
       await this.done(taken, await work(stop.signal));
     } catch (error) {
       await this.fail(taken, messageOf(error));
@@ -126,23 +127,39 @@ export class Runs {
       this.current.delete(card);
       this.onChange();
     }
-    await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || t.owed));
+    await this.client.saveRunning(this.owedOr(taken.message));
+  }
+
+  private owedOr(message: number) {
+    return this.client.running.filter((t) => t.message !== message || t.owed);
   }
 
   async done(taken: TakenRequest, result: RunResult) {
     await this.tell(taken, result);
   }
 
-  private async tell(taken: TakenRequest, result: RunResult | Owed | { kind: 'failed'; note: string }) {
-    const owed: Owed = 'id' in result ? result : { ...result, id: randomUUID(), at: Date.now() };
-    const others = () => this.client.running.filter((t) => t.message !== taken.message);
-    this.telling.add(taken.message);
+  private async tell(taken: TakenRequest, result: RunResult | { kind: 'failed'; note: string }) {
+    const owed: Owed = { ...result, id: randomUUID(), at: Date.now() };
+    await this.client.saveRunning([...this.owedOr(taken.message), { ...taken, owed }]);
+    await this.sendOwed(taken.message);
+  }
+
+  private sendOwed(message: number) {
+    const going = this.sending.get(message) ?? Promise.resolve().then(() => this.sendEach(message));
+    this.sending.set(message, going);
+    return going;
+  }
+
+  private async sendEach(message: number) {
     try {
-      await this.client.saveRunning([...others(), { ...taken, owed }]);
-      const settled = await this.send(taken, owed).then(() => true, (error: unknown) => refused(error) || Date.now() - owed.at > OWED_MS);
-      if (settled) await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || !t.owed));
+      for (let next; (next = this.client.running.find((t) => t.message === message && t.owed)); ) {
+        const { owed, ...taken } = next as TakenRequest & { owed: Owed };
+        const settled = await this.send(taken, owed).then(() => true, (error: unknown) => refused(error) || Date.now() - owed.at > OWED_MS);
+        if (!settled) return;
+        await this.client.saveRunning(this.client.running.filter((t) => t.owed?.id !== owed.id));
+      }
     } finally {
-      this.telling.delete(taken.message);
+      this.sending.delete(message);
     }
   }
 
