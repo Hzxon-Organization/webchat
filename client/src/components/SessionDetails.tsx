@@ -115,7 +115,7 @@ export function SessionDetails({ thread, folder, repo, agent }: { thread: Thread
   const ran = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
   const asked = thread.messages[0]!.prompt;
-  const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
+  const apart = (thread.task || (asked?.kind === 'prompt' && asked.worktree)) && !!about.branch;
   const place = folder ? folderName(folder) : thread.repo;
   const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;

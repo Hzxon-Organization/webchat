@@ -59,11 +59,14 @@ const toolLines = ({ folder, web }: BotDTO) =>
 
 const cardOf = ({ id, name, face, job }: BotCardDTO): BotCardDTO => ({ id, name, face, job });
 
-export function nextAt(daily: string, now = Date.now()) {
+export function nextAt(daily: string, now = Date.now(), days = [0, 1, 2, 3, 4, 5, 6]) {
   const at = new Date(now);
   const [hours, minutes] = daily.split(':').map(Number);
   at.setHours(hours!, minutes, 0, 0);
-  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  while (at.getTime() <= now || !days.includes(at.getDay())) {
+    at.setDate(at.getDate() + 1);
+    at.setHours(hours!, minutes);
+  }
   return at.getTime();
 }
 
