@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEV
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, mentioned, pinnedFirst, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -904,5 +904,31 @@ describe('A queued message that its owner sends into the running turn (R-50)', (
     assert.equal(shows(codex, reply('r1', { files: [{ id: 'f' }] })), false);
     assert.equal(shows(codex, reply('r1', { card: { kind: 'K', title: '', body: '' } })), false);
     for (const own of [{ mode: 'plan' }, { model: 'gpt-5.5-mini' }, { effort: 'high' }]) assert.equal(shows(codex, reply('r1', own)), false, 'the running turn keeps the ones it began with');
+  });
+});
+
+describe('Whether a chat takes a reply, in client/src/agents.ts (R-30)', () => {
+  const awake = { protocol: AGENT_LEVEL.answers | AGENT_LEVEL.queues, online: true, lastSeen: 1 };
+  const block = (state: string, { kind = 'question', agent = awake, pending = {}, ...more }: Record<string, any> = {}) => replyBlock({ kind, state, messages: [{ text: 'Go' }], ...more }, agent, pending);
+
+  test('a chat that waits for its owner takes one, and a working one queues it while there is room', () => {
+    for (const state of ['answered', 'failed', 'unsent', 'waiting', 'working']) assert.equal(block(state), '', state);
+    for (const state of ['draft', 'waiting', 'paused', 'planned']) assert.equal(block(state, { kind: 'card' }), '', state);
+    assert.match(block('working', { queued: Array(5).fill({}) }), /queue is full/);
+  });
+
+  test('any other says why not', () => {
+    assert.match(block('working', { kind: 'card' }), /still works/, 'a run that works takes a reply only after its turn, or never');
+    assert.match(block('working', { agent: { ...awake, protocol: AGENT_LEVEL.answers } }), /still works/);
+    assert.match(block('asking'), /asks you something/);
+    assert.match(block('ended'), /ended after a day/);
+    for (const state of ['done', 'stale']) assert.match(block(state, { kind: 'card' }), /has finished/, state);
+    assert.match(block('unfinished', { kind: 'card' }), /Start it again/);
+    assert.match(block('unsent', { kind: 'card' }), /was not sent/);
+    assert.match(block('answered', { agent: { ...awake, online: false } }), /asleep/);
+    assert.match(block('answered', { agent: { ...awake, protocol: 0 } }), /too old/);
+    const messages = [{ text: 'Go' }, { clientId: 'c1', prompt: { kind: 'cancel' } }];
+    assert.match(block('working', { messages }), /is stopping/, 'Stop drops what is queued');
+    assert.equal(block('working', { messages, pending: { c1: 'failed' } }), '');
   });
 });

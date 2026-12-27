@@ -1,9 +1,15 @@
-import { useEffect, useState } from 'react';
-import { threadPull, type Thread } from '../agents';
-import { askChanges } from '../chat';
+import { useEffect, useMemo, useState } from 'react';
+import { LIMITS } from '../../../shared/types';
+import { replyBlock, threadPull, type Thread } from '../agents';
+import { askChanges, tooLong } from '../chat';
+import { commentsText, isAt, written, type LineComment } from '../comments';
+import { signedRows } from '../diff';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useAppState } from '../store';
 import { Dialog } from '../ui/Dialog';
+import { onComputer } from '../viewport';
+import { useDraft } from './ChatView';
+import { LostComments, type Comments } from './LineComments';
 import { PAGE_ROOM } from './Markdown';
 import { FileDiff, FileRow, githubLink } from './PullDetails';
 import type { Room } from './RichText';
@@ -22,6 +28,8 @@ const NOTES: Array<[RegExp, string]> = [
 
 const ANSWER_MS = 45_000;
 
+const counted = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
+
 function useAnswer({ thread, agentId }: Asked, field: 'changeList' | 'patch', ask: string | undefined, waiting: string) {
   const [late, setLate] = useState<string>();
   useEffect(() => {
@@ -33,22 +41,37 @@ function useAnswer({ thread, agentId }: Asked, field: 'changeList' | 'patch', as
   return { answer, wait: !answer && <p className={styles.muted}>{ask && late === ask ? 'No answer came from your agent. Press Refresh to ask again.' : waiting}</p> };
 }
 
-function ChangedFile({ file, room, ...asked }: Asked & { file: File; room: Room }) {
+function ChangedFile({ file, room, comments, onAsk, ...asked }: Asked & { file: File; room: Room; comments: Comments; onAsk: (ask: string) => void }) {
   const [ask, setAsk] = useState<string>();
   const { answer, wait } = useAnswer(asked, 'patch', ask, 'Loading…');
   const text = answer?.patch?.text ?? '';
   const hunk = text.search(/^@@ /m);
   const notes = NOTES.filter(([mark]) => mark.test(hunk < 0 ? text : text.slice(0, hunk))).map(([, words]) => words);
+  const own = comments.list.filter((c) => c.path === file.path);
+  const notesHere = written(own).length;
   return (
-    <FileRow path={file.path} added={file.added} removed={file.removed} onOpen={() => ask ?? setAsk(askChanges(asked.thread.conversationId, asked.thread.root, file.path))}>
+    <FileRow
+      path={file.path}
+      added={file.added}
+      removed={file.removed}
+      tag={notesHere > 0 && counted(notesHere)}
+      starts={!!notesHere}
+      onOpen={() => {
+        if (ask) return;
+        const id = askChanges(asked.thread.conversationId, asked.thread.root, file.path);
+        setAsk(id);
+        onAsk(id);
+      }}
+    >
       {wait}
       {answer && (notes.length > 0 || hunk < 0) && <p className={styles.muted}>{notes.join(' ') || answer.text}</p>}
-      {hunk >= 0 && <FileDiff path={file.path} patch={text.slice(hunk)} room={room} cut={answer!.patch!.cut} />}
+      {hunk >= 0 && <FileDiff path={file.path} patch={text.slice(hunk)} room={room} cut={answer!.patch!.cut} comments={comments} />}
+      {answer && hunk < 0 && <LostComments lost={own} unread={!text} {...comments} />}
     </FileRow>
   );
 }
 
-export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: string; onClose: () => void }) {
+export function ChangesDialog({ where, send, onClose, ...asked }: Asked & { where: string; send: (text: string) => unknown; onClose: () => void }) {
   const { thread } = asked;
   const [ask, setAsk] = useState(() => askChanges(thread.conversationId, thread.root));
   const [room] = useState(() => ({ left: PAGE_ROOM }));
@@ -56,7 +79,28 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
   const list = answer?.changeList;
   const sum = (field: 'added' | 'removed') => list!.files.reduce((n, file) => n + (file[field] ?? 0), 0);
   const total = list ? list.files.length + (list.more ?? 0) : 0;
+  const unread = !!list && total === 0 && !list.branch && !list.base;
   const pull = threadPull(thread);
+  const [kept, keep] = useDraft(`comments:${thread.root}`);
+  const [asks] = useState(() => new Map<string, string>());
+  const messages = useAppState((s) => s.messages[thread.conversationId]);
+  const comments = useMemo<Comments>(() => {
+    const isStale = (comment: LineComment) => {
+      if (!list || unread) return false;
+      if (!list.files.some((file) => file.path === comment.path)) return !list.more;
+      const patch = messages!.findLast((m) => m.senderId === asked.agentId && m.patch?.to === asks.get(comment.path))?.patch;
+      return !!patch?.text && !patch.cut && !signedRows(patch.text.split('\n')).some((row) => row && isAt(comment, row));
+    };
+    return {
+      list: kept ? (JSON.parse(kept) as LineComment[]).map((comment) => ({ ...comment, stale: isStale(comment) })) : [],
+      save: (next) => keep(next.length ? JSON.stringify(next) : ''),
+    };
+  }, [kept, thread.root, list, messages]);
+  const reply = commentsText(comments.list);
+  const agent = useAppState((s) => s.users[asked.agentId]);
+  const pending = useAppState((s) => s.pending);
+  const blocked = replyBlock(thread, agent, pending) || tooLong(reply);
+
   return (
     <Dialog
       title="Changes"
@@ -68,6 +112,27 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
         <button type="button" className="btn btn-secondary sm" onClick={() => setAsk(askChanges(thread.conversationId, thread.root))}>
           Refresh
         </button>
+      }
+      footer={
+        comments.list.length > 0 && (
+          <>
+            <p className={`${styles.muted} ${styles.grow}`}>
+              {counted(written(comments.list).length)}, {reply.length.toLocaleString('en')} of {LIMITS.messageLength.toLocaleString('en')} characters. {blocked}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!reply || !!blocked}
+              onClick={() => {
+                send(reply);
+                keep('');
+                onClose();
+              }}
+            >
+              Send comments
+            </button>
+          </>
+        )
       }
     >
       {wait}
@@ -89,10 +154,10 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
             )}
             .
           </p>
-          <p className={styles.muted}>This is everything changed there, also what you or another chat changed.</p>
+          <p className={styles.muted}>This is everything changed there, also what you or another chat changed. Press a line to comment on it{onComputer() && ', or reach it with Tab and the arrow keys'}.</p>
           <ul className={styles.rows}>
             {list.files.map((file) => (
-              <ChangedFile key={`${ask} ${file.path}`} file={file} room={room} {...asked} />
+              <ChangedFile key={`${ask} ${file.path}`} file={file} room={room} comments={comments} onAsk={(id) => asks.set(file.path, id)} {...asked} />
             ))}
           </ul>
           {list.more && (
@@ -102,6 +167,7 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
           )}
         </>
       )}
+      {list && <LostComments lost={comments.list.filter((c) => !list.files.some((file) => file.path === c.path))} unread={unread} {...comments} />}
     </Dialog>
   );
 }

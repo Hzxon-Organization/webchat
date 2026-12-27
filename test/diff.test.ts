@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { changeMarks, codeRows, diff, patchRows, patchStart } from '../client/src/diff.ts';
 
+const clientComments = '../client/src/comments.ts';
+const { commentsText } = await import(clientComments);
+
 const marks = (before: string, after: string) => {
   let open = '';
   return changeMarks(before, after).replace(/[\u0001-\u0003]/g, (m) => (m === '\u0003' ? (open === '\u0001' ? '+]' : '-]') : ((open = m), m === '\u0001' ? '[+' : '[-')));
@@ -79,6 +82,7 @@ describe('patchStart in client/src/diff.ts (R-40)', () => {
     assert.equal(many.rows.at(-1)!.text, 'const a = 1;', 'a row that does not fit is left out, not cut');
     const long = patchStart(`@@ -1 +1 @@\n-${'a'.repeat(500_000)}\n+b`, 10_000);
     assert.ok(long.cut && long.took <= 10_000 && long.rows[0]!.text.length > 19_000, `took ${long.took}`);
+    assert.deepEqual([long.rows.at(-1)!.cut, many.rows.at(-1)!.cut], [true, undefined], 'a row that is cut says so');
     assert.deepEqual(patchStart('@@ -1 +1 @@\n-a\n+b', 0), { rows: [], took: 0, cut: true });
   });
 });
@@ -99,5 +103,33 @@ describe('diff in client/src/diff.ts (K-136)', () => {
     const lines = Array.from({ length: 900 }, (_, i) => `line ${i}`);
     assert.deepEqual(shown(['old top', ...lines, 'old end'], ['new top', ...lines, 'new end']).filter((item) => item[0] !== ' '), ['+new top', '-old top', '+new end', '-old end']);
     assert.deepEqual(shown(['a', 'b', 'c'], ['a', 'B', 'c', 'd']), [' a', '+B', '-b', ' c', '+d']);
+  });
+});
+
+describe("The reply that carries a chat's comments, in client/src/comments.ts (R-30)", () => {
+  const comment = (path: string, line: number, text: string, note: string, removed = false) => ({ path, line, removed, text, note });
+
+  test('names each path and line, quotes the line and gives the comment, in the order of the files', () => {
+    const list = [
+      comment('src/sum.js', 12, '  return a - b;', ' Add them. \n'),
+      comment('README.md', 3, 'Adds two numbers', 'Say which numbers.\nAnd why.'),
+      comment('src/sum.js', 4, 'const old = 1;', 'Why did this go?', true),
+      comment('src/sum.js', 5, 'const opened = 1;', ' '),
+    ];
+    assert.equal(
+      commentsText(list),
+      [
+        'README.md, line 3:\n> Adds two numbers\nSay which numbers.\nAnd why.',
+        'src/sum.js, removed line 4:\n> const old = 1;\nWhy did this go?',
+        'src/sum.js, line 12:\n>   return a - b;\nAdd them.',
+      ].join('\n\n'),
+    );
+    assert.equal(commentsText([comment('a.js', 1, 'x', '')]), '', 'an empty field says nothing');
+    assert.equal(commentsText([{ ...comment('a.js', 1, 'x', 'Why?'), stale: true }]), 'a.js, line 1 (line has changed since):\n> x\nWhy?');
+  });
+
+  test('is as long as what is sent, so nothing past the limit goes out', () => {
+    const text = commentsText([comment(' a.js', 1, 'x', 'y')]);
+    assert.equal(text, text.trim());
   });
 });

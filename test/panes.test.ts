@@ -5,6 +5,7 @@ import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FakeElement } from './fakeBrowser.ts';
+import { rows as disk } from './fakeDisk.ts';
 
 Object.assign(globalThis, { React });
 
@@ -35,7 +36,7 @@ const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await impo
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
 const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
-const { Box } = await import(agentThread);
+const { AgentThread, Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
@@ -686,7 +687,7 @@ describe("A session's details in client/src/components/SessionDetails.tsx (R-28)
 describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)', () => {
   type Row = { clientId: string; senderId: number; text: string };
 
-  async function open(thread = {}) {
+  async function open(more = {}, inThread = false) {
     const changesDialog = '../client/src/components/ChangesDialog.tsx';
     const { ChangesDialog } = await import(changesDialog);
     const root = new FakeElement('main');
@@ -694,7 +695,9 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
       for (let i = 0; i < 20; i++) await new Promise(setImmediate);
     };
     const rows = (): Row[] => store.get().messages[9] ?? [];
-    draw(React.createElement(ChangesDialog, { thread: { kind: 'question', root: 'q1', conversationId: 9, messages: [], ...thread }, agentId: AGENT, where: 'acme/app', onClose: noop }), root);
+    const thread = { kind: 'question', root: 'q1', conversationId: 9, messages: [], ...more };
+    const dialog = (send?: unknown) => React.createElement(ChangesDialog, { thread, agentId: AGENT, where: 'acme/app', send, onClose: noop });
+    draw(inThread ? React.createElement(AgentThread, { thread: { added: {}, ...thread }, agentId: AGENT, rail: dialog }) : dialog(), root);
     await settle();
     return {
       settle,
@@ -714,6 +717,7 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
         root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Refresh')!.click();
         await settle();
       },
+      all: () => root.all(),
       close: () => draw(null, root),
     };
   }
@@ -789,5 +793,227 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
     assert.match(page.text(), /This file shows no difference now\./);
     assert.doesNotMatch(page.text(), none);
     page.close();
+  });
+
+  describe('comments on its lines (R-30)', () => {
+    const patch = { text: '@@ -1,2 +1,2 @@\n-old\n+new\n same' };
+    const online = { id: AGENT, displayName: 'Laptop', agentOwner: ME, agentRepos: [], protocol: AGENT_LEVEL.answers | AGENT_LEVEL.changes, online: true, lastSeen: 1 };
+    const reviewed = { kind: 'card', request: 5, state: 'waiting', messages: [{ id: 5, text: 'Go', run: { kind: 'request', card: 'K-1', docId: 3 } }, { id: 7, text: 'Two remarks', run: { kind: 'review' } }] };
+    const files = (...paths: string[]) => ({ ...list, files: paths.map((path) => ({ path })) });
+    const kept = () => JSON.parse((disk.get('draft:comments:q1') as { text: string } | undefined)?.text ?? '[]').map((c: { path: string; line: number; note: string }) => `${c.path}:${c.line} ${c.note}`);
+    const sent = () => (store.get().messages[9] ?? []).filter((m: { prompt?: object; run?: object }) => m.prompt || m.run).map(({ text, prompt, run }: { text: string; prompt?: { kind: string; to: string }; run?: { kind: string; request: number; note: string; review?: number } }) => ({ text, ...(prompt && { reply: prompt.to }), ...(run && { fix: run.request, note: run.note, review: run.review }) }));
+    async function openWith(thread = {}) {
+      const page = await open({ state: 'answered', messages: [{ id: 5, text: 'Go' }], ...thread }, true);
+      const button = (words: string) => page.all().find((el) => el.localName === 'button' && el.firstChild?.data === words) as (FakeElement & { disabled?: boolean }) | undefined;
+      return {
+        ...page,
+        button,
+        async pick(words: string) {
+          page.all().find((el) => el.localName === 'tr' && el.all().some((d) => d.data === words))!.click();
+          await page.settle();
+        },
+        async write(note: string, n = -1) {
+          const field = page.all().filter((el) => el.localName === 'textarea').at(n)!;
+          Object.assign(field, { value: note }).dispatchEvent(new Event('input'));
+          await page.settle();
+        },
+      };
+    }
+
+    beforeEach(() => {
+      disk.clear();
+      disk.set('identity', { userId: 0 });
+      const Watcher = class {
+        observe() {}
+        disconnect() {}
+      };
+      Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+      store.set((s: { users: object }) => ({ ...s, users: { ...s.users, [AGENT]: online } }));
+    });
+
+    for (const [name, thread, whole] of [
+      ['a conversation', {}, (text: string) => ({ text, reply: 'q1' })],
+      ["a card's run, with the review it waits on", reviewed, (text: string) => ({ text, fix: 5, note: text, review: 7 })],
+    ] as const) {
+      test(`three in two files reach ${name} as one reply, survive a reload before it and are gone after`, async () => {
+        let page = await openWith(thread);
+        await page.answer('changeList', files('a.js', 'b.js'));
+        await page.toggle(0);
+        await page.answer('patch', patch);
+        await page.pick('old');
+        await page.write('Why?');
+        await page.pick('same');
+        await page.pick('new');
+        await page.write('Name it');
+        await page.toggle(1);
+        await page.answer('patch', patch);
+        assert.deepEqual(kept(), ['a.js:1 Why?', 'a.js:1 Name it'], 'a field left empty goes when the next one opens');
+        page.close();
+
+        page = await openWith(thread);
+        await page.answer('changeList', files('a.js', 'b.js'));
+        assert.match(page.text(), /a\.js2 comments/);
+        await page.toggle(1);
+        await page.answer('patch', patch);
+        await page.pick('same');
+        await page.write('Keep it');
+        const reply = 'a.js, removed line 1:\n> old\nWhy?\n\na.js, line 1:\n> new\nName it\n\nb.js, line 2:\n> same\nKeep it';
+        assert.match(page.text(), new RegExp(`3 comments, ${reply.length} of 4,000 characters`));
+        page.button('Send comments')!.click();
+        await page.settle();
+        assert.deepEqual(sent(), [whole(reply)]);
+        assert.equal(disk.has('draft:comments:q1'), false);
+        page.close();
+      });
+    }
+
+    test('one whose line changed or went away says so with the old text, can be removed, and a file that is gone keeps its own', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js', 'b.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      await page.write('Name it');
+      assert.doesNotMatch(page.text(), /changed or is gone/);
+
+      await page.refresh();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', { text: '@@ -1 +1 @@\n-old\n+newer' });
+      assert.match(page.text(), /a\.js, line 1: this line changed or is gone\. It was:new/);
+      assert.match(page.text(), new RegExp(`1 comment, ${'a.js, line 1 (line has changed since):\n> new\nName it'.length} of`), 'the reply says so too');
+      await page.refresh();
+      await page.answer('changeList', files('b.js'));
+      assert.match(page.text(), /a\.js, line 1: this line changed or is gone\. It was:new/);
+      page.button('Remove')!.click();
+      await page.settle();
+      assert.deepEqual([kept(), page.button('Send comments')], [[], undefined]);
+      page.close();
+    });
+
+    test('a set that is too long, or a chat that takes no reply, turns the button off and says why', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      assert.equal(page.button('Send comments')!.disabled, true, 'an empty field sends nothing');
+      await page.write('x'.repeat(4_000));
+      assert.match(page.text(), /This is 20 characters too long to send in one message\./);
+      assert.equal(page.button('Send comments')!.disabled, true);
+      await page.write('x'.repeat(3_980));
+      assert.match(page.text(), /4,000 of 4,000 characters/);
+      assert.equal(page.button('Send comments')!.disabled, false);
+      store.set((s: { users: object }) => ({ ...s, users: { ...s.users, [AGENT]: { ...online, online: false } } }));
+      await page.settle();
+      assert.match(page.text(), /Your agent is asleep/);
+      assert.equal(page.button('Send comments')!.disabled, true);
+      page.close();
+    });
+
+    test('one that could not be checked says that, and is not called changed', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      await page.write('Name it');
+      const unread = /a\.js, line 1: this line could not be checked\. It was:new/;
+
+      await page.refresh();
+      await page.answer('changeList', { branch: '', base: '', files: [] }, 'Git could not read this folder.');
+      assert.match(page.text(), unread);
+      assert.doesNotMatch(page.text(), /changed or is gone/);
+      await page.refresh();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', { text: '' }, 'Git could not read this folder.');
+      assert.match(page.text(), unread);
+      assert.doesNotMatch(page.text(), /changed or is gone/);
+      page.button('Send comments')!.click();
+      await page.settle();
+      assert.deepEqual(sent(), [{ text: 'a.js, line 1:\n> new\nName it', reply: 'q1' }]);
+      page.close();
+    });
+
+    test('one in the part of a diff or a list that was left out says that it may be there', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('same');
+      await page.write('Keep it');
+      const left = /a\.js, line 2: this line changed, is gone or is in a part that does not show here\. It was:same/;
+
+      await page.refresh();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', { text: '@@ -1,2 +1,2 @@\n-old\n+new', cut: true });
+      assert.match(page.text(), left);
+      await page.refresh();
+      await page.answer('changeList', { ...files('b.js'), more: 1 });
+      assert.match(page.text(), left);
+      page.close();
+    });
+
+    test('a line that is cut takes none, and the view says why', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', { text: `@@ -0,0 +1 @@\n+${'x'.repeat(30_000)}` });
+      page.all().findLast((el) => el.localName === 'tr')!.click();
+      await page.settle();
+      assert.equal(!!page.button('Send comments'), false);
+      assert.match(page.text(), /The last line here is cut, so it takes no comment\./);
+      page.close();
+    });
+
+    test('goes to a run that waits on a review as the message box would send it: without the review after "Not now"', async () => {
+      const page = await openWith(reviewed);
+      page.button('Not now')!.click();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      await page.pick('new');
+      await page.write('Name it');
+      page.button('Send comments')!.click();
+      await page.settle();
+      assert.deepEqual(sent().map((m: { review?: number }) => m.review), [undefined]);
+      page.close();
+    });
+
+    test('a click that ends a selection of text opens no field, and one on the number does', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      Object.assign(globalThis, { getSelection: () => 'ne' });
+      await page.pick('new');
+      assert.equal(!!page.button('Remove'), false);
+      const number = page.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Comment on line 1: new')!;
+      number.parentNode!.parentNode!.dispatchEvent(Object.defineProperty(new Event('click'), 'target', { value: number }));
+      await page.settle();
+      assert.ok(page.button('Remove'));
+      page.close();
+    });
+
+    test('the arrow keys go from line to line and stop at the ends', async () => {
+      const page = await openWith();
+      await page.answer('changeList', files('a.js'));
+      await page.toggle(0);
+      await page.answer('patch', patch);
+      const body = page.all().find((el) => el.localName === 'tbody')!;
+      const lines = page.all().filter((el) => el.localName === 'button' && el.parentNode!.localName === 'td');
+      Object.assign(body, { querySelectorAll: () => lines });
+      let at = 0;
+      lines.forEach((line, i) => Object.assign(line, { focus: () => void (at = i) }));
+      const press = (key: string) => {
+        const event = Object.defineProperty(Object.assign(new Event('keydown', { cancelable: true }), { key }), 'target', { value: lines[at] });
+        body.dispatchEvent(event);
+        return [at, event.defaultPrevented];
+      };
+      assert.deepEqual(['ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Enter'].map(press), [[0, true], [1, true], [2, true], [2, true], [1, true], [1, false]]);
+      page.close();
+    });
   });
 });
