@@ -330,7 +330,10 @@ export class AgentClient {
     let dirty = false;
     for (let rounds = 0; rounds < 10; rounds++) {
       const body: SyncRequest = { cursor: this.file.cursor, stamp: this.stamp, attentive: true, tabId: this.tabId, endpoint: null, repos: this.repos ?? undefined, protocol: this.protocol };
-      const answer = await this.request<SyncResponse>('POST', '/sync', body);
+      const answer = await this.request<SyncResponse>('POST', '/sync', body).catch((error: unknown) => {
+        if (fresh.length === 0) throw error;
+      });
+      if (!answer) break;
       dirty ||= answer.cursor !== this.file.cursor;
       this.file.cursor = answer.cursor;
       this.stamp = answer.stamp;

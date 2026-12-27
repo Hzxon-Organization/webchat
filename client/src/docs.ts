@@ -3,11 +3,11 @@ import { cardsOf, cardSections, cardText, checkBlock, keepReviews, parseCard, se
 import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
 import { diff } from './diff';
-import { boardDocs, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
+import { boardDocs, closeBlock, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
 import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
-import { actions, generalOf, store } from './store';
+import { actions, generalOf, senderName, store } from './store';
 
 export const newSectionId = () => toBase64Url(randomBytes(8));
 
@@ -209,6 +209,9 @@ export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
   if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
   const written = await rewriteCard(doc, change.section, async (card) => {
     if ((await textHash(card.written.trim())) !== change.seen) return null;
+    const { me, users } = store.get();
+    const blocked = draft.status && closeBlock(card, draft.status, me!, senderName(users, card.owner ?? 0));
+    if (blocked) throw new Error(blocked);
     return cardText(
       card.cardId,
       draft.title,
