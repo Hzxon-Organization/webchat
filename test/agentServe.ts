@@ -404,7 +404,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await lkLinked(), ['Claude Code']);
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, level);
+        assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);
