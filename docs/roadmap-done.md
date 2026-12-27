@@ -265,6 +265,7 @@ finishes an item adds its row (D-237).
 | K-416: An edit that Claude Code asks about comes back as it was sent, whatever language it is in. A character of several bytes, such as `é` or `日`, that fell across two pieces of the request became `�`, and Claude Code wrote that to the file | #916 |
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
+| K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-428: Ctrl+B and Ctrl+G move the cursor in a text box on a Mac again, and only Cmd opens the board and the pull requests there. Under an open window, no shortcut of the sidebar or of the desktop tabs acts, and a number key answers no question behind it, so typed text stays | #927 |
 | K-429: Escape with the model picker, the permissions menu, the list of files or the Quote button open in a card's window closes only that, and the next press closes the card. It closed the card at once before | #927 |
 | K-430: When a message with a file does not upload to the agent, the box gets it back above what was typed meanwhile, with its files, and a toast says that it was not sent. It replaced the next message before, without a word | #927 |
@@ -274,7 +275,6 @@ finishes an item adds its row (D-237).
 | K-434: A run's card in a chat says No answer when the wait ends, also while nothing else on the page changes. It said Waiting for the agent until something did | #927 |
 | K-435: An urgent message shows above an open window, with its buttons in reach, and Escape leaves it up. It waited behind the window, where no click reached it | #927 |
 | K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
-| K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
