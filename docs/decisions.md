@@ -1415,7 +1415,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408).
 
 The owner talks with their agent in the direct chat, or by a mention in a group or channel, where
 only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it links none,
@@ -5023,7 +5023,8 @@ A person tries the new version in the app and compares it with what the code exp
   (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
   Bash tool, and that a `cd` holds for one command (D-392).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
-  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385).
+  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
+  and `turn/steer`: its fields, and a refusal once the turn has ended (D-408).
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
@@ -5083,6 +5084,19 @@ a merged or closed one is followed by a new draft. The keep's branch moves only 
 push, so a refused commit can be rewritten. When the chat ends, `Bench.retire` treats the branch as
 any other. Why: a chat's good code needed the owner's terminal. Cost: every file that Git does not
 ignore goes along. Instead of: the number kept on disk, which a crash would lose.
+
+### D-408: A queued message joins the running turn only when the coding agent says it did
+
+Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
+
+The owner's `steer` names a waiting reply of plain words: one with a file, a card, or its own mode,
+model or effort needs its own turn. The agent takes it off the queue only once Codex names the
+running turn as its holder, and tells the page with `took`. A refusal, or no answer in 10 seconds,
+leaves it queued and sends empty `events`. A turn that ended holds its answer until then, or until
+Stop. After a restart the chat names all the messages the turn worked on, and a first turn's next
+prompt holds them. Only a harness with the knob `steers` has the button: Codex. Why: a reply that
+leaves the queue first is lost when the turn ends at that moment. Cost: a yes after the 10 seconds
+is answered twice. Instead of: stop the turn and ask again, which throws its work away.
 
 ### D-410: A signed schedule is the order for each of its runs
 

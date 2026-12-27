@@ -101,6 +101,10 @@ export async function tellAgent(conversationId: number, to: string, kind: 'reply
   return sendContent(conversationId, { text: text.trim(), prompt }, false);
 }
 
+export function sendNow(conversationId: number, to: string, message: string) {
+  return sendContent(conversationId, { text: 'Send it into the running turn', prompt: { kind: 'steer', to, message, sentAt: Date.now() } }, false);
+}
+
 export function askPublish(conversationId: number, to: string, title: string, text: string) {
   return sendContent(conversationId, { text, prompt: { kind: 'publish', to, title, sentAt: Date.now() } }, false);
 }
