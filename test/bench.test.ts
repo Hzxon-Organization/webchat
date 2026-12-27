@@ -126,6 +126,51 @@ describe('the bench', () => {
     assert.equal(await runner.prepare({ dir, slug: 'k-7-sums', taken: ['agent/k-7-sums-2'], tip }).then((p) => p.branch), 'agent/k-7-sums-3', 'a name here or taken elsewhere is skipped');
   });
 
+  test("gives a chat a worktree beside its owner's folder, reads what changed there, and puts a deleted one back (R-28)", async () => {
+    const dir = path.join(root, 'chat');
+    await bench.clone(dir, 'acme/app', await base('chat'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const { branch, worktree } = await new LocalBench([], undefined, path.join(root, 'chat-runner')).prepare({ dir, slug: 'fix-the-sums', taken: [], tip });
+    await fs.writeFile(path.join(worktree, 'README.md'), '# Mine\n');
+    const head = await bench.commit({ worktree, message: 'Sums', leftovers: true });
+    await fs.writeFile(path.join(worktree, 'notes.txt'), 'notes\n');
+    const link = await fs.readFile(path.join(worktree, '.git'), 'utf8');
+    await fs.writeFile(path.join(worktree, '.git'), `gitdir: ${path.join(root, 'elsewhere', '.git')}\n`);
+    const changed = await bench.changes(worktree);
+    assert.deepEqual([changed.branch, changed.files.sort()], [branch, ['README.md', 'notes.txt']], 'read without the .git file, which the model can rewrite');
+    await fs.writeFile(path.join(worktree, '.git'), link);
+    assert.deepEqual([await git(dir, 'symbolic-ref', '--short', 'HEAD'), await git(dir, 'status', '--porcelain'), (await bench.changes(dir)).files], ['main', '', []], "the owner's folder stays as it was");
+
+    await fs.rm(worktree, { recursive: true });
+    await bench.reopen({ dir, worktree, branch });
+    assert.deepEqual([await git(worktree, 'symbolic-ref', '--short', 'HEAD'), await git(worktree, 'rev-parse', 'HEAD')], [branch, head], 'back at the same path, on its branch');
+  });
+
+  test('when a chat ends, removes a clean worktree and a branch with no commit, and keeps work that is not committed, not tracked or committed (R-28)', async () => {
+    const dir = path.join(root, 'ends');
+    await bench.clone(dir, 'acme/app', await base('ends'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'ends-runner'));
+    const start = async (slug: string) => ({ ...(await runner.prepare({ dir, slug, taken: [], tip })), tip });
+    const there = (file: string) => fs.access(file).then(() => true, () => false);
+
+    const clean = await start('clean');
+    assert.equal(await bench.retire(clean), undefined);
+    assert.deepEqual([await there(clean.worktree), await there(`${clean.worktree}.checkout`), await git(dir, 'branch', '--list', 'agent/*')], [false, false, '']);
+
+    const [edited, added, committed] = [await start('edited'), await start('added'), await start('committed')];
+    await fs.writeFile(path.join(edited.worktree, 'README.md'), '# Edited\n');
+    await fs.writeFile(path.join(added.worktree, 'new.txt'), 'new\n');
+    await fs.writeFile(path.join(committed.worktree, 'kept.txt'), 'kept\n');
+    await bench.commit({ worktree: committed.worktree, message: 'Keep', leftovers: true });
+    assert.deepEqual([await bench.retire(edited), await bench.retire(added), await bench.retire(committed)], ['worktree', 'worktree', 'branch']);
+    assert.equal(await fs.readFile(path.join(edited.worktree, 'README.md'), 'utf8'), '# Edited\n');
+    assert.equal(await fs.readFile(path.join(added.worktree, 'new.txt'), 'utf8'), 'new\n');
+    assert.deepEqual([await there(committed.worktree), await git(dir, 'show', `${committed.branch}:kept.txt`)], [false, 'kept'], 'a commit stays on its branch');
+    assert.deepEqual((await git(dir, 'branch', '--format=%(refname:short)')).split('\n').sort(), ['agent/added', 'agent/committed', 'agent/edited', 'main']);
+    assert.deepEqual([await git(dir, 'symbolic-ref', '--short', 'HEAD'), await git(dir, 'status', '--porcelain')], ['main', ''], "the owner's folder stays as it was");
+  });
+
   test('the rulebook refuses what it can alone, here where the owner\'s paths are, and leaves the rest to the permit', async () => {
     const work = path.join(root, 'rules-work');
     const keys = path.join(root, 'rules-keys');

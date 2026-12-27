@@ -5,6 +5,7 @@ import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDT
 import { fence, OWNER } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
+import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 
 export const CONVERSATION_TTL_MS = 24 * 60 * 60_000;
@@ -21,6 +22,8 @@ export interface Conversation {
   prompt?: string;
   scratch?: string;
   fetched?: string;
+  apart?: true;
+  place?: Place;
   working?: boolean;
   last: number;
   ended?: boolean;
@@ -92,6 +95,7 @@ export class Conversations {
     private readonly talks: (owner: boolean) => Promise<boolean> = async () => false,
     private readonly full: () => boolean = () => false,
     private readonly onChange: () => void = () => undefined,
+    private readonly retire: (place: Place) => Promise<'worktree' | 'branch' | undefined> = async () => undefined,
   ) {}
 
   get busy() {
@@ -145,7 +149,7 @@ export class Conversations {
     const conversation =
       live ?? (prompt.kind === 'prompt'
         ? message.clientId
-          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, ...(prompt.skills && { skills: prompt.skills, approver: prompt.approver }), asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
+          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), ...(prompt.worktree && { apart: prompt.worktree }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, ...(prompt.skills && { skills: prompt.skills, approver: prompt.approver }), asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
           : undefined
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     if (!this.client.remember(message.clientId ?? '', prompt.sentAt)) return;
@@ -390,6 +394,15 @@ export class Conversations {
         delete conversation.scratch;
         changed = true;
       }
+      if (conversation.ended && conversation.place) {
+        const { worktree, branch } = conversation.place;
+        const left = await this.retire(conversation.place).catch(() => 'unchecked' as const);
+        delete conversation.place;
+        changed = true;
+        const copy = `so I kept it: \`${worktree}\`, on the branch \`${branch}\`.`;
+        const said = { worktree: `Its copy holds work that is not committed, ${copy}`, unchecked: `I could not check its copy for work, ${copy}`, branch: `I removed its copy, and kept its commits on the branch \`${branch}\`.` };
+        if (left) await this.client.send(conversation.chat, { text: `This chat ended. ${said[left]}`, prompt: { kind: 'note', to: conversation.root } }).catch(() => undefined);
+      }
     }
     const kept = this.list.filter((c) => !c.ended || now - c.last < 7 * CONVERSATION_TTL_MS);
     if (changed || kept.length < this.list.length) {
@@ -398,7 +411,7 @@ export class Conversations {
     }
   }
 
-  private save() {
+  save() {
     this.written = this.written
       .catch(() => undefined)
       .then(() => fs.writeFile(this.file, JSON.stringify(this.list, null, 2)));
