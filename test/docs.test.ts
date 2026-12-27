@@ -14,7 +14,7 @@ const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
 const { addCard, addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
-const { cardText, readCard } = await import('../shared/board.ts');
+const { cardText, dateOf, readCard } = await import('../shared/board.ts');
 const { fits } = await import('../agent/answer.ts');
 const { draftOf } = await import('../agent/drafts.ts');
 const { DRAFTS } = await import('../agent/pluginSchemas.ts');
@@ -197,7 +197,7 @@ describe('A drafted change to a card in client/src/docs.ts (K-144)', () => {
 
 describe('An agent asked in a chat to close, drop or reopen a card (K-418)', () => {
   const [ANN, BO] = [1, 2];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dateOf(new Date());
   const answer = (id: string, status?: string) => ({ kind: 'issue', title: 'Sums', body: 'Seen: here', replaces: id, sources: { files: [], decisions: [], cards: [id], pulls: [] }, verdict: 'clear', ...(status && { status }) });
 
   async function press(id: string, was: string, status: string | undefined, { owner = ANN, lines = '', reviewed = '' } = {}) {
@@ -253,7 +253,7 @@ describe('An agent asked in a chat to close, drop or reopen a card (K-418)', () 
 
   test('a card in review closes only after an approval, as its Close button does', async () => {
     const ask = 'Review: @bo Review required. Asked by @ann 2026-12-01.\n\n';
-    await assert.rejects(press('K-7', 'In review', 'Done', { lines: ask }), /needs an approval/);
+    await assert.rejects(press('K-7', 'In review', 'Done', { lines: ask }), /once it is approved/);
     assert.equal(await press('K-7', 'In review', 'Done', { lines: ask, reviewed: 'Review: @bo Approved 2026-12-02.' }), `Done on ${today}`);
     assert.equal(await press('K-7', 'In review', 'Dropped', { lines: ask }), `Dropped on ${today}`);
   });

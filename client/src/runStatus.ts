@@ -1,8 +1,8 @@
-import { newStatus, WAITING, withStatus, type Card } from '../../shared/board';
+import { dateOf, newStatus, WAITING, withStatus, type Card } from '../../shared/board';
 import { cardKey, choosers } from '../../shared/overlap';
 import type { RunRequest } from '../../shared/types';
 import { agentChats, inOrder } from './agents';
-import { boardDocs, cardRuns, chooserNames, dateOf, standsAt, statusMove, waitsFor, workingStatus } from './board';
+import { boardDocs, cardRuns, chooserNames, standsAt, statusMove, waitsFor, workingStatus } from './board';
 import { sendCardNote, startDirectChat } from './chat';
 import { boardCards, rewriteCard } from './docs';
 import type { ChatDoc } from './e2ee/keyring';
