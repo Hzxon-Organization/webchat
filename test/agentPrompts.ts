@@ -125,18 +125,31 @@ export default function promptTests(w: World) {
 
     next = () => 'One.';
     const together = await owner.send(direct, { text: 'First?', prompt: asks() });
-    await owner.send(direct, { text: 'Second?', prompt: { kind: 'reply', to: together.clientId!, sentAt: Date.now() } });
-    const pair = await agent.sync();
+    const queued1 = await owner.send(direct, { text: 'Second?', prompt: { kind: 'reply', to: together.clientId!, sentAt: Date.now() } });
+    const queued2 = await owner.send(direct, { text: 'Third?', prompt: { kind: 'reply', to: together.clientId!, sentAt: Date.now() } });
+    const batch = await agent.sync();
     const started = calls.length;
-    await Promise.all(pair.map((m) => conversations.handle(m)));
-    assert.deepEqual(calls.slice(started).map((c) => [c.input, c.resume]), [['First?', false], ['Second?', true]]);
-    await said();
+    await Promise.all(batch.map((m) => conversations.handle(m)));
+    assert.deepEqual(calls.slice(started).map((c) => [c.input, c.resume]), [['First?', false], ['Second?', true], ['Third?', true]]);
+    assert.deepEqual(
+      await said(),
+      [
+        [{ kind: 'answer', to: together.clientId!, queue: [queued1.clientId!, queued2.clientId!] }, 'One.'],
+        [{ kind: 'answer', to: together.clientId!, queue: [queued2.clientId!] }, 'One.'],
+        [{ kind: 'answer', to: together.clientId! }, 'One.'],
+      ],
+      'each answer names the messages still waiting in order until the last',
+    );
 
     next = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted.'))));
     const doomed = await owner.send(direct, { text: 'Think hard again', prompt: asks() });
+    await owner.send(direct, { text: 'Wait one', prompt: { kind: 'reply', to: doomed.clientId!, sentAt: Date.now() } });
+    await owner.send(direct, { text: 'Wait two', prompt: { kind: 'reply', to: doomed.clientId!, sentAt: Date.now() } });
     await owner.send(direct, { text: 'Stop', prompt: { kind: 'cancel', to: doomed.clientId!, sentAt: Date.now() } });
+    const beforeStop = calls.length;
     await Promise.all((await agent.sync()).map((m) => conversations.handle(m)));
-    assert.deepEqual(await said(), [[{ kind: 'failed', to: doomed.clientId! }, 'I stopped, as you asked.']]);
+    assert.equal(calls.length, beforeStop, 'none of the stopped or waiting turns ran');
+    assert.deepEqual(await said(), [[{ kind: 'failed', to: doomed.clientId! }, 'I stopped, as you asked, and dropped the 2 messages that waited.']]);
 
     next = () => 'Fine.';
     const old = await owner.send(direct, { text: 'Hello', prompt: asks() });
@@ -450,5 +463,24 @@ export default function promptTests(w: World) {
     await plugin.pollPulls(Date.now() + 8 * 24 * 60 * 60_000);
     await waitFor('the turn failed', async () => (await replies()).includes('I could not answer. No answer came within 7 days.'));
     assert.ok((await fromAgent(w.alice)).some((m) => m.content?.permit?.kind === 'settled' && m.content.permit.outcome === 'expired'));
+
+    const queuedStart = await w.alice.send(direct, { text: 'Ask first', prompt: { kind: 'prompt', sentAt: Date.now(), project, asks: true as const } });
+    for (const m of await plugin.client!.sync()) void plugin.handle(m);
+    const openAsk = await question(phone, 3);
+    const queuedReply = await w.alice.send(direct, { text: 'Follow up while asking', prompt: { kind: 'reply', to: queuedStart.clientId!, sentAt: Date.now() } });
+    for (const m of await plugin.client!.sync()) void plugin.handle(m);
+    await answer(openAsk, 'once');
+    const secondAsk = await question(phone, 4);
+    await answer(secondAsk, 'once');
+    await waitFor('both turns answered', async () => {
+      const answers = (await fromAgent(w.alice)).filter((m) => m.content?.prompt?.kind === 'answer' && m.content.prompt.to === queuedStart.clientId);
+      return answers.length === 2;
+    });
+    const queuedAnswers = (await fromAgent(w.alice)).filter((m) => m.content?.prompt?.kind === 'answer' && m.content.prompt.to === queuedStart.clientId);
+    assert.deepEqual(
+      queuedAnswers.map((m) => (m.content!.prompt as Extract<PromptDTO, { kind: 'answer' }>).queue),
+      [[queuedReply.clientId!], undefined],
+      'a reply sent while a question waits runs after the question is answered',
+    );
   });
 }
