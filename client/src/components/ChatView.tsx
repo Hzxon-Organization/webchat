@@ -729,9 +729,16 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   closed: ['muted', 'Closed'],
 };
 
-function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
+export function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
   const users = useAppState((s) => s.users);
-  const unanswered = !state && Date.now() - (run.sentAt ?? 0) > RUN_PICKUP_MS;
+  const left = (run.sentAt ?? 0) + RUN_PICKUP_MS - Date.now();
+  const unanswered = !state && left < 0;
+  const [, setDue] = useState(false);
+  useEffect(() => {
+    if (state || left < 0) return;
+    const timer = setTimeout(() => setDue(true), left + 1);
+    return () => clearTimeout(timer);
+  }, [state, run.sentAt]);
   const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
   const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
   const agent = users[run.runtime];

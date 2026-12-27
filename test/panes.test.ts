@@ -30,14 +30,14 @@ const { actions, store } = await import(clientStore);
 const { AgentAsks, QuestionCard, QuestionForm } = await import(agentAsks);
 const { Rail, Sidebar } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
-import { AGENT_LEVEL, MAX_AGENT_LEVEL } from '../shared/types.ts';
+import { AGENT_LEVEL, MAX_AGENT_LEVEL, RUN_PICKUP_MS } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelButton, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
 const { Checks, Files, MergeBox, PullDetails, ReviewBox } = await import(pullDetails);
 const { AgentThread, Box } = await import(agentThread);
-const { FileBubble } = await import(chatView);
+const { FileBubble, RunCard } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
 const { SettingsDialog } = await import(settingsDialog);
@@ -1438,5 +1438,23 @@ describe('The launcher of the desktop app, in client/src/components/Launcher.tsx
     assert.deepEqual(opened, []);
     enter(false);
     assert.deepEqual(opened, ['New session']);
+  });
+});
+
+describe('The card of a run in a chat, in client/src/components/ChatView.tsx', () => {
+  test('says No answer once the wait is over, without anything else changing (K-434)', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now });
+    const root = new FakeElement('main');
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    };
+    draw(React.createElement(RunCard, { run: { kind: 'request', card: 'K-1', title: 'Do it', runtime: AGENT, sentAt: now }, state: null }), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const text = () => root.all().map((el) => el.data).join('');
+    assert.match(text(), /Waiting for the agent/);
+    t.mock.timers.tick(RUN_PICKUP_MS + 1);
+    await settle();
+    assert.match(text(), /No answer/);
   });
 });

@@ -271,6 +271,7 @@ finishes an item adds its row (D-237).
 | K-431: A card's Ask for changes note and a pull request's review ask before Escape or Close drops them, also with the review's box folded. Both went without a question before | #927 |
 | K-432: Sessions from your terminal offers its button again after a change of machine. It waited for ever, since the first machine was the one asked | #927 |
 | K-433: In the desktop app's launcher, the Enter that ends a word typed with an input method only takes the word. It opened the row under it too | #927 |
+| K-434: A run's card in a chat says No answer when the wait ends, also while nothing else on the page changes. It said Waiting for the agent until something did | #927 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
