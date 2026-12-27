@@ -80,9 +80,10 @@ keeps their copy.
 
 Status: Idea.
 
-The server cannot search encrypted text. A chat can already search its loaded messages (#295).
-What is missing is search across chats and over history not yet loaded, which must then be loaded
-or kept on the device, for example in IndexedDB.
+The server cannot search encrypted text. A chat can already search its loaded messages (#295), and
+the Coding agents sidebar searches the whole text of agent chats (D-402). What is missing is search
+across chats with people and over their history not yet loaded, which must then be loaded or kept on
+the device, for example in IndexedDB.
 
 ### R-009: Threads
 
