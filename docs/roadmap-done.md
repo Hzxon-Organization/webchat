@@ -268,7 +268,7 @@ finishes an item adds its row (D-237).
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-444: Every button of the board's header is on screen in a narrow window. At 768 pixels the switch between the list and the board was cut off | #931 |
 | K-445: The box for a follow-up keeps room for words in a narrow window, and its harness picker stays inside the pane. At 768 pixels the box showed one letter and the picker's tabs were cut off (K-413) | #931 |
-| K-446: A long word in a card's title wraps. It ran out of the card's window | #931 |
+| K-446: A long word in a card's title wraps. It ran out of the card's window, and in the preview of a new card it pushed the form's buttons off a phone's screen | #931 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
