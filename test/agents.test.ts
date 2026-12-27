@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -251,6 +251,20 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const stopped = [request, run(ME, 'cancel'), run(AGENT, 'paused')];
     assert.deepEqual([group(...paused), group(...stopped)], ['waiting', 'waiting'], 'a run that paused by itself, and one its owner stopped (K-168)');
     assert.deepEqual([group(...paused, note(ME, 'r1')), group(...stopped, note(ME, 'r1'))], ['settled', 'settled']);
+  });
+
+  test("only the owner's marks count, and each field keeps its newest value (R-31)", () => {
+    const mark = (senderId: number, fields: object) => ({ ...say(senderId, {}), prompt: null, mark: { to: 'm1', ...fields } });
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'm1');
+    const answer = say(AGENT, { kind: 'answer', to: 'm1' });
+    const read = (...messages: object[]) => threadsOf([prompt, answer, ...messages], ME, AGENT, {}, 100)[0];
+    assert.equal(read().mark, undefined);
+    assert.equal(read(mark(AGENT, { title: 'Theirs', pinned: true, until: 9 })).mark, undefined, "not the agent's");
+    const marked = read(mark(ME, { title: 'Login', pinned: true }), mark(ME, { until: 500 }), mark(ME, { title: 'Sign in' }), mark(AGENT, { pinned: false }));
+    assert.deepEqual(marked.mark, { title: 'Sign in', pinned: true, until: 500 });
+    assert.deepEqual(read(mark(ME, { title: 'Login', until: 500 }), mark(ME, { title: '', until: 0 })).mark, { title: '', until: 0 });
+    const plain = read();
+    assert.deepEqual([marked.state, marked.last, marked.messages], [plain.state, plain.last, plain.messages], 'a mark is no turn');
   });
 
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
@@ -507,5 +521,27 @@ describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', ()
     const [finished] = threadsOf([prompt, a1, step, r1, later, replyAnswer], ME, AGENT, {}, 50);
     assert.equal(finished.state, 'answered');
     assert.deepEqual(finished.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1', 'a3']);
+  });
+});
+
+describe('A prompt that asks for a worktree (R-27)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'prompt', sentAt: 1, ...extra });
+
+  test('a prompt keeps worktree: true with a repository or a workspace', () => {
+    assert.deepEqual(read({ repo: 'team/app', worktree: true }), { kind: 'prompt', sentAt: 1, repo: 'team/app', worktree: true });
+    assert.deepEqual(read({ workspace: 'abcdef0123456789', worktree: true }), { kind: 'prompt', sentAt: 1, workspace: 'abcdef0123456789', worktree: true });
+  });
+
+  test('a prompt drops it with neither, and for any value but true, and a reply never carries it', () => {
+    assert.deepEqual(read({ worktree: true }), { kind: 'prompt', sentAt: 1 });
+    assert.deepEqual(read({ workspace: 'no', worktree: true }), { kind: 'prompt', sentAt: 1 });
+    for (const worktree of [false, 1, 'true', {}]) assert.deepEqual(read({ repo: 'team/app', worktree }), { kind: 'prompt', sentAt: 1, repo: 'team/app' }, JSON.stringify(worktree));
+    assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, repo: 'team/app', worktree: true }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.worktrees is its own bit', () => {
+    assert.equal(AGENT_LEVEL.worktrees, 4194304);
+    assert.equal(worksApart(AGENT_LEVEL.worktrees), true);
+    assert.equal(worksApart(AGENT_LEVEL.queues), false);
   });
 });

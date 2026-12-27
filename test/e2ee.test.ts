@@ -208,6 +208,20 @@ describe('end-to-end encryption', () => {
     assert.equal(opened.replyTo!.text.length, 160, 'a quote is cut to its limit');
   });
 
+  test("a mark keeps each well-formed field, and a mark with none is dropped (R-31)", async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
+    const open = async (mark: object) =>
+      (await decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Marked.', mark: mark as { to: string } }))).mark;
+    for (const field of [{ title: 'Login bug' }, { title: 'x'.repeat(120) }, { title: '' }, { pinned: true }, { pinned: false }, { until: 1_800_000_000_000 }, { until: 0 }]) {
+      assert.deepEqual(await open({ to: 'p1', ...field }), { to: 'p1', ...field });
+    }
+    assert.deepEqual(await open({ to: 'p1', title: 'x'.repeat(121), pinned: true }), { to: 'p1', pinned: true }, 'a title that is too long');
+    for (const until of [-1, 1.5, '5', null, 1e300]) assert.deepEqual(await open({ to: 'p1', until, pinned: true }), { to: 'p1', pinned: true }, `a bad time: ${until}`);
+    for (const mark of [{ to: 'p1' }, { to: 'p1', title: 7, pinned: 'yes' }, { title: 'No chat' }]) assert.equal(await open(mark), undefined);
+  });
+
   test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();

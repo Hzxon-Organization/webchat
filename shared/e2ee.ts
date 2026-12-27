@@ -340,6 +340,7 @@ export interface MessageContent {
   prompt?: PromptDTO;
   added?: { to: string; draft: string; card: string };
   dismissed?: { to: string; undo?: true };
+  mark?: { to: string; title?: string; pinned?: boolean; until?: number };
   link?: { workspace: string; team: number; on: boolean };
   use?: { team: number; skill: string; on: boolean; approver?: number };
   forget?: { repo?: string; workspace?: string; sentAt: number };
@@ -541,7 +542,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(raw.worktree === true && (repo || workspace) && { worktree: true as const }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(isId(raw.approver) && { approver: raw.approver }), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -950,6 +951,18 @@ export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDT
   if (kind === 'post' && bot && name) return { kind, bot, name };
 }
 
+function readMark(raw: Record<string, unknown> | undefined): MessageContent['mark'] {
+  const to = short(raw?.to, 64);
+  const title = short(raw?.title, LIMITS.docTitleLength);
+  const until = raw?.until as number;
+  const fields = {
+    ...(title !== undefined && { title }),
+    ...(typeof raw?.pinned === 'boolean' && { pinned: raw.pinned }),
+    ...(Number.isSafeInteger(until) && until >= 0 && { until }),
+  };
+  if (to && Object.keys(fields).length) return { to, ...fields };
+}
+
 function readContent(value: unknown): MessageContent {
   const raw = value as {
     text?: unknown;
@@ -960,6 +973,7 @@ function readContent(value: unknown): MessageContent {
     prompt?: Record<string, unknown>;
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
+    mark?: Record<string, unknown>;
     link?: { workspace?: unknown; team?: unknown; on?: unknown };
     use?: { team?: unknown; skill?: unknown; on?: unknown; approver?: unknown };
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
@@ -1003,6 +1017,8 @@ function readContent(value: unknown): MessageContent {
   if (to && draft && card) content.added = { to, draft, card };
   const dismissed = short(raw.dismissed?.to, 64);
   if (dismissed) content.dismissed = { to: dismissed, ...(raw.dismissed?.undo === true && { undo: true }) };
+  const mark = readMark(raw.mark);
+  if (mark) content.mark = mark;
   const link = raw.link;
   if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
   const use = raw.use;

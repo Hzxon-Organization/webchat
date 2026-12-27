@@ -4922,3 +4922,14 @@ start and links to GitHub. A person loads 60 such pages in 15 minutes. Why: the 
 WebChat, and the code was not. Cost: the server sees that code (D-020), and a reader of long diffs
 closes one to see the next. Instead of: one room with the texts, where a long description would hide
 the code; or the raw diff in one answer, which was 7.5 MB for one pull request with a bundle in it.
+### D-396: A sealed mark note carries a chat's name, pin and snooze
+
+Status: Accepted 2026-12-27 in #891. It adds to D-253.
+
+`MessageContent.mark` names a chat by the client id of its first message, `to`, and may hold a
+`title`, `pinned` and `until`, a snooze's end. `threadsOf` counts only the owner's notes and keeps
+the newest value of each field on its own. An empty title brings back the first message, and
+`until: 0` ends a snooze. The reader drops a bad field, and a note with none. The agent ignores it.
+Why: all three have to reach the owner's other devices, and the server must read none of them, so
+it learns only that a message was sent. Cost: each change is one more message in the chat's history.
+Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
