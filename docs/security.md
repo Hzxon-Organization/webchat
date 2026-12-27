@@ -182,6 +182,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   again. Then that browser has forgotten it. Another browser, or another tab open at that moment,
   forgets it when the server lists it as removed, so one that never sees that list still takes it as
   yours. The ids of your agents stay on the device after you sign out (D-372).
+- **See changes can start one kind of program that a repository names.** The agent looks at what a
+  chat changed without hooks, external diffs, text converters or fetches. A clean filter still runs,
+  also one from the repository's own `.git/config`, since Git cannot compare a file on disk without
+  it. `git status` in that folder runs it too (D-400).
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and
