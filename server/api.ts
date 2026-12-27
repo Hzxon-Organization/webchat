@@ -33,10 +33,12 @@ export function createApiRouter(deps: ApiDeps) {
   });
 
   router.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const status = (error as { status?: number }).status ?? 500;
-    if (status >= 500) config.logger.error('API error', error);
-    const message = error instanceof HttpError || status < 500 ? (error as Error).message : 'Something went wrong.';
-    res.status(status).json({ error: message, code: error instanceof HttpError ? error.code : undefined });
+    // Postgres keeps no NUL in a text, and answers 22021 to one.
+    const failure = (error as { code?: unknown }).code === '22021' ? new HttpError(400, 'The request could not be read.') : error;
+    const status = (failure as { status?: number }).status ?? 500;
+    if (status >= 500) config.logger.error('API error', failure);
+    const message = failure instanceof HttpError || status < 500 ? (failure as Error).message : 'Something went wrong.';
+    res.status(status).json({ error: message, code: failure instanceof HttpError ? failure.code : undefined });
   });
 
   return router;

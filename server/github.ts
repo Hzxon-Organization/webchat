@@ -629,8 +629,8 @@ export function createGithub(db: Db, push: Push, config: Config) {
         const changes = comparePulls(before, pulls, login);
         events.push(...changes.events, ...(await endings(token, changes.left)));
       }
-      await db.saveGithubPulls(userId, login, JSON.stringify(pulls));
-      if (events.length === 0) return;
+      const saved = await db.saveGithubPulls(account, login, JSON.stringify(pulls));
+      if (!saved || events.length === 0) return;
       events.sort((a, b) => IMPORTANCE.indexOf(a.kind) - IMPORTANCE.indexOf(b.kind));
       const added = await db.addGithubEvents(userId, events);
       if (account.notify) await alert(userId, added);

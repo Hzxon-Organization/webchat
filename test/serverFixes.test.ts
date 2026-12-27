@@ -711,6 +711,35 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     });
   }
 
+  test('a GitHub poll that a new sign-in overtakes saves nothing under the new account (K-440)', async (t) => {
+    const me = await someone();
+    await (await connectGithub(me, 'first'))();
+    const { query } = app.sql;
+    const save = gate();
+    let polls = 0;
+    t.mock.method(app.sql, 'query', (async (text, params, planName) => {
+      if (/SET login = \$\d, pulls/.test(text) && !polls++) await save.wait();
+      return query(text, params, planName);
+    }) as Sql['query']);
+    await query('UPDATE webchat.github_accounts SET polled_at = 0 WHERE user_id = $1', [me.id]);
+    const poll = call('GET', '/github?refresh=1', me.cookie);
+    await save.reached;
+    await (await connectGithub(me, 'second'))();
+    const now = JSON.stringify({ authored: [], reviewRequested: [], second: true });
+    await query("UPDATE webchat.github_accounts SET login = 'second', pulls = $2 WHERE user_id = $1", [me.id, now]);
+    save.open();
+    assert.equal((await poll).status, 200);
+    assert.deepEqual(await query('SELECT login, pulls FROM webchat.github_accounts WHERE user_id = $1', [me.id]), [{ login: 'second', pulls: now }]);
+  });
+
+  test('a NUL in a name, an address or a sign-in is refused as a request that cannot be read (K-442)', async () => {
+    const me = await someone();
+    const body = { name: 'a\0b', memberIds: [], key: await firstKey(me) };
+    assert.equal((await call('POST', '/projects', me.cookie, body)).status, 400);
+    assert.equal((await call('GET', '/pairings/%00')).status, 400);
+    assert.equal((await call('POST', '/auth/login', '', { username: 'a\0b', authKey: random(32) })).status, 400);
+  });
+
   test('an agent is removed while its own message is on the way (K-197)', async (t) => {
     const owner = await someone();
     const pairing = await newPairing();

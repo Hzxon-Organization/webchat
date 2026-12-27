@@ -170,41 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-440: A GitHub poll can save one account's pull requests under another
-
-Status: Ready.
-
-Why: a poll that is still running while its owner connects another GitHub account saves the first
-account's login and pull requests over the second's, and sends alerts about them.
-
-Scope: `saveGithubPulls` in `server/db/github.ts` asks for the token that it polled with, as
-`setGithubError` does.
-
-Done when a poll that a new sign-in overtakes saves and sends nothing.
-
-### K-441: A stream that closes while it opens is kept for ever
-
-Status: Ready.
-
-Why: the server reads the account's fingerprint before it listens for the close. A page that goes in
-between leaves its stream behind, and each later change costs a query for it (D-201). A second page
-that opens in the same moment can hide a change from the first.
-
-Scope: `open` in `server/rings.ts`.
-
-Done when no closed stream is kept, and no change is missed.
-
-### K-442: A NUL in a request counts as an error of the server
-
-Status: Ready.
-
-Why: Postgres refuses a NUL in a text. A request with one in a name, an address or a sign-in gets a
-500 and fills the server's log, though the request is at fault.
-
-Scope: the error handler in `server/api.ts`.
-
-Done when such a request gets a 400.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
