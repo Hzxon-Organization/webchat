@@ -49,6 +49,7 @@
 
   .models {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
@@ -64,6 +65,14 @@
     padding-left: 0;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+
+  .models thead th:first-child {
+    width: 22%;
+  }
+
+  .models thead th:last-child {
+    width: 17%;
   }
 
   .models thead th {
