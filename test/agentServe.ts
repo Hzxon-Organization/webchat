@@ -768,7 +768,7 @@ export function serveTests(w: World) {
         await w.alice.sync();
         const turnsHeld = (await turns()).length;
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
-        assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]), [['failed', 'Another conversation here already goes on with that session, so reply in that one.']], 'a session that an open conversation holds starts no second one');
+        assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind !== 'events').map((m) => [m.content?.prompt?.kind, m.content?.text]), [['failed', 'Another conversation here already goes on with that session, so reply in that one.']], 'a session that an open conversation holds starts no second one');
         assert.equal((await turns()).length, turnsHeld, 'and no turn');
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
@@ -788,7 +788,7 @@ export function serveTests(w: World) {
         await w.alice.sync();
         const turnsWas = (await turns()).length;
         await tell({ kind: 'prompt', repo: 'acme/gone', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: randomUUID() }, 'Go on.');
-        const refused = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.prompt?.kind, m.content?.text]);
+        const refused = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind !== 'events').map((m) => [m.content?.prompt?.kind, m.content?.text]);
         assert.deepEqual(refused, [['failed', 'I could not answer. acme/gone is no longer connected on this machine, so I cannot go on with a session from its folder.']], 'a folder that is no longer connected gets one sentence, and no offer to clone');
         assert.equal((await turns()).length, turnsWas, 'and no turn');
 
