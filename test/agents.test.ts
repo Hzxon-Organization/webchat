@@ -719,6 +719,17 @@ describe('Where a chat can be forked, in client/src/agents.ts (R-39)', () => {
     assert.deepEqual(points([run]), [['r1', undefined]]);
   });
 
+  test('not at a reply that waits, for a turn or for a limit, and at one that a running turn took from the answer before that turn', () => {
+    const reply = (clientId: string, more: object = {}) => say(ME, { kind: 'reply', to: 'p1', sentAt: 5, ...more }, clientId, 5);
+    const took = say(AGENT, { kind: 'events', to: 'p1', events: [], took: 't1' }, 'e1', 6);
+    const covers = say(AGENT, { kind: 'answer', to: 'p1', queue: ['q1'] }, 'a4', 7);
+    const at = (...more: object[]) => points([...chat.slice(0, 3), ...more].map((m, i) => ({ ...m, id: i + 1 }))).slice(2);
+    const before = { edits: '', fork: { from: 'p1', at: 'a1' } };
+    assert.deepEqual(at(reply('w1', { startAt: 9_000 })), []);
+    assert.deepEqual(at(reply('r1'), reply('q1'), reply('t1'), took), [['r1', before], ['t1', before]]);
+    assert.deepEqual(at(reply('r1'), reply('q1'), reply('t1'), took, covers).slice(0, 3), [['r1', before], ['t1', before], ['a4', { fork: { from: 'p1', at: 'a4' } }]]);
+  });
+
   test('the first message of a fork goes on from where that fork did, and a message with no answer before it from nowhere', () => {
     const fork = { from: 'p0', at: 'a0' };
     const first = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1, fork }, 'p1', 1);

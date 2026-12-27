@@ -431,7 +431,7 @@ export function AgentThread({
   const begun = thread.messages[0]!.prompt;
   const startFork = async (text: string, attachments: Attachment[]) => {
     const { harness, workspace } = thread;
-    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: begun?.kind === 'prompt' ? begun.worktree : undefined, fork: forking!.fork, attachments }));
+    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }));
   };
   const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {

@@ -1039,3 +1039,62 @@ test('a fork gets the files attached up to its point, in a folder of its own, an
   assert.deepEqual(await holds('g'), ['spec.pdf-spec.pdf'], 'from the server, once the first chat ended');
   assert.ok(inputs.at(-1)!.endsWith('\n- old.txt, which I could not get again'));
 });
+
+test('a fork of a chat that a scheduled task started knows its words as its owner’s, and is no run of the task (R-39, R-46)', async (t) => {
+  const told: string[] = [];
+  const scheduled: string[][] = [];
+  const { client: agent, say, said, saved, conversations } = await forkable(t, async ({ conversation, input }) => {
+    if (conversation.fork) told.push(await conversations.retell(conversation));
+    scheduled.push(conversations.activeScheduled);
+    return { reply: `Heard ${input}` };
+  });
+  await agent.send(CHAT, { text: 'Check it', prompt: { kind: 'due', schedule: 't', at: 1 } }, { kind: 'sync', clientId: 'd' });
+  await conversations.due('d', CHAT, { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it', repo: 'acme/app' });
+  await waitFor('the scheduled run', () => !conversations.busy);
+  await say('f', 'Else', { kind: 'prompt', fork: { from: 'd', at: said('d')[0]!.clientId } });
+  assert.deepEqual(told.map(words), [['Your owner: Check it', 'You: Heard Check it']]);
+  assert.deepEqual(scheduled, [['d'], []]);
+  assert.deepEqual((await saved()).map((c) => [c.root, c.scheduled]), [['d', true], ['f', undefined]]);
+});
+
+test('a fork knows a message that a running turn took before the answer to both, and a pull request by its answer alone (R-39, R-48, R-50)', async (t) => {
+  const told: string[] = [];
+  let go!: () => void;
+  const running = new Promise<void>((resolve) => (go = resolve));
+  const { say, said, conversations } = await forkable(t, async ({ conversation, input, publish }) => {
+    if (conversation.fork) told.push(await conversations.retell(conversation));
+    if (input === 'One') await running;
+    conversation.place = { branch: 'agent/one', worktree: '/copies/one', base: 'origin/main', tip: 'a'.repeat(40), repo: 'acme/app' };
+    return publish ? { reply: 'Opened.', pull: { repo: 'acme/app', number: 1 } } : { reply: `Heard ${input}` };
+  });
+  const all = [say('p', 'One', { kind: 'prompt' }), say('p2', 'Two', { kind: 'reply', to: 'p' }), say('p3', 'Three', { kind: 'reply', to: 'p' })];
+  await waitFor('two replies wait', () => conversations.find('p', CHAT)?.queue?.length === 3);
+  await say('s', 'Send it now', { kind: 'steer', to: 'p', message: 'p3' });
+  go();
+  await Promise.all(all);
+  await say('b', 'Open it', { kind: 'publish', to: 'p', title: 'Fix it' });
+  const [both, , opened] = said('p').filter((m) => m.kind === 'message').map((m) => m.clientId);
+  for (const at of [both, opened]) await say(`f-${at}`, 'Else', { kind: 'prompt', fork: { from: 'p', at } });
+  const first = ['Your owner: One', 'Your owner: Three', 'You: Heard One'];
+  assert.deepEqual(told.map(words), [first, [...first, 'Your owner: Two', 'You: Heard Two', 'You: Opened.']]);
+});
+
+test('a reply that waits for a limit stays with the chat that was forked, and a later fork knows it only if it ran (R-39, R-44)', async (t) => {
+  const told: string[] = [];
+  const { say, saved, conversations } = await forkable(t, async ({ conversation, input }) => {
+    if (conversation.fork) told.push(await conversations.retell(conversation));
+    return { reply: `Heard ${input}` };
+  });
+  const startAt = Date.now() + 60 * 60_000;
+  const fork = (id: string, at: string) => say(id, 'Else', { kind: 'prompt', fork: { from: 'p', at } });
+  const first = await say('p', 'One', { kind: 'prompt' });
+  await say('w', 'Wait', { kind: 'reply', to: 'p', startAt });
+  await fork('f', first);
+  assert.deepEqual((await saved()).map((c) => [c.root, c.waits?.id]), [['p', 'w'], ['f', undefined]]);
+  conversations.tick(startAt);
+  await waitFor('the reply that waited', () => !conversations.busy);
+  await say('w2', 'Dropped', { kind: 'reply', to: 'p', startAt });
+  await fork('g', await say('p2', 'Two', { kind: 'reply', to: 'p' }));
+  const one = ['Your owner: One', 'You: Heard One'];
+  assert.deepEqual(told.map(words), [one, [...one, 'Your owner: Wait', 'You: Heard Wait', 'Your owner: Two', 'You: Heard Two']]);
+});

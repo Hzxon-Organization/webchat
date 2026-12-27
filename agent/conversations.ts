@@ -108,7 +108,7 @@ async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO
     const page = await client.request<MessageDTO[]>('GET', `/conversations/${chat}/messages${before ? `?before=${before}` : ''}`);
     if (!page.length) break;
     before = page[0]!.id;
-    const opened = await Promise.all(page.filter((m) => m.kind === 'message').map((m) => client.open(m)));
+    const opened = await Promise.all(page.filter((m) => m.kind === 'message' || m.clientId === from).map((m) => client.open(m)));
     const mine = opened.filter(({ security, clientId, content }) => security === 'encrypted' && (clientId === from || (content?.prompt && 'to' in content.prompt && content.prompt.to === from)));
     thread.unshift(...mine.slice(Math.max(0, mine.findIndex((m) => m.clientId === from))));
   }
@@ -118,6 +118,10 @@ async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO
     const waits = (m: OpenedMessage) => 'queue' in prompt && !!prompt.queue?.includes(m.clientId!);
     shown = [...shown.filter((m) => !waits(m)), message, ...shown.filter(waits)];
   }
+  shown = shown.filter(({ content }, i) => {
+    const [prompt, next] = [content!.prompt!, shown[i + 1]?.content!.prompt!.kind];
+    return prompt.kind !== 'reply' || !prompt.startAt || (next !== 'reply' && next !== 'cancel');
+  });
   const last = shown.findIndex((m) => m.clientId === at);
   if (thread[0]?.clientId !== from || last < 0) throw new Error('I could not find the answer you forked from. Start a new chat.');
   const more = shown.slice(last + 1).findIndex((m) => m.content!.prompt!.kind !== 'answer' || starts.has(m.clientId!));
@@ -129,7 +133,7 @@ async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO
     const [answer, card] = prompt.kind === 'answer' ? [true, prompt.card] : [false];
     if (joins && answer && !card && !starts.has(clientId!)) said.at(-1)!.text += content!.text;
     else if (answer) said.push({ who: 'You', text: `${content!.text}${card ? `\n\n${card.body}` : ''}` });
-    else if (prompt.kind === 'prompt' || (prompt.kind === 'reply' && !prompt.handover)) said.push({ who: 'Your owner', text: content!.text, files: prompt.files });
+    else if (prompt.kind === 'prompt' || prompt.kind === 'due' || (prompt.kind === 'reply' && !prompt.handover)) said.push({ who: 'Your owner', text: content!.text, files: 'files' in prompt ? prompt.files : undefined });
     joins = answer && !card;
   }
   return said;

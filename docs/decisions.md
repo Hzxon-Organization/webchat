@@ -5137,13 +5137,13 @@ Stop; only Claude Code reports limits. Instead of: trying again by itself, unask
 Status: Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
 
 A prompt's `fork` names a chat by its first message, and the last message to keep. The agent takes
-it only for a chat it still holds in the same direct chat; any other gets one sentence and no turn.
-It keeps which turn of which session gave each of a chat's last 200 answers. With the same harness
-and setup, the new session is a copy up to that turn. Otherwise, for an older answer or when the
-harness refuses, the first brief quotes what both said, in the page's order and the newest that fit
-in 100,000 bytes, and a `note` says so. Only a no is a refusal: in Claude Code an end before its
-`init` line, in Codex an `RpcError`. Files attached up to there are saved again for the fork. A chat
-in its own worktree forks into another, which starts as the first is now, uncommitted files too, or
-from the branch an ended one left; with both gone, from the default branch, and it says so. The page
-asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors all
-that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.
+it only for a chat it still holds in the same direct chat, and refuses any other. It keeps which
+turn of which session gave each of a chat's last 200 answers. With the same harness and setup, the
+session is a copy up to that turn. Otherwise, for an older answer or when the harness refuses, the
+first brief quotes what both said, without a reply dropped as it waited (D-421), in the page's order
+and the newest that fit in 100,000 bytes, and a `note` says so. Only a no is a refusal: in Claude
+Code an end before its `init` line, in Codex an `RpcError`. Files attached up to there are saved
+again. A chat in its own worktree forks into another, which starts as the first is now, uncommitted
+files too, or from the branch an ended one left, or else, saying so, from the default branch. The
+page asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors
+all that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.

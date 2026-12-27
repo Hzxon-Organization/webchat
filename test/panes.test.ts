@@ -30,7 +30,7 @@ const { actions, store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
-import { AGENT_LEVEL } from '../shared/types.ts';
+import { AGENT_LEVEL, MAX_AGENT_LEVEL } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
@@ -1015,5 +1015,36 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
       assert.deepEqual(['ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Enter'].map(press), [[0, true], [1, true], [2, true], [2, true], [1, true], [1, false]]);
       page.close();
     });
+  });
+});
+
+describe('A chat forked from the page, in client/src/components/AgentThread.tsx (R-39)', () => {
+  test('from a chat that a scheduled task started works as that task does: its own copy, with its model, effort and mode (R-46)', async () => {
+    disk.clear();
+    disk.set('identity', { userId: 0 });
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+    const seat = { protocol: MAX_AGENT_LEVEL - 1, online: true, lastSeen: now };
+    store.set((s: { users: Record<number, object> }) => ({ ...s, users: { [AGENT]: { ...s.users[AGENT], ...seat } } }));
+    const said = (id: number, senderId: number, clientId: string, prompt: object) => ({ ...message(id, senderId, clientId, {}), text: 'And the docs', security: 'encrypted', prompt: { to: 'd', ...prompt } });
+    const messages = [said(1, AGENT, 'd', { kind: 'due', schedule: 't', at: now }), said(2, AGENT, 'a1', { kind: 'answer' }), said(3, ME, 'r1', { kind: 'reply', sentAt: now, mode: 'plan' }), said(4, AGENT, 'a2', { kind: 'answer' })];
+    const task = { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it', repo: 'acme/app', harness: 'Codex', model: 'gpt-5.5', effort: 'high', mode: 'acceptEdits' };
+    const thread = { kind: 'question', root: 'd', conversationId: 9, repo: 'acme/app', harness: 'Codex', messages, task, state: 'answered', last: now, added: {} };
+    const root = new FakeElement('main');
+    const press = async (words: string) => {
+      root.all().find((el) => el.localName === 'button' && [el.firstChild?.data, (el as { 'aria-label'?: string })['aria-label']].includes(words))!.click();
+      for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+    };
+    draw(React.createElement(AgentThread, { thread, agentId: AGENT, seat }), root);
+    assert.equal(root.all().filter((el) => el.localName === 'button' && el.firstChild?.data === 'Edit').length, 1, 'the words of the task change under Scheduled');
+    await press('Edit');
+    await press('Send');
+    const { prompt } = store.get().messages[9].at(-1);
+    draw(null, root);
+    const { kind, fork, repo, harness, worktree, model, effort, mode } = prompt;
+    assert.deepEqual({ kind, fork, repo, harness, worktree, model, effort, mode }, { kind: 'prompt', fork: { from: 'd', at: 'a1' }, repo: 'acme/app', harness: 'Codex', worktree: true, model: 'gpt-5.5', effort: 'high', mode: 'plan' });
   });
 });
