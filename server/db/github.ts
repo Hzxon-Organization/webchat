@@ -178,9 +178,7 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
           [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, row.head, Date.now()],
         );
       }),
-    leaveLand: async (pullId: string) => {
-      await sql.query('DELETE FROM webchat.land_line WHERE pull_id = $1', [pullId]);
-    },
+    leaveLand: (pullId: string) => one(sql.query<LandRow>('DELETE FROM webchat.land_line WHERE pull_id = $1 RETURNING *', [pullId])),
     saveLand: async (row: Pick<LandRow, 'pull_id' | 'head' | 'head_at' | 'updated_at'>) => {
       await sql.query('UPDATE webchat.land_line SET head = $2, head_at = $3, updated_at = $4 WHERE pull_id = $1', [row.pull_id, row.head, row.head_at, row.updated_at]);
     },

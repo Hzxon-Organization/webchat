@@ -2698,6 +2698,38 @@ describe('chat server', () => {
     assert.equal((await alice.request('DELETE', `/projects/${left.project.id}`)).status, 204);
   });
 
+  test('an agent whose owner leaves while it is being added stays out, and gets no key (K-421)', async () => {
+    const rover = new Client(baseUrl, 'rover');
+    assert.equal((await rover.register()).status, 201);
+    await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [rover.id, bob.id]);
+    const leavesFirst = async (leave: string, add: string, body: object) => {
+      const transaction = instance.sql.transaction;
+      instance.sql.transaction = async <T,>(work: (tx: Querier) => Promise<T>) => {
+        instance.sql.transaction = transaction;
+        assert.equal((await bob.request('POST', leave)).status, 204);
+        return transaction(work);
+      };
+      try {
+        return (await alice.request('POST', add, body)).status;
+      } finally {
+        instance.sql.transaction = transaction;
+      }
+    };
+    const memberIds = [bob.id, carol.id];
+    const firstKey = () => alice.newChatKey([alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+
+    const { project, channel } = (await alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Race', memberIds, key: await firstKey() })).data;
+    const channelKeys = [await alice.shareChatKey(channel, keysOf(alice), [rover])];
+    assert.equal(await leavesFirst(`/projects/${project.id}/leave`, `/projects/${project.id}/members`, { userIds: [rover.id], channelKeys }), 409);
+    assert.deepEqual(memberIdsOf(await viewOf(alice, channel.id)), [alice.id, carol.id]);
+
+    const group = (await alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Race', memberIds, key: await firstKey() })).data;
+    const key = await alice.shareChatKey(group, keysOf(alice), [rover]);
+    assert.equal(await leavesFirst(`/conversations/${group.id}/leave`, `/conversations/${group.id}/members`, { userIds: [rover.id], key }), 409);
+    assert.deepEqual(memberIdsOf(await viewOf(alice, group.id)), [alice.id, carol.id]);
+    assert.equal((await alice.request('DELETE', `/projects/${project.id}`)).status, 204);
+  });
+
   test('migration 31 takes out the agents that stayed after their owner left, and nobody else', async () => {
     const [robo] = await instance.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username = 'robo'");
     const now = Date.now();
