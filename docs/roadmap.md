@@ -170,6 +170,19 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-416: An approved edit can write wrong characters
+
+Status: Ready.
+
+Why: Claude Code asks for permission over a local request, and WebChat hands the edit back to it to
+carry out. `handle` in `agent/approve.ts` turns each piece of that request into text on its own. A
+character of several bytes, such as `é` or `日`, that falls across two pieces becomes `�`, and Claude
+Code writes that to the file. Of 40 edits of 96 KB, 16 changed with accents and 29 with Japanese.
+
+Scope: `handle` in `agent/approve.ts`. Plain English text never changes.
+
+Done when an edit whose characters fall across two pieces comes back as it was sent.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
