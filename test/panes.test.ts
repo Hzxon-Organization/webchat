@@ -47,7 +47,7 @@ const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
-const { Toasts } = await import(alertsModule);
+const { Toasts, UrgentAlert } = await import(alertsModule);
 const dialogModule = '../client/src/ui/Dialog.tsx';
 const { Dialog } = await import(dialogModule);
 const sessionControls = '../client/src/components/SessionControls.tsx';
@@ -1456,5 +1456,26 @@ describe('The card of a run in a chat, in client/src/components/ChatView.tsx', (
     t.mock.timers.tick(RUN_PICKUP_MS + 1);
     await settle();
     assert.match(text(), /No answer/);
+  });
+});
+
+describe('The urgent alert, in client/src/components/Alerts.tsx', () => {
+  test('opens as a modal window of its own, so it shows above one that is open, and Escape leaves it (K-435)', async (t) => {
+    const modal: string[] = [];
+    t.mock.method(FakeElement.prototype, 'showModal', function (this: FakeElement) {
+      modal.push(this.localName);
+    });
+    store.set((s: object) => ({ ...s, urgent: [{ id: 5, conversationId: 9, senderId: AGENT, createdAt: now, text: 'Server is down', security: 'encrypted' }] }));
+    const root = new FakeElement('main');
+    draw(React.createElement(UrgentAlert), root);
+    t.after(() => {
+      draw(null, root);
+      store.set((s: object) => ({ ...s, urgent: [] }));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(modal, ['dialog']);
+    const escape = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
+    root.all().find((el) => el.localName === 'dialog')!.dispatchEvent(escape);
+    assert.equal(escape.defaultPrevented, true);
   });
 });
