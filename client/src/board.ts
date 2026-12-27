@@ -249,7 +249,7 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
       const status = m.clientId ? pending[m.clientId] : undefined;
       if (m.senderId !== meId || run.docId !== docId || status === 'failed') continue;
       sections.set(m.id, run.section);
-      const state = status === 'sending' ? 'sending' : now - (run.sentAt ?? 0) < RUN_PICKUP_MS ? 'waiting' : 'unanswered';
+      const state = status === 'sending' ? 'sending' : now - (run.sentAt ?? 0) <= RUN_PICKUP_MS ? 'waiting' : 'unanswered';
       runs.set(run.section, { request: m.id, runtime: run.runtime, repo: run.repo, harness: run.harness, state });
     } else if (run.kind === 'cancel') {
       const target = m.senderId === meId ? latest(run.request) : undefined;
@@ -267,6 +267,11 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
     }
   }
   return runs;
+}
+
+export function nextNoAnswer(messages: ChatMessage[], now: number) {
+  const ends = messages.flatMap(({ run }) => (run?.kind === 'request' ? [(run.sentAt ?? 0) + RUN_PICKUP_MS] : [])).filter((end) => end >= now);
+  return ends.length ? Math.min(...ends) : 0;
 }
 
 export const threadOf = (run: CardRun | undefined, threads: Thread[]) => run && threads.find((t) => t.request === run.request);

@@ -1377,6 +1377,36 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(store.get().boardCard, null);
   });
 
+  test('a card of a run says No answer once the wait is over, without anything else changing (K-434)', async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'docWords', async () => [{ id: 1, section: 's1', authorId: ME, createdAt: 1, updatedAt: 1, envelope: {} }]);
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    t.mock.method(keyring, 'openDoc', async () => ({ text: '### R-1: Do the thing\n\nStatus: Ready.', pos: 1 }));
+    const before = store.get();
+    t.after(() => store.set(() => before));
+    const sentAt = Date.now() - RUN_PICKUP_MS + 700;
+    const request = { id: 1, conversationId: 8, senderId: ME, clientId: 'r1', createdAt: sentAt, text: '', run: { kind: 'request', card: 'R-1', title: 'Do the thing', docId: 'd', section: 's1', runtime: AGENT, repo: 'acme/app', sentAt } };
+    store.set((s: object) => ({
+      ...s,
+      users: { [AGENT]: { id: AGENT, username: 'bo', displayName: 'Bo', agentOwner: ME, online: true, agentRepos: [{ repo: 'acme/app', harness: 'Claude Code' }] } },
+      projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME, AGENT] } },
+      conversations: {
+        8: { id: 8, type: 'direct', members: [{ userId: ME }, { userId: AGENT }], unread: 0 },
+        9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 },
+      },
+      messages: { 8: [request] },
+      pending: {},
+      docs: { d: { id: 'd', board: 'roadmap', conversationId: 9, name: 'Roadmap', version: 2, createdAt: 1, updatedAt: 1, updatedBy: ME, locks: [] } },
+      boardOpen: 5,
+      boardCard: null,
+    }));
+    const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
+    await settle();
+    assert.doesNotMatch(board.text(), /No answer/);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    assert.match(board.text(), /No answer/);
+  });
+
   const pull = { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', draft: false, author: 'bo', base: 'main', branch: 'f', body: '', createdAt: now, additions: 1, deletions: 0, conflicts: false, review: null, checks: [], checksTotal: 0, rollup: null, reviews: [], requested: [], comments: { total: 0, list: [] }, files: { total: 0, list: [] }, methods: ['squash'], autoMerge: false, autoMergeBy: null, mergeable: true, fork: false, behind: 0, queue: false, line: null };
 
   test('a pull request review asks before it goes, also with its box folded (K-431)', async (t) => {

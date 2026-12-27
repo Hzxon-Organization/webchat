@@ -5,7 +5,7 @@ import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
-import { sendsOnKey, useSlashFocus } from '../viewport';
+import { sendsOnKey, useDrawAt, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openedName, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
@@ -731,14 +731,9 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
 
 export function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
   const users = useAppState((s) => s.users);
-  const left = (run.sentAt ?? 0) + RUN_PICKUP_MS - Date.now();
-  const unanswered = !state && left < 0;
-  const [, setDue] = useState(false);
-  useEffect(() => {
-    if (state || left < 0) return;
-    const timer = setTimeout(() => setDue(true), left + 1);
-    return () => clearTimeout(timer);
-  }, [state, run.sentAt]);
+  const due = (run.sentAt ?? 0) + RUN_PICKUP_MS;
+  const unanswered = !state && due < Date.now();
+  useDrawAt(state ? 0 : due);
   const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
   const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
   const agent = users[run.runtime];
