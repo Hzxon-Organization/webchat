@@ -11,7 +11,7 @@ import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type Ses
 import { MODEL_NAME, readAbout, readChangeList, readEfforts, readEvents, readMessage, readPatch, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits, NoForm } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
-import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
+import { CANCELLED, ForkRefused, type Ask, type Later, type Reply } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
 import { Quiet } from './runner.ts';
@@ -27,6 +27,7 @@ const BUSY = -32001;
 const VERSION = -32002;
 const FIRST = -32003;
 const PREREQUISITES = -32010;
+const FORK_REFUSED = -32011;
 const KINDS = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'];
 
 export interface Handlers {
@@ -60,8 +61,9 @@ function readLater(raw: unknown): Later | undefined {
   const about = note.kind === 'about' ? readAbout(note.about) : undefined;
   if (about) return { kind: 'about', about };
   if (note.kind === 'began') return { kind: 'began' };
-  if (note.kind === 'answer') return { kind: 'answer', answer: note.answer };
-  if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }) };
+  const at = typeof note.at === 'string' && { at: note.at.slice(0, 200) };
+  if (note.kind === 'answer') return { kind: 'answer', answer: note.answer, ...at };
+  if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }), ...at };
 }
 
 class Cap extends Transform {
@@ -152,6 +154,7 @@ interface Turn {
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
   compacted?: () => void;
+  point?: (at: string) => void;
   reminded?: () => void;
   text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
@@ -298,6 +301,7 @@ export class Room {
         const about = role === 'runner' && method === 'about' ? readAbout(record(params).about) : undefined;
         if (about) this.turns.get(String(id))?.about?.(about);
         if (role === 'runner' && method === 'compacted') this.turns.get(String(id))?.compacted?.();
+        if (role === 'runner' && method === 'point') this.turns.get(String(id))?.point?.(text(record(params).at, 200) ?? '');
         if (role === 'runner' && method === 'reminded') this.turns.get(String(id))?.reminded?.();
         const said = record(params).text;
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
@@ -472,13 +476,13 @@ export class SocketBench implements Bench {
     return this.sent(file, (transfer) => this.call('clone', { dir, repo, transfer, base }));
   }
 
-  async prepare(job: { dir: string; slug: string; taken: string[]; tip: string }) {
-    const { branch, worktree } = record(await this.call('prepare', job));
+  async prepare(job: Parameters<Bench['prepare']>[0]) {
+    const { branch, worktree, alike } = record(await this.call('prepare', job));
     const runs = this.room.options.worktrees;
     const rest = typeof branch === 'string' && branch.startsWith(`agent/${job.slug}`) ? branch.slice(`agent/${job.slug}`.length) : undefined;
     if (rest === undefined || !/^(-\d+)?$/.test(rest) || job.taken.includes(branch as string)) throw mismatch();
     if (typeof worktree !== 'string' || !runs || !worktree.startsWith(runs + path.sep) || path.resolve(worktree) !== worktree) throw mismatch();
-    return { branch: branch as string, worktree };
+    return { branch: branch as string, worktree, ...(job.like && alike === true && { alike: true as const }) };
   }
 
   async reopen(job: { dir: string; worktree: string; branch: string; to?: string }) {
@@ -515,16 +519,18 @@ export class SocketBench implements Bench {
     await this.call('drop', { scratch });
   }
 
-  async turn(job: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
+  async turn(job: TurnJob, { signal, progress, events, about, compacted, point, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     if (signal.aborted) throw new Error(CANCELLED);
     const id = randomUUID();
     const asked = permit?.();
-    this.room.turns.set(id, { progress, events, about, compacted, reminded, text, permit: asked, uploads: new Map() });
+    this.room.turns.set(id, { progress, events, about, compacted, point, reminded, text, permit: asked, uploads: new Map() });
     if (later) this.room.laters.set(job.session, later);
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const { answer, applied, slip } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }));
+      const { answer, applied, slip } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }).catch((error: unknown) => {
+        throw error instanceof RpcError && error.code === FORK_REFUSED ? new ForkRefused() : error;
+      }));
       if (slip) {
         const { message, missing, said, reply } = record(slip);
         throw new NoForm(String(message), String(missing), String(said), typeof reply === 'string' ? reply : undefined);
@@ -680,8 +686,9 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), reminded: () => peer.notify('reminded', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), point: (at) => peer.notify('point', { id, at }), reminded: () => peer.notify('reminded', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
           } catch (error) {
+            if (error instanceof ForkRefused) throw new RpcError(FORK_REFUSED, 'The harness refused the fork.');
             if (!(error instanceof NoForm)) throw error;
             return { slip: { message: error.message, missing: error.missing, said: error.said, reply: error.reply } };
           } finally {

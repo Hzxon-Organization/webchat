@@ -1415,7 +1415,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420).
 
 The owner talks with their agent in the direct chat, or by a mention elsewhere, where only prompts
 count (D-169). A prompt's sealed `prompt` names the project and one of its repositories, if it links
@@ -5031,6 +5031,7 @@ A person tries the new version in the app and compares it with what the code exp
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
   and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
   `turn/steer`: its fields, a refusal once the turn has ended (D-408), and source kind `cli` (D-213).
+- A fork (D-420): `--resume-session-at` with an `assistant` `uuid`, `thread/fork` with `lastTurnId`.
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
@@ -5046,7 +5047,7 @@ that loads by itself just after a click can leave the reader above the end. Inst
 
 ### D-401: A chat can work in a worktree of its own
 
-Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420).
 
 A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
 branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
@@ -5135,3 +5136,19 @@ minutes late if it is signed later. It ends with the agent's account (D-236). Th
 start only once the agent has the reply. Nothing tries again. Why: a limit often resets at night.
 Cost: the server sees a chat go on with no message, which hints at the reset, and could hold back a
 Stop; only Claude Code reports limits. Instead of: trying again by itself, unasked.
+
+### D-420: A fork copies the session up to an answer, or retells the chat when it cannot
+
+Status: Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
+
+A prompt's `fork` names a chat by its first message, and the last message to keep. The agent takes
+it only for a chat it still holds in the same direct chat, and refuses any other. It keeps which
+turn of which session gave each of a chat's last 200 answers. With the same harness and setup, the
+session is a copy up to that turn. Otherwise, for an older answer or when the harness refuses, the
+first brief quotes what both said, without a reply dropped as it waited (D-421), in the page's order
+and the newest that fit in 100,000 bytes, and a `note` says so. Only a no is a refusal: in Claude
+Code an end before its `init` line, in Codex an `RpcError`. Files attached up to there are saved
+again. A chat in its own worktree forks into another, which starts as the first is now, uncommitted
+files too, or from the branch an ended one left, or else, saying so, from the default branch. The
+page asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors
+all that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.

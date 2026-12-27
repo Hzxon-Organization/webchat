@@ -4,7 +4,7 @@ import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, listsSessions
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, canSendNow, draftsAhead, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, canSendNow, draftsAhead, forkAt, freePrefix, laterLine, limitResets, mentioned, pinnedFirst, replyBlock, sessionCodes, proposalsWaiting, searchThreads, seatFor, snoozeChoices, snoozedUntil, startsAt, threadCard, threadGroup, threadPull, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -684,6 +684,64 @@ describe('A chat in its own worktree, in client/src/agents.ts (R-28)', () => {
     const kept = say(AGENT, { kind: 'note', to: 'w1' }, 'w3', 2 + THREAD_TTL_MS + 1);
     const [thread] = threadsOf([prompt, answer, kept], ME, AGENT, {}, kept.createdAt + 1);
     assert.deepEqual([thread.messages.at(-1), thread.state, thread.last], [kept, 'ended', 2]);
+  });
+});
+
+describe('Where a chat can be forked, in client/src/agents.ts (R-39)', () => {
+  const chat = [
+    { ...say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1), text: 'One' },
+    say(AGENT, { kind: 'answer', to: 'p1' }, 'a1', 2),
+    say(AGENT, { kind: 'answer', to: 'p1' }, 'a1b', 3),
+    say(AGENT, { kind: 'answer', to: 'p1', card: { kind: 'K', title: 'Bug', body: 'Details' } }, 'a2', 4),
+    { ...say(ME, { kind: 'reply', to: 'p1', sentAt: 5 }, 'p2', 5), text: 'Two' },
+    say(AGENT, { kind: 'failed', to: 'p1' }, 'a3', 6),
+    say(ME, { kind: 'reply', to: 'p1', sentAt: 7, handover: { harness: 'Codex' } }, 'p3', 7),
+  ].map((m, i) => ({ ...m, id: i + 1 }));
+  const points = (messages: object[] = chat, level: number = AGENT_LEVEL.forks) => {
+    const [thread] = threadsOf(messages, ME, AGENT, {}, 10);
+    return thread.messages.map((m: { clientId: string }, i: number) => [m.clientId, forkAt(thread, i, level)]);
+  };
+
+  test('at an answer, by its first part, and at the words of its owner, from the answer before them', () => {
+    const fork = { from: 'p1', at: 'a1' };
+    assert.deepEqual(points(), [['p1', { edits: 'One', fork: undefined }], ['a1', { fork }], ['a2', undefined], ['p2', { edits: 'Two', fork }], ['a3', undefined], ['p3', undefined]]);
+  });
+
+  test('and says when the message had files, which the changed one does not carry', () => {
+    const files = [{ id: 'f1', key: 'k', name: 'spec.pdf', type: 'application/pdf', size: 4 }];
+    const first = { ...chat[0]!, prompt: { ...(chat[0] as { prompt: object }).prompt, files } };
+    assert.deepEqual(points([first, ...chat.slice(1, 4)]), [['p1', { edits: 'One', fork: undefined, files: true }], ...points().slice(1, 3)]);
+  });
+
+  test('nowhere for an agent that would start a chat that knows nothing, on a message still on its way, or in a card run', () => {
+    assert.ok(points(chat, AGENT_LEVEL.queues).every((p: unknown[]) => p[1] === undefined));
+    assert.deepEqual(points([{ ...chat[0]!, id: -1 }]), [['p1', undefined]]);
+    const run = { ...say(ME, {}, 'r1', 1), id: 1, prompt: undefined, run: { kind: 'request', card: 'K-1', title: 'Fix' } };
+    assert.deepEqual(points([run]), [['r1', undefined]]);
+  });
+
+  test('not at a reply that waits, for a turn or for a limit, and at one that a running turn took from the answer before that turn', () => {
+    const reply = (clientId: string, more: object = {}) => say(ME, { kind: 'reply', to: 'p1', sentAt: 5, ...more }, clientId, 5);
+    const took = say(AGENT, { kind: 'events', to: 'p1', events: [], took: 't1' }, 'e1', 6);
+    const covers = say(AGENT, { kind: 'answer', to: 'p1', queue: ['q1'] }, 'a4', 7);
+    const at = (...more: object[]) => points([...chat.slice(0, 3), ...more].map((m, i) => ({ ...m, id: i + 1 }))).slice(2);
+    const before = { edits: '', fork: { from: 'p1', at: 'a1' } };
+    assert.deepEqual(at(reply('w1', { startAt: 9_000 })), []);
+    assert.deepEqual(at(reply('r1'), reply('q1'), reply('t1'), took), [['r1', before], ['t1', before]]);
+    assert.deepEqual(at(reply('r1'), reply('q1'), reply('t1'), took, covers).slice(0, 3), [['r1', before], ['t1', before], ['a4', { fork: { from: 'p1', at: 'a4' } }]]);
+  });
+
+  test("not at the first message of a chat that goes on with a terminal's session, which the changed one would not", () => {
+    const first = { ...chat[0]!, prompt: { ...(chat[0] as { prompt: object }).prompt, resume: 's-terminal' } };
+    assert.deepEqual(points([first, ...chat.slice(1, 5)]), [['p1', undefined], ...points().slice(1, 4)]);
+  });
+
+  test('the first message of a fork goes on from where that fork did, and a message with no answer before it from nowhere', () => {
+    const fork = { from: 'p0', at: 'a0' };
+    const first = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1, fork }, 'p1', 1);
+    const failed = say(AGENT, { kind: 'failed', to: 'p1' }, 'a3', 2);
+    const again = say(ME, { kind: 'reply', to: 'p1', sentAt: 3 }, 'p2', 3);
+    assert.deepEqual(points([first, failed, again].map((m, i) => ({ ...m, id: i + 1 }))), [['p1', { edits: '', fork }], ['a3', undefined], ['p2', undefined]]);
   });
 });
 

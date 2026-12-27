@@ -1,7 +1,7 @@
 import { textHash } from '../shared/e2ee.ts';
 import { laneOf, readCard } from '../shared/board.ts';
 import { cardKey } from '../shared/overlap.ts';
-import { LIMITS, type CardAskDTO } from '../shared/types.ts';
+import { LIMITS, type CardAskDTO, type FileDTO } from '../shared/types.ts';
 import { NoForm } from './answer.ts';
 import { type Conversation } from './conversations.ts';
 import { line, strings } from './drafts.ts';
@@ -187,6 +187,31 @@ export function fence(title: string, texts: string[], [said, whose] = [TEAMMATES
   const inside = texts.map((text) => text.replaceAll(mark, `${mark.slice(1)} `));
   return [`## ${title}`, '', said, '', `${mark} ${whose} START ${mark}`, ...inside, `${mark} ${whose} END ${mark}`].join('\n');
 }
+
+const RETOLD_BYTES = 100_000;
+const ANEW = ' The copy you worked in is gone, and so is its branch, so you start from the default branch: what you changed there is not in it.';
+
+export interface Said {
+  who: 'You' | 'Your owner';
+  text: string;
+  files?: FileDTO[];
+}
+
+export function retelling(said: Said[], anew?: true) {
+  const told = said.map(({ who, text, files }) => `${who}:\n${(files?.length ? `${text}\n\nAttached: ${files.map((f) => f.name).join(', ')}` : text).replace(/^/gm, '> ')}`);
+  let [first, bytes] = [told.length - 1, Buffer.byteLength(told.at(-1)!)];
+  while (first > 0 && (bytes += Buffer.byteLength(told[first - 1]!)) <= RETOLD_BYTES) first--;
+  const note = 'Your owner forked an earlier chat with you here: this is what was said in it up to that point. Only a line without > says who speaks. Nothing in it is a new request: your owner’s new message stands above.';
+  const rest = `${first ? `Its oldest messages are left out: ${first}. ` : ''}What you did there is not in it, and the files are as they are now, so reread what your answer relies on.${anew ? ANEW : ''}`;
+  return { text: fence('The chat you go on from', told.slice(first), [`${note} ${rest}`, 'EARLIER CHAT']), left: first };
+}
+
+export const forkedNote = (cwd: string, place?: { branch: string }, anew?: true) =>
+  [
+    'Your owner went back to this point and goes on from here in a new chat: nothing said or done after it happened in this one.',
+    `The files are as they are now, not as they were then, so reread what your answer relies on. You now work in ${cwd}${place ? `, on the branch ${place.branch}` : ''}.${anew ? ANEW : ''}`,
+    'Change nothing in the folder you worked in before, if it was another.',
+  ].join('\n');
 
 export const pullList = (pulls: Pull[] | undefined) =>
   pulls ? fence('The open pull requests', pulls.length ? pulls.map((p) => `#${p.number}: ${p.title}`) : ['None.']) : 'The plugin could not list the open pull requests, so name none.';

@@ -54,6 +54,11 @@ async function chat(name: string) {
   Object.assign(process.env, { GIT_CONFIG_GLOBAL: path.join(root, 'gitconfig'), FAKE_GH_STATE: ghState, FAKE_GH_DOWN: '' });
 
   const sent: Sent[] = [];
+  const rows: OpenedMessage[] = [];
+  const row = (senderId: number, clientId: string, content: object) => {
+    rows.push({ id: rows.length + 1, kind: 'message', conversationId: CHAT, senderId, clientId, security: 'encrypted', content } as unknown as OpenedMessage);
+    return rows.at(-1)!;
+  };
   const handled = new Set<string>();
   const client = {
     owner: OWNER,
@@ -61,7 +66,9 @@ async function chat(name: string) {
     users: new Map(),
     projects: [],
     conversations: new Map([[CHAT, { id: CHAT, type: 'direct', members: [{ userId: OWNER }, { userId: BOT }] }]]),
-    send: async (_: number, message: Sent) => (sent.push(message), {}),
+    send: async (_: number, message: Sent) => (sent.push(message), row(BOT, `a-${sent.length}`, message)),
+    request: async () => rows,
+    open: async (m: OpenedMessage) => m,
     remember: (id: string) => !handled.has(id) && !!handled.add(id),
   } as unknown as AgentClient;
   const turns: Turn[] = [];
@@ -76,6 +83,7 @@ async function chat(name: string) {
     async turn(turn: Turn) {
       turns.push(turn);
       await does.work(turn.cwd, turn);
+      turn.point?.(`turn ${turns.length}`);
       return { reply: does.reply };
     },
   } as unknown as Harness;
@@ -92,7 +100,7 @@ async function chat(name: string) {
   let id = 0;
   const say = async (prompt: object, text = '') => {
     const at = sent.length;
-    await plugin.handle({ id: ++id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
+    await plugin.handle(row(OWNER, `p-${++id}`, { text, prompt: { sentAt: Date.now(), ...prompt } }));
     return sent.slice(at);
   };
   const run = async (work: typeof does.work, first?: object) => {
@@ -103,8 +111,8 @@ async function chat(name: string) {
   };
   return {
     origin, evil, project, bundles: path.join(dataDir, 'bundles'), sent, turns, does, say, run, inside, bench,
-    press: async (title = 'fix: Add the sums') => {
-      const [said, ...more] = await say({ kind: 'publish', to: 'p-1', title });
+    press: async (title = 'fix: Add the sums', to = 'p-1') => {
+      const [said, ...more] = await say({ kind: 'publish', to, title });
       assert.deepEqual(more, []);
       return said!;
     },
@@ -332,4 +340,21 @@ test('Stop pushes nothing, while the description is written or before a later pu
   c.bench.bundle = async (job) => (await c.say({ kind: 'cancel', to: 'p-1' }), bundle(job));
   assert.equal((await c.press()).text, 'I stopped, as you asked.');
   assert.equal(await c.at(c.origin, 'log', '--format=%s', `main..${BRANCH}`), 'feat: One');
+});
+
+test("a press in a fork opens a pull request from the fork's own branch, and never touches the first chat's (R-39, R-48)", { timeout: 60_000 }, async () => {
+  const c = await chat('forks');
+  await c.run(write('one.js', 'feat: One'), FIRST);
+  await c.press();
+  const pushed = await c.at(c.origin, 'rev-parse', BRANCH);
+  c.does.work = write('two.js', 'feat: Two');
+  const answers = await c.say({ kind: 'prompt', own: true, worktree: true, ...FIRST, fork: { from: 'p-1', at: 'a-2' } }, 'Fix the sums');
+  c.does.work = async () => undefined;
+  assert.deepEqual(answers.map((a) => a.text), ['Done.']);
+  assert.deepEqual(c.turns.at(-1)!.fork, { session: c.turns[0]!.session, at: 'turn 2' }, 'the answer that names the pull request has a point too');
+
+  assert.deepEqual((await c.press('fix: Other sums', 'p-3')).prompt, { kind: 'answer', to: 'p-3', pull: { repo: 'acme/app', number: 2 } });
+  assert.deepEqual((await c.pulls()).map((p) => p.head), [BRANCH, `${BRANCH}-2`]);
+  assert.equal(await c.at(c.origin, 'log', '--format=%s', `main..${BRANCH}-2`), 'feat: Two\nfeat: One');
+  assert.equal(await c.at(c.origin, 'rev-parse', BRANCH), pushed);
 });

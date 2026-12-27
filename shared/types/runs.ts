@@ -74,8 +74,13 @@ export const heldDecisions = (decisions: string[]) => decisions.filter(isHeld).m
 /** A reply of words alone. One with a file, a card, a start time or its own mode, model or effort needs a turn of its own. */
 export const isPlainReply = (p: PromptDTO | null | undefined) => p?.kind === 'reply' && !(p.card || p.files || p.handover || p.mode || p.model || p.effort || p.startAt);
 
+export interface ForkDTO {
+  from: string;
+  at: string;
+}
+
 export type PromptDTO =
-  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: { from: string; at: string } }
+  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: ForkDTO }
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO; took?: string }
   | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean }; startAt?: number }
   | { kind: 'summary'; to: string; harness: string; own?: boolean }

@@ -147,6 +147,93 @@ describe('the bench', () => {
     assert.deepEqual([await git(worktree, 'symbolic-ref', '--short', 'HEAD'), await git(worktree, 'rev-parse', 'HEAD')], [branch, head], 'back at the same path, on its branch');
   });
 
+  describe("a fork's copy, made from the first chat's (R-39)", () => {
+    const start = async (name: string) => {
+      const dir = path.join(root, name);
+      await bench.clone(dir, 'acme/app', await base(name), 'origin/main');
+      const tip = await git(dir, 'rev-parse', 'origin/main');
+      const runner = new LocalBench([], undefined, path.join(root, `${name}-runner`));
+      const first = await runner.prepare({ dir, slug: 'one', taken: [], tip });
+      return { dir, first, fork: () => runner.prepare({ dir, slug: 'two', taken: [], tip, like: first }), copies: () => fs.readdir(path.dirname(first.worktree)).then((names) => names.sort()) };
+    };
+
+    test('holds what the first copy holds now, whatever its state in Git', async () => {
+      const { dir, first, fork } = await start('states');
+      const write = (file: string, text: string) => fs.writeFile(path.join(first.worktree, file), text);
+      await git(first.worktree, 'checkout', '-q', '-b', 'theirs');
+      await git(first.worktree, 'rm', '-q', 'README.md');
+      await git(first.worktree, 'commit', '-q', '-m', 'Remove');
+      await git(first.worktree, 'checkout', '-q', first.branch);
+      await write('README.md', '# Mine\n');
+      await write('folder', 'a file\n');
+      await write('.gitignore', '*.env\n');
+      await git(first.worktree, 'add', '.');
+      await git(first.worktree, 'commit', '-q', '-m', 'Mine');
+      await assert.rejects(git(first.worktree, 'merge', 'theirs'));
+      await fs.rm(path.join(first.worktree, 'folder'));
+      await fs.mkdir(path.join(first.worktree, 'folder'));
+      await write('folder/new.txt', 'new\n');
+      await write('folder/keys.env', 'left out\n');
+      assert.match(await git(first.worktree, 'status', '--porcelain'), /^UD README\.md$/m);
+      const { worktree, alike } = await fork();
+      assert.equal(alike, true);
+      assert.equal(await git(worktree, 'rev-parse', 'HEAD'), await git(first.worktree, 'rev-parse', 'HEAD'));
+      assert.equal(await fs.readFile(path.join(worktree, 'README.md'), 'utf8'), '# Mine\n', 'a file that the merge left there');
+      assert.deepEqual(await fs.readdir(path.join(worktree, 'folder')), ['new.txt'], 'and no file that Git ignores');
+      assert.equal(await git(dir, 'status', '--porcelain'), '');
+    });
+
+    test('is made while the first chat goes on writing, deleting and committing', async () => {
+      const { first, fork } = await start('busy');
+      let done = false;
+      const working = (async () => {
+        for (let n = 0; !done; n++) {
+          await fs.writeFile(path.join(first.worktree, `file-${n}.txt`), `${n}\n`);
+          await fs.rm(path.join(first.worktree, `file-${n - 2}.txt`), { force: true });
+          if (n % 20 === 10) await git(first.worktree, 'add', '.').then(() => git(first.worktree, 'commit', '-q', '-m', `${n}`));
+        }
+      })();
+      try {
+        for (let i = 0; i < 5; i++) assert.equal((await fork()).branch, `agent/two${i ? `-${i + 1}` : ''}`);
+      } finally {
+        done = true;
+        await working;
+      }
+    });
+
+    test('is made whole from more untracked files than a megabyte of names', async () => {
+      const { first, fork } = await start('long-names');
+      const folder = path.join(first.worktree, 'a'.repeat(200), 'b'.repeat(200));
+      await fs.mkdir(folder, { recursive: true });
+      for (let i = 0; i < 2700; i += 300) await Promise.all(Array.from({ length: 300 }, (_, n) => fs.writeFile(path.join(folder, `${i + n}-${'c'.repeat(20)}`), '')));
+      const { worktree } = await fork();
+      assert.equal((await fs.readdir(path.join(worktree, 'a'.repeat(200), 'b'.repeat(200)))).length, 2700);
+    });
+
+    test('says which file it could not read, and leaves nothing behind', async () => {
+      const { dir, first, fork, copies } = await start('unread');
+      const secret = path.join(first.worktree, 'secret.txt');
+      await fs.writeFile(secret, 'secret\n', { mode: 0 });
+      const before = await copies();
+      await assert.rejects(fork(), { message: 'I could not read `secret.txt` in the copy that the chat you forked works in, so I made no copy of it.' });
+      assert.deepEqual([await copies(), await git(dir, 'branch', '--list', 'agent/two*')], [before, '']);
+      await fs.chmod(secret, 0o600);
+      assert.equal((await fork()).branch, 'agent/two');
+    });
+
+    test("starts from the first chat's branch once its folder is gone, and from the default branch once both are", async () => {
+      const { dir, first, fork } = await start('gone');
+      await fs.writeFile(path.join(first.worktree, 'kept.txt'), 'kept\n');
+      const head = await bench.commit({ worktree: first.worktree, message: 'Keep', leftovers: true });
+      await git(dir, 'worktree', 'remove', first.worktree);
+      const second = await fork();
+      assert.deepEqual([second.alike, await git(second.worktree, 'rev-parse', 'HEAD')], [true, head]);
+      await git(dir, 'branch', '-q', '-D', first.branch);
+      const third = await fork();
+      assert.deepEqual([third.alike, await git(third.worktree, 'rev-parse', 'HEAD')], [undefined, await git(dir, 'rev-parse', 'origin/main')]);
+    });
+  });
+
   test('when a chat ends, removes a clean worktree and a branch with no commit, and keeps work that is not committed, not tracked or committed (R-28)', async () => {
     const dir = path.join(root, 'ends');
     await bench.clone(dir, 'acme/app', await base('ends'), 'origin/main');

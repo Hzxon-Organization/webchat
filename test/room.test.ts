@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { NoForm, noForm } from '../agent/answer.ts';
 import { LocalBench, PrerequisitesMissing, type Permit } from '../agent/bench.ts';
-import type { Ask, Harness, Turn } from '../agent/harness.ts';
+import { ForkRefused, type Ask, type Harness, type Turn } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 import { askUpdater, callRoom, connectRunner, LINE_MAX, Room, runRunner, type Handlers } from '../agent/room.ts';
 import { Channel } from '../desktop/channel.ts';
@@ -266,6 +266,24 @@ describe('the room', () => {
     await assert.rejects(run(room.bench, root), (e: Error) => !(e instanceof NoForm) && e.message === 'It died.');
   });
 
+  test('a fork crosses to the runner, and the point of its answer and a refusal cross back (R-39)', async () => {
+    const [forks, points, laters]: unknown[][] = [[], [], []];
+    work = async (turn) => {
+      forks.push(turn.fork);
+      turn.point?.('u-2');
+      turn.later?.({ kind: 'answer', answer: { reply: 'By the way.' }, at: 'u-3' });
+      return { note: 'done' };
+    };
+    await runner();
+    const turn = () => room.bench.turn({ ...job(root), fork: { session: 's-0', at: 'u-1' } }, { signal: new AbortController().signal, point: (at) => points.push(at), later: (note) => laters.push(note) });
+    await turn();
+    assert.deepEqual([forks, points, laters], [[{ session: 's-0', at: 'u-1' }], ['u-2'], [{ kind: 'answer', answer: { reply: 'By the way.' }, at: 'u-3' }]]);
+    work = async () => {
+      throw new ForkRefused();
+    };
+    await assert.rejects(turn(), ForkRefused);
+  });
+
   test('refuses an answer that does not fit its schema', async () => {
     work = async () => ({ note: 7 });
     await runner();
@@ -428,6 +446,7 @@ describe('the room', () => {
 
         const { branch, worktree } = await room.bench.prepare({ dir, slug: 'k-7', taken: [], tip });
         assert.equal(branch, 'agent/k-7');
+        assert.deepEqual([(await room.bench.prepare({ dir, slug: 'k-8', taken: [], tip })).alike, (await room.bench.prepare({ dir, slug: 'k-8', taken: [], tip, like: { worktree, branch } })).alike], [undefined, true]);
         const head = await room.bench.commit({ worktree, message: 'chore: Claim K-7', allowEmpty: true });
         const out = path.join(root, 'work.bundle');
         const made = await room.bench.bundle({ worktree, branch, since: tip, file: out });

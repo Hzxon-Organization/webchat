@@ -9,6 +9,7 @@ export async function logLines<T>(file: string) {
 export const FAKE_CLAUDE = `#!/bin/sh
 ":" //; case "$*" in --version*) echo "\${FAKE_CLAUDE_VERSION:-2.1.300} (Claude Code)"; exit 0;; "auth status") echo "{\\"loggedIn\\":true,\\"authMethod\\":\\"\${FAKE_CLAUDE_AUTH:-claude.ai}\\"}"; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline';
 const args = process.argv.slice(2);
@@ -22,7 +23,26 @@ const env = (name) => {
 // The owner's skills it got, as a plugin folder made for the session (R-039).
 const plugin = args.includes('--plugin-dir') ? fs.readdirSync(args[args.indexOf('--plugin-dir') + 1], { recursive: true }).sort() : undefined;
 const resume = args.includes('--resume');
-const id = args[args.indexOf(resume ? '--resume' : '--session-id') + 1];
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const id = flag('--session-id') ?? flag('--resume');
+// What a session heard, one line for each turn, beside the log. A fork copies it up to the message it names, and writes to its own (R-39).
+const kept = (session) => process.env.FAKE_CLAUDE_LOG + '.' + session;
+const heard = resume && fs.existsSync(kept(flag('--resume'))) ? fs.readFileSync(kept(flag('--resume')), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : [];
+if (args.includes('--fork-session')) {
+  if (env('FAKE_CLAUDE_FORK') === 'exit') process.exit(1);
+  const at = heard.findIndex((turn) => turn.uuid === flag('--resume-session-at'));
+  if (at < 0 || env('FAKE_CLAUDE_FORK') === 'refuse') {
+    console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: id, errors: ['No message found with message.uuid of: ' + flag('--resume-session-at')] }));
+    process.exit(1);
+  }
+  heard.splice(at + 1);
+  fs.writeFileSync(kept(id), heard.map((turn) => JSON.stringify(turn) + '\\n').join(''));
+}
+const hear = (uuid, input) => {
+  heard.push({ uuid, input });
+  fs.appendFileSync(kept(id), JSON.stringify({ uuid, input }) + '\\n');
+  return uuid;
+};
 let turns = 0;
 let interrupted = false;
 const lines = readline.createInterface({ input: process.stdin });
@@ -49,7 +69,7 @@ for await (const text of lines) {
     continue;
   }
   const input = msg.message.content;
-  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, app: process.env.CLAUDE_AGENT_SDK_CLIENT_APP, cwd: process.cwd(), plugin, session: id, resumed: resume, turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
+  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, app: process.env.CLAUDE_AGENT_SDK_CLIENT_APP, cwd: process.cwd(), plugin, session: id, resumed: resume, heard: heard.map((turn) => turn.input), turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
   while (env('FAKE_CLAUDE_GATE') && !fs.existsSync(env('FAKE_CLAUDE_GATE'))) await new Promise((resolve) => setTimeout(resolve, 20));
   const check = input.includes('Change and commit nothing in this turn');
   const reminded = input.includes('does not count yet');
@@ -169,7 +189,7 @@ for await (const text of lines) {
   const says = JSON.parse(env('FAKE_CLAUDE_SAYS') ?? '["Sums add up now.\\\\n\\\\nAll tests pass."]');
   const speak = () => says.forEach((text) => console.log(JSON.stringify(text === null
     ? { type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now.' }] }, parent_tool_use_id: null, isSynthetic: true }
-    : { type: 'assistant', message: { content: [{ type: 'text', text }] } })));
+    : { type: 'assistant', uuid: hear(randomUUID(), input), message: { content: [{ type: 'text', text }] } })));
   // How Claude Code 2.1.358 ends a turn that never filled in its form, and with FAKE_CLAUDE_MISFIT, one whose form it refused five times (K-167).
   const formless = env('FAKE_CLAUDE_MISFIT') ? { subtype: 'error_max_structured_output_retries', is_error: true, errors: ['Failed to provide valid structured output after 5 attempts'] } : { subtype: 'success', is_error: false, result: says.at(-1) ?? '' };
   const failed = env('FAKE_CLAUDE_FAIL') && { subtype: 'success', is_error: true, result: env('FAKE_CLAUDE_FAIL') };
@@ -179,6 +199,8 @@ for await (const text of lines) {
     turns++;
     continue;
   }
+  console.log(JSON.stringify({ type: 'assistant', uuid: hear(randomUUID(), input), message: { content: [{ type: 'tool_use', id: 'form', name: 'StructuredOutput', input: answer }] } }));
+  if (env('FAKE_CLAUDE_SUBAGENT')) console.log(JSON.stringify({ type: 'assistant', uuid: randomUUID(), message: { content: [{ type: 'text', text: 'Read.' }] }, parent_tool_use_id: 'bg1' }));
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }) }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
   // With "hold", that turn never ends. With "fail", it ends with an error. With "subagent", the line is a subagent's, which still works.
@@ -189,7 +211,7 @@ for await (const text of lines) {
     setTimeout(() => {
       if (ends) say({ type: 'system', subtype: 'task_notification', task_id: 'b1', status: 'completed', output_file: '/tmp/b1.output', summary: 'Background command "Run the tests" completed (exit code 0)' });
       if (ends) say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
-      say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
+      say({ type: 'assistant', uuid: ends ? hear(randomUUID(), 'its own turn') : randomUUID(), message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
       if (unformed) speak();
       if (ends) say({ type: 'result', session_id: id, ...(unformed ?? { subtype: 'success', is_error: false, result: '', structured_output: JSON.parse(later) }), origin: { kind: 'task-notification' } });
     }, laterMs);
@@ -200,6 +222,7 @@ for await (const text of lines) {
 
 export const FAKE_CODEX = `#!/bin/sh
 ":" //; case "$*" in --version*) echo "codex-cli 0.58.0"; exit 0;; "login status") echo "Logged in using ChatGPT"; [ -z "$FAKE_CODEX_SIGNED_OUT" ]; exit;; "features list") printf "%s\\n" "shell_tool  stable  true" "multi_agent  stable  true" "code_mode_host  under development  true" "web_search_request  removed  true" "apps  experimental  false"; exit 0;; esac; exec node "$0" "$@"
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline';
 const args = process.argv.slice(2);
@@ -219,7 +242,9 @@ const ask = (method, params) => new Promise((resolve) => {
   send({ id: next++, method, params });
 });
 let thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
-let turns = 0;
+// What a thread heard, as the stand-in for Claude Code keeps it.
+const kept = (id) => process.env.FAKE_CODEX_LOG + '.' + id;
+const heardIn = (id) => (fs.existsSync(kept(id)) ? fs.readFileSync(kept(id), 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : []);
 let readOnly = false;
 // The turn that FAKE_CODEX_HOLD keeps open, until that file exists or for a minute.
 let held;
@@ -274,6 +299,17 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     counts = message.params.config?.['hooks.state']?.count?.trusted_hash === 'sha256:1';
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });
     send({ id: message.id, result: { thread: { id: thread }, model: message.params.model ?? 'gpt-5.5-codex', ...(env('FAKE_CODEX_SANDBOX') && { sandbox: { type: env('FAKE_CODEX_SANDBOX') } }) } });
+  } else if (message.method === 'thread/fork') {
+    const heard = heardIn(message.params.threadId);
+    const at = heard.findIndex((turn) => turn.id === message.params.lastTurnId);
+    log({ method: message.method, args, params: message.params, cwd: process.cwd() });
+    if (at < 0) {
+      send({ id: message.id, error: { code: -32600, message: 'turn not found: ' + message.params.lastTurnId } });
+      continue;
+    }
+    thread = 'fork-' + randomUUID();
+    fs.writeFileSync(kept(thread), heard.slice(0, at + 1).map((turn) => JSON.stringify(turn) + '\\n').join(''));
+    send({ id: message.id, result: { thread: { id: thread, forkedFromId: message.params.threadId }, model: message.params.model ?? 'gpt-5.5-codex' } });
   } else if (message.method === 'skills/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), skills: [{ name: 'a', enabled: true }, { name: 'b', enabled: false }], errors: [] }] } });
   else if (message.method === 'hooks/list') send({ id: message.id, result: { data: [{ cwd: process.cwd(), hooks: [{ key: 'h', enabled: true, source: 'user' }, ...(command ? [{ key: 'count', enabled: true, source: 'sessionFlags', command, currentHash: 'sha256:1' }] : [])], warnings: [], errors: [] }] } });
   else if (message.method === 'mcpServerStatus/list') send({ id: message.id, result: { data: [{ name: 'github', runtimeStatus: message.params.threadId && args.includes('mcp_servers.github.enabled=false') ? 'disabled' : 'connected' }], nextCursor: null } });
@@ -296,8 +332,10 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     if (how === 'late') held.end();
     send({ id: message.id, ...(how !== 'bare' && { result: { turnId: how === 'stale' ? 'turn-other' : running } }) });
   } else if (message.method === 'turn/start') {
-    const turn = 'turn-' + ++turns;
-    log({ method: message.method, input: message.params.input[0].text, schema: message.params.outputSchema, thread: message.params.threadId, effort: message.params.effort, pid: process.pid });
+    const heard = heardIn(message.params.threadId).map((turn) => turn.input);
+    const turn = 'turn-' + (heard.length + 1);
+    fs.appendFileSync(kept(message.params.threadId), JSON.stringify({ id: turn, input: message.params.input[0].text }) + '\\n');
+    log({ method: message.method, input: message.params.input[0].text, heard, schema: message.params.outputSchema, thread: message.params.threadId, effort: message.params.effort, pid: process.pid });
     // As Claude's fake does: a check turn changes nothing; with FAKE_CODEX_FILE a work turn leaves that file uncommitted, as Codex's sandbox leaves its work.
     const check = message.params.input[0].text.includes('Change and commit nothing in this turn');
     if (env('FAKE_CODEX_FILE') && !check) fs.writeFileSync(env('FAKE_CODEX_FILE'), 'done\\n');

@@ -207,6 +207,49 @@
     margin-top: 16px;
   }
 
+  .fork,
+  .forked button {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  .fork {
+    margin: -4px 0 -4px 8px;
+    padding: 4px;
+  }
+
+  @media (hover: hover) {
+    .fork:hover {
+      color: var(--text);
+    }
+  }
+
+  .forked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .forked svg {
+    flex: none;
+  }
+
+  .forked button {
+    display: inline-block;
+    max-width: 24ch;
+    overflow: hidden;
+    padding: 0;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+
   .queued :global(.bubble) {
     border: 1px dashed var(--line);
   }

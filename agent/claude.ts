@@ -12,7 +12,7 @@ import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, publishFolder, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { FOLDER_TOOLS } from './folder.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, ForkRefused, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { readState, writeState } from './pluginFiles.ts';
@@ -49,7 +49,7 @@ export function claudeSettings({ secrets, npmCache, env, noAttribution }: { secr
 
 const botTools = ({ folder, web }: NonNullable<Turn['bot']>) => [...(web ? ['WebSearch'] : []), ...(folder ? FOLDER_TOOLS.map((tool) => `mcp__webchat__${tool.name}`) : [])];
 
-export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [], context = {}, bot }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[]; context?: Turn['context'] & object; bot?: Turn['bot'] }) {
+export function claudeArgs({ settings, session, resume, fork, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [], context = {}, bot }: { settings: string; session: string; resume: boolean; fork?: Turn['fork']; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[]; context?: Turn['context'] & object; bot?: Turn['bot'] }) {
   const tail = [
     ...(model ? ['--model', model] : []),
     ...(effort ? ['--effort', effort] : []),
@@ -59,6 +59,8 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     '--include-partial-messages',
     '--json-schema',
     JSON.stringify(schema),
+    // `claude --help` leaves out `--resume-session-at`, which the Agent SDK documents as `resumeSessionAt`.
+    ...(fork ? ['--resume', fork.session, '--fork-session', '--resume-session-at', fork.at] : []),
     resume ? '--resume' : '--session-id',
     session,
   ];
@@ -124,6 +126,16 @@ function claudeWords(output: string) {
     return resultText((JSON.parse(output) as { message?: { content?: unknown } }).message?.content).trim();
   } catch {
     return '';
+  }
+}
+
+function claudePoint(output: string) {
+  if (!output.includes('"type":"assistant"') || bySubagent(output)) return undefined;
+  try {
+    const event = JSON.parse(output) as { type?: string; uuid?: string };
+    return event.type === 'assistant' ? event.uuid : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -403,13 +415,15 @@ interface Live {
   real: string;
   open: Map<string, SessionEventDTO>;
   tries: string[][];
+  at?: string;
+  forking?: boolean;
   model?: string;
   tasks?: boolean;
   unprompted?: { over: Promise<void>; done: () => void };
 }
 
-const laterOf = (result: Final, reply: string): Later =>
-  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && !result.misfit && { reply }) } : { kind: 'answer', answer: result.answer };
+const laterOf = (result: Final, reply: string, at?: string): Later =>
+  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && !result.misfit && { reply, at }) } : { kind: 'answer', answer: result.answer, at };
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
 
@@ -542,7 +556,11 @@ export function claudeHarness(program: string, dataDir: string): Harness {
 
   function heard(live: Live, output: string) {
     if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
-    if (output.includes('"subtype":"init"')) live.model = claudeAbout(output)?.model ?? live.model;
+    if (output.includes('"subtype":"init"')) {
+      live.model = claudeAbout(output)?.model ?? live.model;
+      live.forking = false;
+    }
+    live.at = claudePoint(output) ?? live.at;
     const words = claudeWords(output);
     if (words) live.tries.at(-1)!.push(words);
     // How Claude Code 2.1.358 itself reminds a turn that ends with no StructuredOutput call, once.
@@ -567,7 +585,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     if (about) live.later({ kind: 'about', about });
     if (result) {
       if (!live.key) live.later({ kind: 'about', about: planNext });
-      live.later(laterOf(result, said));
+      live.later(laterOf(result, said, live.at));
       live.unprompted?.done();
       live.unprompted = undefined;
     }
@@ -609,7 +627,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           }),
         })
       : t.bot?.folder && (await publishFolder(approveDir, t.bot.folder));
-    const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined, bot: t.bot });
+    live.forking = !resume && !!t.fork;
+    const args = claudeArgs({ settings, session: t.session, resume, fork: resume ? undefined : t.fork, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined, bot: t.bot });
     const [command, given] = t.bot ? await walled(program, args, botWall(t.cwd, live.approver?.file)) : [program, args];
     const child = (live.child = spawn(command, given, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }), ...(t.bot && { TMPDIR: t.cwd, CLAUDE_CODE_TMPDIR: t.cwd, MCP_CONNECTION_NONBLOCKING: '0' }) } }));
     keep(child);
@@ -617,7 +636,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
     child.on('error', (error) => live.turn?.fail(error));
     child.on('close', (code) => {
-      live.turn?.fail(new Error(`the agent exited with code ${code} and no result.`));
+      live.turn?.fail(live.forking ? new ForkRefused() : new Error(`the agent exited with code ${code} and no result.`));
       void close(live, 'Claude Code closed on your machine before it answered.');
     });
     return live;
@@ -696,6 +715,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             if (said) t.progress!(said);
             return;
           }
+          // Claude Code says that it cannot fork, or resume, before its `init` line.
+          if (live.forking) return finish(new ForkRefused());
+          if (live.at && !result.error) t.point?.(live.at);
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
           const message = result.text.trim().slice(0, 500) || 'Claude stopped without an answer.';
           if (result.error) finish(new Error(message));

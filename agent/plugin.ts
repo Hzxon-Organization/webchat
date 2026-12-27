@@ -14,7 +14,7 @@ import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
-import { CANCELLED, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
+import { CANCELLED, ForkRefused, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { WALLED } from './wall.ts';
 import { Keep } from './keep.ts';
@@ -25,7 +25,7 @@ import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -489,7 +489,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = (own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0) | (this.listing().length ? AGENT_LEVEL.terminals : 0);
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.schedules | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.schedules | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -1194,7 +1194,7 @@ export class Plugin {
     const later = talk && this.later(talk.chat, talk.to, own, !!talk.events, talk.sent);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
       await steps?.end();
       if (talk) this.flushes.delete(talk.to);
       progress?.end();
@@ -1228,7 +1228,7 @@ export class Plugin {
       const answer = note.kind === 'answer' ? (note.answer as Record<string, unknown>) : undefined;
       const misfit = answer && fits(REPLY, answer);
       const plain = note.kind === 'failed' && this.plainReply(chat, note.reply);
-      const words = plain ? { reply: plain } : answer && !misfit ? { reply: String(answer.reply ?? ''), ...readOptions(answer.options) } : { failed: note.kind === 'failed' ? note.why : `Claude’s answer did not fit: ${misfit}.` };
+      const words = plain ? { reply: plain, at: note.at } : answer && !misfit ? { reply: String(answer.reply ?? ''), ...readOptions(answer.options), at: note.at } : { failed: note.kind === 'failed' ? note.why : `Claude’s answer did not fit: ${misfit}.` };
       said = said.then(() => ended?.end()).then(() => this.conversations!.later(to, words)).catch(log);
     };
   }
@@ -1263,6 +1263,8 @@ export class Plugin {
     if (conversation.resumed && !this.folderOf(conversation.repo!)) throw new Error(`${conversation.repo} is no longer connected on this machine, so I cannot go on with a session from its folder.`);
     if (resume && own !== !!conversation.ownSetup) throw new Error(SANDBOX.on ? `You turned your own setup ${own ? 'on' : 'off'} for ${harness.name} since this conversation started. Switch it under the shield below the box, or start a new one.` : 'This conversation started in WebChat’s sandbox, which no longer runs. Start a new chat: it runs in your own setup.');
     conversation.ownSetup = own;
+    const fork = resume ? undefined : conversation.fork;
+    const point = fork?.point?.harness === harness.name && fork.point.own === own ? fork.point : undefined;
     const { repo, workspace } = conversation;
     const space = workspace ? this.spaces.get(workspace) : undefined;
     if (workspace && !space) throw new Error('That folder is no longer connected on this machine. Add it again under Add folder.');
@@ -1281,8 +1283,14 @@ export class Plugin {
     if (checkout && !fetchedBase) throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
     if (starts) {
       if (!hosted || !fetchedBase) throw new Error(NOT_APART);
-      const made = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip });
-      conversation.place = { ...made, base: fetchedBase.ref, tip: fetchedBase.tip, repo: hosted.repo };
+      const theirs = fork && this.conversations!.placeOf(fork.from);
+      const { alike, ...made } = await this.bench.prepare({ dir: hosted.dir, slug: slugOf(conversation.prompt ?? input) || 'chat', taken: await this.keep.branches(hosted.repo), tip: fetchedBase.tip, like: theirs });
+      const { base, tip } = alike ? theirs! : { base: fetchedBase.ref, tip: fetchedBase.tip };
+      conversation.place = { ...made, base, tip, repo: hosted.repo };
+      if (fork && !alike) {
+        fork.anew = true;
+        await this.client!.send(conversation.chat, { text: 'The copy that the chat you forked worked in is gone, and so is its branch, so this chat starts from the default branch.', prompt: { kind: 'note', to: conversation.root } });
+      }
       await this.conversations!.save();
     } else if (conversation.place) await this.bench.reopen({ dir: folder!.dir, worktree: conversation.place.worktree, branch: conversation.place.branch });
     const { place } = conversation;
@@ -1299,12 +1307,14 @@ export class Plugin {
       const [a, b, branch] = [was.slice(0, 7), fetched!.slice(0, 7), base.ref.replace(/^origin\//, '')];
       moved = `Since your last turn, ${branch} moved from ${a} to ${b}. Your scratch copy now holds ${b}, and anything you changed in it is gone. \`git diff ${a} ${b}\` shows what changed: reread what your answer relies on.`;
     }
+    const cwd = place?.worktree ?? (own && folder ? folder.dir : scratch!);
+    if (point) moved = forkedNote(cwd, place, fork!.anew);
     const pulls = await listing;
     const { items, seen } = await seenOf(board);
     const changed = items.filter((c) => conversation.seen?.[c.id]?.hash !== seen[c.id]!.hash).map((c) => c.text);
     const listed = folder ? pullList(pulls) : '';
     if (!resume) conversation.full = fitsInFull(items.map((c) => c.text)) || undefined;
-    const update = resume ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
+    const update = resume || point ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
     const rules = update && !conversation.seen ? [...talkRules(fetchedBase), ...update.rule, ''] : [];
     const message = update
       ? isSlashCommand(input)
@@ -1324,13 +1334,13 @@ export class Plugin {
             ...(changed.length ? ['', update.part] : []),
             ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
           ].join('\n')
-      : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full, place);
+      : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full, place) + (fork && !point ? `\n\n${await this.conversations!.retell(conversation)}` : '');
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
-    const cwd = place?.worktree ?? (own && folder ? folder.dir : scratch!);
     const context = own && board ? await this.teamContext(conversation, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     let compacted = false;
-    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), ...(place && { branch: place.branch }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    let at: string | undefined;
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), point: (given: string) => (at = given), fork: point && { session: point.session, at: point.at }, sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), ...(place && { branch: place.branch }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(cwd)).files : []);
     const ask = async (message: string, resume: Turn['resume'] = true) => {
       try {
@@ -1344,9 +1354,17 @@ export class Plugin {
     if (publish) {
       const published = await this.publishChat(conversation, folder!.dir, line(publish, Infinity), signal, ask);
       if (compacted) conversation.seen = undefined;
-      return published;
+      return { ...published, at };
     }
-    const answer = await afterReads(await ask(told, conversation.resumed ? 'terminal' : resume || (!!conversation.begun && 'maybe')), items.map((c) => c.text), ask);
+    const first = await ask(told, conversation.resumed ? 'terminal' : resume || (!!conversation.begun && 'maybe')).catch((error: unknown) => {
+      if (!(error instanceof ForkRefused)) throw error;
+    });
+    if (!first) {
+      delete fork!.point;
+      conversation.session = randomUUID();
+      return this.converse({ conversation, input, resume, signal, card, sent });
+    }
+    const answer = await afterReads(first, items.map((c) => c.text), ask);
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];
@@ -1354,7 +1372,7 @@ export class Plugin {
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(cwd, pulls as Array<Pull & Footprint> | undefined, before, !!place) : '';
-    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
+    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options), at };
   }
 
   private async steer({ root, harness, session }: Conversation, words: string) {

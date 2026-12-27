@@ -73,14 +73,14 @@ export interface Bench {
   pickFolder(prompt?: string): Promise<string | null>;
   take(dir: string, file: string, base: string, other?: boolean): Promise<void>;
   clone(dir: string, repo: string, file: string, base: string): Promise<void>;
-  prepare(job: { dir: string; slug: string; taken: string[]; tip: string }): Promise<{ branch: string; worktree: string }>;
+  prepare(job: { dir: string; slug: string; taken: string[]; tip: string; like?: { worktree: string; branch: string } }): Promise<{ branch: string; worktree: string; alike?: true }>;
   reopen(job: { dir: string; worktree: string; branch: string; to?: string }): Promise<void>;
   retire(job: { worktree: string; branch: string; tip: string }): Promise<'worktree' | 'branch' | undefined>;
   commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }): Promise<string>;
   bundle(job: { worktree: string; branch: string; since: string; file: string }): Promise<{ head: string; bytes: number; sha256: string } | undefined>;
   scratch(job: { scratch?: string; dir?: string; base?: string; tip?: string; fetched?: string }): Promise<{ scratch: string; fetched?: string }>;
   drop(scratch: string): Promise<void>;
-  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; reminded?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; point?: (at: string) => void; reminded?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
   steer(harness: string, session: string, text: string): Promise<void>;
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
@@ -97,6 +97,7 @@ export interface TurnJob {
   context?: Turn['context'];
   session: string;
   resume: Turn['resume'];
+  fork?: Turn['fork'];
   message: string;
   schema: object;
   schemas: object[];
@@ -130,7 +131,20 @@ async function worktreeAt(worktree: string) {
   return [`--git-dir=${gitDir}`, `--work-tree=${worktree}`];
 }
 
-const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args])).stdout;
+const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args], { maxBuffer: 64 << 20 })).stdout;
+
+async function copyChanges(from: string, to: string, head: string) {
+  const list = async (...args: string[]) => (await worktreeGitRaw(from, ...args)).split('\0').filter(Boolean);
+  const untracked = await list('ls-files', '-z', '--others', '--exclude-standard');
+  const files = [...(await list('diff-index', '-z', '--name-only', head)), ...untracked];
+  for (const file of files) await fs.rm(path.join(to, file), { recursive: true, force: true });
+  for (const file of files) {
+    await fs.cp(path.join(from, file), path.join(to, file), { recursive: file.endsWith('/'), verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'EACCES' || error.code === 'EPERM') throw new Error(`I could not read \`${file}\` in the copy that the chat you forked works in, so I made no copy of it.`);
+      if (!['ENOENT', 'ENOTDIR', 'ERR_FS_EISDIR'].includes(error.code!)) throw error;
+    });
+  }
+}
 
 function addedText(mode: string, text: string) {
   if (text.slice(0, 8000).includes('\0')) return { text: `new file mode ${mode}\nBinary files differ` };
@@ -276,7 +290,7 @@ export class LocalBench implements Bench {
     }
   }
 
-  prepare({ dir, slug, taken, tip }: { dir: string; slug: string; taken: string[]; tip: string }) {
+  prepare({ dir, slug, taken, tip, like }: Parameters<Bench['prepare']>[0]) {
     const made = this.prepared.then(async () => {
       const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
       let branch = `agent/${slug}`;
@@ -284,8 +298,18 @@ export class LocalBench implements Bench {
       const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
       await fs.mkdir(this.worktrees, { recursive: true });
       await fs.writeFile(`${worktree}.checkout`, dir);
-      await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
-      return { branch, worktree };
+      const there = !!like && existsSync(like.worktree);
+      const start = there ? await worktreeGit(like.worktree, 'rev-parse', 'HEAD') : like && (await git('rev-parse', '-q', '--verify', `refs/heads/${like.branch}`).then((r) => r.stdout.trim(), () => undefined));
+      await git('worktree', 'add', '-q', '-b', branch, worktree, start ?? tip);
+      if (there) {
+        await copyChanges(like.worktree, worktree, start!).catch(async (error: unknown) => {
+          await git('worktree', 'remove', '--force', worktree);
+          await git('branch', '-q', '-D', branch);
+          await fs.rm(`${worktree}.checkout`);
+          throw error;
+        });
+      }
+      return { branch, worktree, ...(start && { alike: true as const }) };
     });
     this.prepared = made.catch(() => undefined);
     return made;
@@ -391,11 +415,11 @@ export class LocalBench implements Bench {
     });
   }
 
-  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, bot, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, also, context, session, resume, fork, message, schema, schemas, setup: choice, own, talk, bot, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, point, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
-    const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, reminders, reminded, text, later };
+    const common = { cwd, also, session, resume, fork, message, schema, schemas, model, effort, signal, progress, events, about, compacted, point, reminders, reminded, text, later };
     if (talk || bot) {
       if (talk && !harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
       if (bot && !harness.offers().knobs.includes('bot')) throw new Error(`${name} cannot run a bot.`);

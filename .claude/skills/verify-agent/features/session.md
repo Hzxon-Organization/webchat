@@ -24,6 +24,8 @@ Do this on Claude Code, then on the coding agent you changed.
    `'FAKE_CLAUDE_LIMIT={"five_hour":{"utilization":1,"resetsAt":<seconds, some minutes from now>}}'`, ask,
    and press **Continue at**. Take the limit back, and restart the agent before that time. Do it again
    and press **Stop**.
+6. Press **Fork from here** on the first of two answers, and ask. Press **Edit** on the second
+   question, and send it. Then fork once more with `FAKE_CLAUDE_FORK=refuse`.
 
 | | Answer | Hold | Ask |
 | --- | --- | --- | --- |
@@ -35,6 +37,9 @@ Do this on Claude Code, then on the coding agent you changed.
 - The answer stands under a line such as "Worked for 1 s · read a file and ran a command".
 - `claude.log` shows the follow-up with the same `session`. `acp.log` shows a second `session/prompt`
   with no second `session/new`.
+- A fork's line in `claude.log` holds `--resume-session-at` and a `heard` that ends at that answer, as
+  the `turn/start` after `thread/fork` does in `codex.log`. The first chat still answers a follow-up.
+  A refused fork says that it knows the text and not the steps.
 - After Stop, the page says "I stopped, as you asked." and the held answer never comes.
 - A message sent now moves up between the steps, and the one answer covers it. A refused one gets a turn
   of its own.
