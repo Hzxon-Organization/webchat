@@ -170,29 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-423: In the desktop app a read agent chat stays unread
-
-Status: Ready.
-
-Why: a message that comes over the app's local channel (D-168) does not move the chat's last
-message. The page then takes the chat as read and tells the server nothing, so the badge stays at 1
-for a chat on the screen.
-
-Scope: `fromAgent` in `client/src/chat/core.ts`.
-
-Done when such a message is marked read while its chat is in view.
-
-### K-424: A reaction that failed can stay on the message
-
-Status: Ready.
-
-Why: two quick reactions to one message that both fail leave the first one on the page. The server
-never got it, and none from another device replaces it before a reload.
-
-Scope: `react` in `client/src/chat/core.ts`.
-
-Done when the page shows the last reaction that the server has.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

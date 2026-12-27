@@ -190,6 +190,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 
   const before = store.get();
   if (!actions.applySync(users, result.projects, conversations, messages, docs, since, marks)) return false;
+  messages.forEach(keepArrived);
   settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
@@ -639,19 +640,24 @@ async function openAll(rows: MessageDTO[], conversation: ChatConversation): Prom
   return open();
 }
 
+const arrivedMeanwhile = new Map<number, ChatMessage[]>();
+
+const keepArrived = (message: ChatMessage) => void arrivedMeanwhile.get(message.conversationId)?.push(message);
+
 export async function loadOlder(conversationId: number, long = false) {
   const conversation = store.get().conversations[conversationId];
   if (!conversation || store.get().historyComplete[conversationId]) return;
   if (!store.get().messages[conversationId]) {
     pagedTo.delete(conversationId);
     fetched.delete(conversationId);
-  }
+    arrivedMeanwhile.set(conversationId, []);
+  } else arrivedMeanwhile.delete(conversationId);
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
     const before = pagedTo.get(conversationId);
     let raw: MessageDTO[] = await api.messages(conversationId, before, { long });
     await begun;
-    const arrived = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
-    if (before === undefined && arrived > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
+    const newest = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
+    if (before === undefined && newest > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
     if (agentOf(store.get(), conversation)) {
       const newer = fetched.get(conversationId) ?? [];
@@ -660,6 +666,9 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    const arrived = arrivedMeanwhile.get(conversationId)?.filter((m) => !raw.some((r) => r.id === m.id));
+    arrivedMeanwhile.delete(conversationId);
+    if (arrived?.length) actions.addMessages(conversationId, arrived);
     settle(page);
     if (complete || page.some(isShown)) return;
   }
@@ -895,7 +904,9 @@ async function fromAgent(method: string, params: unknown) {
   if (!conversation) return;
   const message = await keyring.open(raw, conversation, currentLookup());
   if (!running) return;
-  if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
+  keepArrived(message);
+  if (message.kind === 'message') actions.addMessage(message, false);
+  else if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
   const { prompt } = message;
   if (prompt?.kind === 'answer' || prompt?.kind === 'failed') actions.live({ chat: message.conversationId, to: prompt.to }, true);
   if (seen.has(message.id)) return;
@@ -1042,23 +1053,30 @@ export function retryMessage(message: ChatMessage) {
   void sendContent(message.conversationId, Object.fromEntries(fresh) as MessageContent, message.urgent, message.clientId!, blob);
 }
 
+const reacting = new Map<string, number>();
+
 export async function react(message: ChatMessage, emoji: string) {
   const state = store.get();
   const me = state.me;
   if (!me || message.id <= 0) return;
   const { conversationId } = message;
-  const previous = state.reactions[conversationId]?.[message.id]?.[me.id] ?? { eventId: 0, emoji: '' };
-  const mark = { emoji: previous.emoji === emoji ? '' : emoji, senderId: message.senderId ?? 0, ...(message.clientId && { clientId: message.clientId }) };
-  actions.setMyReaction(conversationId, message.id, me.id, { eventId: Number.MAX_SAFE_INTEGER, ...mark });
+  const shown = state.reactions[conversationId]?.[message.id]?.[me.id]?.emoji;
+  const mark = { emoji: shown === emoji ? '' : emoji, senderId: message.senderId ?? 0, ...(message.clientId && { clientId: message.clientId }) };
+  const key = `${conversationId}:${message.id}`;
+  reacting.set(key, (reacting.get(key) ?? 0) + 1);
+  actions.sendingReaction(conversationId, message.id, me.id, mark);
   try {
     const content = { text: '', reaction: { messageId: message.id, ...mark } };
     const event = await sealAndSend(conversationId, { urgent: false, clientId: newClientId(), kind: 'reaction' }, content);
     seen.add(event.id);
-    actions.setMyReaction(conversationId, message.id, me.id, { eventId: event.id, ...mark });
+    actions.sentReaction(conversationId, message.id, me.id, { eventId: event.id, ...mark });
   } catch (error) {
-    actions.setMyReaction(conversationId, message.id, me.id, previous);
     actions.addToast({ conversationId, title: 'Reaction not sent', body: (error as Error).message });
   }
+  const left = reacting.get(key)! - 1;
+  if (left) return void reacting.set(key, left);
+  reacting.delete(key);
+  actions.settleReaction(conversationId, message.id, me.id);
 }
 
 function teardown() {
@@ -1072,6 +1090,7 @@ function teardown() {
   dropTabLock();
   pagedTo.clear();
   fetched.clear();
+  arrivedMeanwhile.clear();
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
