@@ -108,10 +108,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   it, or the app is suspended, uninstalled or taken off the repository. Until then the team sees the
   repository's name, also after a rename. Each member sees only the pull requests that their own
   GitHub account can read (D-050).
-- **A pull request's description, comments, checks and files, when you open its details.** The
-  server loads them from GitHub with your token and passes them to your page. It keeps none of it,
-  but it sees it, and it learns which pull request you opened (R-096). The same holds for the older
-  pull requests that Show more loads (D-189).
+- **A pull request's description, comments, checks and files, when you open its details, and its
+  code, when you open a changed file.** The server loads them from GitHub with your token and passes
+  them to your page. The first file you open loads the changed code of up to 50 files. The server
+  keeps none of it, but it sees it, and it learns which pull request you opened (R-096, D-396). The
+  same holds for the older pull requests that Show more loads (D-189).
 - **The pull requests in your lists.** The server keeps their titles and states, and the GitHub names
   of the people on them, such as the last ten who commented and the last ten who reviewed with a
   comment (D-033, D-034).

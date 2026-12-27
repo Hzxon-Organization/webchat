@@ -4,7 +4,7 @@ import path from 'node:path';
 import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import './fakeBrowser.ts';
+import { FakeElement } from './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 
@@ -33,7 +33,7 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { Checks, MergeBox, ReviewBox } = await import(pullDetails);
+const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
@@ -43,6 +43,8 @@ const { lazily } = await import(lazilyModule);
 const { startGithub } = await import(githubModule);
 const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
+const preact = 'preact';
+const { render: draw } = await import(preact);
 const { Toasts } = await import(alertsModule);
 
 const ME = 1;
@@ -493,5 +495,129 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
     );
     assert.match(filled, /<button type="submit"[^>]*>Comment<\/button>/);
     assert.doesNotMatch(filled, /<button type="submit"[^>]*disabled/);
+  });
+
+  describe('the changed files (R-40)', () => {
+    const [seen, newer] = ['c'.repeat(40), 'd'.repeat(40)];
+    const file = (path: string, more = {}) => ({ path, from: null, status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-old\n+new', ...more });
+
+    async function shown(pages: Array<{ head: string; next: number | null; files: Array<ReturnType<typeof file>> }>, total: number) {
+      const asked: string[] = [];
+      const { fetch } = globalThis;
+      globalThis.fetch = (async (url: string) => {
+        asked.push(url.split('/files')[1]!);
+        return Response.json(pages.shift());
+      }) as unknown as typeof fetch;
+      const root = new FakeElement('main');
+      const list = (pages[0]?.files ?? [file('f0.ts')]).map(({ path, additions, deletions }) => ({ path, additions, deletions }));
+      let reloads = 0;
+      const show = (head: string) => {
+        draw(React.createElement(Files, { details: { ...details, head, files: { total, list } }, onReload: () => reloads++ }), root);
+      };
+      show(seen);
+      const settle = async () => {
+        for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+      };
+      const text = () => root.all().map((el) => el.data).join('');
+      return {
+        asked,
+        text,
+        show,
+        reloads: () => reloads,
+        rows: () => root.all().filter((el) => el.localName === 'tr').length,
+        async toggle(n: number, open: boolean) {
+          const fold = root.all().filter((el) => el.localName === 'details')[n]!;
+          Object.assign(fold, { open }).dispatchEvent(new Event('toggle'));
+          await settle();
+        },
+        async press(label: string) {
+          root.all().find((el) => el.localName === 'button' && el.firstChild?.data === label)!.click();
+          await settle();
+        },
+        close: () => {
+          draw(null, root);
+          globalThis.fetch = fetch;
+        },
+      };
+    }
+
+    test('nothing loads before a file opens, one page serves every file in it, and a closed file is not drawn', async () => {
+      const page = await shown([{ head: seen, next: null, files: [file('f0.ts'), file('f1.ts')] }], 2);
+      assert.deepEqual([page.asked, page.rows()], [[], 0]);
+      await page.toggle(0, true);
+      assert.deepEqual([page.asked, page.rows()], [['?page=1'], 2]);
+      await page.toggle(1, true);
+      assert.deepEqual([page.asked, page.rows()], [['?page=1'], 4]);
+      await page.toggle(0, false);
+      assert.equal(page.rows(), 2);
+      page.close();
+    });
+
+    test('a new, deleted, renamed, binary and oversized file each say what they are', async () => {
+      const files = [
+        file('new.ts', { status: 'added' }),
+        file('gone.ts', { status: 'removed' }),
+        file('here.ts', { status: 'renamed', from: 'there.ts', additions: 0, deletions: 0, patch: null }),
+        file('logo.png', { additions: 0, deletions: 0, patch: null }),
+        file('bundle.js', { patch: null }),
+      ];
+      const page = await shown([{ head: seen, next: null, files }], 5);
+      for (let i = 0; i < 5; i++) await page.toggle(i, true);
+      for (const part of ['new.tsNew', 'gone.tsDeleted', 'here.tsRenamed', 'Renamed from there.ts', 'binary or empty', 'too large']) assert.ok(page.text().includes(part), part);
+      assert.equal(page.rows(), 4);
+      page.close();
+    });
+
+    test('the open diffs share one room, and closing one gives its share back', async () => {
+      const patch = `@@ -0,0 +1,900 @@\n${'+const a = 1;\n'.repeat(900)}`;
+      const page = await shown([{ head: seen, next: null, files: [file('f0.ts', { patch }), file('f1.ts', { patch })] }], 2);
+      await page.toggle(0, true);
+      const alone = page.rows();
+      assert.ok(alone > 850);
+      await page.toggle(1, true);
+      assert.ok(page.rows() < 1_100, `${page.rows()} rows`);
+      assert.match(page.text(), /The other open files leave no room for the rest/);
+      await page.toggle(0, false);
+      await page.toggle(1, false);
+      await page.toggle(1, true);
+      assert.equal(page.rows(), alone);
+      page.close();
+    });
+
+    test('Show more files loads the page after the listed ones, also before any file opened', async () => {
+      const many = Array.from({ length: 50 }, (_, i) => file(`f${i}.ts`));
+      const page = await shown([{ head: seen, next: 2, files: many }, { head: seen, next: null, files: [file('last.ts')] }], 51);
+      await page.press('Show more files');
+      assert.deepEqual(page.asked, ['?page=1', '?page=2']);
+      assert.match(page.text(), /last\.ts/);
+      assert.doesNotMatch(page.text(), /Show more files/);
+      page.close();
+    });
+
+    test('code of a newer commit is not shown under the old one: the page says so and loads again', async () => {
+      const page = await shown([{ head: newer, next: null, files: [file('f0.ts')] }, { head: newer, next: null, files: [file('f0.ts')] }], 1);
+      await page.toggle(0, true);
+      assert.equal(page.rows(), 0);
+      assert.match(page.text(), /Someone pushed to it since you opened it/);
+      await page.press('Load again');
+      assert.equal(page.reloads(), 1);
+      page.show(newer);
+      assert.doesNotMatch(page.text(), /Someone pushed/);
+      await page.toggle(0, true);
+      assert.equal(page.rows(), 2);
+      page.show('e'.repeat(40));
+      assert.equal(page.rows(), 2, 'an open diff stays when the details load again by themselves');
+      assert.match(page.text(), /Someone pushed to it since you opened it/);
+      page.close();
+    });
+
+    test("GitHub's refusal shows where the reader looks for the code", async () => {
+      const page = await shown([], 1);
+      globalThis.fetch = (async () => Response.json({ error: 'GitHub refused it: Not Found.' }, { status: 502 })) as typeof fetch;
+      await page.toggle(0, true);
+      assert.match(page.text(), /GitHub refused it: Not Found\./);
+      assert.equal(page.rows(), 0);
+      page.close();
+    });
   });
 });

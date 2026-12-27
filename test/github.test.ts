@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
+import { inspect } from 'node:util';
 import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
 import type { WebChatApp } from '../server/app.ts';
@@ -15,6 +16,7 @@ import type {
   GithubDTO,
   MessageDTO,
   ProjectReposDTO,
+  PullFilesDTO,
   PullListsDTO,
   PullPageDTO,
   PullRequestDTO,
@@ -93,6 +95,7 @@ async function startFakeGithub() {
     refuseMerge: '',
     refuseReview: '',
     pull21Head: 'c'.repeat(40),
+    pull21Files: [] as object[],
     site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
@@ -366,6 +369,11 @@ async function startFakeGithub() {
           });
           return json(200, { data: { nodes } });
         }
+      }
+      if (req.method === 'GET' && path === '/repos/acme/app/pulls/21/files' && authorized && !state.unseen.includes('acme/app')) {
+        const { searchParams } = new URL(req.url!, 'http://github.test');
+        const [size, page] = [Number(searchParams.get('per_page')), Number(searchParams.get('page'))];
+        return json(200, state.pull21Files.slice(size * (page - 1), size * page));
       }
       if (req.method === 'POST' && path === '/repos/acme/app/pulls') {
         if (!authorized) return json(401, {});
@@ -1155,6 +1163,58 @@ describe('GitHub connector', () => {
       'reviews have their own rate limit, separate from merges',
     );
     await instance.sql.query('DELETE FROM webchat.rate_limits WHERE key LIKE $1', [`github-review:%`]);
+  });
+
+  test('the changed files come page by page with their patches, the head they belong to, and a rate limit (R-40)', async () => {
+    const secret = 'const launchCode = 4711;';
+    const file = (filename: string, status: string, additions: number, deletions: number, more = {}) => ({ sha: null, filename, status, additions, deletions, changes: additions + deletions, blob_url: 'https://github.com/x', ...more });
+    github.state.pull21Files = [
+      file('new.ts', 'added', 1, 0, { patch: `@@ -0,0 +1 @@\n+${secret}` }),
+      file('old.ts', 'removed', 0, 1, { patch: '@@ -1 +0,0 @@\n-gone' }),
+      file('moved.ts', 'renamed', 0, 0, { previous_filename: 'was.ts' }),
+      file('logo.png', 'added', 0, 0),
+      file('bundle.js', 'modified', 2, 2),
+      ...Array.from({ length: 46 }, (_, i) => file(`f${i}.ts`, 'modified', 1, 1, { patch: '@@ -1 +1 @@\n-a\n+b' })),
+    ];
+    const logged: string[] = [];
+    const log = (...line: unknown[]) => void logged.push(inspect(line));
+    const silent = { ...config.logger };
+    Object.assign(config.logger, { info: log, warn: log, error: log });
+    const files = (page: number | string, repo = 'acme/app') => request<PullFilesDTO & { error?: string }>('GET', `/github/pulls/${repo}/21/files?page=${page}`);
+
+    const { status, data } = await files(1);
+    assert.equal(status, 200);
+    assert.deepEqual([data.head, data.next, data.files.length], [github.state.pull21Head, 2, 50]);
+    assert.deepEqual(data.files.slice(0, 5), [
+      { path: 'new.ts', from: null, status: 'added', additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${secret}` },
+      { path: 'old.ts', from: null, status: 'removed', additions: 0, deletions: 1, patch: '@@ -1 +0,0 @@\n-gone' },
+      { path: 'moved.ts', from: 'was.ts', status: 'renamed', additions: 0, deletions: 0, patch: null },
+      { path: 'logo.png', from: null, status: 'added', additions: 0, deletions: 0, patch: null },
+      { path: 'bundle.js', from: null, status: 'modified', additions: 2, deletions: 2, patch: null },
+    ]);
+    github.state.pull21Head = 'd'.repeat(40);
+    const second = await files(2);
+    assert.deepEqual([second.data.head, second.data.next, second.data.files.map((f) => f.path)], ['d'.repeat(40), null, ['f45.ts']], 'a push in between shows in the head');
+    github.state.pull21Head = 'c'.repeat(40);
+
+    for (const page of ['', '0', '1.5', 'x']) assert.equal((await files(page)).status, 400, `page ${page}`);
+    github.state.unseen = ['acme/app'];
+    const refused = await files(1);
+    assert.deepEqual([refused.status, refused.data], [502, { error: 'GitHub refused it: Not Found.' }]);
+    github.state.unseen = [];
+
+    const tables = await instance.sql.query<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'webchat'");
+    assert.ok(tables.length > 10);
+    for (const { name } of tables) {
+      assert.deepEqual(await instance.sql.query(`SELECT 1 FROM webchat."${name}" t WHERE t::text LIKE '%launchCode%'`), [], name);
+    }
+    assert.match(logged.join(), /GitHub refused it: Not Found/);
+    assert.ok(!logged.join().includes('launchCode'));
+    Object.assign(config.logger, silent);
+
+    await instance.sql.query("UPDATE webchat.rate_limits SET count = 60 WHERE key LIKE 'github-files:%'");
+    assert.equal((await files(1)).status, 429);
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'github-files:%'");
   });
 
   test('details say how every check stands beside whether GitHub would merge (K-159)', async () => {

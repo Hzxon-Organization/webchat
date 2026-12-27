@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { MergeMethod, PullCheckDTO, PullDetailsDTO, ReviewEvent } from '../../../shared/types';
+import { memo, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import type { MergeMethod, PullCheckDTO, PullDetailsDTO, PullFileDTO, PullFilesDTO, ReviewEvent } from '../../../shared/types';
 import { api, ApiError } from '../api';
+import { patchStart } from '../diff';
 import { refreshGithub } from '../github';
 import { useAppState, type PullRef } from '../store';
+import { Collapsible } from '../ui/Collapsible';
 import { Dialog } from '../ui/Dialog';
+import { DiffTable } from '../ui/DiffTable';
 import { RadioList, RadioListItem } from '../ui/RadioList';
 import { Select } from '../ui/Select';
 import { StatusDot } from '../ui/StatusDot';
@@ -201,25 +204,183 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
             )}
           </section>
 
-          <section className={styles.section}>
-            <h3>Files changed · {details.files.total}</h3>
-            <ul className={styles.rows}>
-              {details.files.list.map((file) => (
-                <li key={file.path}>
-                  <code className={styles.grow}>{file.path}</code>
-                  <span className={styles.added}>+{file.additions}</span>
-                  <span className={styles.deleted}>−{file.deletions}</span>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.muted}>
-              {details.files.total > details.files.list.length && `${details.files.total - details.files.list.length} more files. `}
-              {githubLink('See the diff on GitHub', `${details.url}/files`)}
-            </p>
-          </section>
+          <Files details={details} onReload={() => setLoads((n) => n + 1)} />
         </>
       )}
     </Dialog>
+  );
+}
+
+const CHANGES: Partial<Record<PullFileDTO['status'], string>> = { added: 'New', removed: 'Deleted', renamed: 'Renamed', copied: 'Copied' };
+
+const FileDiff = memo(function FileDiff({ path, patch, url, room }: { path: string; patch: string; url: string; room: Room }) {
+  const [{ rows, took, cut, alone }] = useState(() => {
+    const start = { ...patchStart(patch, room.left), alone: room.left === PAGE_ROOM };
+    room.left -= start.took;
+    return start;
+  });
+  useEffect(
+    () => () => {
+      room.left += took;
+    },
+    [],
+  );
+  return (
+    <>
+      <DiffTable rows={rows} file={path} className={styles.diff} />
+      {cut && (
+        <p className={styles.muted}>
+          {alone ? 'The rest is on ' : 'The other open files leave no room for the rest. Close one and open this again, or see it on '}
+          {githubLink('GitHub', url)}.
+        </p>
+      )}
+    </>
+  );
+});
+
+function LoadedFile({ file, url, room }: { file: PullFileDTO; url: string; room: Room }) {
+  return (
+    <>
+      {file.from && (
+        <p className={styles.muted}>
+          {CHANGES[file.status]} from <code>{file.from}</code>
+        </p>
+      )}
+      {file.patch !== null ? (
+        <FileDiff path={file.path} patch={file.patch} url={url} room={room} />
+      ) : (
+        <p className={styles.muted}>
+          {file.additions + file.deletions > 0
+            ? 'This diff is too large for GitHub to send. '
+            : 'GitHub lists no changed lines: the file is binary or empty, or only its name or mode changed. '}
+          {githubLink('See it on GitHub', url)}
+        </p>
+      )}
+    </>
+  );
+}
+
+function FileRow({
+  file,
+  loaded,
+  url,
+  room,
+  waiting,
+  onOpen,
+}: {
+  file: PullDetailsDTO['files']['list'][number];
+  loaded: PullFileDTO | undefined;
+  url: string;
+  room: Room;
+  waiting: ReactNode;
+  onOpen: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li>
+      <Collapsible
+        onOpen={() => {
+          setOpen(true);
+          onOpen();
+        }}
+        onClose={() => setOpen(false)}
+        trigger={
+          <>
+            <code className={styles.grow}>{file.path}</code>
+            {loaded && CHANGES[loaded.status]}
+            <span className={styles.added}>+{file.additions}</span>
+            <span className={styles.deleted}>−{file.deletions}</span>
+          </>
+        }
+      >
+        {open && (loaded ? <LoadedFile file={loaded} url={url} room={room} /> : waiting)}
+      </Collapsible>
+    </li>
+  );
+}
+
+export function Files({ details, onReload }: { details: PullDetailsDTO; onReload: () => void }) {
+  const [diff, setDiff] = useState<PullFilesDTO | null>(null);
+  const [newest, setNewest] = useState('');
+  const [wanted, setWanted] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [room] = useState(() => ({ left: PAGE_ROOM }));
+  const url = `${details.url}/files`;
+  const files = diff?.files ?? details.files.list;
+  const head = diff?.head ?? details.head;
+  const moved = head !== details.head || (newest !== '' && newest !== head);
+  const more = details.files.total - files.length;
+
+  async function load(count: number) {
+    if (busy) return;
+    setWanted(count);
+    setBusy(true);
+    setError('');
+    try {
+      let got = diff;
+      while (!got || (got.next && got.files.length < count)) {
+        const page = await api.githubPullFiles(details.repo, details.number, got?.next ?? 1);
+        setNewest(page.head);
+        if (page.head !== head) return;
+        got = { ...page, files: [...(got?.files ?? []), ...page.files] };
+        setDiff(got);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const problem = (moved || error) && !busy && (
+    <div className={styles.actions}>
+      <p className={styles.error}>{moved ? 'Someone pushed to it since you opened it. Load it again to see the new commits.' : error}</p>
+      {moved && (
+        <button
+          type="button"
+          className="btn btn-secondary sm"
+          onClick={() => {
+            setDiff(null);
+            setNewest('');
+            onReload();
+          }}
+        >
+          Load again
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <section className={styles.section}>
+      <h3>Files changed · {details.files.total}</h3>
+      <ul className={styles.rows}>
+        {files.map((file, i) => (
+          <FileRow
+            key={`${head} ${file.path}`}
+            file={file}
+            loaded={diff?.files[i]}
+            url={url}
+            room={room}
+            waiting={problem || <p className={styles.muted}>Loading…</p>}
+            onOpen={() => !diff && void load(1)}
+          />
+        ))}
+      </ul>
+      {(diff || wanted > 1) && problem}
+      <div className={styles.actions}>
+        {(diff ? diff.next : more > 0) && (
+          <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={() => void load(files.length + 1)}>
+            Show more files
+          </button>
+        )}
+        <p className={styles.muted}>
+          {more > 0 && `${more} more ${more === 1 ? 'file' : 'files'}. `}
+          {githubLink('See the diff on GitHub', url)}
+        </p>
+      </div>
+    </section>
   );
 }
 
