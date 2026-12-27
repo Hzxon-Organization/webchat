@@ -170,19 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-417: A tab on Bots or a grid of sessions keeps the old version
-
-Status: Ready.
-
-Why: after a deploy an idle tab reloads itself (D-040). On the Bots page and in a grid of sessions
-the address that it opens is the one it already has, `/#/bots` or `/#/grid/…`. A browser takes
-that as a jump inside the page and loads nothing. The tab has stopped looking for a new version by
-then, so it keeps the old one until its owner reloads it by hand.
-
-Scope: `reloadWhenIdle` in `client/src/build.ts`. The other panes open with a query, which loads.
-
-Done when an idle tab on the Bots page and one on a grid load the new version and show the same view.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
