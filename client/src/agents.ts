@@ -47,10 +47,25 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   asking: { label: 'Asking you', tone: 'warn' },
 };
 
-export function threadGroup(thread: Pick<Thread, 'state' | 'last' | 'settle'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
-  const { state } = thread;
-  const settled = thread.settle && thread.settle.at >= thread.last ? thread.settle.on : undefined;
-  if (settled) return 'settled';
+export const snoozedUntil = ({ mark }: Pick<Thread, 'mark'>, now = Date.now()) => (mark?.until && mark.until > now ? mark.until : undefined);
+
+export function snoozeChoices(now = Date.now()) {
+  const today = new Date(now);
+  const at = (days: number, hour: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, hour).getTime();
+  return [
+    { label: 'Later today', until: Math.max(at(0, 18), now + 3 * 60 * 60_000) },
+    { label: 'Tomorrow morning', until: at(1, 9) },
+    { label: 'Next week', until: at(8 - (today.getDay() || 7), 9) },
+  ];
+}
+
+export const pinnedFirst = (threads: Thread[]) => [...threads].sort((a, b) => +!!b.mark?.pinned - +!!a.mark?.pinned);
+
+export function threadGroup(thread: Pick<Thread, 'state' | 'last' | 'settle' | 'mark'>, merged: boolean, now = Date.now()): 'waiting' | 'working' | 'done' | 'settled' {
+  const { state, mark } = thread;
+  const kept = mark?.pinned || mark?.until !== undefined ? false : undefined;
+  const settled = thread.settle && thread.settle.at >= thread.last ? thread.settle.on : kept;
+  if (settled || snoozedUntil(thread, now)) return 'settled';
   if (state === 'asking' || state === 'waiting' || state === 'planned' || state === 'paused') return 'waiting';
   if (settled === undefined && (merged || state === 'ended' || state === 'done' || state === 'stale')) return 'settled';
   return state === 'working' ? 'working' : 'done';
@@ -74,6 +89,8 @@ const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
   paused: 'paused',
   planned: 'planned',
 };
+
+const LEAVES_SNOOZE = new Set<Thread['state'] | undefined>([undefined, 'working', 'done', 'stale']);
 
 export interface Seat extends AgentRepoDTO {
   agent: UserDTO;
@@ -158,6 +175,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (left.length) waiting.set(thread, left);
     else waiting.delete(thread);
   };
+  const wake = (thread: Thread) => delete thread.mark?.until;
   const flush = (thread: Thread) => {
     const list = waiting.get(thread);
     if (!list?.length) return;
@@ -179,6 +197,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
         thread.messages.push(message);
         thread.ask = { message: message as ChatMessage & { permit: typeof permit }, answered: false };
         thread.state = 'asking';
+        wake(thread);
         thread.last = Math.max(thread.last, message.createdAt);
         delete thread.progress;
         continue;
@@ -187,6 +206,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (!thread?.ask || thread.ask.message.clientId !== permit.to) continue;
       if (permit.kind === 'answer' && message.senderId === meId) {
         thread.ask.answered = pending[message.clientId ?? ''] !== 'failed';
+        wake(thread);
         if (thread.ask.message.permit.questions) thread.messages.push(message);
       } else if (permit.kind === 'settled' && message.senderId === agentId) {
         if (permit.outcome === 'stale') thread.ask.answered = false;
@@ -202,7 +222,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     }
     if (message.dismissed && message.senderId === meId) {
       const thread = threads.get(message.dismissed.to);
-      if (thread) thread.settle = { on: !message.dismissed.undo, at: message.createdAt };
+      if (thread) {
+        thread.settle = { on: !message.dismissed.undo, at: message.createdAt };
+        wake(thread);
+      }
       if (thread?.kind === 'proposal' && thread.state === 'draft' && !message.dismissed.undo) thread.state = 'ended';
       continue;
     }
@@ -210,6 +233,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const { to, ...fields } = message.mark;
       const thread = threads.get(to);
       if (thread) thread.mark = { ...thread.mark, ...fields };
+      if (fields.until !== undefined) delete thread?.settle;
       continue;
     }
     if (message.board?.kind === 'proposal') {
@@ -245,6 +269,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (run.kind === 'done') drafted.add(thread);
       if (run.kind === 'fixing') delete thread.about?.watch;
       let state = RUN_STATE[run.kind];
+      if (fromMe || !LEAVES_SNOOZE.has(state)) wake(thread);
       if (run.kind === 'failed' && drafted.has(thread)) state = 'draft';
       if (fromMe && pending[message.clientId ?? ''] === 'failed') state = 'unsent';
       thread.state = state ?? thread.state;
@@ -275,9 +300,11 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const list = waiting.get(thread) ?? [];
       list.push(message);
       waiting.set(thread, list);
+      wake(thread);
       thread.last = Math.max(thread.last, message.createdAt);
       continue;
     }
+    if (prompt.kind !== 'note') wake(thread);
     if (prompt.kind === 'reply') flush(thread);
     else if (!(prompt.kind === 'answer' && prompt.card)) advance(thread);
     const previous = thread.messages.at(-1)!;
