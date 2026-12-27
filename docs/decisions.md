@@ -4982,3 +4982,17 @@ repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. B
 `prompt` content. Why: the server must not learn the title, and an older message reads as before.
 Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
 Instead of: the pull request's address, which the reader can build from the two.
+
+### D-403: A pin keeps a chat out of Settled, and a snooze ends at its time or at a turn for the owner
+
+Status: Accepted 2026-12-27 in #902, for R-35. It adds to D-247, D-253 and D-396.
+
+A pinned chat stands first in its group, except in a search, and settles only by hand. A snoozed one
+stands in Settled with its time. `threadsOf` drops the snooze when the agent answers, asks or fails,
+and when the owner replies, answers or settles; progress, steps and a merge leave it. Of a settle and
+a snooze the newest counts. A chat whose snooze ended stays in Done until a newer turn, like an
+unsettled one. Each page reads its own clock, with one timer for the nearest end. The choices are
+local: 18:00 today or three hours on, whichever is later, 9:00 tomorrow, and 9:00 next Monday. Pin,
+Snooze and Rename share a menu beside Settle. Why: a chat of the whole week sank, and one that can
+wait stayed in the way. Cost: late in the evening "later today" passes midnight; the menu shows it.
+Instead of: a button for each, which leaves a row at 375 pixels no room for its title.

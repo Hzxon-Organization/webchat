@@ -296,15 +296,14 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const thread = threads.get(prompt.to);
     const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone';
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
+    if (prompt.kind !== 'note') wake(thread);
     if (prompt.kind === 'reply' && !prompt.handover && (thread.state === 'working' || thread.state === 'asking')) {
       const list = waiting.get(thread) ?? [];
       list.push(message);
       waiting.set(thread, list);
-      wake(thread);
       thread.last = Math.max(thread.last, message.createdAt);
       continue;
     }
-    if (prompt.kind !== 'note') wake(thread);
     if (prompt.kind === 'reply') flush(thread);
     else if (!(prompt.kind === 'answer' && prompt.card)) advance(thread);
     const previous = thread.messages.at(-1)!;
