@@ -4957,3 +4957,18 @@ The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so
 either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
 limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
 Instead of: the diff as an uploaded file, which spends the upload quota and expires.
+
+### D-400: The agent shows a chat's changes only from a list it computes again
+
+Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399 and D-195.
+
+"See changes" in a chat's details asks the agent with `changes`. `to` picks the folder: a card run's
+worktree, or a question's connected folder or project. `Bench.changeList` lists what `Bench.changes`
+names, with each file's added and removed lines. `Bench.patch` computes that list again and gives a
+diff only for a path in it. Git runs with hooks and optional locks off, `--no-ext-diff`,
+`--no-textconv` and literal paths, and a new file through `--no-index`, so a link shows as a link
+and nothing is written. Both answers are kind `events`, and their text says why one is empty.
+Why: a review needs neither the steps nor an editor, and a page must never name a file to read.
+Cost: each look and each opened file is two more messages, the view does not follow a turn, and a
+clean filter the owner configured, such as Git LFS, runs as it does for `git status`.
+Instead of: a path taken as the page sends it, which reads any file of the machine.

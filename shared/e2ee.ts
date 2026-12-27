@@ -636,7 +636,7 @@ function readChanges(raw: Record<string, unknown> | undefined): MessageContent['
   if (isPath(file)) return { to, file, sentAt };
 }
 
-function readChangeList(raw: Record<string, unknown> | undefined): MessageContent['changeList'] {
+export function readChangeList(raw: Record<string, unknown> | undefined): MessageContent['changeList'] {
   const to = short(raw?.to, 64);
   const branch = short(raw?.branch, LIMITS.branchLength);
   const base = short(raw?.base, LIMITS.branchLength);
@@ -650,7 +650,7 @@ function readChangeList(raw: Record<string, unknown> | undefined): MessageConten
   if (jsonBytes(list) <= LIMITS.fileListBytes) return list;
 }
 
-function readPatch(raw: Record<string, unknown> | undefined): MessageContent['patch'] {
+export function readPatch(raw: Record<string, unknown> | undefined): MessageContent['patch'] {
   const to = short(raw?.to, 64);
   const text = raw?.text;
   if (to && typeof text === 'string' && jsonBytes(text) <= LIMITS.patchBytes) return { to, text, ...(raw!.cut === true && { cut: true }) };

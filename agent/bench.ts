@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { isRepoName, LIMITS, SKILL_NAME, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import { Lab } from './browser.ts';
 import { skillDescription } from '../shared/context.ts';
+import type { MessageContent } from '../shared/e2ee.ts';
 import { openFolder } from './folder.ts';
 import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
@@ -21,6 +22,7 @@ const exec = promisify(execFile);
 
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
 export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
 
 export interface HarnessInfo {
   name: string;
@@ -76,6 +78,8 @@ export interface Bench {
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
+  changeList(dir: string, to: string): Promise<MessageContent['changeList']>;
+  patch(dir: string, to: string, file: string): Promise<MessageContent['patch']>;
   files(dir: string): Promise<string[]>;
 }
 
@@ -117,6 +121,23 @@ async function worktreeGitRaw(worktree: string, ...args: string[]) {
   }
   if (!gitDir) throw new Error(`${worktree} is no worktree of ${checkout}.`);
   return (await exec('git', [`--git-dir=${gitDir}`, `--work-tree=${worktree}`, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args])).stdout;
+}
+
+async function linesOf(file: string) {
+  let handle: fs.FileHandle | undefined;
+  try {
+    handle = await fs.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > 1 << 20) return;
+    const bytes = await handle.readFile();
+    if (bytes.subarray(0, 8000).includes(0)) return;
+    return bytes.toString('latin1').split('\n').length - (bytes.at(-1) === 10 || !bytes.length ? 1 : 0);
+  } catch (error) {
+    // Opening a symbolic link with O_NOFOLLOW fails with ELOOP.
+    return (error as NodeJS.ErrnoException).code === 'ELOOP' ? 1 : undefined;
+  } finally {
+    await handle?.close();
+  }
 }
 
 const originUrl = (dir: string) => exec('git', ['-C', dir, 'config', '--get', 'remote.origin.url']).then((r) => r.stdout.trim(), () => '');
@@ -391,14 +412,61 @@ export class LocalBench implements Bench {
     return (await this.harness(harness).sessions?.(dir)) ?? [];
   }
 
-  async changes(dir: string) {
-    const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args]).then((r) => r.stdout, () => '');
+  private async changed(dir: string) {
+    const apart = existsSync(`${dir}.checkout`);
+    const run = (at: string, ...args: string[]) =>
+      (apart ? worktreeGitRaw(dir, ...args) : exec('git', ['-C', at, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args]).then((r) => r.stdout)).catch((error: { stdout?: string }) => error.stdout ?? '');
+    const top = (await run(dir, 'rev-parse', '--show-toplevel')).trim();
+    if (!top) return;
+    const git = (...args: string[]) => run(top, '--no-optional-locks', '--literal-pathspecs', ...args);
     // A clone made from a bundle has no origin/HEAD.
-    let base = '';
-    for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!base) base = (await git('merge-base', 'HEAD', `refs/remotes/${ref}`)).trim();
-    const committed = base ? (await git('diff', '--name-only', '-z', base, 'HEAD')).split('\0') : [];
-    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0').map((entry) => entry.slice(3));
-    return { branch: (await git('symbolic-ref', '--short', 'HEAD')).trim(), files: [...new Set([...committed, ...status].filter(Boolean))] };
+    let [base, fork] = ['', ''];
+    for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!fork && (fork = (await git('merge-base', 'HEAD', `refs/remotes/${ref}`)).trim())) base = ref;
+    const committed = fork ? (await git('diff', '--name-only', '--no-renames', '-z', fork, 'HEAD')).split('\0') : [];
+    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0');
+    const fresh = new Set(status.filter((entry) => entry.startsWith('??')).map((entry) => entry.slice(3)));
+    const files = [...new Set([...committed, ...status.map((entry) => entry.slice(3))].filter(Boolean))];
+    const against = async () => fork || (await git('rev-parse', '-q', '--verify', 'HEAD')).trim() || (await git('hash-object', '-t', 'tree', '/dev/null')).trim();
+    return { top, git, base, against, fresh, files, branch: (await git('symbolic-ref', '--short', 'HEAD')).trim() };
+  }
+
+  async changes(dir: string) {
+    const found = await this.changed(dir);
+    return { branch: found?.branch ?? '', files: found?.files ?? [] };
+  }
+
+  async changeList(dir: string, to: string) {
+    const found = await this.changed(dir);
+    if (!found) return;
+    const { top, git, fresh } = found;
+    const counted = new Map<string, { added?: number; removed?: number }>();
+    for (const row of (await git(...DIFF, '--numstat', '-z', await found.against())).split('\0').filter(Boolean)) {
+      const [added, removed, ...name] = row.split('\t');
+      counted.set(name.join('\t'), added === '-' ? {} : { added: Number(added), removed: Number(removed) });
+    }
+    const base = (found.base === 'origin/HEAD' && (await git('rev-parse', '--abbrev-ref', 'refs/remotes/origin/HEAD')).trim()) || found.base;
+    const list = { to, branch: found.branch.slice(0, LIMITS.branchLength), base: base.slice(0, LIMITS.branchLength), files: [] as Array<{ path: string; added?: number; removed?: number }> };
+    let size = Buffer.byteLength(JSON.stringify({ ...list, more: found.files.length }));
+    for (const file of found.files) {
+      if (file.length > LIMITS.pathLength || file.includes('\n')) continue;
+      const lines = fresh.has(file) ? await linesOf(path.join(top, file)) : undefined;
+      const entry = { path: file, ...(fresh.has(file) ? lines !== undefined && { added: lines, removed: 0 } : counted.get(file)) };
+      if ((size += Buffer.byteLength(JSON.stringify(entry)) + 1) > LIMITS.fileListBytes) break;
+      list.files.push(entry);
+    }
+    const more = found.files.length - list.files.length;
+    return { ...list, ...(more > 0 && { more }) };
+  }
+
+  async patch(dir: string, to: string, file: string) {
+    const found = await this.changed(dir);
+    if (!found?.files.includes(file)) return;
+    const { top, git, fresh } = found;
+    const text = !fresh.has(file) ? await git(...DIFF, await found.against(), '--', file) : file.endsWith('/') ? '' : await git(...DIFF, '--no-index', '--', '/dev/null', path.join(top, file));
+    const lines = text.replace(/\n$/, '').split('\n');
+    let [kept, size] = [0, 2];
+    while (kept < lines.length && (size += Buffer.byteLength(JSON.stringify(lines[kept]))) <= LIMITS.patchBytes) kept++;
+    return { to, text: lines.slice(0, kept).join('\n'), ...(kept < lines.length && { cut: true as const }) };
   }
 
   async files(dir: string) {
