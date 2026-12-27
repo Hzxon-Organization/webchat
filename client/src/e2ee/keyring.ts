@@ -20,7 +20,7 @@ import {
   type WrappedKey,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { EncryptionUnavailableError, Keyring, LeftKeyError, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, WRAPPER_CHANGED, openOwnCopy, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
+import { EncryptionUnavailableError, Keyring, LeftKeyError, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, openOwnCopy, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -368,8 +368,7 @@ export const keyring = {
     const { id, keyId, myKey } = conversation;
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
-    const { self } = keys!;
-    if (!(await keys!.pinned(myKey.wrappedBy, wrapperKeys))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
+    const self = keys!.self;
     const { raw: previous, oldDirect } = await openOwnCopy(self, conversation, wrapperKeys.dh);
     const { input, key } = await keyring.createChatKey(conversation, members);
     const other = members.find((m) => m.id !== self.id)!;

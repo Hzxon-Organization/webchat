@@ -268,7 +268,6 @@ finishes an item adds its row (D-237).
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-448: Text right under a card's status stays the card's text. It counted as part of the status, and the card's next button wrote over it | #932 |
 | K-449: A team's skill does not load on a machine whose disk takes two of its files as one, and the agent says so. The second replaced the first, so the agent could follow other words than the review showed (D-364) | #932 |
-| K-450: A page makes no new key for a chat while the keys of whoever shared the last one are not the pinned ones, and asks for the security code first | #932 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

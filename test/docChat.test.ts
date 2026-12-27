@@ -1001,6 +1001,10 @@ describe("A team's skill loads only as approved by the owner it was ticked under
     assert.equal(refused.dirs.team, undefined);
     assert.match(refused.note, /did not load: report\./);
     await assert.rejects(fs.stat(path.join(home, 'agent', 'context', session, 'team', 'skills', 'report')), { code: 'ENOENT' }, 'no half of it stays');
+    const folder = { bundle: { id: 'notes' }, name: 'notes', files: [{ path: 'README.md' }, { path: 'readme.md' }] };
+    t.mock.method(client, 'library', async () => [{ id: 'notes', newest: folder }]);
+    assert.doesNotMatch((await load()).note, /did not load/, 'a folder that is no skill still loads');
+    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
     held.mock.mockImplementation(async () => [skill]);
     assert.equal(await fs.readFile(path.join((await load()).dirs.team!, 'skills', 'report', 'SKILL.md'), 'utf8'), 'Read this.');
   });

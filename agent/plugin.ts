@@ -1521,14 +1521,15 @@ export class Plugin {
         try {
           const parts = await client.entryFiles(entry);
           await fs.mkdir(path.dirname(base), { recursive: true, mode: 0o700 });
-          if (!single) await fs.mkdir(base, { mode: 0o700 });
-          made = !single;
+          // On a Mac's or a Windows disk two names that differ only in case are one file, and a skill must hold
+          // exactly what its review showed.
+          if (!single) await fs.mkdir(base, { recursive: !entry.skill, mode: 0o700 });
+          made = !!entry.skill;
           for (const file of parts) {
             const target = single ? base : path.join(base, file.path);
             if (!within(target, root)) throw new Error('a path leaves its folder');
             await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-            // On a Mac's or a Windows disk two names that differ only in case are one file.
-            await fs.writeFile(target, file.data, { mode: 0o600, flag: 'wx' });
+            await fs.writeFile(target, file.data, { mode: 0o600, flag: entry.skill ? 'wx' : 'w' });
           }
           return { entry, ok: true };
         } catch {
