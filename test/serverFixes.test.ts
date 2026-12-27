@@ -730,6 +730,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     save.open();
     assert.equal((await poll).status, 200);
     assert.deepEqual(await query('SELECT login, pulls FROM webchat.github_accounts WHERE user_id = $1', [me.id]), [{ login: 'second', pulls: now }]);
+    assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
   });
 
   test('a NUL in a name, an address or a sign-in is refused as a request that cannot be read (K-442)', async () => {
