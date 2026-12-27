@@ -4930,6 +4930,7 @@ The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so
 either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
 limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
 Instead of: the diff as an uploaded file, which spends the upload quota and expires.
+
 ### D-398: The page refuses every dropped file that no part of it takes
 
 Status: Accepted 2026-12-27 in #894. It adds to D-197 and D-258.
