@@ -170,20 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-415: The agent loses messages when a check-in is cut off
-
-Status: Ready.
-
-Why: a check-in that says `more: true` goes on at once with a second request (D-048). When that one
-fails, `sync` in `agent/client.ts` throws away the messages of the first, though its cursor is past
-them. The server repeats only the last 15 seconds, and the agent tries again after 30. So a
-question, a Stop or a yes to a permission can vanish, and nobody is told.
-
-Scope: `AgentClient.sync`. The page moves its cursor only after it applied an answer, so it has no
-such gap.
-
-Done when an agent whose second request fails still gets each message of the first, once.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
