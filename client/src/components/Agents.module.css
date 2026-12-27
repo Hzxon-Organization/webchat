@@ -443,6 +443,10 @@
     background: var(--muted);
   }
 
+  .bar > .warn {
+    background: var(--warn);
+  }
+
   .bar > .tick {
     position: absolute;
     top: -4px;

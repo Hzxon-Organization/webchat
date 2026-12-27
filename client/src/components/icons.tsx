@@ -352,6 +352,12 @@ export const HistoryIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const UsageIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 20v-6M12 20V4M19 20V10" />
+  </Icon>
+);
+
 export const PrinterIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2" />

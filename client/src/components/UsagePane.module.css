@@ -1,0 +1,135 @@
+@layer app {
+  .head,
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+  }
+
+  .head {
+    margin-bottom: 8px;
+  }
+
+  .name h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+
+  .name > span {
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 12px 0;
+  }
+
+  .block + .block {
+    border-top: 1px solid var(--line);
+  }
+
+  .window {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) 2.75rem 10rem;
+    align-items: center;
+    gap: 0 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .window > :nth-child(3) {
+    text-align: right;
+  }
+
+  .models {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .models :is(th, td) {
+    padding: 5px 0 5px 12px;
+    font-weight: 400;
+    text-align: right;
+  }
+
+  .models th:first-child {
+    padding-left: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .models thead th {
+    color: var(--muted);
+    font-size: 0.75rem;
+    vertical-align: bottom;
+  }
+
+  .models td {
+    white-space: nowrap;
+  }
+
+  .models td[colspan] {
+    text-align: center;
+  }
+
+  @media (max-width: 860px) {
+    .models,
+    .models tbody {
+      display: block;
+    }
+
+    .models thead {
+      display: none;
+    }
+
+    .models tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px 12px;
+      padding: 8px 0;
+    }
+
+    .models tbody th {
+      grid-column: 1 / -1;
+    }
+
+    .models :is(th, td) {
+      padding: 0;
+    }
+
+    .models td,
+    .models td[colspan] {
+      text-align: left;
+      white-space: normal;
+    }
+
+    .models td::before {
+      content: attr(data-label);
+      display: block;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .models td:empty {
+      visibility: hidden;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .window {
+      grid-template-columns: 7rem minmax(0, 1fr) 2.75rem;
+    }
+
+    .window > :nth-child(4) {
+      grid-column: 2 / -1;
+    }
+  }
+}

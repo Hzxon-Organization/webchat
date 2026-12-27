@@ -40,7 +40,7 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
-import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, ClockIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, ClockIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon, UsageIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { ProjectTile } from './Avatar';
@@ -84,7 +84,7 @@ export function AgentsView() {
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
-  const [dialog, setDialog] = useState<'connect' | 'settings' | 'schedules' | null>(null);
+  const [dialog, setDialog] = useState<'connect' | 'settings' | 'usage' | 'schedules' | null>(null);
   const timed = agents.filter((a) => takesSchedules(a.protocol));
   const [renaming, setRenaming] = useState<Thread>();
   const begun = useAppState((s) => s.agentStart);
@@ -131,6 +131,7 @@ export function AgentsView() {
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
         onSettings={() => setDialog('settings')}
+        onUsage={() => setDialog('usage')}
         onSchedules={timed.length ? () => setDialog('schedules') : undefined}
       />
       <div
@@ -199,7 +200,7 @@ export function AgentsView() {
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
-      {dialog === 'settings' && <AgentSetup onClose={() => setDialog(null)} />}
+      {(dialog === 'settings' || dialog === 'usage') && <AgentSetup usage={dialog === 'usage'} onClose={() => setDialog(null)} />}
       {dialog === 'schedules' && timed.length > 0 && <Schedules agents={timed} threads={threads} onClose={() => setDialog(null)} />}
       {renaming && <RenameChat thread={renaming} onClose={() => setRenaming(undefined)} />}
     </section>
@@ -415,6 +416,7 @@ function AgentsSidebar({
   onNew,
   onConnect,
   onSettings,
+  onUsage,
   onSchedules,
 }: {
   threads: Thread[];
@@ -429,6 +431,7 @@ function AgentsSidebar({
   onNew: (at?: Start) => void;
   onConnect: () => void;
   onSettings: () => void;
+  onUsage: () => void;
   onSchedules: (() => void) | undefined;
 }) {
   const meId = useAppState((s) => s.me?.id);
@@ -602,6 +605,12 @@ function AgentsSidebar({
                 <button type="button" role="menuitem" className="agents-row" onClick={() => (setMenu(null), onSettings())}>
                   <BotIcon />
                   Agent settings
+                </button>
+              )}
+              {agents.length > 0 && (
+                <button type="button" role="menuitem" className="agents-row" onClick={() => (setMenu(null), onUsage())}>
+                  <UsageIcon width={18} height={18} />
+                  Usage
                 </button>
               )}
               {agents.length > 0 && (
