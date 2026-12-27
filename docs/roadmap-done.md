@@ -265,6 +265,7 @@ finishes an item adds its row (D-237).
 | K-416: An edit that Claude Code asks about comes back as it was sent, whatever language it is in. A character of several bytes, such as `é` or `日`, that fell across two pieces of the request became `�`, and Claude Code wrote that to the file | #916 |
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
+| K-425: A pause, or any other end of a card's run, that the server does not hear is told once it is back, after a restart of the agent too, and the run keeps what it had. A pause reported while the server restarted counted as a failed run before, which ended the session and closed the draft (D-136) | #926 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

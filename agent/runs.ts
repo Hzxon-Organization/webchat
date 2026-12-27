@@ -16,6 +16,8 @@ export interface RunResult {
   slip?: NoForm;
 }
 
+export type Owed = RunResult | { kind: 'failed'; note: string };
+
 export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string[]; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
 
 export const REQUEST_TTL_MS = 10 * 60_000;
@@ -27,6 +29,7 @@ const cardOf = (run: RunRequest) => `${run.docId}/${run.section}`;
 export class Runs {
   private readonly current = new Map<string, { run: RunRequest; message: number; stop: AbortController }>();
   readonly cancelled = new Set<number>();
+  private readonly telling = new Set<number>();
 
   constructor(
     private readonly client: AgentClient,
@@ -46,9 +49,14 @@ export class Runs {
 
   async recover() {
     for (const left of this.client.running) {
+      if (left.owed) continue;
       await this.fail(left, 'The daemon stopped during the run.');
       await this.client.saveRunning(this.client.running.filter((t) => t !== left));
     }
+  }
+
+  async resend() {
+    for (const { owed, ...taken } of this.client.running) if (owed && !this.telling.has(taken.message)) await this.tell(taken, owed);
   }
 
   async handle(message: OpenedMessage) {
@@ -81,7 +89,7 @@ export class Runs {
       const { decisions } = await this.client.boardDocs(projectId);
       const held = decisions ? (await this.client.sections(decisions)).map((s) => s.text) : [];
       if ((await textHash(briefText(card.text, held))) !== run.hash) throw new Error('The card or a decision changed since you opened it. Open the card again and press Start.');
-      await this.report(taken, { kind: 'claimed' }, `I am on ${run.card}: ${run.title}`);
+      await this.report(taken, { kind: 'claimed' }, `I am on ${run.card}: ${run.title}`).catch(() => undefined);
       return this.runner({ request: run, taken, card: card.text, cards: sections.map((s) => s.text), decisions: heldDecisions(held), projectId, signal });
     });
   }
@@ -89,7 +97,7 @@ export class Runs {
   async follow(taken: TakenRequest, run: RunRequest, why: string, last: RunResult, work: (signal: AbortSignal) => Promise<RunResult>) {
     if (this.current.has(cardOf(run))) return false;
     await this.execute(taken, run, async (signal) => {
-      await this.report(taken, { kind: 'fixing', note: why, branch: last.branch, pull: last.pull }, `I am back on ${run.card}: ${why}`);
+      await this.report(taken, { kind: 'fixing', note: why, branch: last.branch, pull: last.pull }, `I am back on ${run.card}: ${why}`).catch(() => undefined);
       return work(signal);
     });
     return true;
@@ -97,7 +105,7 @@ export class Runs {
 
   async fail(taken: TakenRequest, note: string) {
     await this.onFail(taken, note);
-    return this.report(taken, { kind: 'failed', note }, `I could not run ${taken.card}: ${note}`);
+    await this.tell(taken, { kind: 'failed', note });
   }
 
   private async execute(taken: TakenRequest, run: RunRequest, work: (signal: AbortSignal) => Promise<RunResult>) {
@@ -106,7 +114,7 @@ export class Runs {
     this.current.set(card, { run, message: taken.message, stop });
     this.onChange();
     try {
-      await this.client.saveRunning([...this.client.running, taken]);
+      await this.client.saveRunning([...this.client.running.filter((t) => t.message !== taken.message), taken]);
       await this.done(taken, await work(stop.signal));
     } catch (error) {
       await this.fail(taken, messageOf(error));
@@ -114,10 +122,28 @@ export class Runs {
       this.current.delete(card);
       this.onChange();
     }
-    await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message));
+    await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || t.owed));
   }
 
-  async done(taken: TakenRequest, { kind = 'done', branch, pull, note, card, drafts = [], waits, options, slip }: RunResult) {
+  async done(taken: TakenRequest, result: RunResult) {
+    await this.tell(taken, result);
+  }
+
+  private async tell(taken: TakenRequest, owed: Owed) {
+    const others = () => this.client.running.filter((t) => t.message !== taken.message);
+    this.telling.add(taken.message);
+    try {
+      await this.client.saveRunning([...others(), { ...taken, owed }]);
+      const told = await this.send(taken, owed).then(() => true, () => false);
+      if (told) await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message || !t.owed));
+    } finally {
+      this.telling.delete(taken.message);
+    }
+  }
+
+  private async send(taken: TakenRequest, owed: Owed) {
+    if (owed.kind === 'failed') return void (await this.report(taken, { kind: 'failed', note: owed.note }, `I could not run ${taken.card}: ${owed.note}`));
+    const { kind = 'done', branch, pull, note, card, drafts = [], waits, options, slip } = owed;
     const text = {
       done: `I finished ${taken.card} on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}.${note ? ` ${note}` : ''}`,
       stale: `${taken.card} no longer holds: ${note}.`,

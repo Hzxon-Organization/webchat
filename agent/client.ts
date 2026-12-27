@@ -53,7 +53,7 @@ import {
 } from '../shared/types.ts';
 import { Api, ApiError, send } from './api.ts';
 import { writeState } from './pluginFiles.ts';
-import { REQUEST_TTL_MS } from './runs.ts';
+import { REQUEST_TTL_MS, type Owed } from './runs.ts';
 
 export interface AccountFile {
   server: string;
@@ -84,6 +84,7 @@ export interface TakenRequest {
   conversation: number;
   card: string;
   clientId?: string;
+  owed?: Owed;
 }
 
 export interface Credentials {

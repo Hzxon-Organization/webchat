@@ -170,17 +170,6 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
-### K-425: A pause that cannot be reported closes the draft pull request
-
-Status: Ready.
-
-Why: when a run pauses while the server restarts, its report fails. The agent takes that as a failed
-run, ends the session and closes the draft, though a pause keeps both (D-136).
-
-Scope: `execute` in `agent/runs.ts`.
-
-Done when the run stays paused and its owner gets the report later.
-
 ### K-426: A crash while the agent saves can lose every chat's session
 
 Status: Ready.

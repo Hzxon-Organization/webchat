@@ -120,6 +120,33 @@ test('a stop or a word for a run the agent no longer holds gets an ended report 
   assert.deepEqual(reports, [[1, 'ended'], [1, 'ended']]);
 });
 
+test('a pause the server never hears keeps its draft, and is told after a restart (K-425)', async () => {
+  const pause = { kind: 'paused' as const, branch: 'agent/k-1', pull: { repo: 'acme/app', number: 1 } };
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  let down = false;
+  const said: string[] = [];
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string } }) => {
+      if (down) throw new Error('Cannot reach the server.');
+      said.push(run.kind);
+    },
+  };
+  const failed: string[] = [];
+  const agent = () => new Runs(client as unknown as AgentClient, async () => pause, undefined, async (_, note) => void failed.push(note));
+  down = true;
+  await agent().follow(taken, { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT }, 'you answered', pause, async () => pause);
+  const restarted = agent();
+  await restarted.recover();
+  await restarted.resend();
+  assert.deepEqual([failed, said], [[], []], 'an unheard report is no failed run');
+  down = false;
+  await restarted.resend();
+  await restarted.resend();
+  assert.deepEqual([failed, said, client.running], [[], ['paused'], []]);
+});
+
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
   const { inside, dataDir } = await stubPlugin([]);
   for (let trial = 0; trial < 50; trial++) {

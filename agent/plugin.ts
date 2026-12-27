@@ -456,6 +456,7 @@ export class Plugin {
         this.drowse();
         void this.scan().catch(log);
         void this.sendAsks().catch(log);
+        void this.runs!.resend().catch(log);
         void this.bots!.tick().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
@@ -1009,7 +1010,7 @@ export class Plugin {
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     const plan = clip(check.plan, Infinity);
     if (check.outcome === 'holds') {
-      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
+      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`).catch(log);
       return this.claim(held, workBrief, signal);
     }
     const question = clip(check.note, Infinity);
@@ -1886,7 +1887,7 @@ export class Plugin {
   private async held(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult> {
     const stacked = await this.stackBy(pull, holder, wait);
     if (!stacked) return this.wait(pull, holder, wait);
-    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`).catch(log);
     return this.goOn(pull, stacked.on, signal);
   }
 
