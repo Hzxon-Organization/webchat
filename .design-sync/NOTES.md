@@ -53,9 +53,6 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 - The parts are the app's components. A change to `BoardParts.tsx`, `CardPeek.tsx`,
   `RunPanel.tsx`, `PullTags.tsx`, `Avatar.tsx` or `Markdown.tsx` changes the design system at the
   next sync: rebuild the kit and re-run the driver.
-- `.design-sync/conventions.md` names CSS variables and three class names
-  (`board-card-run`, `agents-ended`, `doc-note`). Check them against the bundle's CSS if
-  `client/src/styles/` changes.
 - `CardPeek` always renders its right pane since #293, and `isEditing` is a required prop. Since
   #299 its `tools` are a list of `{ label, icon, onClick }`, not buttons, so the phone's ⋯ sheet
   can list them. The run parts take their look from the peek's `.peek-run` pane, so their previews

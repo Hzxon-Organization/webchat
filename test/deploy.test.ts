@@ -35,6 +35,9 @@ DATABASE_URL=$TEST_DATABASE FILES_DIR=$ROOT/files PORT=$TEST_PORT "$NODE" --env-
 echo $! >"$ROOT/pid"`,
 };
 
+// Nothing else is on the script's PATH, so a new command fails here before it can change the laptop.
+const HARMLESS = ['cat', 'curl', 'dirname', 'grep', 'id', 'openssl', 'psql', 'python3', 'rm', 'sed', 'sh', 'sleep'];
+
 describe('deploy/setup.sh on a server, with stand-ins for what needs root', { skip: !url && !process.env.GITHUB_ACTIONS && 'set WEBCHAT_TEST_DATABASE_URL to a Postgres that may create databases' }, () => {
   let database: Awaited<ReturnType<typeof freshDatabase>>;
   let sql: Sql;
@@ -80,13 +83,14 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     await new Promise((resolve) => probe.close(resolve));
 
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-deploy-')));
-    for (const dir of ['bin', 'sbin', 'etc/apt/sources.list.d', 'etc/systemd/system', 'etc/cron.d', 'app/repo/.git']) await fs.mkdir(path.join(root, dir), { recursive: true });
+    for (const dir of ['bin', 'tools', 'sbin', 'etc/apt/sources.list.d', 'etc/systemd/system', 'etc/cron.d', 'app/repo/.git']) await fs.mkdir(path.join(root, dir), { recursive: true });
     await fs.writeFile(path.join(root, 'etc/apt/sources.list.d/done.list'), 'deb.nodesource.com apt.postgresql.org');
     await fs.writeFile(path.join(root, 'sbin/webchat-deploy'), '#!/bin/sh\n', { mode: 0o755 });
     for (const [command, body] of Object.entries(COMMANDS)) await fs.writeFile(path.join(root, 'bin', command), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const command of HARMLESS) await fs.symlink((await sh('which', [command])).stdout.trim(), path.join(root, 'tools', command));
     const script = await fs.readFile(path.join(repo, 'deploy/setup.sh'), 'utf8');
     await fs.writeFile(path.join(root, 'setup.sh'), script.replaceAll('/etc/', `${root}/etc/`).replaceAll('/usr/local/sbin', `${root}/sbin`).replaceAll('/srv/webchat', `${root}/app`).replaceAll('127.0.0.1:3000', `127.0.0.1:${port}`));
-    env = { ...process.env, SUDO_USER: '', PATH: `${root}/bin:${process.env.PATH}`, ROOT: root, REPO: repo, NODE: process.execPath, TEST_DATABASE: database!.url, TEST_PORT: String(port) };
+    env = { ...process.env, SUDO_USER: '', PATH: `${root}/bin:${root}/tools`, ROOT: root, REPO: repo, NODE: process.execPath, TEST_DATABASE: database!.url, TEST_PORT: String(port) };
   });
 
   after(async () => {

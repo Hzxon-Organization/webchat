@@ -65,7 +65,8 @@ The agent shows offline while it is stopped or you are logged out.
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) before you change anything. It has the commands to run WebChat locally,
-the rules every change must hold and how to claim work. [docs/roadmap.md](docs/roadmap.md) lists
-what is planned, and [docs/decisions.md](docs/decisions.md) explains why WebChat works the way it
-does. The owner hosts WebChat with [docs/hosting.md](docs/hosting.md).
+`npm install`, then `npm run dev`, runs WebChat locally with a database in `data/`. Open port 5173;
+the server's log prints the invite code. Read [AGENTS.md](AGENTS.md) before you change anything: it
+has what no check catches and how to claim work. [docs/roadmap.md](docs/roadmap.md) lists what is
+planned, and [docs/decisions.md](docs/decisions.md) explains why WebChat works the way it does. The
+owner hosts WebChat with [docs/hosting.md](docs/hosting.md).

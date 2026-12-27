@@ -1,7 +1,7 @@
 # Decisions
 
-Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit an entry in place, as
-step 3 of "How to work here" in AGENTS.md says (D-163).
+Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit an entry in place
+(D-163).
 
 ### D-001: Audience and product direction
 
@@ -60,7 +60,8 @@ one stream that rings them to check in, so this section's intervals are now only
 Status: Accepted 2026-11-01 in 74d53ff. Changed in #340: the Vercel function is gone (D-171).
 
 `npm start` runs the Express app in one Node process, which also serves the built client. Work that
-can finish after the response, such as sending pushes, runs in the same process.
+can finish after the response, such as sending pushes, runs in the same process. A test of that work
+awaits `backgroundDone`, never a sleep: a push that lands later passes a test that none was sent.
 
 Cost: one process serves every route and the page, so a crash stops both.
 
@@ -1237,36 +1238,39 @@ status (D-100). Why: a username allow list trusts the server (K-42, K-45).
 Cost: the owner vouches for card and decisions by clicking; a teammate's text runs with the agent's
 GitHub login. The `agent` column of migration 13 is unused. A teammate's agent was R-029, which was dropped.
 
-### D-090: Documents say the current state, and an area's rules load with its code
+### D-090: Documents say the current state, and none repeats what a check says
 
 Status: Accepted 2026-11-05 in #97. Changed in #463: D-203 fixes the status words and adds `Instead of:`. Changed in #465 (K-93): every entry was cut to the 12 lines, and the entry says how they count.
 
-AGENTS.md holds only what the code cannot say: where the knowledge lives, the commands, the rules
-that must hold, and the process. It has no map of the code. The constraints of each area live in
-`.claude/rules/<area>.md` behind a `paths` filter, one line per constraint ending in its decision
-number, so Claude Code loads them when the area's files are edited. A decision entry states the
-decision as it stands, why, and the cost, in at most 12 lines, the status line among them and blank
-lines not; a change rewrites the entry and git keeps the history. A finished roadmap item becomes
-one row in the Done table and its entry goes. The pull request template asks how the change was
-tested and how to undo it. Why: on 2026-11-05 the three documents an agent was told to read came to
-about 55,000 tokens, and entries narrated every pull request, so agents met several truths.
+AGENTS.md holds only what no check catches. A constraint of an area is a type, a test or a row of
+`test/boundaries.test.ts`, whose failure says what to do instead. No rule file repeats it: in a
+blinded trial on 2026-12-27, 134 KB of them, a skill and a long AGENTS.md scored no better than 2 KB
+on two tasks, three runs each. The trial could not judge the skill (D-395), so it stays. A line
+comes back when such a trial shows that it helps, or, in AGENTS.md, when a mistake costs much, shows
+late and no check can catch it. A decision entry states the decision as it stands, why, and the
+cost, in at most 12 lines, the status line among them and blank lines not; a change rewrites the
+entry and git keeps the history. A finished roadmap item becomes one row in the Done table and its
+entry goes. Why: text that nothing runs goes stale unseen, and each file read lengthens the turn.
 
-Cost: how a decision changed is in git history, not in the entry. A rules file and the log can drift
-apart, and the doc-ids check reads neither the rules files nor the 12 lines.
+Cost: how a decision changed is in git history, not in the entry. The trial finds only large effects,
+and covered no desktop, bot or release work.
 
 ### D-091: The rules that a test can state have one
 
 Status: Accepted 2026-11-05 in #98. Rules 2, 4 and 5 added in #495 (K-115).
 
-Rules 2 to 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails `npm
-test`. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`, so an edit, a reorder or
-a removal fails and a new migration appends the line the failure prints. It fails on `req.query`
-outside a comment under `server/`, and on a `MessageMeta` or `DocMeta` field a sealed envelope does
-not sign. `test/rings.test.ts` fails a stream frame other than `ring`. `test/chat.test.ts` fails when
-a bootstrap changed after a test and its stamp did not, on a key copy for one person too many or
-too few, on a message before a removal's new key, and on a push payload over 3,000 bytes or with
-content. `test/github.test.ts` fails any `/api/github` answer with a token. Rule 1 needs judgment,
-so it stays prose. Why: a rule in prose depends on a reader (D-090).
+Breaking a rule that a test can state fails `npm test`. `test/rules.test.ts` keeps one SHA-256 per
+entry of `MIGRATIONS`, so an edit, a reorder or a removal fails and a new migration appends the line
+the failure prints. It fails on `req.query` outside a comment under `server/`, and on a
+`MessageMeta` or `DocMeta` field a sealed envelope does not sign. `test/rings.test.ts` fails a
+stream frame other than `ring`. `test/chat.test.ts` fails when a bootstrap changed after a test and
+its stamp did not, on a key copy for one person too many or too few, on a message before a removal's
+new key, and on a push payload over 3,000 bytes or with content. `test/github.test.ts` fails any
+`/api/github` answer with a token. That the server never sees what users write needs judgment, so it
+stays prose. Why: a rule in prose depends on a reader (D-090). Entries name eight rules by number: 1
+the server never sees what users write, 2 signed fields, 3 migrations only grow, 4 the stream has no
+content, 5 a chat key goes to exactly the members, 6 the URL API reads queries, 7 the push payload,
+8 the GitHub token stays on the server.
 
 Cost: these test cases, not every future change. The stamp check sees only what the chat tests
 write, and misses a change undone within one test. The hash skips comments and spacing, so a change
@@ -2297,7 +2301,7 @@ have 12px corners, with a 4px corner where a run of messages starts, and the tim
 end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
 D-083. A round box reads as the one place to type, as in the phone chat apps students know.
 
-Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` names.
+Cost: an exception to "every corner uses `--radius`", which D-083 states.
 
 ### D-160: A verified mark stays on the device
 
@@ -2817,13 +2821,14 @@ Status: Accepted 2026-12-03 in #401. Changed in #666: the page shows all of them
 
 A team's Pull requests page and badge show the pull requests of the repositories it links (D-050),
 and a team that links none shows a banner. Without the GitHub App no team can link, so the page
-shows all of the user's. Each poll reads every open one, up to 300 a repository, and the 30 finished
-ones that changed last, with GitHub's count. Show more reads the next 30 with the viewer's token,
-and the server keeps none of those. The page opens on All; For you leaves the user's own and those
-they approved or are asked to review. Why: other teams' work mixed in, and one search of 30 hid an
-open pull request once 30 others changed. Cost: a poll asks GitHub at least twice per repository, and
-reads at most 10 an account. A repository no team links shows nowhere. Instead of: a search, which
-ends at 1,000 results; keeping them all on the server, which each check of the page would then load.
+shows all of the user's. Each poll reads every open one, up to 300 a repository, and then the 30
+finished ones that changed last, with GitHub's count: one that merges in between is in both lists,
+never in neither. Show more reads the next 30 with the viewer's token, and the server keeps none of
+those. The page opens on All; For you leaves the user's own and those they approved or are asked to
+review. Why: other teams' work mixed in, and one search of 30 hid an open pull request once 30
+others changed. Cost: a poll asks GitHub at least twice per repository, and reads at most 10 an
+account. A repository no team links shows nowhere. Instead of: a search, which ends at 1,000
+results; keeping them all on the server, which each check of the page would then load.
 
 ### D-190: The box shows how much of the plan's limits is used
 
@@ -3127,9 +3132,9 @@ Instead of: treating a missing feed file as no update in the app, which still le
 Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone. Changed in
 #886: it covers starting the program at all, and Hermes.
 
-Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one in
-the app. No test, script or agent starts a real one to test WebChat, not even for its version. An
-agent that is paired looks for them by itself, so run one for a test only as D-395 does.
+Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one
+in the app (D-406). No test, script or agent starts a real one to test WebChat, not even for its
+version. An agent that is paired looks for them by itself, so run one for a test only as D-395 does.
 `npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
 (#487, #503, #505). D-206 and D-216 keep what it measured, and `test/boardFixture.ts` keeps its
 small board for D-212. Why: it ran on whatever login Claude Code had, a personal subscription too,
@@ -3627,11 +3632,10 @@ Status: Accepted 2026-12-19 in #600.
 
 A code comment states only what the code cannot say and we cannot change: how a browser, vendor,
 platform or protocol behaves, such as Safari's 16px zoom or GitHub's API limits. Our own reasons
-live in a decision, a line of `.claude/rules/` or a name; a surprise in our own code is fixed in
-the code. The pull request that made this deleted about 7,700 comment lines and kept about 185.
-Why: a comment on our own choices drifts from the code it explains, and the rules files and this
-log already hold the reasons. Cost: code no longer points at the decision behind it, so a reader
-greps the area's rules file for the symbol instead.
+live in a decision, a test or a name; a surprise in our own code is fixed in the code. The pull
+request that made this deleted about 7,700 comment lines and kept about 185. Why: a comment on our
+own choices drifts from the code it explains, and this log already holds the reasons. Cost: code no
+longer points at the decision behind it, so a reader greps this log for the symbol instead.
 Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
 
 ### D-243: Cmd+T opens a launcher bar
@@ -4564,11 +4568,12 @@ Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
 
 On Windows too the app runs `webchat-agent.mjs` on its own Electron and ships no second Node. The
 agent's `desktop` command sets `windowsHide` on each program it starts, through Node's channel
-`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open while
-it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness, which
-inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to 113 MB.
-Cost: Node documents the channel, not that a listener may change the options, so
-`test/packaged.test.ts` looks for windows in the desktop job. A program that a harness starts
+`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open
+while it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness,
+which inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to
+113 MB. Cost: Node documents the channel, not that a listener may change the options, so
+`test/packaged.test.ts` looks for windows in the desktop job. No pull request runs that job, so run
+it by hand after a change to how the agent starts or is started. A program that a harness starts
 detached, or in a window of its own, still opens one, as before.
 Instead of: `windowsHide` in each call, which a new call would forget.
 
@@ -4899,16 +4904,16 @@ each command's folder, which owners' settings can turn off.
 
 ### D-395: A skill proves the agent by acting as its owner, on stand-ins
 
-Status: Accepted 2026-12-27 in #886. It adds to D-210.
+Status: Accepted 2026-12-27 in #886. It adds to D-210. Changed 2026-12-27: `world.ts` moved to `test/`.
 
-`.claude/skills/verify-agent/` starts a server, a page and an agent of its own, and says how to
-drive them in a headless browser: which steps an owner takes, and what shows that each worked. The
-agent gets a home, a login shell and a PATH of its own, so each coding agent's name leads to a
-stand-in or to nothing. `world.ts` checks that the way `desktop` settles its PATH, and starts no
-agent otherwise. Why: the tests run the agent without its page, so nothing showed that it all works
-for its owner. Cost: a stand-in repeats only what somebody wrote down, so a change in a real program
-shows only to a person, from the list in `features/README.md`. The pages also need care when the
-app's words change.
+`test/world.ts` starts a server, a page and an agent of its own, and the skill `verify-agent` says
+how to drive them in a headless browser: which steps an owner takes, and what shows that each
+worked. The agent gets a home, a login shell and a PATH of its own, so each coding agent's name
+leads to a stand-in or to nothing. `world.ts` checks that the way `desktop` settles its PATH, and
+starts no agent otherwise. Why: the tests run the agent without its page, so nothing showed that it
+all works for its owner. Cost: a stand-in repeats only what somebody wrote down, so a change in a
+real program shows only to a person, from the list in `features/README.md`. The pages also need care
+when the app's words change.
 Instead of: a real coding agent for each harness, which uses its owner's login and money.
 
 ### D-396: A sealed mark note carries a chat's name, pin and snooze
@@ -5010,6 +5015,19 @@ schedule with; a later removal keeps the chat. Why: the server must not read a t
 must not start a chat for one its owner never set. An agent that does this sets
 `AGENT_LEVEL.schedules`. Cost: a device shows the chat only once it holds the schedule's message.
 
+### D-406: After a coding agent's update, its owner checks what a stand-in cannot show
+
+Status: Accepted 2026-12-27. It adds to D-210 and D-395.
+
+A person tries the new version in the app and compares it with what the code expects:
+- Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
+  (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
+  Bash tool, and that a `cd` holds for one command (D-392).
+- Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
+  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385).
+- Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
+- Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
+Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
 ### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.

@@ -14,6 +14,8 @@ const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
 const { addCard, addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
+const { cardText } = await import('../shared/board.ts');
+const { withChecked } = await import(clientBoard);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
 const { store } = await import(clientStore);
@@ -155,6 +157,19 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
     assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
     assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
   });
+
+  test('a card that a teammate added while this page waited for the lock keeps its number (D-116)', async () => {
+    const sections: object[] = [];
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
+    Object.assign(api, {
+      lockSection: async () => void sections.push({ id: 1, section: 's1', authorId: 2, createdAt: 1, updatedAt: 1, envelope: { text: '### D-1: Theirs\n\nStatus: Accepted.', pos: 1 } }),
+      docSections: async () => [...sections],
+      saveSection: async () => undefined,
+    });
+    Object.assign(keyring, { openDoc: async (revision: { envelope: object }) => revision.envelope, sealingKey: async () => ({}), sealDoc: async () => 'sealed' });
+    const body = withChecked('Mine', 'Why', { verdict: 'clear', checked: 'Read.', related: [] });
+    assert.equal((await addCard({ ...doc, board: 'decisions' }, 's2', 'D', (id: string) => cardText(id, 'Mine', 'Proposed', body))).id, 'D-2');
+  });
 });
 
 describe('A drafted change to a card in client/src/docs.ts (K-144)', () => {
@@ -184,8 +199,6 @@ describe('Only a card a check cleared goes on the board, in client/src/docs.ts (
     Object.assign(api, { docSections: async () => [], saveSection: async (_doc: string, section: string) => void saved.push(section) });
     Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
     const decisions = { ...doc, board: 'decisions' };
-    const { cardText } = await import('../shared/board.ts');
-    const { withChecked } = await import(clientBoard);
     const add = (body: string) => addCard(decisions, 's1', 'D', (id: string) => cardText(id, 'Bug', 'Proposed', body));
     const check = (verdict: string, related: Array<{ id: string }> = []) => withChecked('Bug', 'Seen: here', { verdict, checked: 'Read.', related });
 
