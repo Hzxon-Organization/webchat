@@ -4996,6 +4996,7 @@ local: 18:00 today or three hours on, whichever is later, 9:00 tomorrow, and 9:0
 Snooze and Rename share a menu beside Settle. Why: a chat of the whole week sank, and one that can
 wait stayed in the way. Cost: late in the evening "later today" passes midnight; the menu shows it.
 Instead of: a button for each, which leaves a row at 375 pixels no room for its title.
+
 ### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
 
 Status: Accepted 2026-12-27 in #901, for R-45.
