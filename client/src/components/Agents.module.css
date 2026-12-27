@@ -10,6 +10,7 @@
   }
 
   .pane {
+    position: relative;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -20,6 +21,21 @@
 
   .pane[data-focused] {
     border-top-color: var(--accent);
+  }
+
+  .drop {
+    position: absolute;
+    inset: 8px;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius-lg);
+    background: var(--chat-bg);
+    background: color-mix(in srgb, var(--chat-bg) 85%, transparent);
+    font-weight: 600;
+    pointer-events: none;
   }
 
   .paneMark {
@@ -44,6 +60,37 @@
   .code {
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+  }
+
+  .rename {
+    display: grid;
+    gap: 16px;
+  }
+
+  .foundRow {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .found {
+    flex: 0 0 100%;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .found mark {
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .unsearched {
+    margin: 6px 8px 0;
+    color: var(--muted);
+    font-size: 0.75rem;
   }
 
   .settledGroup {
@@ -73,12 +120,17 @@
     position: absolute;
     inset-block: 0;
     right: 4px;
-    margin-block: auto;
+    display: flex;
+    align-items: center;
   }
 
   @media (hover: hover) {
     .settleRow > :first-child {
       padding-right: 40px;
+    }
+
+    .settleRow:is(:hover, :has(:focus-visible)) > :first-child {
+      padding-right: calc(8px + 32px * var(--actions));
     }
 
     .settleRow > :last-child {
@@ -107,7 +159,7 @@
     }
 
     .settleRow[data-swiped] > :first-child {
-      transform: translateX(-44px);
+      transform: translateX(calc(-12px - 32px * var(--actions)));
     }
   }
 
@@ -153,6 +205,10 @@
 
   .status {
     margin-top: 16px;
+  }
+
+  .queued :global(.bubble) {
+    border: 1px dashed var(--line);
   }
 
   .workedBlock {

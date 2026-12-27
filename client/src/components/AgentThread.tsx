@@ -1,10 +1,11 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { answerDrafts, asleep, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
+import { useFileDrop } from '../drop';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
 import { actions, useAppState } from '../store';
 import { onComputer, sendsOnKey, useSlashFocus } from '../viewport';
@@ -90,6 +91,7 @@ export function Box(props: {
     setProblem(refused ? (refused.reason as Error).message : picked.length > room ? `A message carries at most ${LIMITS.promptFiles} files.` : undefined);
     setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
   }
+  const dropArea = useFileDrop(input, `.${styles.pane}, .agents-main`, attach ? add : undefined);
   useAutoGrow(input, text);
   const [tall, setTall] = useState(false);
   useLayoutEffect(() => {
@@ -169,6 +171,7 @@ export function Box(props: {
   }
   return (
     <>
+    {dropArea && createPortal(<p className={styles.drop}>Drop files to attach them</p>, dropArea)}
     {offered.length > 0 && (
       <List isFlush>
         {offered.map((o, i) => (
@@ -264,6 +267,7 @@ export function AgentThread({
   filling,
   rail,
   panel,
+  found,
 }: {
   thread: Thread;
   seat: Seat | undefined;
@@ -272,6 +276,7 @@ export function AgentThread({
   filling?: string | null;
   rail?: ReactNode;
   panel?: boolean;
+  found?: { message: number };
 }) {
   const pending = useAppState((s) => s.pending);
   const meId = useAppState((s) => s.me?.id);
@@ -397,6 +402,9 @@ export function AgentThread({
   const waitingDrafts = inForm ? [] : answerDrafts(thread);
   const group = waitingDrafts.length > 1 ? waitingDrafts : undefined;
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
+  const canQueue = thread.kind === 'question' && !inForm && !!seat && queuesReplies(seat.protocol);
+  const queued = thread.queued ?? [];
+  const queueFull = working && canQueue && queued.length >= LIMITS.queuedReplies;
   const [choice, setChoice] = useState<Choice>({});
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
     const projectId = thread.project;
@@ -411,7 +419,7 @@ export function AgentThread({
       ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
       : inForm
         ? inForm(text, choice)
-        : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments);
+        : tellAgent(thread.conversationId, thread.root, 'reply', text, working ? {} : choice, attachments);
   const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
@@ -440,9 +448,21 @@ export function AgentThread({
   useEffect(() => {
     if (stick.current || last.senderId === meId) pin();
   }, [thread.messages.length]);
+  const queuedCount = useRef(queued.length);
   useEffect(() => {
-    if (stick.current) pin();
-  }, [steps.length, liveSteps.length, liveText]);
+    if (stick.current || queued.length > queuedCount.current) pin();
+    queuedCount.current = queued.length;
+  }, [queued.length]);
+  const shown = useRef<{ found?: typeof found; top?: number }>({});
+  useEffect(() => {
+    const el = list.current;
+    const row = found && el?.querySelector<HTMLElement>(`[data-message="${found.message}"]`);
+    if (el && row && (shown.current.found !== found || el.scrollTop === shown.current.top)) {
+      stick.current = false;
+      row.scrollIntoView({ block: row.offsetHeight > el.clientHeight ? 'start' : 'center' });
+      shown.current = { found, top: el.scrollTop };
+    } else if (stick.current) pin();
+  }, [found, steps.length, liveSteps.length, liveText]);
   const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
@@ -501,7 +521,7 @@ export function AgentThread({
             return (
               <Fragment key={message.clientId ?? message.id}>
                 {stepsBefore(i)}
-                <p className={`${styles.muted} ${styles.status}`}>You asked it to stop.</p>
+                <p data-message={message.id} className={`${styles.muted} ${styles.status}`}>You asked it to stop.</p>
                 {unsent}
               </Fragment>
             );
@@ -627,7 +647,7 @@ export function AgentThread({
                   {after}
                 </>
               ) : (
-                <div className={`bubble-row ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''}`}>
+                <div data-message={message.id} className={`bubble-row ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${found?.message === message.id ? 'is-flash' : ''}`}>
                   <div className="bubble-line">
                     <div className={`bubble ${failed ? 'agents-failed' : ''}`}>
                       {mine ? body : <div data-agent-answer="">{body}</div>}
@@ -648,6 +668,31 @@ export function AgentThread({
             {waiting}
           </p>
         )}
+        {queued.map((message, i) => {
+          const status = message.clientId ? pending[message.clientId] : undefined;
+          const time = status === 'sending' ? 'Sending…' : status === 'failed' ? 'Not sent' : 'Queued';
+          return (
+            <div key={message.clientId ?? message.id} data-message={message.id} className={`bubble-row mine${i === 0 ? ' first' : ''} ${styles.queued}`}>
+              <div className="bubble-line">
+                <div className="bubble">
+                  {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
+                  <span className="bubble-text">{message.text}</span>
+                  <span className="bubble-meta">{time}</span>
+                </div>
+              </div>
+              {status === 'failed' && (
+                <div className="send-failed-row">
+                  <button className="send-failed" onClick={() => retryMessage(message)}>
+                    <AlertIcon width={14} height={14} /> Not sent. Retry
+                  </button>
+                  <button className="send-discard" onClick={() => discardMessage(message)}>
+                    Remove
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
         {!!tasks?.length && <SessionSteps events={[{ kind: 'task', title: '', label: stopping ? 'Stopping…' : 'Running in the background', detail: tasks.join('\n'), at: 0 }]} />}
         {watch && <SessionSteps events={[{ kind: 'task', title: '', label: seat?.online ? 'Watching the draft' : 'Not watching the draft', detail: watchDetail, at: 0 }]} />}
     </>
@@ -723,6 +768,12 @@ export function AgentThread({
           (request && (thread.state === 'unsent' || nocopy)) ? null : (
           <>
             {!working && blocked && <Banner status="warning" title={blocked} />}
+            {queueFull && (
+              <Banner
+                status="warning"
+                title={`The queue is full (${LIMITS.queuedReplies} messages waiting). Wait for an answer before sending another.`}
+              />
+            )}
             {thread.ask &&
               (thread.ask.message.permit.questions ? (
                 <QuestionForm
@@ -761,12 +812,14 @@ export function AgentThread({
                   : asking
                     ? 'Answer above'
                     : working
-                      ? 'Tell your agent'
+                      ? canQueue
+                        ? 'Queue a message'
+                        : 'Tell your agent'
                       : request
                         ? 'Ask for a change'
                         : 'Ask a follow-up'
               }
-              canSend={!blocked && !working && !asking}
+              canSend={!blocked && !asking && (!working || (canQueue && !queueFull && !stopping))}
               onSend={send}
               insertRef={insertBox}
               attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}
@@ -847,7 +900,8 @@ export function AgentThread({
     );
   return (
     <div className="agents-session">
-      <div className="messages" ref={list}>
+      {/* Scroll anchoring holds the top of the list, not the message found, when steps arrive between them. */}
+      <div className="messages" ref={list} style={found && { overflowAnchor: 'none' }}>
         <div>{rows}</div>
         <footer className="composer">
           <JumpToNewest shown={away} onJump={jump} above />

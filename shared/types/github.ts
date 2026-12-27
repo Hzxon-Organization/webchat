@@ -185,6 +185,21 @@ export interface PullDetailsDTO {
   line: number | null;
 }
 
+export interface PullFileDTO {
+  path: string;
+  from: string | null;
+  status: 'added' | 'removed' | 'modified' | 'renamed' | 'copied' | 'changed' | 'unchanged';
+  additions: number;
+  deletions: number;
+  patch: string | null;
+}
+
+export interface PullFilesDTO {
+  head: string;
+  next: number | null;
+  files: PullFileDTO[];
+}
+
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 

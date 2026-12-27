@@ -46,6 +46,13 @@ export class FakeElement extends EventTarget {
   }
   removeAttribute() {}
   querySelector() {}
+  contains(other: FakeElement): boolean {
+    return other === this || this.all().includes(other);
+  }
+  closest(selector: string): FakeElement | null {
+    const { class: name } = this as { class?: string };
+    return selector.split(', ').includes(`.${name}`) ? this : (this.parentNode?.closest(selector) ?? null);
+  }
   showModal() {}
   close() {}
   click() {

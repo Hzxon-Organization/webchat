@@ -271,13 +271,14 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759 and #760.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759, #760 and #892.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
 adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
 agent's board traffic (K-69), its notes for its owner's pane, such as a run's progress (K-96), or session
-step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202); a project's docs, section counts,
+step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202);
+the code of a pull request whose diff someone opens (D-397); a project's docs, section counts,
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, message, chat, time, size and who opens it, and
@@ -1410,7 +1411,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session.
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them.
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
@@ -1419,11 +1420,11 @@ name the prompt's signed client id. The agent heeds only its owner's prompts, re
 signed within 10 minutes, once each (D-089, K-47). Each conversation is one session of its harness
 (D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
 branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
-own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the session until a
-hand over (D-156). After a first turn with no answer, stopped, failed or cut by a restart, the reply repeats the first
-brief in the same session, which the harness starts if it kept none. Turns run one at a time, a cancel stops them, and 24 idle hours end a
-conversation. Why: the owner asks from a phone, and the chat keeps it encrypted. Cost: an answer
-waits up to 15 seconds for a check-in. A reply after a merge loses the model's changes there.
+own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the
+session until a hand over (D-156), or repeats the first brief after a first turn with no answer.
+Replies sent while a turn runs queue one at a time up to `LIMITS.queuedReplies`; each answer or
+failure names the waiting client ids in `queue`, Stop and restarts drop them, and 24 idle hours end
+a conversation. Why: the owner asks from a phone. Cost: an answer waits up to 15 s for a check-in.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
@@ -3127,7 +3128,7 @@ Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval 
 #886: it covers starting the program at all, and Hermes.
 
 Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one
-in the app (D-405). No test, script or agent starts a real one to test WebChat, not even for its
+in the app (D-406). No test, script or agent starts a real one to test WebChat, not even for its
 version. An agent that is paired looks for them by itself, so run one for a test only as D-395 does.
 `npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
 (#487, #503, #505). D-206 and D-216 keep what it measured, and `test/boardFixture.ts` keeps its
@@ -4910,7 +4911,92 @@ real program shows only to a person, from the list in `features/README.md`. The 
 when the app's words change.
 Instead of: a real coding agent for each harness, which uses its owner's login and money.
 
-### D-405: After a coding agent's update, its owner checks what a stand-in cannot show
+### D-396: A sealed mark note carries a chat's name, pin and snooze
+
+Status: Accepted 2026-12-27 in #891. It adds to D-253.
+
+`MessageContent.mark` names a chat by the client id of its first message, `to`, and may hold a
+`title`, `pinned` and `until`, a snooze's end. `threadsOf` counts only the owner's notes and keeps
+the newest value of each field on its own. An empty title brings back the first message, and
+`until: 0` ends a snooze. The reader drops a bad field, and a note with none. The agent ignores it.
+Why: all three have to reach the owner's other devices, and the server must read none of them, so
+it learns only that a message was sent. Cost: each change is one more message in the chat's history.
+Instead of: more fields on `dismissed`, which an older page reads as settling the chat.
+
+### D-397: A pull request's diff passes through the server, and its open files share what they draw
+
+Status: Accepted 2026-12-27 in #892, for R-40. It adds to D-202 and D-302.
+
+A changed file in a pull request's details opens to its diff. The first one opened loads the patches
+of 50 files from GitHub's REST API with the viewer's own token, and Show more files loads the next.
+The server keeps and logs none of the code. Each answer names the head commit, read after the files,
+so a push in between shows as moved, and the page offers Load again instead of mixing two commits.
+The open diffs have a `room` of 10,000 of their own, 300 to 400 rows of code: one past it shows its
+start and links to GitHub. A person loads 60 such pages in 15 minutes. Why: the merge button is in
+WebChat, and the code was not. Cost: the server sees that code (D-020), and a reader of long diffs
+closes one to see the next. Instead of: one room with the texts, where a long description would hide
+the code; or the raw diff in one answer, which was 7.5 MB for one pull request with a bundle in it.
+
+### D-398: The page refuses every dropped file that no part of it takes
+
+Status: Accepted 2026-12-27 in #894. It adds to D-197 and D-258.
+
+A browser opens a dropped file unless the page prevents both `dragover` and `drop`. `catchFiles` in
+`client/src/drop.ts` does that at `window` for each drag of files that nothing below it took. An
+agent's message box that takes files takes them from its whole pane, the header too, through
+`useFileDrop`, and while files are over the page each such pane says so. Why: a file that misses its
+target must not cost the owner the page, and a pane is easier to hit than a box. Cost: nobody can
+open a file by dropping it on WebChat, and a new place for files must prevent both events itself.
+Instead of: a guard on the agent's pane alone, which leaves the sidebar and the board open to it.
+
+### D-399: Sealed `changes`, `changeList` and `patch` carry what a chat changed
+
+Status: Accepted 2026-12-27 in #896.
+
+The owner's `changes` asks for a chat's list of changed files, or with `file` for one diff. The
+agent answers with `changeList` or `patch`, and an agent that does so sets `AGENT_LEVEL.changes`.
+The list fits `fileListBytes` and the diff's text `patchBytes`, both as JSON, so one message holds
+either. The reader leaves out a file with a bad path or count, and drops a list or diff over its
+limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
+Instead of: the diff as an uploaded file, which spends the upload quota and expires.
+
+### D-402: The agents sidebar searches the text of agent chats on the device
+
+Status: Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
+
+`searchThreads` in `client/src/agents.ts` looks for the typed words as one phrase, in any letter
+case, in what the page already holds: first in the code and the first 50 characters of the title,
+then in each message, from the newest back. A chat found by its text shows a line of that message,
+cut around the match, as plain text. Opening it scrolls there and stays until the reader scrolls.
+While a chat's history is not all in, the list says that older messages are not searched yet. Why:
+the server cannot read the chats and must not learn the words. With 5,000 messages of 5.2 million
+characters, the search itself takes about 4 ms. Cost: one match for each chat, and nothing in the
+agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
+Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
+
+### D-404: A chat asks its agent to publish its branch with a signed `publish`
+
+Status: Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
+
+The owner's `publish` names the chat by its first message's client id and carries the title of the
+pull request, at most 120 characters. An `answer` may name the pull request the agent opened, as a
+repository and a number. An agent that opens one sets `AGENT_LEVEL.publishes`. Both are sealed
+`prompt` content. Why: the server must not learn the title, and an older message reads as before.
+Cost: an older agent ignores a `publish`, so a page must ask only an agent with that level.
+Instead of: the pull request's address, which the reader can build from the two.
+
+### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
+
+Status: Accepted 2026-12-27 in #901, for R-45.
+
+The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
+tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
+prompt. `threadsOf` shows it only from the chat's own agent and only for an id the owner sent a
+schedule with; a later removal keeps the chat. Why: the server must not read a task, and an agent
+must not start a chat for one its owner never set. An agent that does this sets
+`AGENT_LEVEL.schedules`. Cost: a device shows the chat only once it holds the schedule's message.
+
+### D-406: After a coding agent's update, its owner checks what a stand-in cannot show
 
 Status: Accepted 2026-12-27. It adds to D-210 and D-395.
 

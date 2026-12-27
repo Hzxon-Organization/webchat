@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, queuesReplies, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, showsChanges, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, searchThreads, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -253,6 +253,31 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([group(...paused, note(ME, 'r1')), group(...stopped, note(ME, 'r1'))], ['settled', 'settled']);
   });
 
+  test("only the owner's marks count, and each field keeps its newest value (R-31)", () => {
+    const mark = (senderId: number, fields: object) => ({ ...say(senderId, {}), prompt: null, mark: { to: 'm1', ...fields } });
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'm1');
+    const answer = say(AGENT, { kind: 'answer', to: 'm1' });
+    const read = (...messages: object[]) => threadsOf([prompt, answer, ...messages], ME, AGENT, {}, 100)[0];
+    assert.equal(read().mark, undefined);
+    assert.equal(read(mark(AGENT, { title: 'Theirs', pinned: true, until: 9 })).mark, undefined, "not the agent's");
+    const marked = read(mark(ME, { title: 'Login', pinned: true }), mark(ME, { until: 500 }), mark(ME, { title: 'Sign in' }), mark(AGENT, { pinned: false }));
+    assert.deepEqual(marked.mark, { title: 'Sign in', pinned: true, until: 500 });
+    assert.deepEqual(read(mark(ME, { title: 'Login', until: 500 }), mark(ME, { title: '', until: 0 })).mark, { title: '', until: 0 });
+    const plain = read();
+    assert.deepEqual([marked.state, marked.last, marked.messages], [plain.state, plain.last, plain.messages], 'a mark is no turn');
+  });
+
+  test("the owner's name for a chat is its title on every device, and an empty one brings its first message back (R-32)", () => {
+    const name = (to: string, title: string) => ({ ...say(ME, {}), prompt: null, mark: { to, title } });
+    const prompt = { ...say(ME, { kind: 'prompt', sentAt: 1 }, 'n1'), text: 'Why is login slow?' };
+    const title = (...messages: object[]) => threadTitle(threadsOf(messages, ME, AGENT, {}, 100)[0]);
+    assert.equal(title(prompt, name('n1', 'Login')), 'Login');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', 'Slow login')), 'Slow login', 'the newest name');
+    assert.equal(title(prompt, name('n1', 'Login'), name('n1', '')), 'Why is login slow?');
+    const request = { ...say(ME, {}, 'n2'), prompt: null, text: 'Run K-7: Sums', run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    assert.equal(title(request, name('n2', 'Mine')), 'K-7: Sums', "a run keeps its card's title");
+  });
+
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
     const seat = { repo: 'team/app', online: true, lastSeen: 5, protocol: 2 };
     const agent = (extra: object) => ({ id: AGENT, online: true, lastSeen: 5, protocol: 2, agentRepos: [seat], ...extra });
@@ -332,6 +357,50 @@ test("a session's group in the sidebar follows its state, and a merged pull requ
   for (const [group, states] of Object.entries(groups)) for (const state of states) assert.equal(threadGroup({ state }, false), group, state);
   assert.equal(threadGroup({ state: 'draft' }, true), 'settled');
   assert.equal(threadGroup({ state: 'waiting' }, true), 'waiting', 'what waits for the owner never hides');
+});
+
+describe('The search in the Coding agents sidebar (R-33)', () => {
+  const chat = (root: string, title: string, at: number, ...said: Array<[number, string, object?]>) => [
+    { ...say(ME, { kind: 'prompt', sentAt: 1 }, root, at), text: title },
+    ...said.map(([from, text, prompt]) => ({ ...say(from, { kind: from === ME ? 'reply' : 'answer', to: root, ...prompt }, undefined, at), text })),
+  ];
+  const find = (query: string, ...chats: object[][]) => {
+    const { threads, lines } = searchThreads(threadsOf(chats.flat(), ME, AGENT, {}, 100), query, new Map([['b', 'WEB-7']]));
+    return { roots: threads.map((t: { root: string }) => t.root), lines };
+  };
+
+  test('titles and codes come first, then text, each with the newest chat first', () => {
+    const old = chat('a', 'Cookies on Safari', 10);
+    const text = chat('b', 'Fix the build', 40, [AGENT, 'The COOKIE expires too early.']);
+    const newer = chat('c', 'Why is login slow?', 50, [AGENT, 'It reads a cookie twice.']);
+    const both = chat('d', 'Set a cookie', 30, [AGENT, 'The cookie is set.']);
+    const { roots, lines } = find('cookie', old, text, newer, both);
+    assert.deepEqual(roots, ['d', 'a', 'c', 'b']);
+    assert.deepEqual([...lines.keys()], ['c', 'b'], 'a title needs no line');
+    assert.deepEqual(find('web-7 fix', old, text, newer, both), { roots: ['b'], lines: new Map() }, 'a code');
+    assert.deepEqual(find('biscuit', old, text, newer, both), { roots: [], lines: new Map() });
+  });
+
+  test('a line holds the words as they were written, from the newest message with them', () => {
+    const talk = chat('a', 'Why?', 10, [AGENT, 'An old lock file.'], [ME, 'Which one?'], [AGENT, `${'Look here. '.repeat(20)}Delete the Lock\n  file${' and go on'.repeat(50)}`], [AGENT, 'Done.', { card: { kind: 'K', title: 'x', body: '' } }]);
+    const { message, before, match, after } = find('lock file', talk).lines.get('a');
+    assert.equal(message, (talk[3] as { id: number }).id);
+    assert.deepEqual([before, match], ['…here. Delete the ', 'Lock\n  file']);
+    assert.ok(after.startsWith(' and go on') && after.length < 200, 'a long answer gives one short line');
+    assert.equal(find('which', talk).lines.get('a').before, '', 'nothing was cut');
+  });
+
+  test('a word far down a long first message shows in a line, since the list cuts the title', () => {
+    const { roots, lines } = find('walrus', chat('a', `Read this log.\n${'ok '.repeat(200)}walrus`, 10));
+    assert.deepEqual([roots, lines.get('a').match], [['a'], 'walrus']);
+  });
+
+  test('a message that waits in the queue counts, and signs in the words are only signs', () => {
+    const held = chat('a', 'Why?', 10, [ME, 'Also try f(x) = [a.b]']);
+    assert.equal(threadsOf(held, ME, AGENT, {}, 100)[0].queued.length, 1);
+    assert.equal(find('F(x) = [a.b]', held).lines.get('a').match, 'f(x) = [a.b]');
+    assert.deepEqual(find('a?b', held).roots, []);
+  });
 });
 
 describe('A harness row in shared/types.ts (D-152)', () => {
@@ -422,5 +491,185 @@ describe('Queued replies in shared/e2ee.ts and shared/types/agent.ts (R-23)', ()
     assert.equal(new Set(Object.values(AGENT_LEVEL)).size, Object.values(AGENT_LEVEL).length, 'every level has its own bit');
     assert.equal(queuesReplies(AGENT_LEVEL.queues), true);
     assert.equal(queuesReplies(allBits ^ AGENT_LEVEL.queues), false);
+  });
+
+  test('threadsOf queues replies while working, merges multi-part answers with drafts, and moves each reply after the prior answer (D-102)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 2 }, 'r1', 2);
+    const r2 = say(ME, { kind: 'reply', to: 'p1', sentAt: 3 }, 'r2', 3);
+
+    const [whileFirst] = threadsOf([prompt, r1, r2], ME, AGENT, {}, 100);
+    assert.equal(whileFirst.state, 'working');
+    assert.deepEqual(whileFirst.messages.map((m: { clientId: string }) => m.clientId), ['p1']);
+    assert.deepEqual(whileFirst.queued?.map((m: { clientId: string }) => m.clientId), ['r1', 'r2']);
+
+    const part1 = { ...say(AGENT, { kind: 'answer', to: 'p1' }, 'a1a', 4), text: 'Part 1\n' };
+    const part2 = { ...say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1', 'r2'] }, 'a1b', 5), text: 'Part 2' };
+    const draft = say(AGENT, { kind: 'answer', to: 'p1', card: { kind: 'K', title: 'Bug', body: '' }, queue: ['r1', 'r2'] }, 'd1', 6);
+    const [whileSecond] = threadsOf([prompt, r1, r2, part1, part2, draft], ME, AGENT, {}, 100);
+    assert.equal(whileSecond.state, 'working');
+    assert.deepEqual(whileSecond.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1']);
+    assert.equal(whileSecond.messages[1].text, 'Part 1\nPart 2');
+    assert.deepEqual(answerDrafts(whileSecond).map((d: { draft: { title: string } }) => d.draft.title), ['Bug']);
+    assert.deepEqual(whileSecond.queued?.map((m: { clientId: string }) => m.clientId), ['r2']);
+
+    const failedSecond = say(AGENT, { kind: 'failed', to: 'p1', queue: ['r2'] }, 'f2', 7);
+    const [whileThird] = threadsOf([prompt, r1, r2, part1, part2, draft, failedSecond], ME, AGENT, {}, 100);
+    assert.equal(whileThird.state, 'working');
+    assert.deepEqual(whileThird.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1', 'f2', 'r2']);
+    assert.equal(whileThird.queued, undefined);
+
+    const thirdAnswer = say(AGENT, { kind: 'answer', to: 'p1' }, 'a3', 8);
+    const [done] = threadsOf([prompt, r1, r2, part1, part2, draft, failedSecond, thirdAnswer], ME, AGENT, {}, 100);
+    assert.equal(done.state, 'answered');
+    assert.deepEqual(done.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1a', 'd1', 'r1', 'f2', 'r2', 'a3']);
+    assert.equal(done.queued, undefined);
+  });
+
+  test('threadsOf keeps an open question when a queued reply arrives, stays working on an unsent queued reply, and clears the queue on Stop (D-102)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const ask = { ...say(AGENT, {}, 'q1', 2), prompt: null, permit: { kind: 'question', to: 'p1', what: 'run', detail: 'npm test', expires: 99 } };
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 3 }, 'r1', 3);
+    const [asking] = threadsOf([prompt, ask, r1], ME, AGENT, {}, 50);
+    assert.equal(asking.state, 'asking');
+    assert.equal(asking.ask?.message.clientId, 'q1');
+    assert.deepEqual(asking.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const settled = { ...say(AGENT, {}, 's1', 4), prompt: null, permit: { kind: 'settled', to: 'q1', outcome: 'allowed' } };
+    const a1 = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a1', 5);
+    const a2 = say(AGENT, { kind: 'answer', to: 'p1' }, 'a2', 6);
+    const [afterAsk] = threadsOf([prompt, ask, r1, settled, a1, a2], ME, AGENT, {}, 50);
+    assert.equal(afterAsk.state, 'answered');
+    assert.equal(afterAsk.ask, undefined);
+    assert.deepEqual(afterAsk.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'q1', 'a1', 'r1', 'a2']);
+
+    const [unsentQueued] = threadsOf([prompt, r1], ME, AGENT, { r1: 'failed' }, 50);
+    assert.equal(unsentQueued.state, 'working', 'an unsent queued reply leaves the chat Working');
+    assert.deepEqual(unsentQueued.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const r2 = say(ME, { kind: 'reply', to: 'p1', sentAt: 4 }, 'r2', 4);
+    const cancel = say(ME, { kind: 'cancel', to: 'p1', sentAt: 5 }, 'c1', 5);
+    const stopped = say(AGENT, { kind: 'failed', to: 'p1' }, 'f1', 6);
+    const [afterStop] = threadsOf([prompt, r1, r2, cancel, stopped], ME, AGENT, {}, 50);
+    assert.equal(afterStop.state, 'failed');
+    assert.equal(afterStop.queued, undefined);
+    assert.deepEqual(afterStop.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'r1', 'r2', 'c1', 'f1']);
+  });
+
+  test('threadsOf queues a reply sent during an unprompted turn and places it after the later answer (D-102, D-248)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1);
+    const a1 = say(AGENT, { kind: 'answer', to: 'p1' }, 'a1', 2);
+    const step = say(AGENT, { kind: 'events', to: 'p1', events: [{ kind: 'task', title: 'Background done', at: 3 }] }, 'e1', 3);
+    const r1 = say(ME, { kind: 'reply', to: 'p1', sentAt: 4 }, 'r1', 4);
+    const later = say(AGENT, { kind: 'answer', to: 'p1', queue: ['r1'] }, 'a2', 5);
+    const replyAnswer = say(AGENT, { kind: 'answer', to: 'p1' }, 'a3', 6);
+
+    const [duringUnprompted] = threadsOf([prompt, a1, step, r1], ME, AGENT, {}, 50);
+    assert.equal(duringUnprompted.state, 'working');
+    assert.deepEqual(duringUnprompted.queued?.map((m: { clientId: string }) => m.clientId), ['r1']);
+
+    const [afterLater] = threadsOf([prompt, a1, step, r1, later], ME, AGENT, {}, 50);
+    assert.equal(afterLater.state, 'working');
+    assert.deepEqual(afterLater.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1']);
+    assert.equal(afterLater.queued, undefined);
+
+    const [finished] = threadsOf([prompt, a1, step, r1, later, replyAnswer], ME, AGENT, {}, 50);
+    assert.equal(finished.state, 'answered');
+    assert.deepEqual(finished.messages.map((m: { clientId: string }) => m.clientId), ['p1', 'a1', 'a2', 'r1', 'a3']);
+  });
+});
+
+describe('A prompt that asks for a worktree (R-27)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'prompt', sentAt: 1, ...extra });
+
+  test('a prompt keeps worktree: true with a repository or a workspace', () => {
+    assert.deepEqual(read({ repo: 'team/app', worktree: true }), { kind: 'prompt', sentAt: 1, repo: 'team/app', worktree: true });
+    assert.deepEqual(read({ workspace: 'abcdef0123456789', worktree: true }), { kind: 'prompt', sentAt: 1, workspace: 'abcdef0123456789', worktree: true });
+  });
+
+  test('a prompt drops it with neither, and for any value but true, and a reply never carries it', () => {
+    assert.deepEqual(read({ worktree: true }), { kind: 'prompt', sentAt: 1 });
+    assert.deepEqual(read({ workspace: 'no', worktree: true }), { kind: 'prompt', sentAt: 1 });
+    for (const worktree of [false, 1, 'true', {}]) assert.deepEqual(read({ repo: 'team/app', worktree }), { kind: 'prompt', sentAt: 1, repo: 'team/app' }, JSON.stringify(worktree));
+    assert.deepEqual(readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, repo: 'team/app', worktree: true }), { kind: 'reply', to: 'p1', sentAt: 2 });
+  });
+
+  test('AGENT_LEVEL.changes is its own bit (R-25)', () => {
+    assert.equal(AGENT_LEVEL.changes, 8388608);
+    assert.equal(showsChanges(AGENT_LEVEL.changes), true);
+    assert.equal(showsChanges(AGENT_LEVEL.worktrees), false);
+  });
+
+  test('AGENT_LEVEL.worktrees is its own bit', () => {
+    assert.equal(AGENT_LEVEL.worktrees, 4194304);
+    assert.equal(worksApart(AGENT_LEVEL.worktrees), true);
+    assert.equal(worksApart(AGENT_LEVEL.queues), false);
+  });
+});
+
+describe('A chat that asks to publish its branch (R-47)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search', ...extra });
+
+  test('a publish keeps to, sentAt and a title of up to 120 characters', () => {
+    assert.deepEqual(read({ repo: 'team/app' }), { kind: 'publish', to: 'p1', sentAt: 2, title: 'Add search' });
+    assert.equal(read({ title: 'x'.repeat(120) })?.kind, 'publish');
+  });
+
+  test('a publish without a valid to, sentAt or title is refused', () => {
+    for (const bad of [{ to: undefined }, { to: '' }, { to: 'x'.repeat(65) }, { sentAt: undefined }, { sentAt: 0 }, { sentAt: '2' }, { title: undefined }, { title: '' }, { title: '  ' }, { title: 7 }, { title: 'x'.repeat(121) }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  });
+
+  test('an answer keeps a valid pull, drops an invalid one, and reads as before without it', () => {
+    const card = { kind: 'K', title: 'Bug', body: 'Details' };
+    const pull = { repo: 'team/app', number: 7 };
+    const answer = (extra: object) => readPrompt({ kind: 'answer', to: 'p1', ...extra });
+    assert.deepEqual(answer({ pull: { ...pull, url: 'x' } }), { kind: 'answer', to: 'p1', pull });
+    assert.deepEqual(answer({ card, pull, queue: ['q1'] }), { kind: 'answer', to: 'p1', card, pull, queue: ['q1'] });
+    for (const bad of [{ repo: 'team', number: 7 }, { repo: 'team/..', number: 7 }, { repo: 'team/app', number: 0 }, { repo: 'team/app', number: 1.5 }, { repo: 'team/app', number: '7' }, { number: 7 }, 'team/app#7', null]) assert.deepEqual(answer({ pull: bad }), { kind: 'answer', to: 'p1' }, JSON.stringify(bad));
+    assert.deepEqual(answer({}), { kind: 'answer', to: 'p1' });
+  });
+
+  test('AGENT_LEVEL.publishes is its own bit', () => {
+    assert.equal(AGENT_LEVEL.publishes, 16777216);
+    assert.equal(publishesBranches(AGENT_LEVEL.publishes), true);
+    assert.equal(publishesBranches(AGENT_LEVEL.changes), false);
+    assert.ok(AGENT_LEVEL.publishes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A chat that a schedule starts (R-45)', () => {
+  const schedule = (senderId: number, content: object) => ({ ...say(senderId, {}), prompt: null, schedule: { id: 's1', sentAt: 1, ...content } });
+  const set = () => schedule(ME, { at: '09:00', days: [1], text: 'Check.', repo: 'team/app', project: 4, harness: 'claude' });
+  const due = (senderId = AGENT) => say(senderId, { kind: 'due', schedule: 's1', at: 5 }, 'due1');
+  const threads = (...messages: object[]) => threadsOf(messages, ME, AGENT, {}, 100);
+
+  test('a prompt keeps a well-formed due', () => {
+    assert.deepEqual(readPrompt({ kind: 'due', schedule: 's1', at: 5, to: 'p1' }), { kind: 'due', schedule: 's1', at: 5 });
+    for (const bad of [{ schedule: '' }, { schedule: 'x'.repeat(65) }, { schedule: undefined }, { at: 0 }, { at: '5' }]) assert.equal(readPrompt({ kind: 'due', schedule: 's1', at: 5, ...bad }), undefined, JSON.stringify(bad));
+  });
+
+  test("a due from the owner's agent starts a chat that its answer follows", () => {
+    const [thread] = threads(set(), due());
+    assert.deepEqual([thread.root, thread.kind, thread.state, thread.repo, thread.project, thread.harness], ['due1', 'question', 'working', 'team/app', 4, 'claude']);
+    const [answered] = threads(set(), due(), say(AGENT, { kind: 'answer', to: 'due1' }));
+    assert.equal(answered.state, 'answered');
+  });
+
+  test('a removed schedule keeps the chats it started', () => {
+    assert.equal(threads(set(), due(), schedule(ME, { remove: true })).length, 1);
+  });
+
+  test('a due shows nothing with an unknown schedule, one the owner did not send, or another sender', () => {
+    assert.deepEqual(threads(due()), []);
+    assert.deepEqual(threads(schedule(ME, { remove: true }), due()), []);
+    assert.deepEqual(threads(schedule(AGENT, { repo: 'team/app' }), due()), []);
+    assert.deepEqual(threads(set(), due(3)), []);
+    assert.deepEqual(threads(set(), due(ME)), []);
+  });
+
+  test('AGENT_LEVEL.schedules is its own bit', () => {
+    assert.equal(AGENT_LEVEL.schedules, 1048576);
+    assert.equal(takesSchedules(AGENT_LEVEL.schedules), true);
+    assert.equal(takesSchedules(AGENT_LEVEL.changes), false);
   });
 });

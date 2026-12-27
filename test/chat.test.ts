@@ -61,7 +61,7 @@ import type {
   UploadDTO,
   UserDTO,
 } from '../shared/types.ts';
-import { LIMITS, toChannelName } from '../shared/types.ts';
+import { AGENT_LEVEL, LIMITS, toChannelName } from '../shared/types.ts';
 import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
@@ -653,6 +653,18 @@ describe('chat server', () => {
     assert.equal((await bob.sync(true)).changed, false);
   });
 
+  test('a check-in keeps a level below MAX_AGENT_LEVEL, and stores 0 for one at the limit (R-27)', async () => {
+    const stored = async (protocol: number) => {
+      assert.equal((await bob.request('POST', '/sync', { protocol, repos: [], attentive: true, tabId: 'level' })).status, 200);
+      const [row] = await instance.sql.query<{ protocol: number }>('SELECT protocol FROM webchat.users WHERE id = $1', [bob.id]);
+      return row!.protocol;
+    };
+    const level = AGENT_LEVEL.worktrees | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
+    assert.equal(await stored(level), level);
+    assert.equal(await stored(2 ** 25), 0);
+    await bob.request('POST', '/sync', { tabId: 'level' });
+  });
+
   test('a new chat needs its key wrapped for every member', async () => {
     const partial = await alice.newChatKey([{ id: alice.id, keys: keysOf(alice) }]);
     const refused = await alice.request('POST', '/conversations/direct', { userId: bob.id, key: partial });
@@ -697,6 +709,24 @@ describe('chat server', () => {
     assert.equal(created.data.id, key.conversationId);
     assert.equal((await group(key)).status, 400, 'an id is used once');
     assert.equal((await alice.request('DELETE', `/conversations/${created.data.id}`)).status, 204);
+  });
+
+  test('the largest changeList and patch each seal into one message that the server takes (R-25)', async () => {
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    const changeList = { to: 'x'.repeat(64), branch: '', base: '', files: [] as { path: string }[] };
+    while (bytes(changeList) + 600 <= LIMITS.fileListBytes) changeList.files.push({ path: 'x'.repeat(LIMITS.pathLength) });
+    changeList.files.push({ path: 'x' });
+    changeList.files.at(-1)!.path = 'x'.repeat(1 + LIMITS.fileListBytes - bytes(changeList));
+    assert.equal(bytes(changeList), LIMITS.fileListBytes);
+    const patch = { to: 'x'.repeat(64), text: 'x'.repeat(LIMITS.patchBytes - 2), cut: true as const };
+    for (const field of [{ changeList }, { patch }]) {
+      const sent = await alice.send(directChat.id, { text: 'x'.repeat(100), ...field }, false, 'sync');
+      assert.equal(sent.status, 201);
+      const opened = await decryptContent(alice.chatKeys.get(directChat.id)!.key, alice.identity!.publicKeys.sign, { conversationId: directChat.id, senderId: alice.id, urgent: false, clientId: sent.data.clientId!, kind: 'sync' }, sent.data.envelope!);
+      assert.deepEqual({ changeList: opened.changeList, patch: opened.patch }, { changeList: undefined, patch: undefined, ...field });
+      // the migration tests replay old checks that refuse a `sync` row
+      await instance.sql.query('DELETE FROM webchat.messages WHERE id = $1', [sent.data.id]);
+    }
   });
 
   test('messages are stored and relayed only as ciphertext, and the recipient decrypts them', async () => {

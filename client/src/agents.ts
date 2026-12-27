@@ -27,6 +27,8 @@ export interface Thread {
   about?: SessionAboutDTO;
   code?: string;
   settle?: { on: boolean; at: number };
+  mark?: Omit<NonNullable<ChatMessage['mark']>, 'to'>;
+  queued?: ChatMessage[];
 }
 
 export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }> = {
@@ -133,6 +135,38 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   const requests = new Map<number, Thread>();
   const drafted = new Set<Thread>();
   const asked = new Map<string, Thread>();
+  const waiting = new Map<Thread, ChatMessage[]>();
+  const nextQueue = new Map<Thread, string[]>();
+  const schedules = new Map<string, Extract<NonNullable<ChatMessage['schedule']>, { at: string }>>();
+  const advance = (thread: Thread) => {
+    const q = nextQueue.get(thread);
+    if (!q) return;
+    nextQueue.delete(thread);
+    const list = waiting.get(thread);
+    if (!list?.length) return;
+    const at = list.findIndex((m) => m.clientId === q[0]);
+    if (at === -1) return;
+    const keep = new Set(q);
+    const left: ChatMessage[] = [];
+    for (let i = 0; i < at; i++) {
+      const m = list[i]!;
+      const status = m.clientId ? pending[m.clientId] : undefined;
+      if (keep.has(m.clientId ?? '') || status === 'sending' || status === 'failed') left.push(m);
+      else thread.messages.push(m);
+    }
+    thread.messages.push(list[at]!);
+    left.push(...list.slice(at + 1));
+    if (left.length) waiting.set(thread, left);
+    else waiting.delete(thread);
+  };
+  const flush = (thread: Thread) => {
+    const list = waiting.get(thread);
+    if (!list?.length) return;
+    waiting.delete(thread);
+    let at = thread.messages.length;
+    while (at > 0 && (thread.messages[at - 1]!.prompt?.kind === 'failed' || thread.messages[at - 1]!.prompt?.kind === 'cancel')) at--;
+    thread.messages.splice(at, 0, ...list);
+  };
   for (const message of messages) {
     const prompt = message.prompt;
     if (message.security !== 'encrypted') continue;
@@ -141,6 +175,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (permit.kind === 'question') {
         const thread = permit.request !== undefined ? requests.get(permit.request) : threads.get(permit.to ?? '');
         if (!thread || message.senderId !== agentId || !message.clientId) continue;
+        advance(thread);
         asked.set(message.clientId, thread);
         thread.messages.push(message);
         thread.ask = { message: message as ChatMessage & { permit: typeof permit }, answered: false };
@@ -170,6 +205,16 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const thread = threads.get(message.dismissed.to);
       if (thread) thread.settle = { on: !message.dismissed.undo, at: message.createdAt };
       if (thread?.kind === 'proposal' && thread.state === 'draft' && !message.dismissed.undo) thread.state = 'ended';
+      continue;
+    }
+    if (message.mark && message.senderId === meId) {
+      const { to, ...fields } = message.mark;
+      const thread = threads.get(to);
+      if (thread) thread.mark = { ...thread.mark, ...fields };
+      continue;
+    }
+    if (message.schedule && !('remove' in message.schedule) && message.senderId === meId) {
+      schedules.set(message.schedule.id, message.schedule);
       continue;
     }
     if (message.board?.kind === 'proposal') {
@@ -218,9 +263,17 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       }
       continue;
     }
+    if (prompt.kind === 'due') {
+      const task = schedules.get(prompt.schedule);
+      if (task && message.senderId === agentId && message.clientId) {
+        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: task.repo, harness: task.harness, project: task.project, messages: [message], state: 'working', last: message.createdAt, added: {} });
+      }
+      continue;
+    }
     if (prompt.kind === 'events') {
       const thread = threads.get(prompt.to);
       if (thread && message.senderId === agentId) {
+        if (prompt.events.length) advance(thread);
         (thread.steps ??= []).push({ id: message.id, at: message.createdAt, events: prompt.events });
         if (prompt.about) thread.about = { ...thread.about, ...prompt.about };
         if (prompt.events.length && thread.kind === 'question' && (thread.state === 'answered' || thread.state === 'failed')) thread.state = 'working';
@@ -230,6 +283,15 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const thread = threads.get(prompt.to);
     const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone';
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
+    if (prompt.kind === 'reply' && !prompt.handover && (thread.state === 'working' || thread.state === 'asking')) {
+      const list = waiting.get(thread) ?? [];
+      list.push(message);
+      waiting.set(thread, list);
+      thread.last = Math.max(thread.last, message.createdAt);
+      continue;
+    }
+    if (prompt.kind === 'reply') flush(thread);
+    else if (!(prompt.kind === 'answer' && prompt.card)) advance(thread);
     const previous = thread.messages.at(-1)!;
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
     if (part(message) && part(previous) && thread.state !== 'working') thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
@@ -240,12 +302,26 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };
     }
     if (prompt.kind === 'reply' || prompt.kind === 'clone') thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'working';
-    else if (prompt.kind === 'answer') thread.state = 'answered';
-    else if (prompt.kind === 'failed') thread.state = 'failed';
-    else if (prompt.kind === 'nocopy') thread.state = 'waiting';
+    else if (prompt.kind === 'answer') {
+      if (prompt.queue?.length) {
+        thread.state = 'working';
+        nextQueue.set(thread, prompt.queue);
+      } else thread.state = 'answered';
+    } else if (prompt.kind === 'failed') {
+      if (prompt.queue?.length) {
+        thread.state = 'working';
+        nextQueue.set(thread, prompt.queue);
+      } else thread.state = 'failed';
+    } else if (prompt.kind === 'nocopy') thread.state = 'waiting';
     else if (prompt.kind === 'summary') thread.state = 'answered';
   }
-  for (const t of threads.values()) if (t.state !== 'asking') delete t.ask;
+  for (const t of threads.values()) {
+    advance(t);
+    if (t.state !== 'working' && t.state !== 'asking') flush(t);
+    const queued = waiting.get(t);
+    if (queued?.length) t.queued = queued;
+    if (t.state !== 'asking') delete t.ask;
+  }
   return [...threads.values()].map((t) => (t.kind === 'question' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
 }
 
@@ -257,7 +333,31 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
 
-export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.messages[0]!.text);
+export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
+
+const TITLE_SHOWN = 50;
+const [LINE_BEFORE, LINE_AFTER] = [18, 120];
+
+export function searchThreads(threads: Thread[], query: string, codes: Map<string, string> | undefined) {
+  const words = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'i');
+  const [titled, said]: [Thread[], Thread[]] = [[], []];
+  const lines = new Map<string, { message: number; before: string; match: string; after: string }>();
+  for (const t of threads) {
+    if (words.test(codeTitle(codes?.get(t.root), t).slice(0, TITLE_SHOWN))) {
+      titled.push(t);
+      continue;
+    }
+    const message = [...t.messages, ...(t.queued ?? [])].findLast((m) => words.test(m.text));
+    if (!message) continue;
+    const { 0: match, index } = words.exec(message.text)!;
+    const from = index - LINE_BEFORE;
+    const end = index + match.length;
+    const before = from > 0 ? `…${message.text.slice(from, index).replace(/^\S*\s+/, '')}` : message.text.slice(0, index);
+    lines.set(t.root, { message: message.id, before, match, after: message.text.slice(end, end + LINE_AFTER) });
+    said.push(t);
+  }
+  return { threads: [...titled, ...said], lines };
+}
 
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
