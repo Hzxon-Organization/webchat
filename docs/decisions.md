@@ -5026,6 +5026,16 @@ A person tries the new version in the app and compares it with what the code exp
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
+### D-407: A list of messages stays at its end by itself
+
+Status: Accepted 2026-12-27. It adds to D-259.
+
+`useFollow` watches the size of the list and of each row, so a card, an image or late colors keep the
+reader at the newest message, and no component says that it grew. What grows within 100 ms of a click
+in the list was opened by the reader: it stays where they look, and the button to the newest message
+shows. Why: a component that loads late had to send an event, and its author forgot. Cost: something
+that loads by itself just after a click can leave the reader above the end. Instead of: the event.
+
 ### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
