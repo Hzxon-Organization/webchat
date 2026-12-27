@@ -17,6 +17,8 @@ Do this on Claude Code, then on the coding agent you changed.
    each time with **Submit**:
    `'FAKE_CLAUDE_ASK=[{"tool_name":"Bash","input":{"command":"npm test","dangerouslyDisableSandbox":true}}]' FAKE_CLAUDE_ANSWER=`
    Then take it back with `FAKE_CLAUDE_ASK=`, or every later turn asks.
+4. Press **Fork from here** on the first of two answers, and ask. Press **Edit** on the second
+   question, and send it. Then fork once more with `FAKE_CLAUDE_FORK=refuse`.
 
 | | Answer | Hold | Ask |
 | --- | --- | --- | --- |
@@ -28,6 +30,9 @@ Do this on Claude Code, then on the coding agent you changed.
 - The answer stands under a line such as "Worked for 1 s · read a file and ran a command".
 - `claude.log` shows the follow-up with the same `session`. `acp.log` shows a second `session/prompt`
   with no second `session/new`.
+- A fork's line in `claude.log` holds `--resume-session-at` and a `heard` that ends at that answer, as
+  the `turn/start` after `thread/fork` does in `codex.log`. The first chat still answers a follow-up.
+  A refused fork says that it knows the text and not the steps.
 - After Stop, the page says "I stopped, as you asked." and the held answer never comes.
 - The card names the command, and for Claude Code starts with "Claude Code may run this outside its
   sandbox:" (D-392). `claude-asked.log` holds `allow`, then `deny`. In `acp.log` a yes is `ao`, never

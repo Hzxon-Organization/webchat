@@ -1414,7 +1414,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #907: a chat may start as a copy of another (D-420).
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where only prompts count (D-169). A prompt's sealed `prompt` names the project and, unless it
@@ -5020,9 +5020,11 @@ Status: Accepted 2026-12-27. It adds to D-210 and D-395.
 A person tries the new version in the app and compares it with what the code expects:
 - Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
   (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
-  Bash tool, and that a `cd` holds for one command (D-392).
+  Bash tool, that a `cd` holds for one command (D-392), and a fork at the `uuid` of an `assistant`
+  line with `--resume-session-at`, which `--help` leaves out (D-420).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
-  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385).
+  and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
+  and `thread/fork` with `lastTurnId` (D-420).
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
@@ -5042,3 +5044,18 @@ on one repository overwrote each other, and a chat changed files its owner was e
 Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
 deleted with a clean copy, unnamed. A project's other folders stay shared.
 Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.
+
+### D-420: A fork copies the session up to an answer, or retells the chat when it cannot
+
+Status: Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
+
+A prompt's `fork` names a chat by its first message, and the last message to keep. The agent takes
+it only for a chat it still holds in the same direct chat; any other gets one sentence and no turn.
+It keeps which turn of which session gave each answer. With the same harness and setup, the new
+session is a copy up to that turn. Otherwise, or when the harness refuses, the first brief holds
+what both said, whole messages, the newest that fit in 100,000 bytes, and a `note` says so once.
+Only a no is a refusal: in Claude Code an end before its `init` line, in Codex an `RpcError`. A chat
+in its own worktree forks into another, which starts as the first is now, uncommitted files too, so
+two chats never write to one copy. The page offers both buttons only through `forkAt`: an older
+agent would start a chat that knows nothing. Why: one wrong turn colors all that follows, and text
+alone loses what the agent read and ran. Cost: files stay as they are.
