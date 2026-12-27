@@ -8,6 +8,7 @@ data/
 
 .claude/*
 !.claude/rules/
+!.claude/skills/
 
 .ds-sync/
 ds-bundle/

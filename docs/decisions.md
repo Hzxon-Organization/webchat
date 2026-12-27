@@ -3119,12 +3119,15 @@ GitHub. The desktop updater and the install lines follow the latest release, so 
 its files broke both. Cost: a release reaches users only after its slowest build, about 4 minutes.
 Instead of: treating a missing feed file as no update in the app, which still left the install lines broken.
 
-### D-210: No test or script runs a real model
+### D-210: No test or script starts a real coding agent
 
-Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone.
+Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone. Changed in
+#886: it covers starting the program at all, and Hermes.
 
-Tests use stand-ins for Claude Code, Codex and Antigravity, and a person tries the real one in the
-app. `npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
+Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one in
+the app. No test, script or agent starts a real one to test WebChat, not even for its version. An
+agent that is paired looks for them by itself, so run one for a test only as D-395 does.
+`npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
 (#487, #503, #505). D-206 and D-216 keep what it measured, and `test/boardFixture.ts` keeps its
 small board for D-212. Why: it ran on whatever login Claude Code had, a personal subscription too,
 while Anthropic asks developers who build a product to use an API key. One run of its nine cases
@@ -4890,3 +4893,17 @@ over the project's settings and the owner's own. Why: the owner decides on what 
 Claude Code names no folder when it asks. Cost: this differs from the owner's terminal, also for an
 owner who set that switch otherwise. Claude Code tells its model so. Instead of: a hook that tells
 each command's folder, which owners' settings can turn off.
+
+### D-395: A skill proves the agent by acting as its owner, on stand-ins
+
+Status: Accepted 2026-12-27 in #886. It adds to D-210.
+
+`.claude/skills/verify-agent/` starts a server, a page and an agent of its own, and says how to
+drive them in a headless browser: which steps an owner takes, and what shows that each worked. The
+agent gets a home, a login shell and a PATH of its own, so each coding agent's name leads to a
+stand-in or to nothing. `world.ts` checks that the way `desktop` settles its PATH, and starts no
+agent otherwise. Why: the tests run the agent without its page, so nothing showed that it all works
+for its owner. Cost: a stand-in repeats only what somebody wrote down, so a change in a real program
+shows only to a person, from the list in `features/README.md`. The pages also need care when the
+app's words change.
+Instead of: a real coding agent for each harness, which uses its owner's login and money.

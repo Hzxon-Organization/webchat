@@ -1,0 +1,39 @@
+# Session
+
+The owner asks a question, sees the steps and the answer, replies, stops a turn, and answers when the
+agent asks for permission.
+
+**How its owner gets there:** Agents, then **Ask your agent**. **Harness and model** picks the coding
+agent.
+
+## Drive it
+
+Do this on Claude Code, then on the coding agent you changed.
+
+1. `world say $W FAKE_CLAUDE_COMMIT=0 FAKE_CLAUDE_STEPS=1 'FAKE_CLAUDE_ANSWER={"reply":"In sum.js."}'`,
+   and ask something. Then ask a follow-up.
+2. `FAKE_CLAUDE_HOLD=$W/go` holds a turn for a minute. Ask, press **Stop**, then clear it.
+3. Set this, ask twice, and answer the first card with **Allow it** and the second with **Deny it**,
+   each time with **Submit**:
+   `'FAKE_CLAUDE_ASK=[{"tool_name":"Bash","input":{"command":"npm test","dangerouslyDisableSandbox":true}}]' FAKE_CLAUDE_ANSWER=`
+   Then take it back with `FAKE_CLAUDE_ASK=`, or every later turn asks.
+
+| | Answer | Hold | Ask |
+| --- | --- | --- | --- |
+| Codex | `FAKE_CODEX_ANSWER={"reply":"Hi.","drafts":null}` | none | `FAKE_CODEX_ASK=[{"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","command":"npm test","cwd":"<$W>/app"}}]` |
+| Antigravity, Hermes | `FAKE_ACP_ANSWERS=[[{"reply":"One."}],[{"reply":"Two."}]]` | `FAKE_ACP_HANG=1` | `FAKE_ACP_ASK=[{"toolCall":{"toolCallId":"t","kind":"execute","title":"npm test","rawInput":{"command":"npm test"}}}]` |
+
+## It works when
+
+- The answer stands under a line such as "Worked for 1 s · read a file and ran a command".
+- `claude.log` shows the follow-up with the same `session`. `acp.log` shows a second `session/prompt`
+  with no second `session/new`.
+- After Stop, the page says "I stopped, as you asked." and the held answer never comes.
+- The card names the command, and for Claude Code starts with "Claude Code may run this outside its
+  sandbox:" (D-392). `claude-asked.log` holds `allow`, then `deny`. In `acp.log` a yes is `ao`, never
+  `aa`, which would allow it for good.
+
+## Traps
+
+- While a card waits, the message box answers nothing. Use the card.
+- A Codex request that names no folder, or another one, gets a no and no card (D-389).

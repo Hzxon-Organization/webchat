@@ -283,3 +283,181 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   } else if (message.id !== undefined) send({ id: message.id, error: { code: -32601, message: 'Method not found' } });
 }
 `;
+
+export const FAKE_ACP = String.raw`#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import readline from 'node:readline';
+if (process.argv[2] === '--version') {
+  console.log('fake-acp ' + (process.env.FAKE_ACP_VERSION ?? '0.3.1'));
+  process.exit(0);
+}
+const env = process.env;
+const log = (entry) => fs.appendFileSync(env.FAKE_ACP_LOG, JSON.stringify(entry) + '\n');
+const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+log({ start: { argv: process.argv.slice(2), env, pid: process.pid } });
+if (env.FAKE_ACP_PIDFILE) fs.writeFileSync(env.FAKE_ACP_PIDFILE, String(process.pid));
+const OPTIONS = [
+  { optionId: 'aa', name: 'Always', kind: 'allow_always' },
+  { optionId: 'ao', name: 'Once', kind: 'allow_once' },
+  { optionId: 'ra', name: 'Never', kind: 'reject_always' },
+  { optionId: 'ro', name: 'No', kind: 'reject_once' },
+];
+let next = 1;
+const waiting = new Map();
+const ask = (method, params) => new Promise((resolve) => (waiting.set(next, resolve), out({ id: next++, method, params })));
+let server;
+let mcpNext = 1;
+const mcpWaiting = new Map();
+const mcp = (method, params) => new Promise((resolve) => (mcpWaiting.set(mcpNext, resolve), server.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: mcpNext++, method, params }) + '\n')));
+process.on('exit', () => server?.kill());
+async function startMcp(config) {
+  server?.kill();
+  log({ mcp: config });
+  server = spawn(config.command, config.args, { env: { ...process.env, ...Object.fromEntries(config.env.map((e) => [e.name, e.value])) } });
+  readline.createInterface({ input: server.stdout }).on('line', (line) => {
+    const m = JSON.parse(line);
+    if (m.id !== undefined) mcpWaiting.get(m.id)?.(m);
+    else log({ mcpNote: m.method });
+  });
+  await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } });
+}
+let prompts = 0;
+let current;
+// Config options as Antigravity lists them, when FAKE_ACP_CONFIG is set.
+const LEVELS = { 'gemini-4': ['low', 'medium', 'high', 'xhigh'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'gemini-pro-orchestrator': undefined };
+const byModel = (model) => [
+  { id: 'model', category: 'model', currentValue: model, options: Object.keys(LEVELS).map((value) => ({ value, name: value })) },
+  ...(LEVELS[model] ? [{ id: 'thought_level', category: 'thought_level', currentValue: 'high', options: LEVELS[model].map((value) => ({ value, name: value })) }] : []),
+];
+let config = env.FAKE_ACP_CONFIG === 'by-model'
+  ? byModel(env.FAKE_ACP_DEFAULT_MODEL || 'gemini-4')
+  : env.FAKE_ACP_CONFIG === 'grouped'
+  ? [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }] }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: [{ group: 'modes', name: 'Modes', options: [{ value: 'default', name: 'Default' }, { value: 'accept-edits', name: 'Accept Edits' }] }] },
+    ]
+  : env.FAKE_ACP_CONFIG && [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ value: 'gemini-4', name: 'Gemini 4' }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: ['low', 'high'].map((value) => ({ value, name: value })) },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: ['default', 'accept-edits', 'auto', 'plan'].map((value) => ({ value, name: value })) },
+    ];
+let authed = false;
+async function prompt(params) {
+  const n = prompts++;
+  log({ prompt: params.prompt[0].text, n });
+  if (env.FAKE_ACP_CONFIG_DRIFT && n === 0) {
+    config = [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }, { value: 'gemini-6', name: 'Gemini 6' }] }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: [{ group: 'modes', name: 'Modes', options: [{ value: 'default', name: 'Default' }, { value: 'accept-edits', name: 'Accept Edits' }] }] },
+    ];
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: config } } });
+  }
+  if (env.FAKE_ACP_DRIFT_MODEL && n === 0) {
+    config = byModel(env.FAKE_ACP_DRIFT_MODEL);
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: config } } });
+  }
+  // Its reasoning, in two chunks, before anything else, as Antigravity streams it.
+  if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
+  if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
+  if (env.FAKE_ACP_CALLS) for (const update of JSON.parse(env.FAKE_ACP_CALLS)) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
+  // Two chunks of one message, as an agent streams it.
+  const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
+  if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
+  (JSON.parse(env.FAKE_ACP_SAYS ?? '[]')[n] ?? []).forEach((text, i) => {
+    if (i) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 's' + i, kind: 'read', title: 'sum.js' } } });
+    [text.slice(0, 7), text.slice(7)].forEach(chunk);
+  });
+  if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
+  if (env.FAKE_ACP_MALFORMED) {
+    for (const update of [
+      { sessionUpdate: 'plan', entries: [null, { content: 123, status: 'completed' }] },
+      { sessionUpdate: 'tool_call', kind: 'read', title: 99, locations: [{ path: 123 }] },
+      { sessionUpdate: 'tool_call_update', status: 'completed', content: [null, { type: 'diff', path: 7 }, { type: 'diff', path: 'a.js', oldText: 1, newText: null }] },
+      { sessionUpdate: 'agent_message_chunk', content: null },
+      { sessionUpdate: 'agent_message_chunk', content: { text: 123 } },
+    ]) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
+  }
+  const questions = (async () => {
+    for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
+      const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
+      log({ permission: item.toolCall.title, answer: reply.result });
+    }
+    for (const params of JSON.parse(env.FAKE_ACP_ELICIT ?? '[]')) {
+      const { result, error } = await ask('elicitation/create', { sessionId: 'acp-1', toolCallId: 'q', ...params });
+      log({ question: result ?? error.code });
+    }
+  })();
+  if (!env.FAKE_ACP_ASIDE) await questions;
+  if (env.FAKE_ACP_FS) for (const method of ['fs/read_text_file', 'terminal/create']) log({ refused: method, code: (await ask(method, { sessionId: 'acp-1' })).error?.code });
+  if (env.FAKE_ACP_MCP_BAD) {
+    const badTool = await mcp('tools/call', { name: 'nope', arguments: {} });
+    const badMethod = await mcp('resources/list', {});
+    log({ mcpErrors: [badTool.error?.code, badMethod.error?.code] });
+  }
+  if (env.FAKE_ACP_OMIT_ARGS) {
+    const reply = (await mcp('tools/call', { name: 'submit_answer' })).result;
+    log({ call: 'omitted', isError: reply.isError ?? false, text: reply.content[0].text });
+  }
+  for (const call of JSON.parse(env.FAKE_ACP_TOOLS ?? '[]')) log({ tool: call.name, text: (await mcp('tools/call', call)).result.content[0].text });
+  if (env.FAKE_ACP_HANG) return new Promise(() => {});
+  const calls = JSON.parse(env.FAKE_ACP_ANSWERS ?? '[[{"reply":"It adds."}]]')[n] ?? [];
+  if (calls.length) log({ tools: (await mcp('tools/list', {})).result.tools });
+  for (const args of calls) {
+    const reply = (await mcp('tools/call', { name: 'submit_answer', arguments: args })).result;
+    log({ call: args, isError: reply.isError ?? false, text: reply.content[0].text });
+  }
+  if (env.FAKE_ACP_AFTER_ANSWER) {
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'late', content: { type: 'text', text: 'extra chatter' } } } });
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'extra thought' } } } });
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 'late', kind: 'read', title: 'Late', locations: [{ path: 'late.js' }] } } });
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  if (env.FAKE_ACP_SLOW_END) return new Promise(() => {});
+  await questions;
+  return 'end_turn';
+}
+readline.createInterface({ input: process.stdin }).on('line', async (line) => {
+  const m = JSON.parse(line);
+  if (m.method === undefined) return waiting.get(m.id)?.(m);
+  log({ in: m.method, params: m.params });
+  const reply = (result) => out({ id: m.id, result });
+  switch (m.method) {
+    case 'initialize':
+      if (env.FAKE_ACP_CRASH) (console.error('boom: no key'), process.exit(3));
+      if (env.FAKE_ACP_HANG_INIT) return;
+      return reply({
+        protocolVersion: Number(env.FAKE_ACP_PROTOCOL ?? 1),
+        agentCapabilities: { loadSession: !!env.FAKE_ACP_LOAD, sessionCapabilities: env.FAKE_ACP_RESUME ? { resume: {} } : {} },
+        authMethods: env.FAKE_ACP_SIGNIN ? [{ id: 'key', name: 'Key', ...(env.FAKE_ACP_SIGNIN === 'terminal' && { type: 'terminal' }) }] : [],
+      });
+    case 'authenticate':
+      authed = true;
+      return reply({});
+    case 'session/new':
+    case 'session/resume':
+    case 'session/load':
+      if (env.FAKE_ACP_SIGNIN && !authed) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
+      if (env.FAKE_ACP_FORGOT && m.method !== 'session/new') return out({ id: m.id, error: { code: -32002, message: 'No such session' } });
+      if (m.params.mcpServers[0]) await startMcp(m.params.mcpServers[0]);
+      if (env.FAKE_ACP_LIST_EARLY) log({ earlyTools: (await mcp('tools/list', {})).result.tools });
+      if (m.method === 'session/load') out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', kind: 'read', title: 'Replayed', locations: [{ path: process.cwd() + '/old.js' }] } } });
+      return reply({ ...(m.method === 'session/new' && !env.FAKE_ACP_NO_SESSION_ID && { sessionId: 'acp-1' }), ...(config && { configOptions: config }) });
+    case 'session/set_config_option':
+      if (env.FAKE_ACP_HANG_CONFIG) return;
+      if (env.FAKE_ACP_CONFIG === 'by-model' && m.params.configId === 'model') config = byModel(m.params.value);
+      else config.find((o) => o.id === m.params.configId).currentValue = m.params.value;
+      return reply({ configOptions: config });
+    case 'session/prompt': {
+      current = m.id;
+      const stop = await prompt(m.params);
+      current = undefined;
+      return reply({ stopReason: stop });
+    }
+    case 'session/cancel':
+      if (env.FAKE_ACP_CANCEL_ENDS && current !== undefined) out({ id: current, result: { stopReason: 'cancelled' } });
+  }
+}).on('close', () => process.exit(0));
+`;
