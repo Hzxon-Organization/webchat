@@ -74,7 +74,7 @@ export const heldDecisions = (decisions: string[]) => decisions.filter(isHeld).m
 export type PromptDTO =
   | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[]; approver?: number; code?: string; worktree?: true; fork?: { from: string; at: string } }
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
-  | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean } }
+  | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean }; startAt?: number }
   | { kind: 'summary'; to: string; harness: string; own?: boolean }
   | { kind: 'cancel'; to: string; sentAt: number }
   | { kind: 'answer'; to: string; card?: CardDraftDTO; options?: string[]; queue?: string[]; pull?: { repo: string; number: number } }
