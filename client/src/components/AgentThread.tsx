@@ -533,6 +533,7 @@ export function AgentThread({
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
               ? message.run.card
               : undefined;
+          const pull = message.run?.kind === 'done' ? message.run.pull : message.prompt?.kind === 'answer' ? message.prompt.pull : undefined;
           const body = (
             <>
                   {asPlainText ? (
@@ -559,13 +560,13 @@ export function AgentThread({
                   ) : (
                     <Markdown text={message.text} />
                   )}
-                  {!mine && message.run && 'pull' in message.run && message.run.pull && message.run.kind === 'done' && (
+                  {!mine && pull && (
                     <a
-                      href={`https://github.com/${message.run.pull.repo}/pull/${message.run.pull.number}`}
+                      href={`https://github.com/${pull.repo}/pull/${pull.number}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open the draft on GitHub
+                      {message.run ? 'Open the draft on GitHub' : 'Open the pull request on GitHub'}
                     </a>
                   )}
             </>

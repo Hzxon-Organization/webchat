@@ -29,6 +29,7 @@ const { actions, store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
+import { AGENT_LEVEL } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
@@ -663,6 +664,23 @@ describe("A session's details in client/src/components/SessionDetails.tsx (R-28)
     assert.doesNotMatch(shown(true, { own: true }), /Works in its own copy/, 'a chat that was refused a copy has none');
     assert.doesNotMatch(shown(false, { own: false, branch: 'main' }), /Works in its own copy/);
   });
+
+  test('offer a pull request only for a chat in its own copy, with an agent that can open one, between turns (R-48)', async () => {
+    const sessionDetails = '../client/src/components/SessionDetails.tsx';
+    const { SessionDetails } = await import(sessionDetails);
+    const shown = ({ worktree = true, state = 'answered', protocol = AGENT_LEVEL.answers | AGENT_LEVEL.publishes, online = true, more = [] as object[], tasks = [] as string[] } = {}) =>
+      renderToStaticMarkup(React.createElement(SessionDetails, { repo: 'team/app', agent: { displayName: 'Laptop', protocol, online, lastSeen: 1 }, thread: { state, messages: [{ text: 'Fix it', prompt: { kind: 'prompt', ...(worktree && { worktree }) } }, ...more], about: { branch: 'agent/fix-it', tasks } } }));
+    assert.match(shown(), /<button[^>]*>Open a pull request<\/button>/);
+    assert.doesNotMatch(shown(), /disabled/);
+    for (const other of [{ worktree: false }, { protocol: AGENT_LEVEL.answers }, { state: 'ended' }]) assert.doesNotMatch(shown(other), /pull request/, JSON.stringify(other));
+    assert.match(shown({ state: 'working' }), /disabled.*Wait until your agent has answered\./);
+    assert.match(shown({ online: false }), /disabled.*Your agent is asleep/);
+    assert.match(shown({ tasks: ['npm test'] }), /disabled.*Wait until what runs in the background has ended, or press Stop\./);
+    const more = [{ text: 'Opened.', prompt: { kind: 'answer', pull: { repo: 'team/app', number: 7 } } }];
+    assert.match(shown({ more }), /href="https:\/\/github\.com\/team\/app\/pull\/7"[^>]*>team\/app#7<.*Publish new commits/);
+    assert.match(shown({ more, state: 'ended' }), /team\/app#7/);
+    assert.doesNotMatch(shown({ more, state: 'ended' }), /Publish new commits/);
+  });
 });
 
 describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)', () => {
@@ -720,6 +738,25 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
     await page.answer('patch', { text: '@@ -1 +1 @@\n-old\n+new' });
     assert.doesNotMatch(page.text(), /cut here/);
     page.close();
+  });
+
+  test('opens from the pull request window, with an agent that can show changes (R-48)', async () => {
+    const sessionDetails = '../client/src/components/SessionDetails.tsx';
+    const { SessionDetails } = await import(sessionDetails);
+    for (const changes of [AGENT_LEVEL.changes, 0]) {
+      const root = new FakeElement('main');
+      const press = async (words: string) => {
+        root.all().find((el) => el.localName === 'button' && el.firstChild?.data === words)?.click();
+        for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+      };
+      const agent = { id: AGENT, displayName: 'Laptop', protocol: AGENT_LEVEL.answers | AGENT_LEVEL.publishes | changes, online: true, lastSeen: 1 };
+      const thread = { kind: 'question', root: 'q1', conversationId: 9, state: 'answered', messages: [{ text: 'Fix it', prompt: { kind: 'prompt', worktree: true } }], about: { branch: 'agent/fix-it' } };
+      draw(React.createElement(SessionDetails, { repo: 'acme/app', agent, thread }), root);
+      await press('Open a pull request');
+      await press('See what changed');
+      assert.equal(root.all().some((el) => el.data === 'Asking your agent…'), !!changes);
+      draw(null, root);
+    }
   });
 
   test('says why there is nothing to show, with the pull request of the run', async () => {

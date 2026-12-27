@@ -98,11 +98,26 @@ describe("the keyholder's clone", () => {
     const head = await commit('agent/k-1-good', 'a.txt', base.tip);
     assert.equal(await keep.acceptBundle(REPO, await bundle('good', 'agent/k-1-good', base.tip), { branch: 'agent/k-1-good', since: base.tip }), head);
     assert.equal(await atOrigin('rev-parse', '--verify', '-q', 'refs/heads/agent/k-1-good').catch(() => ''), '', 'taking it pushes nothing');
-    await keep.push(REPO, 'agent/k-1-good');
+    await keep.push(REPO, 'agent/k-1-good', head);
     assert.equal(await atOrigin('rev-parse', 'refs/heads/agent/k-1-good'), head);
     assert.ok((await keep.branches(REPO)).includes('agent/k-1-good'));
     const next = await commit('agent/k-1-good', 'b.txt', head);
     assert.equal(await keep.acceptBundle(REPO, await bundle('round', 'agent/k-1-good', head), { branch: 'agent/k-1-good', since: head }), next);
+    assert.deepEqual([await keep.foreign(REPO, 'agent/k-1-good', next), await keep.foreign(REPO, 'agent/k-1-good', base.tip), await keep.foreign(REPO, 'agent/k-1-none', next)], [false, true, false], 'a branch that holds commits the work lacks is not its own');
+  });
+
+  test('a refused push leaves the branch free, so a commit GitHub refuses can be rewritten (D-409)', async () => {
+    const branch = 'agent/k-1-refused';
+    const since = base.tip;
+    const hook = path.join(origin, 'hooks', 'pre-receive');
+    await fs.writeFile(hook, '#!/bin/sh\necho "GH013: a secret" >&2\nexit 1\n', { mode: 0o755 });
+    const take = async (name: string) => keep.acceptBundle(REPO, await bundle(name, branch, since), { branch, since });
+    await commit(branch, 'secret.txt', since);
+    await assert.rejects(keep.push(REPO, branch, await take('secret')), /GH013: a secret/);
+    await fs.rm(hook);
+    const clean = await commit(branch, 'clean.txt', since);
+    await keep.push(REPO, branch, await take('clean'));
+    assert.equal(await atOrigin('rev-parse', `refs/heads/${branch}`), clean);
   });
 
   test('refuses a bundle that moves main, mixes in another ref, or is for another branch, and moves nothing', async () => {
@@ -127,6 +142,7 @@ describe("the keyholder's clone", () => {
     await keep.acceptBundle(REPO, await bundle('one', 'agent/k-3-rewind', base.tip), { branch: 'agent/k-3-rewind', since: base.tip });
     const second = await commit('agent/k-3-rewind', 'two.txt', first);
     await keep.acceptBundle(REPO, await bundle('two', 'agent/k-3-rewind', first), { branch: 'agent/k-3-rewind', since: first });
+    await keep.push(REPO, 'agent/k-3-rewind', second);
     await commit('agent/k-3-rewind', 'other.txt', base.tip);
     await assert.rejects(keep.acceptBundle(REPO, await bundle('rewound', 'agent/k-3-rewind', base.tip), { branch: 'agent/k-3-rewind', since: base.tip }), /would drop commits/);
     assert.equal(await inClone('rev-parse', 'refs/heads/agent/k-3-rewind'), second, 'the branch stays where it was');
