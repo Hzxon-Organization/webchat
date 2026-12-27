@@ -100,7 +100,7 @@ async function answerGh(stateFile: string, args: string[]) {
   }
   if (verb === 'list' && flag('--state') === 'merged') return JSON.stringify(state.merged ?? []);
   if (verb === 'list' && flag('--state') === 'all') {
-    const mine = state.pulls.map(async ({ head }: { head: string }, i: number) => ({ number: i + 1, headRefName: head, headRefOid: await inOrigin('rev-parse', `refs/heads/${head}`), state: state.landed?.[i + 1] ?? 'OPEN', isCrossRepository: false }));
+    const mine = state.pulls.map(async ({ head }: { head: string }, i: number) => head === flag('--head') && ({ number: i + 1, headRefName: head, headRefOid: await inOrigin('rev-parse', `refs/heads/${head}`), state: state.landed?.[i + 1] ?? 'OPEN', isCrossRepository: false }));
     return JSON.stringify([...(state.open ?? []), ...(await Promise.all(mine)).reverse()].filter((p) => p.headRefName === flag('--head')));
   }
   if (verb === 'list') {

@@ -322,6 +322,9 @@ export class LocalBench implements Bench {
       await git('remove', worktree).catch(() => undefined);
       await git('add', '-q', worktree, branch);
       await fs.writeFile(`${worktree}.checkout`, dir);
+    } else if (!existsSync(await fs.readFile(`${worktree}.checkout`, 'utf8').catch(() => dir))) {
+      await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'repair', worktree]);
+      await fs.writeFile(`${worktree}.checkout`, dir);
     }
     if (to === undefined) return;
     if (!SHA.test(to)) throw new Error(`${to} is no commit.`);

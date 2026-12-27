@@ -266,6 +266,11 @@ finishes an item adds its row (D-237).
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
+| K-465: The agent keeps the answers of a chat until the server has them, through a restart too, and each arrives once and in its order. One that was sent while the server restarted was lost, and the chat said Working for good | #936 |
+| K-466: A card whose pull request closed can run again in any repository. The mark of its first claim stayed for good without this repository's own workflow | #936 |
+| K-467: A file attached to a first question whose download failed reaches the next turn. It was dropped without a word | #936 |
+| K-468: The agent follows a default branch to its new name, and forgets a branch that is gone. It went on from the old one's last commit | #936 |
+| K-469: A chat goes on in its own copy after its owner moved the folder and connected it again | #936 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

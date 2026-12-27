@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { GROUPS, isPlainReply, LIMITS, RESUME_WITHIN_MS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type ForkDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import type { MessageContent } from '../shared/e2ee.ts';
+import { ApiError } from './api.ts';
 import { fence, OWNER, retelling, type Said } from './briefs.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
+import { writeState } from './pluginFiles.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 import type { Task } from './schedules.ts';
@@ -61,6 +64,8 @@ export interface Conversation {
   waits?: { id: string; at: number; sentAt: number; text: string };
   points?: Point[];
   fork?: ForkDTO & { point?: Point; told?: true; anew?: true };
+  files?: FileDTO[];
+  owed?: Array<{ id: string; at: number; content: MessageContent }>;
 }
 
 export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void>; publish?: string }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[]; pull?: { repo: string; number: number }; at?: string }>;
@@ -69,6 +74,8 @@ export const TALK_ONLY = '*A talk-only answer: I see only what this chat said an
 
 const HOUR_MS = 60 * 60_000;
 const POINTS = 200;
+const OWED_MS = 7 * 24 * HOUR_MS;
+const refuses = (error: unknown) => error instanceof ApiError && [400, 403, 404, 413].includes(error.status);
 
 type Handover = { harness: string; own?: boolean };
 
@@ -144,6 +151,8 @@ export class Conversations {
   private readonly turns = new Map<string, { chain: Promise<void>; queue: TurnItem[] }>();
   private written: Promise<void> = Promise.resolve();
   private readonly asked = new Map<number, { at: number[]; told?: boolean }>();
+  private readonly sending = new Map<Conversation, Promise<void>>();
+  private readonly refused = new Map<string, unknown>();
   private talking = 0;
 
   constructor(
@@ -316,6 +325,7 @@ export class Conversations {
   }
 
   tick(now = Date.now()) {
+    for (const conversation of this.list) if (conversation.owed && !this.sending.has(conversation)) void this.sendOwed(conversation);
     const due = this.list.filter((c) => c.waits && c.waits.at <= now && this.client.conversations.has(c.chat));
     for (const conversation of due.slice(0, LIMITS.scheduledRuns)) {
       const waits = conversation.waits!;
@@ -344,16 +354,21 @@ export class Conversations {
         this.onChange();
         return;
       }
+      const left = conversation.files;
+      let attached = false;
       let words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
       try {
         if (entry.stop.signal.aborted) throw new Error('Cancelled.');
         conversation.working = true;
+        if (!conversation.answered && files?.length) conversation.files = [...(left ?? []), ...files];
         await this.save();
         if (conversation.fork && !conversation.attachments) {
           const earlier = (await this.saidBefore(conversation)).flatMap((s) => s.files ?? []);
           if (earlier.length) words += `\n\n${await this.attach(conversation, earlier, conversation.fork.from)}`;
         }
+        if (left?.length) words += `\n\n${await this.attach(conversation, left, conversation.root)}`;
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
+        attached = true;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
         const { reply, drafts = [], options, pull, at } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: entry.stop.signal, card, sent, publish }).finally(() => {
@@ -365,21 +380,25 @@ export class Conversations {
         if (mention) conversation.read = mention;
         delete conversation.prompt;
         delete conversation.fork;
+        delete conversation.files;
+        delete conversation.took;
+        conversation.working = false;
         if (handover) {
-          await this.client.send(conversation.chat, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
+          await this.post(conversation, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
-        await this.answerWith(conversation, reply, mention ? undefined : options, true, pull, at);
-        for (const draft of mention ? [] : drafts) {
-          const queue = this.waiting(conversation);
-          await this.client.send(conversation.chat, { text: `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`, prompt: { kind: 'answer', to: conversation.root, card: draft, ...(queue && { queue }) } });
-        }
+        const queue = this.waiting(conversation);
+        await Promise.all([
+          this.answerWith(conversation, reply, mention ? undefined : options, true, pull, at),
+          ...(mention ? [] : drafts).map((draft) => this.post(conversation, { text: `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`, prompt: { kind: 'answer', to: conversation.root, card: draft, ...(queue && { queue }) } })),
+        ]);
       } catch (error) {
         entry.settled = true;
         if (id) this.dequeue(conversation, [id]);
         if (!conversation.answered) {
           conversation.begun = true;
           conversation.prompt = [words, ...(conversation.took ?? [])].join('\n\n');
+          if (attached) delete conversation.files;
         }
         const queue = this.waiting(conversation);
         if (mention && !entry.stop.signal.aborted) await this.failMention(conversation, messageOf(error), queue).catch(() => undefined);
@@ -470,7 +489,7 @@ export class Conversations {
     try {
       const input = await this.inChat(conversation, message.id, header, owner ? fence('What your owner asks', [message.content!.text], [OWNER, "OWNER'S WORDS"]) : fence(`What ${name} asks`, [message.content!.text]), true);
       const { reply } = await this.answer({ conversation, input, resume: false, signal: new AbortController().signal, talk: true });
-      for (const part of parts(`${TALK_ONLY}\n\n${reply.trim()}`)) await this.say(conversation, 'answer', part);
+      await this.answerWith(conversation, `${TALK_ONLY}\n\n${reply.trim()}`);
     } catch {
       await this.say(conversation, 'failed', 'I could not answer this time.').catch(() => undefined);
     } finally {
@@ -516,12 +535,13 @@ export class Conversations {
   }
 
   private async answerWith(conversation: Conversation, reply: string, options?: string[], withQueue = false, pull?: { repo: string; number: number }, at?: string) {
-    const answered = parts(reply);
-    for (const [i, part] of answered.entries()) {
-      const last = i === answered.length - 1;
-      const { clientId } = await this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined, last ? pull : undefined);
-      if (i === 0 && at) conversation.points = [...(conversation.points ?? []), { id: clientId!, harness: conversation.harness!, own: !!conversation.ownSetup, session: conversation.session, at }].slice(-POINTS);
-    }
+    const [id] = await Promise.all(
+      parts(reply).map((part, i, { length }) => {
+        const last = i === length - 1;
+        return this.say(conversation, 'answer', part, last ? options : undefined, last && withQueue ? this.waiting(conversation) : undefined, last ? pull : undefined);
+      }),
+    );
+    if (at) conversation.points = [...(conversation.points ?? []), { id: id!, harness: conversation.harness!, own: !!conversation.ownSetup, session: conversation.session, at }].slice(-POINTS);
   }
 
   placeOf(root: string) {
@@ -549,7 +569,41 @@ export class Conversations {
       kind === 'answer'
         ? { kind, to: conversation.root, ...(options && { options }), ...(pull && { pull }), ...(queue?.length && { queue }) }
         : { kind, to: conversation.root, ...(queue?.length && { queue }) };
-    return this.client.send(conversation.chat, { text, prompt });
+    return this.post(conversation, { text, prompt });
+  }
+
+  private async post(conversation: Conversation, content: MessageContent) {
+    const id = randomUUID();
+    (conversation.owed ??= []).push({ id, at: Date.now(), content });
+    if (this.list.includes(conversation)) await this.save();
+    await this.sendOwed(conversation);
+    if (conversation.owed && !this.list.includes(conversation)) {
+      this.list.push(Object.assign(conversation, { ended: true, last: Date.now() }));
+      await this.save();
+    }
+    const refused = this.refused.get(id);
+    if (!this.refused.delete(id)) return id;
+    throw refused;
+  }
+
+  private sendOwed(conversation: Conversation) {
+    const sent = (this.sending.get(conversation) ?? Promise.resolve())
+      .then(() => this.sendEach(conversation))
+      .finally(() => this.sending.get(conversation) === sent && this.sending.delete(conversation));
+    this.sending.set(conversation, sent);
+    return sent;
+  }
+
+  private async sendEach(conversation: Conversation) {
+    for (let next; (next = conversation.owed?.[0]); ) {
+      const { id, at, content } = next;
+      const error = await this.client.send(conversation.chat, content, { clientId: id }).then(() => undefined, (reason: unknown) => reason);
+      if (error && refuses(error)) this.refused.set(id, error);
+      else if (error && Date.now() - at < OWED_MS) break;
+      conversation.owed = conversation.owed!.slice(1);
+      if (!conversation.owed.length) delete conversation.owed;
+      if (this.list.includes(conversation)) await this.save();
+    }
   }
 
   private async attach(conversation: Conversation, files: FileDTO[], from?: string) {
@@ -569,7 +623,7 @@ export class Conversations {
         return `- ${where}`;
       }),
     );
-    return [from ? 'The files your owner attached in the earlier chat, saved again for this one:' : 'Your owner attached these files, saved for you to read:', ...saved].join('\n');
+    return [from && from !== conversation.root ? 'The files your owner attached in the earlier chat, saved again for this one:' : 'Your owner attached these files, saved for you to read:', ...saved].join('\n');
   }
 
   async sweep(now = Date.now()) {
@@ -618,7 +672,7 @@ export class Conversations {
   save() {
     this.written = this.written
       .catch(() => undefined)
-      .then(() => fs.writeFile(this.file, JSON.stringify(this.list, null, 2)));
+      .then(() => writeState(this.file, JSON.stringify(this.list, null, 2)));
     return this.written.catch(() => undefined);
   }
 }

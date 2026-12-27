@@ -75,11 +75,19 @@ const openPulls = (repo: string, fields = 'number,title') =>
     () => undefined,
   );
 
+async function claimIsOver(repo: string, branch: string, since: number) {
+  const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state,isCrossRepository'])) as Array<{ state: string; isCrossRepository: boolean }>;
+  const own = listed.filter((p) => !p.isCrossRepository);
+  return own.length ? own.every((p) => p.state !== 'OPEN') : Date.now() - since > CLAIM_MS;
+}
+
 export const NO_REPOSITORY = 'This folder is no GitHub repository, so there is nothing to connect here. Your agent works in every folder it knows, and offers to clone the others when you ask it in WebChat.';
 
 const NOT_APART = 'I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.';
 
 const NONE_LINKED = 'You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.';
+
+const CLAIM_MS = 30 * 60_000;
 
 const CARD_WAIT_MS = 30 * 60_000;
 
@@ -1026,7 +1034,7 @@ export class Plugin {
     await this.bench.commit({ worktree: place.worktree, message: `chore: Claim ${request.card}`, allowEmpty: true });
     const tip = place.tip ?? (await this.keep.fetch(repo)).tip;
     const card = cardKey(request.card);
-    await this.keep.claim(repo, card, place.branch, tip);
+    await this.keep.claim(repo, card, place.branch, tip, (holder, since) => claimIsOver(repo, holder, since));
     let head: string;
     let pull: { repo: string; number: number };
     try {

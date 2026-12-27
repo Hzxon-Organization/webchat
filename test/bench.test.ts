@@ -145,6 +145,12 @@ describe('the bench', () => {
     await fs.rm(worktree, { recursive: true });
     await bench.reopen({ dir, worktree, branch });
     assert.deepEqual([await git(worktree, 'symbolic-ref', '--short', 'HEAD'), await git(worktree, 'rev-parse', 'HEAD')], [branch, head], 'back at the same path, on its branch');
+
+    const moved = path.join(root, 'chat-moved');
+    await fs.rename(dir, moved);
+    await assert.rejects(git(worktree, 'rev-parse', 'HEAD'));
+    await bench.reopen({ dir: moved, worktree, branch });
+    assert.deepEqual([await git(worktree, 'rev-parse', 'HEAD'), await fs.readFile(`${worktree}.checkout`, 'utf8')], [head, moved], "the copy goes on after its owner's folder moved (K-469)");
   });
 
   describe("a fork's copy, made from the first chat's (R-39)", () => {

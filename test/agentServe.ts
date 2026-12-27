@@ -1598,6 +1598,19 @@ export function serveTests(w: World) {
         await plugin.pollPulls();
         assert.equal((await reports(chained.id)).at(-1)!.text, '#3 was closed without merging, so the draft of K-7 still carries its work. I left it as it is.');
 
+        const runAgain = async () => {
+          const { id } = await w.alice.send(general, { text: 'Run K-7 with Claude Code', run: { kind: 'request', card: 'K-7', title: 'Sums are off by one', docId: board.id, section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: await briefNow() } });
+          await (await checkIn()).handled;
+          return (await reports(id)).at(-1)!;
+        };
+        const holder = (await originGit('log', '-1', '--format=%s', 'refs/tags/claim/K-7')).split(' for ')[1]!;
+        const { pulls, landed } = JSON.parse(await fs.readFile(ghState, 'utf8')) as { pulls: Array<{ head: string }>; landed: Record<string, string> };
+        await setGh({ landed: { ...landed, [pulls.findIndex((p) => p.head === holder) + 1]: 'OPEN' } });
+        assert.match((await runAgain()).text, new RegExp(`K-7 is already claimed: Claim K-7 for ${holder}\\.`));
+        await setGh({ landed: { ...landed, [pulls.findIndex((p) => p.head === holder) + 1]: 'CLOSED' } });
+        assert.doesNotMatch((await runAgain()).text, /already claimed/, 'a claim whose pull request closed holds no card, in a repository without the workflow too (K-466)');
+        assert.notEqual((await originGit('log', '-1', '--format=%s', 'refs/tags/claim/K-7')).split(' for ')[1], holder);
+
         await endSessions();
         assert.deepEqual(await fs.readdir(path.join(dataDir, 'laptop', 'approve')), []);
       } finally {
