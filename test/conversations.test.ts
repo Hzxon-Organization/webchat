@@ -686,6 +686,7 @@ describe('A message that waits for the reset of a limit (R-44)', () => {
         await w.conversations.sweep();
         w.conversations.tick();
         while (w.conversations.busy) await new Promise(setImmediate);
+        await w.conversations.save();
       },
     };
     await w.tell('Fix it', { kind: 'prompt' });
