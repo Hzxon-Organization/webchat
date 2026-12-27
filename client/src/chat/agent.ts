@@ -109,6 +109,10 @@ export function noteSettled(conversationId: number, to: string, title: string, o
   return sendContent(conversationId, { text: `${on ? 'Settled' : 'Unsettled'} ${title}.`, dismissed: { to, ...(!on && { undo: true as const }) } }, false);
 }
 
+export function noteRenamed(conversationId: number, to: string, title: string) {
+  return sendContent(conversationId, { text: title ? `Renamed the chat to ${title}.` : "Removed the chat's name.", mark: { to, title } }, false);
+}
+
 export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
 }
