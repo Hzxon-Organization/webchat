@@ -451,6 +451,8 @@ interface Live {
   tasks?: boolean;
   unprompted?: { over: Promise<void>; done: () => void };
   since?: number;
+  spoke?: boolean;
+  quiet?: Quiet;
   ephemeral: boolean;
   last?: ModelSpend[];
 }
@@ -594,14 +596,17 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     const { models, last } = claudeSpent(claudeSaid(output), live.last, live.model ?? '');
     live.last = last;
     if (last && !live.ephemeral) totals.keep([[live.session, last]]);
-    if (!failed || models.some(costs)) hear?.(turnNote(live.since ?? performance.now(), models));
-    live.since = undefined;
+    if (!failed || models.some(costs)) hear?.(turnNote(live.since ?? performance.now(), models, live.quiet));
+    Object.assign(live, { since: undefined, spoke: false, quiet: undefined });
   }
 
   function heard(live: Live, output: string) {
     const { limits, ends } = (output.includes('"rate_limit_event"') && claudeAbout(output)) || {};
     if (limits) hear?.({ kind: 'plan', plan: { limits, ...(ends && { ends }) } });
-    if (live.since === undefined && speaks(output)) live.since = performance.now();
+    if (speaks(output)) {
+      live.since ??= performance.now();
+      live.spoke = true;
+    }
     if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
     if (output.includes('"subtype":"init"')) {
       live.model = claudeAbout(output)?.model ?? live.model;
@@ -685,6 +690,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     child.on('error', (error) => live.turn?.fail(error));
     child.on('close', (code) => {
       live.turn?.fail(live.forking ? new ForkRefused() : new Error(`the agent exited with code ${code} and no result.`));
+      if (live.spoke) hear?.(turnNote(live.since!, [{ model: live.model ?? '' }], live.quiet));
       void close(live, 'Claude Code closed on your machine before it answered.');
     });
     return live;
@@ -776,7 +782,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       };
       hold(live.child, true);
       const fresh = `\n\nAnswer this message only: write the structured answer afresh, and keep nothing of an earlier answer.${(t.schemas?.length ?? 1) > 1 ? ` It must fit this schema: ${JSON.stringify(t.schema)}` : ''}`;
-      live.since = performance.now();
+      Object.assign(live, { since: performance.now(), quiet: t.quiet });
       live.child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: t.message + fresh } })}\n`);
     });
   }

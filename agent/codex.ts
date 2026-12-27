@@ -175,7 +175,7 @@ function windowOf(place: 'session' | 'week', minutes?: number | null) {
 }
 
 function planOf({ primary, secondary }: RateLimits): PlanLimits | undefined {
-  const windows = ([['session', primary], ['week', secondary]] as const).flatMap(([place, w]) => {
+  const windows = ([['week', secondary], ['session', primary]] as const).flatMap(([place, w]) => {
     const name = w && windowOf(place, w.windowDurationMins);
     return name ? [[name, w] as const] : [];
   });
@@ -469,7 +469,7 @@ interface Live {
   turn?: { id?: string; cwd: string; about?: Turn['about']; ask?: Turn['ask']; own?: boolean; mode?: Turn['mode']; given: string[]; note: (method: string, params: any) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
   model: string;
-  limitsAsked?: boolean;
+  began?: boolean;
   threadTotals: Map<string, TokenCounts>;
   spent: TokenCounts;
 }
@@ -501,7 +501,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
   function spend(live: Live, thread: string, total: TokenCounts, last: TokenCounts) {
     if (!sizeOf(total)) return;
     const known = live.threadTotals.get(thread) ?? totals.get(thread);
-    const before = !live.turn ? total : known && covers(total, known) ? known : minus(total, last);
+    const before = !live.began ? total : known && covers(total, known) ? known : minus(total, last);
     live.threadTotals.set(thread, total);
     live.spent = plus(live.spent, minus(total, before));
   }
@@ -706,7 +706,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
         const { spent } = live;
         live.spent = NONE;
         if (!t.bot && live.threadTotals.size) totals.keep(live.threadTotals);
-        if (!failed || sizeOf(spent)) hear?.(turnNote(since, [{ model: live.model, ...(sizeOf(spent) && { tokens: spent }) }]));
+        if (!failed || sizeOf(spent)) hear?.(turnNote(since, [{ model: live.model, ...(sizeOf(spent) && { tokens: spent }) }], t.quiet));
         if (failed) void close(live);
         else {
           hold(live.child, false);
@@ -800,8 +800,8 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
           if (early?.turn?.id === turn.id) complete(early);
         }, finish);
       // With an API key there is no plan, and Codex refuses.
-      if (!live.limitsAsked) void readLimits(live.peer).then((said) => said && limited(said, live), () => undefined);
-      live.limitsAsked = true;
+      if (!live.began) void readLimits(live.peer).then((said) => said && limited(said, live), () => undefined);
+      live.began = true;
     });
   }
 

@@ -28,7 +28,7 @@ export const windowsOf = ({ limits, ends }: Partial<PlanLimits>, now: number) =>
   });
 
 const NONE_YET = new Map([
-  ['Claude Code', 'Claude Code reports them with its answers.'],
+  ['Claude Code', 'Claude Code reports them as it answers, when it signs in with a plan.'],
   ['Codex', 'Codex has none when it signs in with an API key.'],
 ]);
 

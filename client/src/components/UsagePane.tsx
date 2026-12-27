@@ -93,7 +93,7 @@ const Models = ({ models }: { models: ModelSpend[] }) => (
     <tbody>
       {models.map(({ model, tokens: counts, usd }) => (
         <tr key={model}>
-          <th scope="row">{model ? modelName(model) : 'Other models'}</th>
+          <th scope="row">{model ? modelName(model) : models.length > 1 ? 'Other models' : 'Model not reported'}</th>
           {counts ? (
             COUNTS.map(([label, words]) => (
               <td key={label} data-label={label}>
@@ -151,8 +151,9 @@ export function UsagePane({ usage, harnesses, machine }: { usage?: UsageDTO; har
         {spent.length === 0 && <p className={styles.muted}>No turns ran through WebChat {SPANS.find(([value]) => value === span)![2]}.</p>}
       </section>
       <p className={styles.finePrint}>
-        This counts only turns that ran through WebChat on {machine}, and is kept there for {LIMITS.usageDays} days. A cost is the coding
-        agent’s own estimate at API prices, not a bill.
+        This counts only turns that ran through WebChat on {machine}, by the days of that machine’s clock, and is kept there for{' '}
+        {LIMITS.usageDays} days. A cost is the coding agent’s own estimate at API prices, not a bill. A turn that reported no tokens or no
+        cost adds none.
       </p>
     </>
   );

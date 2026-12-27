@@ -391,6 +391,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       // The answer as Codex writes it, in two pieces, before the message that holds it whole.
       const delta = (piece) => ({ method: 'item/agentMessage/delta', params: { threadId: thread, turnId: turn, itemId: 'm1', delta: piece } });
       process.stdout.write([started, plan, ...(readOnly ? [] : [edit]), usage, ...more, delta(said.slice(0, 14)), delta(said.slice(14)), answer, end].map((m) => JSON.stringify(m)).join('\\n') + '\\n');
+      if (env('FAKE_CODEX_AFTER')) setTimeout(send, 50, JSON.parse(env('FAKE_CODEX_AFTER')));
       continue;
     }
     send(started);

@@ -76,6 +76,15 @@ const textOf = (file: string) =>
     return '';
   });
 
+function readKept(text: string): { account?: string; plans: Plan[] } {
+  try {
+    const { account, plans } = JSON.parse(text) as { account: string; plans: Plan[] };
+    return Array.isArray(plans) ? { account, plans } : { plans: [] };
+  } catch {
+    return { plans: [] };
+  }
+}
+
 const linesOf = (entries: UsageEntry[]) => entries.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 export class Usage {
@@ -94,7 +103,7 @@ export class Usage {
   }
 
   static async open(dir: string, account: string, now = Date.now()) {
-    const kept = JSON.parse((await textOf(path.join(dir, 'usage.json'))) || '{}') as { account?: string; plans: Plan[] };
+    const kept = readKept(await textOf(path.join(dir, 'usage.json')));
     const usage = new Usage(dir, account, kept.account === account ? kept.plans : []);
     if (kept.account !== account) {
       await fs.rm(usage.log, { force: true });

@@ -425,12 +425,12 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return Promise.reject(new RpcError(-32601, `${method} is not offered.`));
   }
 
-  function count(live: Live, session: string, since: number, failed: boolean) {
+  function count(live: Live, { session, quiet }: Turn, since: number, failed: boolean) {
     const { sessionCost: cost, countedCost: counted } = live;
     const usd = cost === undefined || counted === undefined ? undefined : cost >= counted ? cost - counted : cost;
     live.countedCost = cost ?? counted;
     if (cost !== undefined && !live.bot) totals.keep([[session, cost]]);
-    if (!failed || usd) hear?.(turnNote(since, [{ model: live.about.model ?? '', ...(usd !== undefined && { usd }) }]));
+    if (!failed || usd) hear?.(turnNote(since, [{ model: live.about.model ?? '', ...(usd !== undefined && { usd }) }], quiet));
   }
 
   function onNote(live: Live, method: string, params?: { update?: Update }) {
@@ -859,7 +859,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           await close(live);
           throw error;
         } finally {
-          count(live, t.session, since, failed);
+          count(live, t, since, failed);
           if (t.events) {
             for (const step of turn.open.values()) if (step.kind === 'command') t.events(step);
             turn.open.clear();

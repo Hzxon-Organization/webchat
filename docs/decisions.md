@@ -5138,12 +5138,15 @@ itself or answers on its own protocol: Claude Code's `rate_limit_event` and `res
 session, so the agent keeps the last of each and counts what it grew by. When Claude Code's start is
 unknown, as in a fork, the turn counts its own tokens and no cost. `usage.jsonl` holds each turn's
 time, coding agent, models, tokens, duration and cost for `LIMITS.usageDays` (90), never a word of a
-chat, and goes when the agent is paired with another account. The page gets sums, sealed in
+chat, and goes when the agent is paired with another account. A duration leaves out what a turn
+waited for its owner, and a day is one of the agent's machine. The page gets sums, sealed in
 `setupState`, with at most `LIMITS.usageModels` (6) rows for each coding agent, so they fit one
 message. An older agent sends none, and the page says to update it. Why: an owner of several could
 not see which had room left. Cost: work outside WebChat is not counted, but a session used in a
-terminal between two turns counts into the next; the last limits stay after a switch to an API key;
-Codex reports no cost, and a limit that is neither 5 hours nor a week is only logged. Instead of: a
+terminal between two turns counts into the next; a Claude Code turn that ends before its `result`, as
+when a card is stopped, counts its time and no tokens; when Claude Code starts its totals again, a turn
+that then spends more than the old total counts only the difference; the last limits stay after a
+switch to an API key; Codex reports no cost, and a limit that is neither 5 hours nor a week is only logged. Instead of: a
 price table of ours, which goes stale; a billing address asked with the owner's sign-in, which is
 not ours to use; a `/usage` turn (D-190).
 

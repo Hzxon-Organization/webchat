@@ -664,7 +664,12 @@ describe('the ACP adapter', () => {
     const slow = { own: true, quiet, reminders: 0, ask: () => quiet.during(sleep(900).then((): Reply => ({ allow: true, answers: ['Small'] }))) };
     const reply = 'Small it is.\n\n- One\n- Two';
     process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply }]]);
-    assert.deepEqual(await adapter({ idle: 500 }, ANTIGRAVITY).turn(turn(slow)), { reply });
+    const waits = adapter({ idle: 500 }, ANTIGRAVITY);
+    let ms = 0;
+    waits.meter!((note) => void (ms = note.kind === 'turn' ? note.turn.ms : ms));
+    const began = performance.now();
+    assert.deepEqual(await waits.turn(turn(slow)), { reply });
+    assert.ok(ms > 0 && ms <= performance.now() - began - 890, `its time leaves out what it waited for the owner (R-55): ${ms}`);
     process.env.FAKE_ACP_ANSWERS = '[]';
     await assert.rejects(adapter({ idle: 500 }, ANTIGRAVITY).turn(turn({ ...slow, session: 's2' })), (e) => e instanceof NoForm && e.reply === 'Small it is.\n\nI wrote it down.');
     assert.deepEqual((await logged('question')).map((e) => e.question.action), ['accept', 'accept']);

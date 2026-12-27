@@ -1698,10 +1698,10 @@ async function metered(fake: string, make: (program: string, dir: string) => Har
   await fs.mkdir(path.join(dir, 'laptop'));
   const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'log'), FAKE_CODEX_LOG: path.join(dir, 'log'), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}', CODEX_HOME: path.join(dir, 'home'), CLAUDE_CONFIG_DIR: path.join(dir, 'config') });
   const made: Harness[] = [];
-  const [turns, plans]: [ModelSpend[][], PlanLimits[]] = [[], []];
+  const [turns, plans, times]: [ModelSpend[][], PlanLimits[], number[]] = [[], [], []];
   const start = () => {
     const harness = make(program, dir);
-    harness.meter!((note) => (note.kind === 'plan' ? plans.push(note.plan) : (assert.ok(note.turn.ms >= 0 && note.turn.ms < 60_000), turns.push(note.turn.models))));
+    harness.meter!((note) => (note.kind === 'plan' ? plans.push(note.plan) : (times.push(note.turn.ms), turns.push(note.turn.models))));
     made.push(harness);
     return harness;
   };
@@ -1712,7 +1712,7 @@ async function metered(fake: string, make: (program: string, dir: string) => Har
     await Promise.all(made.map((h) => h.end?.()));
     await fs.rm(dir, { recursive: true, force: true });
   };
-  return { dir, start, turn, turns, plans, end };
+  return { dir, start, turn, turns, plans, times, end };
 }
 
 const counts = (input: number, output = 0, cacheRead = 0, cacheWrite = 0) => ({ input, output, cacheRead, cacheWrite });
@@ -1759,6 +1759,47 @@ test('counts what each turn of Claude Code spent once: after a restart, from tot
   }
 });
 
+test('a turn’s time leaves out what it waited for its owner (R-55)', async () => {
+  const wait = 700;
+  const waits = () => {
+    const quiet = new Quiet();
+    return { quiet, ask: () => quiet.during(sleep(wait).then((): Reply => ({ allow: true }))) };
+  };
+  const asks: Array<[fake: string, make: typeof claudeHarness, env: Record<string, string>]> = [
+    [FAKE_CLAUDE, claudeHarness, { FAKE_CLAUDE_ASK: '[{"tool_name":"Bash","input":{"command":"npm test"}}]' }],
+    [FAKE_CODEX, codexHarness, { FAKE_CODEX_ASK: '[{"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","command":"npm test"}}]' }],
+  ];
+  for (const [fake, make, env] of asks) {
+    const { dir, start, turn, times, end } = await metered(fake, make);
+    try {
+      const began = performance.now();
+      const harness = start();
+      await turn(harness, { ...env, FAKE_CLAUDE_ASKED: path.join(dir, 'asked') }, { resume: false, own: true, ...waits() });
+      const took = performance.now() - began;
+      assert.ok(took >= wait && times.length === 1 && times[0]! >= 0 && times[0]! <= took - wait, `${harness.name}: ${times} of ${took}`);
+    } finally {
+      await end();
+    }
+  }
+});
+
+test('a turn of Claude Code that is stopped before its result counts with its time, and not as one that spent nothing (R-55)', async () => {
+  const { dir, start, turn, turns, times, end } = await metered(FAKE_CLAUDE, claudeHarness);
+  try {
+    const stop = new AbortController();
+    const events: SessionEventDTO[] = [];
+    const running = turn(start(), { FAKE_CLAUDE_MORE: '1', FAKE_CLAUDE_HOLD: path.join(dir, 'go') }, { resume: false, signal: stop.signal, events: (e) => events.push(e) });
+    await waitFor('its first steps', () => events.length > 0);
+    stop.abort();
+    await assert.rejects(running, /cancelled/);
+    await waitFor('the note of the turn', () => turns.length > 0);
+    assert.deepEqual(turns, [[{ model: 'claude-opus-5-5' }]]);
+    assert.ok(times[0]! > 0);
+  } finally {
+    await end();
+  }
+});
+
 test('Claude Code says how full the plan is on each rate_limit_event, in a turn that fails, for a bot and in none (R-55, D-190)', async () => {
   const { start, turn, plans, turns, end } = await metered(FAKE_CLAUDE, claudeHarness);
   try {
@@ -1784,6 +1825,10 @@ test('counts what each turn of Codex spent from totals that run over a thread: i
     const thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
     const twice = said(thread, { inputTokens: 150, cachedInputTokens: 90, outputTokens: 15 }, { inputTokens: 50, cachedInputTokens: 30, outputTokens: 5 });
     assert.deepEqual(await count(turn(harness, spends(50, 30, 5, [twice, said('child', { inputTokens: 7, cacheWriteInputTokens: 3, outputTokens: 1 }), said('child', { inputTokens: 17, cacheWriteInputTokens: 3, outputTokens: 2 }, { inputTokens: 10, outputTokens: 1 })]))), row(counts(20 + 14, 5 + 2, 30, 3)));
+    const after = said('slow child', { inputTokens: 900, outputTokens: 1 });
+    assert.deepEqual(await count(turn(harness, spends(1, 0, 0, [], { FAKE_CODEX_AFTER: JSON.stringify(after) }))), row(counts(1)));
+    await sleep(300);
+    assert.deepEqual(await count(turn(harness, spends(1, 0, 0))), row(counts(901, 1)), 'what a subagent spent after its turn goes to the next one');
     await harness.end!();
     assert.deepEqual(await count(turn(start(), spends(9, 0, 1))), row(counts(9, 1)), 'after a restart, when Codex says the old total again');
     await fs.rm(path.join(dir, 'codex-totals.json'));
@@ -1812,6 +1857,7 @@ test('Codex says how full the plan is when a thread opens, as it changes, and wh
     assert.deepEqual(await seen(answer({ limitId: 'codex_other', primary: window(99, 300) })), []);
     assert.deepEqual(await seen(answer({ primary: window(70, 10080), secondary: null })), [{ limits: { week: 70 } }], 'a plan with a week alone, first');
     assert.deepEqual(await seen(answer({ primary: window(5, null), secondary: window(6) })), [{ limits: { session: 5, week: 6 } }]);
+    assert.deepEqual(await seen(answer({ primary: window(85, 10080, soon), secondary: window(60, 10080, soon) })), [{ limits: { week: 85 }, ends: { week: soon } }], 'a plan that lost its session limit, beside a week it said before');
     for (let i = 0; i < 2; i++) assert.deepEqual(await seen(answer({ primary: window(5, 43200, soon) })), []);
     assert.deepEqual(said.mock.calls.map((c) => String(c.arguments[0]).match(/over \d+ minutes/)?.[0]), ['over 43200 minutes'], 'an unknown length is noted once');
 

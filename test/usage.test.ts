@@ -128,6 +128,15 @@ describe('the usage of an agent (R-55)', () => {
     assert.deepEqual((await Usage.open(dir, 'server 1', at(27))).summary(at(27)), empty, 'it is gone, not hidden');
   });
 
+  test('starts anew when the file that says whose usage it holds is broken, and keeps what comes after', async () => {
+    for (const broken of ['{"account":"a","pl', 'null', '{"account":"a"}']) {
+      await fs.writeFile(path.join(dir, 'usage.json'), broken);
+      const usage = await Usage.open(dir, 'a', at(27));
+      await usage.hear('Codex', turn(), at(27));
+      assert.deepEqual(turnsOf(await Usage.open(dir, 'a', at(27)), at(27)), [[1], [1], [1]], broken);
+    }
+  });
+
   test('drops nothing when it cannot read whose usage it holds', async () => {
     const usage = await Usage.open(dir, 'a', at(27));
     await usage.hear('Codex', turn(), at(27));

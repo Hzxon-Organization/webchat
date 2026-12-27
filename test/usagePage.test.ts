@@ -82,7 +82,7 @@ test('a window that has reset never shows the old percent, also when it resets w
 
 test('a harness with no limits says why, and one that is not linked shows none', (t) => {
   const text = pane(t, nothing, [claude, codex, hermes, { ...hermes, name: 'Antigravity', linked: false }]).text();
-  assert.match(text, /Claude Code No limits reported yet\. Claude Code reports them with its answers\. Codex No limits reported yet\. Codex has none when it signs in with an API key\. Hermes Not reported by harness Usage/);
+  assert.match(text, /Claude Code No limits reported yet\. Claude Code reports them as it answers, when it signs in with a plan\. Codex No limits reported yet\. Codex has none when it signs in with an API key\. Hermes Not reported by harness Usage/);
   assert.doesNotMatch(text, /Antigravity/);
   assert.match(pane(t, nothing, [{ ...claude, linked: false }]).text(), /No coding agent is linked on Laptop\./);
 });
@@ -98,6 +98,7 @@ test('each harness shows its turns, time and cost, and each model its tokens, wi
       { harness: 'Claude Code', turns: 12, ms: 80 * MINUTE, models: [{ model: 'claude-opus-5-5', tokens: counts, usd: 1.25 }, { model: '', tokens: { ...counts, input: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0.004 }] },
       { harness: 'Codex', turns: 1, ms: 20 * SECOND, models: [{ model: 'gpt-6', tokens: counts }, { model: 'gpt-6-mini', tokens: counts, usd: 2 }] },
       { harness: 'Hermes', turns: 2, ms: MINUTE, models: [{ model: 'gemini-4' }] },
+      { harness: 'Antigravity', turns: 1, ms: MINUTE, models: [{ model: '' }] },
     ),
   );
   const head = ['Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Cache hit rate', 'Cost'];
@@ -111,11 +112,13 @@ test('each harness shows its turns, time and cost, and each model its tokens, wi
     ['gpt-6-mini', ...numbers, '$2.00'],
     head,
     ['gemini-4', 'Not reported', 'Not reported'],
+    head,
+    ['Model not reported', 'Not reported', 'Not reported'],
   ]);
   assert.match(page.text(), /Claude Code 12 turns · worked 1 h 20 min · \$1\.25 Model/);
   assert.match(page.text(), /Codex 1 turn · worked 20 s · \$2\.00 for some of its models Model/);
   assert.match(page.text(), /Hermes 2 turns · worked 1 min Model/, 'no cost is no $0.00');
-  assert.match(page.text(), /only turns that ran through WebChat on Laptop, and is kept there for 90 days\. .* not a bill\./);
+  assert.match(page.text(), /only turns that ran through WebChat on Laptop, by the days of that machine’s clock, and is kept there for 90 days\. .* not a bill\./);
 });
 
 test('the person picks the days it counts, and days with no turns say so', async (t) => {

@@ -2,6 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { MODEL_NAME } from '../shared/e2ee.ts';
 import { LIMITS, type ModelSpend, type TokenCounts } from '../shared/types.ts';
 import type { UsageNote } from './harness.ts';
+import type { Quiet } from './runner.ts';
 
 export const NONE: TokenCounts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const KINDS = Object.keys(NONE) as Array<keyof TokenCounts>;
@@ -16,9 +17,9 @@ export const countOf = (value: unknown) => (Number.isSafeInteger(value) && (valu
 
 export const costs = ({ tokens, usd }: ModelSpend) => sizeOf(tokens) > 0 || !!usd;
 
-export const turnNote = (since: number, models: ModelSpend[]): UsageNote => ({
+export const turnNote = (since: number, models: ModelSpend[], waited?: Quiet): UsageNote => ({
   kind: 'turn',
-  turn: { ms: Math.round(performance.now() - since), models: models.map((m) => (MODEL_NAME.test(m.model) ? m : { ...m, model: '' })) },
+  turn: { ms: Math.max(0, Math.round(performance.now() - since - (waited?.ms ?? 0))), models: models.map((m) => (MODEL_NAME.test(m.model) ? m : { ...m, model: '' })) },
 });
 
 export class SessionTotals<T> {
