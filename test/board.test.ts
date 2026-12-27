@@ -386,7 +386,7 @@ describe('A card waits for the cards its After line names (R-048)', () => {
   });
 
   test('a card that waits cannot be picked or run, and can once the card it names is Done or Fixed', () => {
-    const waiting = board('### K-12: Totals type\n\nStatus: Ready.', '### R-30: Sync it\n\nStatus: Open.', '### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-12, R-30\n\nWhy: it uses the type.');
+    const waiting = board('### K-12: Totals type\n\nStatus: Ready.', '### R-30: Sync it\n\nStatus: Open.', cardText('K-7', 'Sums', 'Ready', cleared('Sums', 'After: K-12, R-30')));
     const k7 = byId(waiting, 'K-7');
     assert.deepEqual(k7.after, ['K-12', 'R-30'], 'read as the Checked line is');
     assert.deepEqual(k7.waits, { on: ['K-12', 'R-30'], dropped: [], loop: [] });

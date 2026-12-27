@@ -26,6 +26,11 @@ describe('the id step of ci.yml (D-063)', () => {
     assert.deepEqual(check(['K-2', 'K-12', 'R-001'], ['K-1', 'Q-1', 'R-002']), { status: 0, output: '' });
   });
 
+  test('fails for a row out of order, by letter and then number (D-237)', () => {
+    assert.equal(check([], ['K-2', 'K-12', 'R-1']).status, 0);
+    for (const rows of [['K-12', 'K-2'], ['R-1', 'K-2']]) assert.match(check([], rows).output, /^::error .*A row goes where its id sorts/m);
+  });
+
   test('fails for an id that is both an entry and a row (K-199)', () => {
     const { status, output } = check(['K-2', 'K-172'], ['K-1', 'K-172']);
     assert.equal(status, 1);

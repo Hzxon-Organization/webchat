@@ -5,14 +5,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
-import { pairingId, readOptions, textHash } from '../shared/e2ee.ts';
+import { pairingId, readOptions, textHash, type MessageContent } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
-import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
@@ -474,7 +474,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees | AGENT_LEVEL.schedules : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -694,6 +694,7 @@ export class Plugin {
     if (message.content?.setup) return this.setupOnWord(message).catch(log);
     if (message.content?.sessions) return TERMINAL.on ? this.listSessions(message).catch(log) : undefined;
     if (message.content?.files) return this.listFiles(message).catch(log);
+    if (message.content?.changes) return this.showChanges(message).catch(log);
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
@@ -730,6 +731,49 @@ export class Plugin {
     const linked = new Set(this.linkedHarnesses().map((h) => h.name));
     const commands = Object.fromEntries(Object.entries(this.setup.commands ?? {}).filter(([h]) => linked.has(h)));
     await this.client!.send(message.conversationId, { text: `${files.length} files`, fileList: { to: message.clientId!, files, commands } }, { kind: 'sync' });
+  }
+
+  private async showChanges(message: OpenedMessage) {
+    const { to, file, sentAt } = message.content!.changes!;
+    if (!this.fromOwner(message, sentAt)) return;
+    const [chat, id] = [message.conversationId, message.clientId!];
+    const held = (p: { taken: TakenRequest }) => p.taken.clientId === to && p.taken.conversation === chat;
+    const run = [...this.watched, ...this.plans].find(held);
+    const asked = this.conversations!.find(to, chat);
+    const dir = run?.worktree ?? (asked?.apart ? asked.place?.worktree : asked?.workspace ? this.spaces.get(asked.workspace)?.dir : this.readable(asked?.repo ?? ''));
+    const send = (text: string, content: Pick<MessageContent, 'changeList' | 'patch'>) => this.client!.send(chat, { text, ...content }, { kind: 'events' });
+    const problem = (error: unknown) => {
+      log(error);
+      return [NO_OLD_VERSION, NO_RUNNER].find((words) => words === messageOf(error)) ?? 'Git could not read this folder, so I cannot tell what changed in it. Run git status there to see why.';
+    };
+    if (file !== undefined) {
+      const patch = dir ? await this.bench.patch(dir, id, file).catch(problem) : undefined;
+      if (typeof patch === 'string') return send(patch, { patch: { to: id, text: '' } });
+      const none = !patch ? 'That file is not among the changes now. Refresh the list.' : file.endsWith('/') ? 'This is a Git repository of its own, so what changed in it does not show here.' : 'This file shows no difference now.';
+      return send(patch?.text ? `The changes in ${file}` : none, { patch: patch ?? { to: id, text: '' } });
+    }
+    const list = dir ? await this.bench.changeList(dir, id).catch(problem) : undefined;
+    if (typeof list === 'object') {
+      const count = list.files.length + (list.more ?? 0);
+      const none = list.base ? 'Nothing changed in this folder.' : 'Nothing is uncommitted here. I found no branch to compare the commits with, so only uncommitted changes were compared.';
+      return send(count ? `${count} changed files` : none, { changeList: list });
+    }
+    const none =
+      list ??
+      (run || this.merged.some(held)
+        ? 'This run’s worktree is gone. Its pull request holds what it changed.'
+        : this.client!.running.some((taken) => held({ taken }))
+          ? 'This run has not begun its work yet, so it has changed nothing. Refresh once it has.'
+          : !asked
+            ? 'I no longer follow this chat, so I cannot tell what it changed. A run that failed, or whose pull request was closed, leaves its work on its branch.'
+            : asked.apart
+              ? 'This chat’s own copy is not on this machine. I make it at the first turn and put it away when the chat ends. Its commits stay on its branch.'
+              : dir
+                ? 'This folder has no Git repository, so I cannot tell what changed in it.'
+                : asked.workspace || asked.repo
+                  ? 'That folder is no longer connected on this machine. Add it again under Add folder.'
+                  : 'I keep no folder for this chat, so I cannot tell what it changed.');
+    await send(none, { changeList: { to: id, branch: '', base: '', files: [] } });
   }
 
   private async sendSetupState(chat: number, to: string) {
