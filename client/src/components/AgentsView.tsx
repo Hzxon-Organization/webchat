@@ -12,6 +12,7 @@ import {
   threadCard,
   threadGroup,
   threadProject,
+  threadPull,
   threadTitle,
   useAgentThreads,
   useWorkspaces,
@@ -304,8 +305,7 @@ function usePullOf() {
     [pulls],
   );
   return (t: Thread) => {
-    const run = t.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
-    const pull = run && 'pull' in run ? run.pull : undefined;
+    const pull = threadPull(t);
     if (!pull) return undefined;
     if (t.messages.some((m) => m.run?.kind === 'merged')) return { ...pull, state: 'merged' as const };
     return { ...pull, state: drafts.get(`${pull.repo.toLowerCase()}#${pull.number}`) === false ? ('ready' as const) : ('draft' as const) };

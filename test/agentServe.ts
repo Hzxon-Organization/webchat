@@ -793,7 +793,6 @@ export function serveTests(w: World) {
         assert.equal(await changesOf(hi, undefined, w.alice, general), undefined, 'and neither does Alice outside her chat with the agent');
         assert.match((await changesOf('no-chat'))!.text!, /^I keep no folder for this chat/);
         assert.equal((await git(project, 'status', '--porcelain')).stdout, statusBefore, 'the view changes nothing');
-        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [] });

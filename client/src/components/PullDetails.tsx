@@ -34,7 +34,7 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   dismissed: 'review dismissed',
 };
 
-const githubLink = (label: string, href: string | null) =>
+export const githubLink = (label: string, href: string | null) =>
   href && (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {label}

@@ -321,6 +321,11 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
 
+export function threadPull(t: Thread) {
+  const run = t.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
+  return run && 'pull' in run ? run.pull : undefined;
+}
+
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
 
 const TITLE_SHOWN = 50;

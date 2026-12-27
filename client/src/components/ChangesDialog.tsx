@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { Thread } from '../agents';
+import { threadPull, type Thread } from '../agents';
 import { askChanges } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useAppState } from '../store';
 import { Dialog } from '../ui/Dialog';
 import { PAGE_ROOM } from './Markdown';
-import { FileDiff, FileRow } from './PullDetails';
+import { FileDiff, FileRow, githubLink } from './PullDetails';
 import type { Room } from './RichText';
 import styles from './PullDetails.module.css';
 
@@ -46,8 +46,7 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
   const list = answer?.changeList;
   const sum = (field: 'added' | 'removed') => list!.files.reduce((n, file) => n + (file[field] ?? 0), 0);
   const total = list ? list.files.length + (list.more ?? 0) : 0;
-  const ran = thread.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
-  const pull = ran && 'pull' in ran ? ran.pull : undefined;
+  const pull = threadPull(thread);
   return (
     <Dialog
       title="Changes"
@@ -64,15 +63,7 @@ export function ChangesDialog({ where, onClose, ...asked }: Asked & { where: str
       {!list && <p className={styles.muted}>Asking your agent…</p>}
       {list && total === 0 && (
         <p className={styles.muted}>
-          {answer.text}
-          {pull && (
-            <>
-              {' '}
-              <a href={`https://github.com/${pull.repo}/pull/${pull.number}`} target="_blank" rel="noopener noreferrer">
-                See {pull.repo}#{pull.number}
-              </a>
-            </>
-          )}
+          {answer.text} {pull && githubLink(`See ${pull.repo}#${pull.number}`, `https://github.com/${pull.repo}/pull/${pull.number}`)}
         </p>
       )}
       {list && total > 0 && (
