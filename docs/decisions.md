@@ -4958,6 +4958,20 @@ either. The reader leaves out a file with a bad path or count, and drops a list 
 limit. Why: the server must read neither names nor code. Cost: a long diff arrives cut.
 Instead of: the diff as an uploaded file, which spends the upload quota and expires.
 
+### D-402: The agents sidebar searches the text of agent chats on the device
+
+Status: Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
+
+`searchThreads` in `client/src/agents.ts` looks for the typed words as one phrase, in any letter
+case, in what the page already holds: first in the code and the first 50 characters of the title,
+then in each message, from the newest back. A chat found by its text shows a line of that message,
+cut around the match, as plain text. Opening it scrolls there and stays until the reader scrolls.
+While a chat's history is not all in, the list says that older messages are not searched yet. Why:
+the server cannot read the chats and must not learn the words. With 5,000 messages of 5.2 million
+characters, the search itself takes about 4 ms. Cost: one match for each chat, and nothing in the
+agent's steps, which load with an open chat. Marks of Markdown show as typed and can split a phrase.
+Instead of: a stored index, which is more to keep sealed; search on the server, against rule 1.
+
 ### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
