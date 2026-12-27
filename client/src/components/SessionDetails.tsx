@@ -42,6 +42,8 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
   const about = thread.about ?? {};
   const ran = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
+  const asked = thread.messages[0]!.prompt;
+  const apart = asked?.kind === 'prompt' && asked.worktree && !!about.branch;
   const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
@@ -89,6 +91,7 @@ export function SessionDetails({ thread, folder, agent }: { thread: Thread; fold
               {folderName(folder)}
             </p>
           )}
+          {apart && <p className={styles.muted}>Works in its own copy</p>}
           {branch && (
             <p className={styles.fact} title="Its branch">
               <BranchIcon />

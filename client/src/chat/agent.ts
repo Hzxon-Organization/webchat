@@ -34,14 +34,14 @@ export function askClone(conversationId: number, repo: string, waiting: { reques
   return sendContent(conversationId, { text: pick === 'checkout' ? `Use my folder for ${repo}` : `Clone ${repo}`, ...asked }, false);
 }
 
-export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace, attachments = [] }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string; attachments?: Attachment[] } = {}) {
+export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace, worktree, attachments = [] }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string; worktree?: true; attachments?: Attachment[] } = {}) {
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
   const files = await uploadAll(conversationId, attachments);
   const approver = project && store.get().projects[project]?.ownerId;
   const skills = approver ? tickedSkills(store.get(), project, approver) : [];
   const code = sessionCodes(store.get())?.next(project, workspace);
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills, approver }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills, approver }), ...(repo && { repo }), ...(workspace && { workspace }), ...(worktree && { worktree }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
   return clientId;
 }
 

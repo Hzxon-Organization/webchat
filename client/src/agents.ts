@@ -296,7 +296,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
     if (part(message) && part(previous) && thread.state !== 'working') thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
-    thread.last = Math.max(thread.last, message.createdAt);
+    if (prompt.kind !== 'note') thread.last = Math.max(thread.last, message.createdAt);
     if (prompt.kind === 'reply' && prompt.handover?.summary !== undefined) {
       thread.harness = prompt.handover.harness;
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };

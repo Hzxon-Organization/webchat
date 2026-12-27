@@ -484,6 +484,12 @@ export class SocketBench implements Bench {
     await this.call('reopen', job);
   }
 
+  async retire(job: { worktree: string; branch: string; tip: string }) {
+    const kept = (await this.call<unknown>('retire', job)) ?? undefined;
+    if (kept !== undefined && kept !== 'worktree' && kept !== 'branch') throw mismatch();
+    return kept;
+  }
+
   async commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }) {
     const head = await this.call<unknown>('commit', job);
     if (typeof head !== 'string' || !SHA.test(head)) throw mismatch();
@@ -633,6 +639,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.prepare(params as Parameters<Bench['prepare']>[0]);
         case 'reopen':
           return bench.reopen(params as Parameters<Bench['reopen']>[0]);
+        case 'retire':
+          return bench.retire(params as Parameters<Bench['retire']>[0]);
         case 'commit':
           return bench.commit(params as Parameters<Bench['commit']>[0]);
         case 'bundle': {
