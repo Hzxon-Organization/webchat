@@ -16,6 +16,7 @@ paths:
   - "client/src/appearance.ts"
   - "client/src/context.ts"
   - "client/src/diff.ts"
+  - "client/src/drop.ts"
   - "client/src/es2023.d.ts"
   - "client/src/files.ts"
   - "client/src/highlight.ts"
@@ -108,6 +109,7 @@ paths:
   - "test/chatKeyLine.test.ts"
   - "test/chatText.test.ts"
   - "test/css-modules.test.ts"
+  - "test/drop.test.ts"
   - "test/fakeAudio.ts"
   - "test/fakeBrowser.ts"
   - "test/markdown.test.ts"
@@ -194,10 +196,12 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - An edit's step shows only through `codeRows`, which reads unified hunks, an older agent's `- ` and `+ ` lines, and a new file's text; a `diff` or `patch` fence in Markdown goes through `patchRows`. Both draw with `ui/DiffTable`, whose rules outrank `.markdown td`, and Settings' code font, size and word wrap apply (D-252, D-249).
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
+- A dropped file opens over the page or in a new tab unless `dragover` and `drop` are both prevented. `catchFiles` in `drop.ts` refuses, at `window`, each drag that nothing below it prevented: a new place for files prevents both before that (D-398).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).
 - A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes. A note counts only while its `approver` owns the team, and the prompt signs that person as its `approver` too: never fill in one that is missing (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - The owner settles a session with the signed `dismissed` note that dismisses a proposal, and unsettles it with `undo`; the newest note decides Settled until a newer turn (D-253).
+- A session's name, pin and snooze are the owner's signed `mark` notes, never `dismissed`. An empty `title` means the first message, and `until: 0` no snooze (D-396).
 - `agentOwner` in an answer is only the server's word: every list of users passes `keyring.checkOwners` before the store takes it. An account it marks `unconfirmed` stays a person, and the page saves none of its chat, until `confirmAgent` adds it. A pairing calls that only for an account that `keyring.isNew` finds. The page's own account comes only from an answer that `applyStart` took, since `ownAgents` compares with it (D-372).
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
