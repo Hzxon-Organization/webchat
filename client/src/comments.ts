@@ -14,7 +14,6 @@ export const written = (comments: LineComment[]) => comments.filter((c) => c.not
 
 export const placeOf = ({ path, line, removed }: LineComment) => `${path}, ${removed ? 'removed ' : ''}line ${line}`;
 
-// A send trims its text, so this does too, and its length is the length that goes out.
 export const commentsText = (comments: LineComment[]) =>
   written(comments)
     .sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1))

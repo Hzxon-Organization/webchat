@@ -278,12 +278,11 @@ function LoadedFile({ file, url, room }: { file: PullFileDTO; url: string; room:
 }
 
 export function FileRow({ path, added, removed, tag, starts = false, onOpen, children }: { path: string; added?: number; removed?: number; tag?: ReactNode; starts?: boolean; onOpen: () => void; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [startsOpen] = useState(starts);
+  const [open, setOpen] = useState(starts);
   return (
     <li>
       <Collapsible
-        defaultIsOpen={startsOpen}
+        defaultIsOpen={open}
         onOpen={() => {
           setOpen(true);
           onOpen();

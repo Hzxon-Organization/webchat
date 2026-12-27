@@ -78,15 +78,21 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .picks .diff td {
+      padding-block: 4px;
+    }
+  }
+
   .picks .diff .under > td {
     padding: 0;
+    color: var(--text);
     font-family: var(--font);
     text-align: left;
     white-space: normal;
     user-select: auto;
   }
 
-  /* A long line makes the table wider than its box, and the field must stay in sight. */
   .under > td > div {
     position: sticky;
     left: 0;

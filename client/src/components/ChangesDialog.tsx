@@ -54,7 +54,7 @@ function ChangedFile({ file, room, comments, ...asked }: Asked & { file: File; r
       added={file.added}
       removed={file.removed}
       tag={notesHere > 0 && counted(notesHere)}
-      starts={notesHere > 0}
+      starts={!!notesHere}
       onOpen={() => ask ?? setAsk(askChanges(asked.thread.conversationId, asked.thread.root, file.path))}
     >
       {wait}

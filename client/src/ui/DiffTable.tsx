@@ -104,36 +104,31 @@ export function DiffTable({ rows, file, className, onPick, under }: Props) {
                 </tr>
               );
             }
-            const cells = (
-              <>
-                <td>{SIGN[row.kind]}</td>
-                <td>{renderRowContent(row, tokens?.[i])}</td>
-              </>
-            );
-            if (!onPick || row.line === undefined) {
-              return (
-                <tr key={i} className={styles[row.kind]}>
-                  <td>{row.line}</td>
-                  {cells}
-                </tr>
-              );
-            }
+            const pick = row.line === undefined ? undefined : onPick;
             const below = under?.(row);
             return (
               <Fragment key={i}>
                 <tr
                   className={styles[row.kind]}
-                  onClick={(event) => {
-                    // A drag that selects text ends in a click too. A press on the number is no such drag.
-                    if ((event.target as HTMLElement).localName === 'button' || !String(getSelection())) onPick(row);
-                  }}
+                  onClick={
+                    pick &&
+                    ((event) => {
+                      // A drag that selects text ends in a click too.
+                      if ((event.target as HTMLElement).localName === 'button' || !String(getSelection())) pick(row);
+                    })
+                  }
                 >
                   <td>
-                    <button type="button" tabIndex={i === first ? 0 : -1} aria-label={`Comment on ${row.kind === 'removed' ? 'removed ' : ''}line ${row.line}: ${row.text}`}>
-                      {row.line}
-                    </button>
+                    {pick ? (
+                      <button type="button" tabIndex={i === first ? 0 : -1} aria-label={`Comment on ${row.kind === 'removed' ? 'removed ' : ''}line ${row.line}: ${row.text}`}>
+                        {row.line}
+                      </button>
+                    ) : (
+                      row.line
+                    )}
                   </td>
-                  {cells}
+                  <td>{SIGN[row.kind]}</td>
+                  <td>{renderRowContent(row, tokens?.[i])}</td>
                 </tr>
                 {below && (
                   <tr className={styles.under}>
