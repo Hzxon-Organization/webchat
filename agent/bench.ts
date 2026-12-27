@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { isRepoName, LIMITS, SKILL_NAME, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import { Lab } from './browser.ts';
 import { skillDescription } from '../shared/context.ts';
+import type { MessageContent } from '../shared/e2ee.ts';
 import { openFolder } from './folder.ts';
 import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
@@ -21,6 +22,10 @@ const exec = promisify(execFile);
 
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
 export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-relative', '--ignore-submodules=dirty', '--submodule=short'];
+const LOOK_MS = 30_000;
+// Git before 2.45 knows no GIT_NO_LAZY_FETCH, but fetches over no protocol that GIT_ALLOW_PROTOCOL leaves out.
+const NO_FETCH = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
 
 export interface HarnessInfo {
   name: string;
@@ -46,6 +51,8 @@ export interface Permit {
   quiet: Quiet;
   done: () => void;
 }
+
+export const NO_OLD_VERSION = 'The old version of this file is not on this machine, so I cannot show what changed in it.';
 
 export const NO_RUNNER = 'Your machine has not started the part of this agent that works in your folders, so the agent shows offline. It comes back when you log in.';
 
@@ -78,6 +85,8 @@ export interface Bench {
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
+  changeList(dir: string, to: string): Promise<MessageContent['changeList']>;
+  patch(dir: string, to: string, file: string): Promise<MessageContent['patch']>;
   files(dir: string): Promise<string[]>;
 }
 
@@ -103,7 +112,7 @@ export interface TurnJob {
 
 export const worktreeGit = async (worktree: string, ...args: string[]) => (await worktreeGitRaw(worktree, ...args)).trim();
 
-async function worktreeGitRaw(worktree: string, ...args: string[]) {
+async function worktreeAt(worktree: string) {
   const checkout = await fs.readFile(`${worktree}.checkout`, 'utf8').catch(() => path.resolve(worktree, '..', '..', '..'));
   const common = path.resolve(checkout, (await exec('git', ['-C', checkout, 'rev-parse', '--git-common-dir'])).stdout.trim());
   const dotGit = path.join(await fs.realpath(worktree), '.git');
@@ -118,7 +127,34 @@ async function worktreeGitRaw(worktree: string, ...args: string[]) {
     }
   }
   if (!gitDir) throw new Error(`${worktree} is no worktree of ${checkout}.`);
-  return (await exec('git', [`--git-dir=${gitDir}`, `--work-tree=${worktree}`, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args])).stdout;
+  return [`--git-dir=${gitDir}`, `--work-tree=${worktree}`];
+}
+
+const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args])).stdout;
+
+function addedText(mode: string, text: string) {
+  if (text.slice(0, 8000).includes('\0')) return { text: `new file mode ${mode}\nBinary files differ` };
+  const rows = text.split('\n');
+  const ends = rows.at(-1) === '';
+  if (ends) rows.pop();
+  const hunk = rows.length ? [`@@ -0,0 +1,${rows.length} @@`, ...rows.map((row) => `+${row}`), ...(ends ? [] : ['\\ No newline at end of file'])] : [];
+  return { text: [`new file mode ${mode}`, ...hunk].join('\n'), added: rows.length };
+}
+
+// git diff --no-index follows a link to a folder, so a file that Git does not know is read here.
+async function newFile(file: string): Promise<{ text: string; added?: number }> {
+  const target = await fs.readlink(file).catch(() => undefined);
+  if (target !== undefined) return addedText('120000', target);
+  const handle = await fs.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) return { text: '' };
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.min(stat.size, 1 << 20) || 1));
+    const { text, added } = addedText(stat.mode & 0o100 ? '100755' : '100644', buffer.subarray(0, bytesRead).toString());
+    return { text, ...(bytesRead >= stat.size && { added }) };
+  } finally {
+    await handle.close();
+  }
 }
 
 const originUrl = (dir: string) => exec('git', ['-C', dir, 'config', '--get', 'remote.origin.url']).then((r) => r.stdout.trim(), () => '');
@@ -418,15 +454,88 @@ export class LocalBench implements Bench {
     return (await this.harness(harness).sessions?.(dir)) ?? [];
   }
 
-  async changes(dir: string) {
-    const apart = existsSync(`${dir}.checkout`);
-    const git = (...args: string[]) => (apart ? worktreeGitRaw(dir, ...args) : exec('git', ['-C', dir, ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args]).then((r) => r.stdout)).catch(() => '');
+  private async changed(dir: string) {
+    if (!existsSync(dir)) return;
+    const at = existsSync(`${dir}.checkout`) ? await worktreeAt(dir) : ['-C', dir];
+    const options = { maxBuffer: 64 << 20, signal: AbortSignal.timeout(LOOK_MS), env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, LC_ALL: 'C', ...NO_FETCH } };
+    const git = async (...args: string[]) => {
+      // --no-optional-locks does not stop git diff from rewriting the index.
+      const { stdout, stderr } = await exec('git', [...at, ...NO_HOOKS, '-c', 'diff.autoRefreshIndex=false', '--no-optional-locks', '--literal-pathspecs', ...args], options);
+      if (stderr.includes('could not open directory')) throw new Error(stderr);
+      return stdout;
+    };
+    const find = (...args: string[]) =>
+      git(...args).then(
+        (out) => out.trim(),
+        (error: { code?: unknown }) => {
+          if (error.code !== 1) throw error;
+          return '';
+        },
+      );
+    const top = (
+      await git('rev-parse', '--show-toplevel').catch((error: { stderr?: string }) => {
+        if (!error.stderr?.includes('not a git repository')) throw error;
+        return '';
+      })
+    ).trim();
+    const folder = await fs.realpath(dir);
+    if (!top || !within(folder, top)) return;
     // A clone made from a bundle has no origin/HEAD.
-    let base = '';
-    for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!base) base = (await git('merge-base', 'HEAD', `refs/remotes/${ref}`)).trim();
-    const committed = base ? (await git('diff', '--name-only', '-z', base, 'HEAD')).split('\0') : [];
-    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0').map((entry) => entry.slice(3));
-    return { branch: (await git('symbolic-ref', '--short', 'HEAD')).trim(), files: [...new Set([...committed, ...status].filter(Boolean))] };
+    let [base, fork] = ['', ''];
+    for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!fork && (await find('rev-parse', '-q', '--verify', `refs/remotes/${ref}`)) && (fork = await find('merge-base', 'HEAD', `refs/remotes/${ref}`))) base = ref;
+    const committed = fork ? (await git(...DIFF, '--name-only', '-z', fork, 'HEAD', '--', folder)).split('\0') : [];
+    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=dirty', '--', folder)).split('\0');
+    const fresh = new Set(status.filter((entry) => entry.startsWith('??')).map((entry) => entry.slice(3)));
+    const files = [...new Set([...committed, ...status.map((entry) => entry.slice(3))].filter(Boolean))];
+    const against = fork || (await find('rev-parse', '-q', '--verify', 'HEAD')) || (await find('hash-object', '-t', 'tree', '/dev/null'));
+    const diff = (...args: string[]) =>
+      git(...DIFF, ...args).catch((error: { stderr?: string }) => {
+        if (/could not fetch|unable to read/.test(error.stderr ?? '')) throw new Error(NO_OLD_VERSION);
+        throw error;
+      });
+    return { top, folder, find, diff, base, against, fresh, files, branch: await find('symbolic-ref', '-q', '--short', 'HEAD') };
+  }
+
+  async changes(dir: string) {
+    const found = await this.changed(dir).catch(() => undefined);
+    return { branch: found?.branch ?? '', files: found?.files ?? [] };
+  }
+
+  async changeList(dir: string, to: string) {
+    const found = await this.changed(dir);
+    if (!found) return;
+    const { top, fresh } = found;
+    const rows = await found.diff('--numstat', '-z', found.against, '--', found.folder).catch((error: Error) => {
+      if (error.message !== NO_OLD_VERSION) throw error;
+    });
+    const counted = new Map<string, { added?: number; removed?: number }>();
+    for (const row of rows?.split('\0').filter(Boolean) ?? []) {
+      const [added, removed, ...name] = row.split('\t');
+      counted.set(name.join('\t'), added === '-' ? {} : { added: Number(added), removed: Number(removed) });
+    }
+    const base = (found.base === 'origin/HEAD' && (await found.find('rev-parse', '--abbrev-ref', 'refs/remotes/origin/HEAD'))) || found.base;
+    const list = { to, branch: found.branch.slice(0, LIMITS.branchLength), base: base.slice(0, LIMITS.branchLength), files: [] as Array<{ path: string; added?: number; removed?: number }> };
+    let size = Buffer.byteLength(JSON.stringify({ ...list, more: found.files.length }));
+    for (const file of found.files) {
+      if (file.length > LIMITS.pathLength || file.includes('\n')) continue;
+      const added = rows !== undefined && fresh.has(file) ? await newFile(path.join(top, file)).then((f) => f.added, () => undefined) : undefined;
+      const entry = { path: file, ...(added !== undefined ? { added, removed: 0 } : counted.get(file)) };
+      if ((size += Buffer.byteLength(JSON.stringify(entry)) + 1) > LIMITS.fileListBytes) break;
+      list.files.push(entry);
+    }
+    const more = found.files.length - list.files.length;
+    return { ...list, ...(more > 0 && { more }) };
+  }
+
+  async patch(dir: string, to: string, file: string) {
+    const found = await this.changed(dir);
+    if (!found?.files.includes(file)) return;
+    const where = path.join(found.top, file);
+    const { text } = found.fresh.has(file) ? await newFile(where) : { text: await found.diff(found.against, '--', where) };
+    const lines = text.replace(/\n$/, '').split('\n');
+    let [kept, size] = [0, 2];
+    while (kept < lines.length && (size += Buffer.byteLength(JSON.stringify(lines[kept]))) <= LIMITS.patchBytes) kept++;
+    return { to, text: lines.slice(0, kept).join('\n'), ...(kept < lines.length && { cut: true as const }) };
   }
 
   async files(dir: string) {

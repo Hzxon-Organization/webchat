@@ -66,10 +66,7 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
       },
     };
     waiting.add(turn);
-    return () => {
-      waiting.delete(turn);
-      dispatchEvent(new Event('drawn'));
-    };
+    return () => void waiting.delete(turn);
   }, [waits, share]);
   return may && share.fits ? (block.drawn ?? null) : null;
 }

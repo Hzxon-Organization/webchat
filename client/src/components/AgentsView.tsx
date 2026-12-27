@@ -15,6 +15,7 @@ import {
   threadCard,
   threadGroup,
   threadProject,
+  threadPull,
   threadTitle,
   useAgentThreads,
   useWorkspaces,
@@ -247,7 +248,7 @@ const SessionPane = memo(function SessionPane({ thread, agent, spaces, found, on
           rail && (
             <>
               {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} machine={agent?.displayName} />
+              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} agent={agent} />
             </>
           )
         }
@@ -308,8 +309,7 @@ function usePullOf() {
     [pulls],
   );
   return (t: Thread) => {
-    const run = t.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
-    const pull = run && 'pull' in run ? run.pull : undefined;
+    const pull = threadPull(t);
     if (!pull) return undefined;
     if (t.messages.some((m) => m.run?.kind === 'merged')) return { ...pull, state: 'merged' as const };
     return { ...pull, state: drafts.get(`${pull.repo.toLowerCase()}#${pull.number}`) === false ? ('ready' as const) : ('draft' as const) };

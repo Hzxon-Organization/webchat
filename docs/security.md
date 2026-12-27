@@ -83,8 +83,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
   messages are an agent's board traffic, its notes for its owner's pane (a run's progress, how a
-  question ended, an answer to a setup request), or batches of an agent session's steps (not what
-  they say), which chats each person muted, which fixed size a message was padded to, and when each
+  question ended, an answer to a setup request), or batches of an agent session's steps and its
+  answers on what a chat changed (when each was sent and its padded size, never what they say, a
+  path or a line of code; D-400), which chats each person muted, which fixed size a message was padded to, and when each
   device holds an event stream open, which tells it nothing but when to check in (D-201), and, at
   sign-in, which account a browser signed in to last (D-306). It also keeps which account a browser's
   push subscription belongs to, after a sign-out or a deleted account too (D-140).
@@ -181,6 +182,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   again. Then that browser has forgotten it. Another browser, or another tab open at that moment,
   forgets it when the server lists it as removed, so one that never sees that list still takes it as
   yours. The ids of your agents stay on the device after you sign out (D-372).
+- **See changes can start one kind of program that a repository names.** The agent looks at what a
+  chat changed without hooks, external diffs, text converters or fetches. A clean filter still runs,
+  also one from the repository's own `.git/config`, since Git cannot compare a file on disk without
+  it. `git status` in that folder runs it too (D-400).
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and

@@ -105,7 +105,7 @@ export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
   return { repo, online: agent.online, lastSeen: agent.lastSeen ?? 0, protocol: agent.protocol, agent, noFolder: !seat || agent.online };
 }
 
-const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
+export const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
 
 export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
 
@@ -376,6 +376,11 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 }
 
 export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
+
+export function threadPull(t: Thread) {
+  const run = t.messages.findLast((m) => m.run && 'pull' in m.run && m.run.pull)?.run;
+  return run && 'pull' in run ? run.pull : undefined;
+}
 
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.mark?.title || t.messages[0]!.text);
 

@@ -5027,6 +5027,16 @@ A person tries the new version in the app and compares it with what the code exp
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
 Why: a stand-in repeats what somebody wrote down. Cost: nothing reminds the owner of an update.
+### D-407: A list of messages stays at its end by itself
+
+Status: Accepted 2026-12-27. It adds to D-259.
+
+`useFollow` watches the size of the list and of each row, so a card, an image or late colors keep the
+reader at the newest message, and no component says that it grew. What grows within 100 ms of a click
+in the list was opened by the reader: it stays where they look, and the button to the newest message
+shows. Why: a component that loads late had to send an event, and its author forgot. Cost: something
+that loads by itself just after a click can leave the reader above the end. Instead of: the event.
+
 ### D-401: A chat can work in a worktree of its own
 
 Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207.
@@ -5043,6 +5053,20 @@ on one repository overwrote each other, and a chat changed files its owner was e
 Git ignores, such as `.env` and `node_modules`, are not in the copy, and those made there are
 deleted with a clean copy, unnamed. A project's other folders stay shared.
 Instead of: a worktree for every chat, which hides the owner's uncommitted work from a chat about it.
+
+### D-400: The agent shows a chat's changes only from a list it computes again
+
+Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
+
+"See changes" asks with `changes`, and `to` picks the folder: a run's worktree, a chat's own copy
+or the connected folder. `Bench.patch` computes the list of `Bench.changes` again and gives a diff only
+for a path in it, inside that folder. Git runs without hooks, locks, external diffs, converters,
+fetches or a submodule's settings, for 30 seconds at most, and the agent reads a new file itself, a
+link as a link. A Git that fails gets words, never an empty list. Both answers are kind `events`.
+Why: a review needs no editor, and a page must never name a file to read. Cost: two messages a look,
+no counts where a clone lacks old versions, and a clean filter runs, also one from the repository's
+own `.git/config`: Git cannot compare a working file without it, and `git status` runs it too.
+Instead of: a path as the page sends it, which reads any file; `--no-index`, which follows links.
 
 ### D-408: A queued message joins the running turn only when the coding agent says it did
 
