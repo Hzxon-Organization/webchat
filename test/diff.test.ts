@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { changeMarks, codeRows, diff, patchRows } from '../client/src/diff.ts';
+import { changeMarks, codeRows, diff, patchRows, patchStart } from '../client/src/diff.ts';
 
 const marks = (before: string, after: string) => {
   let open = '';
@@ -64,6 +64,22 @@ describe('codeRows in client/src/diff.ts (R-125)', () => {
       rows.map((r) => r && `${r.line ?? ''}${r.kind[0]}${r.text}`),
       ['sdiff --git a/x b/x', 's--- a/x', 's+++ b/x', '1ra', '1ab', null, 'sc'],
     );
+  });
+});
+
+describe('patchStart in client/src/diff.ts (R-40)', () => {
+  test('a patch that fits is whole, and says what it takes', () => {
+    const { rows, took, cut } = patchStart('@@ -1 +1 @@\n-one\n+two', 100);
+    assert.deepEqual([rows.map((r) => r?.text), took, cut], [['one', 'two'], 4 * 3 + (11 + 4 + 4) / 2, false]);
+  });
+
+  test('a patch of thousands of rows, or one very long row, shows its start within the room', () => {
+    const many = patchStart(`@@ -0,0 +1,9000 @@\n${'+const a = 1;\n'.repeat(9_000)}`, 10_000);
+    assert.ok(many.cut && many.took <= 10_000 && many.rows.length > 900, `${many.rows.length} rows took ${many.took}`);
+    assert.equal(many.rows.at(-1)!.text, 'const a = 1;', 'a row that does not fit is left out, not cut');
+    const long = patchStart(`@@ -1 +1 @@\n-${'a'.repeat(500_000)}\n+b`, 10_000);
+    assert.ok(long.cut && long.took <= 10_000 && long.rows[0]!.text.length > 19_000, `took ${long.took}`);
+    assert.deepEqual(patchStart('@@ -1 +1 @@\n-a\n+b', 0), { rows: [], took: 0, cut: true });
   });
 });
 

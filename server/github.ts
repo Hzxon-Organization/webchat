@@ -13,6 +13,8 @@ import {
   MERGE_METHODS,
   type MergePullInput,
   type PullDetailsDTO,
+  type PullFileDTO,
+  type PullFilesDTO,
   type PullListsDTO,
   type PullPageDTO,
   type PullRequestDTO,
@@ -184,6 +186,16 @@ query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
     }
   }
 }`;
+
+interface PullFile {
+  filename: string;
+  previous_filename?: string;
+  status: PullFileDTO['status'];
+  additions: number;
+  deletions: number;
+  /** GitHub leaves it out of a binary file, a file without changed lines and a diff that is too large. */
+  patch?: string;
+}
 
 interface PullDetailsResult {
   repository: {
@@ -489,6 +501,14 @@ export function createGithub(db: Db, push: Push, config: Config) {
     const body = (await res.json()) as { data?: T | null; errors?: GraphqlError[] };
     if (!body.data) throw new GithubError(body.errors?.[0]?.message ?? 'GitHub sent an empty answer.');
     return { data: body.data, errors: body.errors ?? [] };
+  }
+
+  async function pullHead(token: string, repo: string, number: number) {
+    const [owner, name] = repo.split('/');
+    const { data } = await graphql<{ repository: { pullRequest: { id: string; headRefOid: string } | null } | null }>(token, PULL_HEAD_QUERY, { owner, name, number });
+    const pull = data.repository?.pullRequest;
+    if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
+    return pull;
   }
 
   /** GitHub answers with no repository when the token cannot see it. */
@@ -841,6 +861,17 @@ export function createGithub(db: Db, push: Push, config: Config) {
       };
     },
 
+    async pullFiles(userId: number, repo: string, number: number, page: number): Promise<PullFilesDTO> {
+      const { token } = await tokenOf(userId);
+      const files = await rest<PullFile[]>(token, `/repos/${repo}/pulls/${number}/files?per_page=${DETAIL_ITEMS}&page=${page}`);
+      const { headRefOid: head } = await pullHead(token, repo, number);
+      return {
+        head,
+        next: files.length === DETAIL_ITEMS ? page + 1 : null,
+        files: files.map((f) => ({ path: f.filename, from: f.previous_filename ?? null, status: f.status, additions: f.additions, deletions: f.deletions, patch: f.patch ?? null })),
+      };
+    },
+
     async mergePull(userId: number, id: string, input: MergePullInput) {
       const { token } = await tokenOf(userId);
       const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...(input.action !== 'ready' && { method: input.method.toUpperCase(), head: input.head }) });
@@ -850,10 +881,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
 
     async reviewPull(userId: number, repo: string, number: number, input: ReviewPullInput): Promise<string | null> {
       const { token } = await tokenOf(userId);
-      const [owner, name] = repo.split('/');
-      const { data } = await graphql<{ repository: { pullRequest: { id: string; headRefOid: string } | null } | null }>(token, PULL_HEAD_QUERY, { owner, name, number });
-      const pull = data.repository?.pullRequest;
-      if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
+      const pull = await pullHead(token, repo, number);
       if (pull.headRefOid !== input.head) return 'Someone pushed to it since you opened it. Load it again to see the new commits.';
       const { errors } = await graphql(token, REVIEW_MUTATION, {
         id: pull.id,
