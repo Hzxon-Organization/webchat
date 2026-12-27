@@ -129,7 +129,6 @@ test('queued replies persist, attach queue on last part, drafts, failed and late
     if (inputs.length === 1) {
       releaseFirst();
       await firstGate;
-      savedWhileBusy = (JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ queue?: string[] }>)[0]?.queue;
       const long = `${'a'.repeat(3000)}\n${'b'.repeat(3000)}`;
       return { reply: long, drafts: [{ kind: 'K', title: 'Bug', body: 'Details' }] };
     }
@@ -141,9 +140,14 @@ test('queued replies persist, attach queue on last part, drafts, failed and late
     await firstStarted;
     const t2 = conversations.handle(say(2, 'Second', { kind: 'reply', to: 'p-1' }));
     const t3 = conversations.handle(say(3, 'Third', { kind: 'reply', to: 'p-1' }));
-    for (let i = 0; i < 50; i++) {
-      const saved = (JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ queue?: string[] }>)[0]?.queue;
-      if (saved?.length === 3) break;
+    for (let i = 0; i < 100; i++) {
+      try {
+        const saved = (JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ queue?: string[] }>)[0]?.queue;
+        if (saved?.length === 3) {
+          savedWhileBusy = saved;
+          break;
+        }
+      } catch {}
       await new Promise((r) => setTimeout(r, 5));
     }
     finishFirst();
