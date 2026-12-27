@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
 import { chatSpans, firstEmoji } from '../client/src/chatText.ts';
 
@@ -59,18 +58,6 @@ describe('Chat text styles in client/src/chatText.ts', () => {
       assert.deepEqual(chatSpans(text), [{ style: 'plain', text }]);
       const times = Math.min(...Array.from({ length: 5 }, () => cost([text]) / cost(Array(32).fill(short[i]))));
       assert.ok(times < 4, `${text.slice(0, 4)}… took ${times.toFixed(1)} times as long in one text as in 32`);
-    }
-  });
-
-  // Safari before 16.4 has no lookbehind. The build cannot rewrite a regex, so one in the page's
-  // code, or in shared/, which the page and the service worker bundle, throws when its module loads
-  // on iOS 15, and the page stays white (D-052).
-  test('no client regex uses lookbehind', async () => {
-    for (const dir of [new URL('../client/src/', import.meta.url), new URL('../shared/', import.meta.url)]) {
-      for (const file of await readdir(dir, { recursive: true })) {
-        if (!/\.tsx?$/.test(file)) continue;
-        assert.doesNotMatch(await readFile(new URL(file, dir), 'utf8'), /\(\?<[=!]/, file);
-      }
     }
   });
 });

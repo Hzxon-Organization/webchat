@@ -13,8 +13,8 @@ Each needs Connect first. When a page's words change, change them here in the sa
 ## For a person
 
 This skill proves none of the points below, since a stand-in only repeats what somebody wrote down.
-After an update of the real program, its owner looks at these in the app. The rule that names the
-decision, in `.claude/rules/agent-harness.md` or `bots.md`, says exactly what to compare.
+After an update of the real program, its owner looks at these in the app. D-406 of
+`docs/decisions.md` says exactly what to compare.
 
 - Claude Code: an answer still comes when it forgets or misfills its form (D-118, D-269).
 - Claude Code: the usage chip and the limit bars show numbers (D-190).

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, steersTurns, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -791,5 +791,31 @@ describe('A reply that names its start time (R-43)', () => {
     assert.equal(resumesLater(AGENT_LEVEL.resumes), true);
     assert.equal(resumesLater(AGENT_LEVEL.schedules), false);
     assert.ok(AGENT_LEVEL.resumes < MAX_AGENT_LEVEL);
+  });
+});
+
+describe('A reply that joins the running turn (R-49)', () => {
+  const read = (extra: object) => readPrompt({ kind: 'steer', to: 'p1', message: 'r1', sentAt: 2, ...extra });
+  const events = (extra: object) => readPrompt({ kind: 'events', to: 'p1', events: [], ...extra });
+  const id = 'a'.repeat(64);
+
+  test('a steer keeps to, message and sentAt, and no text', () => {
+    assert.deepEqual(read({ message: id, text: 'again' }), { kind: 'steer', to: 'p1', message: id, sentAt: 2 });
+  });
+
+  test('a steer without both ids and a time is refused', () => {
+    for (const bad of [{ to: undefined }, { to: '' }, { to: 'x'.repeat(65) }, { message: undefined }, { message: '' }, { message: 'x'.repeat(65) }, { message: 7 }, { sentAt: undefined }, { sentAt: 0 }, { sentAt: '2' }]) assert.equal(read(bad), undefined, JSON.stringify(bad));
+  });
+
+  test('events keep a took of up to 64 characters, drop any other, and read as before without it', () => {
+    assert.deepEqual(events({ took: id }), { kind: 'events', to: 'p1', events: [], took: id });
+    for (const took of [undefined, '', 'a'.repeat(65), 7, null]) assert.deepEqual(events({ took }), { kind: 'events', to: 'p1', events: [] }, String(took));
+  });
+
+  test('AGENT_LEVEL.steers is its own bit', () => {
+    assert.equal(AGENT_LEVEL.steers, 262144);
+    assert.equal(steersTurns(AGENT_LEVEL.steers), true);
+    assert.equal(steersTurns(AGENT_LEVEL.queues), false);
+    assert.ok(AGENT_LEVEL.steers < MAX_AGENT_LEVEL);
   });
 });

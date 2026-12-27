@@ -7,13 +7,13 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { onPath } from '../../../agent/claude.ts';
-import { searchDirs, SUPPORTED } from '../../../agent/harnesses.ts';
-import { alive } from '../../../agent/pluginFiles.ts';
-import { quickPath } from '../../../agent/setup.ts';
-import { fakeLaptop, git, serveGh, setEnv } from '../../../test/agentHelpers.ts';
-import { freshDatabase } from '../../../test/database.ts';
-import { FAKE_ACP } from '../../../test/fakes.ts';
+import { onPath } from '../agent/claude.ts';
+import { searchDirs, SUPPORTED } from '../agent/harnesses.ts';
+import { alive } from '../agent/pluginFiles.ts';
+import { quickPath } from '../agent/setup.ts';
+import { fakeLaptop, git, serveGh, setEnv } from './agentHelpers.ts';
+import { freshDatabase } from './database.ts';
+import { FAKE_ACP } from './fakes.ts';
 
 interface World {
   page: string;
@@ -22,7 +22,7 @@ interface World {
 }
 
 const USAGE = 'usage: world.ts up | agent <folder> desktop [code] | agent <folder> connect|status | doctor <folder> | say <folder> FAKE_NAME=value';
-const root = path.resolve(import.meta.dirname, '../../..');
+const root = path.resolve(import.meta.dirname, '..');
 const [command, folder = '', ...args] = process.argv.slice(2);
 const worldFile = (dir: string) => path.join(dir, 'world.json');
 const run = (...line: string[]) => [process.execPath, '--import', import.meta.resolve('tsx'), ...line] as [string, ...string[]];

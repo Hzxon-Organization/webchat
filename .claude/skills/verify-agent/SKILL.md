@@ -25,13 +25,13 @@ it in the background. It is ready once it prints its folder, process id, page an
 checkout holds one world at a time, and none beside its own `npm run dev`: Vite refuses a second.
 
 ```sh
-node --import tsx .claude/skills/verify-agent/world.ts up
+node --import tsx test/world.ts up
 ```
 
 Below, `$W` is that folder and `$ID` that session, and these two are short for:
 
 ```sh
-world: node --import tsx .claude/skills/verify-agent/world.ts
+world: node --import tsx test/world.ts
 browser: CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1 CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1 node_modules/.bin/chrome-devtools --sessionId $ID
 ```
 
@@ -78,8 +78,8 @@ Show the step and its result, and look for what it changed: the log, `$W/gh.json
 
 A feature works when you saw the end state that its file names. Report each as works, broken or not
 run, with the reason. "Inconclusive" is not a pass. For a fix, run the same steps on the commit
-before it, and see them fail: make a worktree there, and copy in this skill, `test/fakes.ts`,
-`test/agentHelpers.ts`, `test/fakeRoom.ts` and `test/database.ts`.
+before it, and see them fail: make a worktree there, and copy in this skill, `test/world.ts`,
+`test/fakes.ts`, `test/agentHelpers.ts`, `test/fakeRoom.ts` and `test/database.ts`.
 
 A picture in a pull request shows only made-up accounts, with no path, server name, key or code.
 
