@@ -3,7 +3,7 @@ import type { DocSection } from '../../../shared/board';
 import { LIMITS } from '../../../shared/types';
 import { ApiError } from '../api';
 import { holdReloadWhile } from '../build';
-import { loadDraft, saveDraft, syncNow } from '../chat';
+import { loadDraft, saveDraft, syncNow, tooLong } from '../chat';
 import {
   beginEditing,
   draftName,
@@ -271,6 +271,8 @@ export function SectionEditor({
     saveInOrder(editing.id, async () => {
       const content = latest.current;
       if (dropped.current || asks.current || content === saved.current) return;
+      const long = tooLong(content, Math.max(LIMITS.docSectionLength, saved.current.length), 'save here');
+      if (long) throw new Error(long);
       setStatus('Saving…');
       await saveSection(doc, editing.id, { text: toSave ? toSave(content) : content, pos: editing.pos });
       if (!stored.current) keep('');
@@ -408,7 +410,6 @@ export function SectionEditor({
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={Math.max(6, text.split('\n').length + 1)}
-        maxLength={LIMITS.docSectionLength}
         placeholder="Write in Markdown: ## Heading, - list, - [ ] task, **bold**, | table |"
         autoFocus
       />

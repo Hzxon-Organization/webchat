@@ -607,7 +607,7 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
   const noop = () => undefined;
 
   test('the merge box names a failed or running check that GitHub does not require, and still offers Merge (K-159)', () => {
-    const box = (changes: object) => renderToStaticMarkup(React.createElement(MergeBox, { details: { ...details, ...changes }, onDone: noop }));
+    const box = (changes: object) => renderToStaticMarkup(React.createElement(MergeBox, { details: { ...details, ...changes }, onReload: noop, onDone: noop }));
     const line = (changes: object) => /<p[^>]*>(.*?)<\/p>/.exec(box(changes))?.[1];
     const passed = 'Every check and review GitHub requires has passed.';
     const failed = 'A check failed. GitHub does not require it and would still merge this.';
@@ -630,6 +630,18 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
     assert.equal(says(50, 51), '1 more check is on GitHub.');
     assert.equal(says(50, 50), undefined);
     assert.equal(says(0, 0), 'No checks on the newest commit.');
+  });
+
+  test('a review and a merge wait for Load again once someone pushed to what the reader opened (K-514)', () => {
+    const shows = (opened: string) => [
+      renderToStaticMarkup(React.createElement(ReviewBox, { details, opened, own: false, body: '', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop })),
+      renderToStaticMarkup(React.createElement(MergeBox, { details, opened, onReload: noop, onDone: noop })),
+    ];
+    const off = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)</g)].flatMap(([, how, label]) => (how!.includes(' disabled') ? [label] : []));
+    assert.deepEqual(shows(details.head).map(off), [[], []]);
+    const pushed = shows('a'.repeat(40));
+    assert.deepEqual(pushed.map(off), [['Submit review'], ['Squash and merge', 'Land']]);
+    for (const html of pushed) assert.match(html, /Someone pushed to it since you opened it\. Load it again to see the new commits\.[^]*Load again/);
   });
 
   test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {

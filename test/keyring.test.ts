@@ -122,6 +122,27 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     assert.equal((await keyring.rotateChatKey(conversation, keysOf, [me])).input.link.previousKeyId, conversation.keyId, 'their owner need not trust them first');
   });
 
+  test('the next key links no key that the server made in the name of the person who goes (K-519)', async () => {
+    const [last, next] = [newKeyId(), newKeyId()];
+    const [lastRaw, nextRaw] = [newChatKeyBytes(), newChatKeyBytes()];
+    await keyring.remember(CHAT, last, await importChatKey(lastRaw));
+    const from = async (keyId: string, raw: Uint8Array<ArrayBuffer>, keyLinks: object[] = []) => ({
+      ...(await keyedBySwappedKeys()),
+      type: 'group' as const,
+      keyId,
+      myKey: { wrappedBy: OTHER, ...(await wrapChatKey(raw, { id: OTHER, identity: swapped }, { id: ME, dh: mine.publicKeys.dh }, keyId, CHAT)) },
+      keyLinks,
+    }) as unknown as ConversationDTO;
+    const rotate = async (chat: ConversationDTO) => (await keyring.rotateChatKey(chat, keysOf, [{ id: ME, name: 'Me', keys: mine.publicKeys }])).input.link.previousKeyId;
+    const link = async (raw: Uint8Array<ArrayBuffer>) => ({ keyId: next, previousKeyId: last, ...(await linkChatKey(await importChatKey(nextRaw), next, CHAT, raw, last)) });
+    for (const made of [await from(next, nextRaw), await from(last, nextRaw), await from(next, nextRaw, [await link(newChatKeyBytes())])]) await assert.rejects(rotate(made), /security code/);
+    assert.equal(await rotate(await from(next, nextRaw, [await link(lastRaw)])), next, 'they made it with their new keys');
+    assert.equal(await rotate(await from(last, lastRaw)), last);
+    rows.clear();
+    await keyring.adopt(ME, mine);
+    assert.equal(await rotate(await from(next, nextRaw)), next, 'a device that knows no key of the chat');
+  });
+
   test('refuses a chat key that somebody outside the chat made (D-015)', async () => {
     await keyring.trust(user(OTHER, swapped.publicKeys));
     const conversation = { ...(await keyedBySwappedKeys()), members: [member(ME)] };

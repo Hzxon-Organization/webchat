@@ -359,6 +359,12 @@ finishes an item adds its row (D-237).
 | K-507: The agent commits no file that still holds merge conflict marks, and says which one it is. It pushed them to the draft | #942 |
 | K-509: After a power cut the agent starts again though another program has its old process number. It waited for that program to end | #942 |
 | K-512: Uninstall says where the folders of chats and cards stay, since they can hold work that is nowhere else | #942 |
+| K-514: A review and a merge name the commit the reader opened. A push in between sent the review to commits that they never saw. The page now asks them to load it again first | #943 |
+| K-515: A doc's section and a new card keep a text of more than 10,000 characters and say how far over it is. The box cut a paste without a word | #943 |
+| K-516: On a touch screen the edge of the agents sidebar follows the finger, and only that finger. A later swipe moved it too | #943 |
+| K-517: The page names Firefox 125 as the oldest it runs in. Before it, the box for any emoji sent nothing | #943 |
+| K-518: A notification of a chat that is gone says so also when it starts the app | #943 |
+| K-519: The next key of a chat links only to a key this device knows, or one that follows from it, when the person who goes has new keys. A server could make up the one before, so later members could not read the earlier messages | #943 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

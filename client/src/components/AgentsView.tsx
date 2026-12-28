@@ -31,6 +31,7 @@ import {
   type Thread,
 } from '../agents';
 import { askAgent, loadChat, loadRest, noteLink, notePinned, noteRenamed, noteSettled, noteSnoozed, saveDraft } from '../chat';
+import { dragSideways } from '../drag';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
@@ -106,18 +107,7 @@ export function AgentsView() {
   const [width, setWidth] = useState(300);
   const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} found={found?.root === t.root ? found : undefined} onRename={setRenaming} />;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = width;
-    const move = (ev: PointerEvent) => resize(w0 + ev.clientX - x0);
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
+  const drag = (e: React.PointerEvent) => dragSideways(e, (by) => resize(width + by));
 
   return (
     <section className={`chat agents-window${shown ? ' is-main' : ''}`} style={{ '--agents-side': `${width}px` } as React.CSSProperties}>

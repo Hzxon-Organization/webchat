@@ -6,6 +6,7 @@ import { boardDocs } from '../board';
 import { sessionUnread, useBots } from '../bots';
 import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
+import { dragSideways } from '../drag';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import type { ChatConversation, ChatDoc } from '../e2ee/keyring';
 import {
@@ -769,17 +770,7 @@ export function SidebarResizer({ width, onChange }: { width: number; onChange: (
       aria-valuenow={width}
       tabIndex={0}
       className="resizer"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        const x0 = e.clientX;
-        const move = (ev: PointerEvent) => onChange(clampSide(width + ev.clientX - x0));
-        const up = () => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', up);
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up);
-      }}
+      onPointerDown={(e) => dragSideways(e, (by) => onChange(clampSide(width + by)))}
       onKeyDown={(e) => {
         const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
         if (!step) return;

@@ -708,10 +708,11 @@ chat's first page, until its page loads or a retry brings back the stored copy (
 
 ### D-052: The build supports iOS 15.4 and later
 
-Status: Accepted 2026-11-01 in #20. The popover polyfill for Astryx is gone with Astryx (D-181).
+Status: Accepted 2026-11-01 in #20. The popover polyfill for Astryx is gone with Astryx (D-181). Changed 2026-12-28 in #943: Firefox starts at 125, not 114.
 
 `browserTargets` in `vite.config.ts` names the browsers the page and the service worker must run
-in: Chrome and Edge 111, Firefox 114, and Safari and iOS 15.4. Vite's default starts at Safari 16.4.
+in: Chrome and Edge 111, Firefox 125, and Safari and iOS 15.4. Firefox gained `:has()` in 121 and
+`Intl.Segmenter` in 125, which the page uses. Vite's default starts at Safari 16.4.
 With it, Lightning CSS wrote `max-width` media queries as `width<=` ranges. Safari before 16.4 drops
 a query it cannot parse, so iPhones on older iOS got the desktop layout. iOS 15.4 is the floor
 because the page needs `<dialog>` and `Array.prototype.at`. Safari gained the Popover API only in
@@ -3340,7 +3341,7 @@ not expect.
 
 ### D-223: Words between an agent and its owner are never cut
 
-Status: Accepted 2026-12-09 in #554.
+Status: Accepted 2026-12-09 in #554. Changed 2026-12-28 in #943: a doc's section and a new card keep a long text too (K-515).
 
 What a harness writes for its owner, and what the owner writes for it, arrives whole or not at
 all. A run's report sends its text in messages as long as an agent's may be (D-124); what one

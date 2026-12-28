@@ -20,7 +20,7 @@ import {
   type WrappedKey,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { EncryptionUnavailableError, Keyring, LeftKeyError, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, openOwnCopy, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
+import { EncryptionUnavailableError, Keyring, LeftKeyError, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, WRAPPER_CHANGED, openOwnCopy, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -360,7 +360,7 @@ export const keyring = {
   },
 
   async rotateChatKey(
-    conversation: Pick<ChatConversation, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyByHand' | 'refused'>,
+    conversation: Pick<ChatConversation, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyByHand' | 'refused' | 'keyLinks' | 'needsNewKey'>,
     keysOf: KeyLookup,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
     copyOfOther?: () => Promise<WrappedKey>,
@@ -370,6 +370,7 @@ export const keyring = {
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
     const self = keys!.self;
     const { raw: previous, oldDirect } = await openOwnCopy(self, conversation, wrapperKeys.dh);
+    if (!(await keys!.pinned(myKey.wrappedBy, wrapperKeys)) && !(await keys!.joinsLast(conversation, previous))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
     const { input, key } = await keyring.createChatKey(conversation, members);
     const other = members.find((m) => m.id !== self.id)!;
     if (oldDirect && myKey.wrappedBy !== other.id) {

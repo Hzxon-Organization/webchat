@@ -690,6 +690,23 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
     assert.deepEqual(shownIds(), ids(54, 103));
   });
 
+  test('a notification of a chat that is gone says so when it starts the app, once the server answered (K-518)', async (t) => {
+    const page = globalThis as unknown as { location: { search: string }; history?: { replaceState: (state: null, title: string, url: string) => void } };
+    const { location, history } = page;
+    t.after(() => Object.assign(page, { location, history }));
+    page.location = { ...location, search: '?chat=999' };
+    page.history = { replaceState: (_state, _title, url) => void Object.assign(page.location, { search: url.slice(1) }) };
+    const { opened, open } = gate();
+    answerStart = async () => (await opened, answered());
+    await startChat(noop);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([store.get().toasts, page.location.search], [[], '?chat=999'], 'what this device kept may be old');
+    open();
+    await until(() => store.get().toasts.length);
+    assert.deepEqual([store.get().toasts.map((toast: { title: string }) => toast.title), page.location.search], [['Chat not available'], '']);
+    store.set((state: object) => ({ ...state, toasts: [] }));
+  });
+
   test('after more than a page of new messages only the page of the server stays, so no gap shows', async () => {
     [server, changes] = [written.slice(0, 300), at(300)];
     await startChat(noop);
