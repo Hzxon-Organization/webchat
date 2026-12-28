@@ -1,6 +1,6 @@
 import { ASKED, cardText, CHECKED, checkBlock, checkHash, dateOf, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
-import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
+import { isCodePath, LIMITS, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
 import type { Chip } from './components/BoardParts';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
@@ -180,7 +180,8 @@ export function cardTemplate(kind: CardKind, id: string): string {
   return cardText(id, 'Title', NEW_STATUS[kind], body);
 }
 
-export const fitsPrompt = (text: string, card: CardAskDTO) => new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
+export const fitsPrompt = (text: string, card: CardAskDTO) =>
+  card.body.length <= LIMITS.docSectionLength && new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
 
 export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<number, ChatConversation>, projectId: number) {
   const found: Partial<Record<BoardColumn, ChatDoc>> = {};
