@@ -170,6 +170,122 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-481: A failed run writes its error on the public pull request
+
+Status: Ready.
+
+Why: when a card's run fails after its claim, the agent closes the draft with the error as the
+comment. A failed `git` or `gh` names its whole command, so the paths of the owner's machine go
+public, and so do the agent's words to its owner.
+
+Scope: `abandon` in `agent/plugin.ts`.
+
+Done when the comment holds only the reasons that WebChat itself gives, and the rest goes to the
+owner's chat.
+
+### K-482: One failed answer from GitHub loses a finished card's work
+
+Status: Ready.
+
+Why: after the work turn the agent asks GitHub which files the open drafts hold, then pushes. When
+one of the two fails once, the run fails, its draft closes and nobody pushes the commits.
+
+Scope: `finish`, `held`, `goOn`, `fix` and `pause` in `agent/plugin.ts`.
+
+Done when the agent tries again, and if GitHub stays away the run pauses with its work until the
+owner says go on.
+
+### K-483: A restart forgets a Stop on a watched draft
+
+Status: Ready.
+
+Why: the agent acts on a Stop at its next look at the pull requests, up to a minute later, and keeps
+it only in memory. After a restart in between it goes on fixing the draft, and an open plan goes on
+waiting.
+
+Scope: `handle` in `agent/runs.ts` and `cancel` in `agent/plugin.ts`.
+
+Done when the stop holds over a restart.
+
+### K-484: A review is lost when the server is away as the agent reports it
+
+Status: Ready.
+
+Why: the agent marks the reviews and the failed checks of a draft as seen before it reports them.
+When that one message fails, nobody hears of the review and no round fixes the checks.
+
+Scope: `whatToFix` and `reviewNotes` in `agent/plugin.ts`.
+
+Done when the next look reports and fixes them.
+
+### K-485: The agent takes a record that it cannot read for an empty one
+
+Status: Ready.
+
+Why: any error on reading `pulls.json`, `plans.json`, `conversations.json`, `bots.json` or
+`schedules.json` counts as no file, and the next save writes over what was there. The agent then
+knows none of its chats, drafts and bots.
+
+Scope: `readState` in `agent/pluginFiles.ts` and `load` in `agent/conversations.ts`.
+
+Done when the agent waits and says which file it cannot read, as it does for its keys, and sets a
+broken file aside.
+
+### K-486: A finished card reads as failed when only its title did not change
+
+Status: Ready.
+
+Why: the agent pushes the work, then gives the draft its title and description. When GitHub refuses
+that, the run says that it could not run the card.
+
+Scope: `finish` in `agent/plugin.ts`.
+
+Done when the run is finished and says what the draft lacks.
+
+### K-488: Go on a plan is lost while its card runs from a later start
+
+Status: Ready.
+
+Why: the agent drops the plan before it sees that the card is running, so the go does nothing,
+nobody says so, and the plan is gone.
+
+Scope: `go` in `agent/plugin.ts`.
+
+Done when the plan stays and the owner hears why it waits.
+
+### K-489: A bot that could not be saved once is gone after a restart
+
+Status: Ready.
+
+Why: the agent notes a bot as saved before the disk took it, so after a full disk it never tries
+again.
+
+Scope: `keep` in `agent/bots.ts`.
+
+Done when the next save writes it.
+
+### K-490: A file whose name Git reads as a pattern stops a commit
+
+Status: Ready.
+
+Why: for a harness that cannot commit, the agent names each file to `git add`. A name that starts
+with a colon is an instruction to Git there, so the commit fails and with it the pull request.
+
+Scope: `commit` in `agent/bench.ts`.
+
+Done when such a file is committed like any other.
+
+### K-491: A forked chat's copy holds files from behind a link
+
+Status: Ready.
+
+Why: when a folder of the first chat's copy has become a link, the fork gets a real folder with the
+files that the link leads to, which may lie outside the copy.
+
+Scope: `copyChanges` in `agent/bench.ts`.
+
+Done when the fork holds the same link.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
