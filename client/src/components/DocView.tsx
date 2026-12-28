@@ -77,7 +77,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   const edited = useRef<string>(undefined);
   useEffect(() => {
     if (!editing && edited.current && document.activeElement === document.body) {
-      const button = (of: string) => page.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(of)}"]:not(:disabled)`);
+      const button = (of: string) => page.current?.querySelector<HTMLElement>(`[data-edit=${JSON.stringify(of)}]:not(:disabled)`);
       (button(edited.current) ?? button('new'))?.focus();
     }
     edited.current = editing?.id;
