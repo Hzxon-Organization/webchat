@@ -266,6 +266,16 @@ finishes an item adds its row (D-237).
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
+| K-481: A failed run says on its public pull request only a reason that WebChat itself gives. It wrote the error there, with the command and the paths of the owner's machine, and the agent's words to its owner | #940 |
+| K-482: A card's finished work outlives a GitHub that is away: the agent tries again for half a minute, then the run pauses with its commits until its owner says go on. One failed answer closed the draft, and nobody pushed the work | #940 |
+| K-483: A Stop on a watched draft or an open plan holds over a restart of the agent. It went on | #940 |
+| K-484: A review or a failed check that comes while the server is away is reported and fixed at the next look. It was lost | #940 |
+| K-485: The agent waits for a record it cannot read, and says which, and it sets a broken one aside. It took both for empty and wrote over them | #940 |
+| K-486: A card whose work is pushed is finished, also when GitHub refuses the draft's new title. It read as failed | #940 |
+| K-488: A go on a plan whose card runs from a later start leaves the plan open, and the agent says why it waits. The plan was gone, with no word | #940 |
+| K-489: A bot whose save found no room on the disk is saved at the next one. It was gone after a restart | #940 |
+| K-490: A file whose name Git reads as a pattern, such as `:notes.txt`, is committed like any other for a harness that cannot commit. It stopped the commit | #940 |
+| K-491: A forked chat's copy holds a folder that became a link as that link. It held the files from behind the link, which may lie outside the copy | #940 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

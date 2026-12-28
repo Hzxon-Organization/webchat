@@ -27,7 +27,7 @@ import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, w
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
-import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
+import { folderTaken, freeLock, loadState, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -85,11 +85,19 @@ const CARD_WAIT_MS = 30 * 60_000;
 
 const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
 
-const failed = (what: string) => (error: unknown) => {
+const whyFailed = (what: string, error: unknown) => {
   // The message of a failed command starts with the whole command, local paths included.
   const why = ((error as { stderr?: string }).stderr ?? messageOf(error).replace(/^Command failed:.*\n?/, '')).trim();
-  throw new Error(why ? `${what}: ${why}` : `${what}.`);
+  return why ? `${what}: ${why}` : `${what}.`;
 };
+const failed = (what: string) => (error: unknown) => {
+  throw new Error(whyFailed(what, error));
+};
+
+class Away extends Error {}
+const RETRY_AFTER = [1_000, 5_000, 20_000];
+const LOCAL = 'My newest commits are only on this machine until I go on.';
+const NO_COMMITS = 'I could not fetch the newest commits';
 
 const recordLost = (file: string, state: string) =>
   `Your agent stopped: its record of the keys and chats it knows is ${state}. The record is ${shown(file)}. Without it your agent cannot tell when someone's keys changed, so it sends nothing and starts nothing. The stop changed nothing in your chats or your folders.
@@ -211,13 +219,13 @@ export class Plugin {
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
+    this.setup = await this.whenReadable(() => loadState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } }));
     await this.refreshHarnesses();
     if (fresh && paired!.picked) this.setup.choice.linked = paired!.picked;
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
-    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
+    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken) => this.abandon(taken), onBusy);
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place), (conversation, words) => this.steer(conversation, words));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
@@ -238,15 +246,16 @@ export class Plugin {
       (message, sentAt) => this.fromOwner(message, sentAt),
     );
     this.recovering = true;
-    await this.conversations.load();
-    await this.bots.load();
+    await this.whenReadable(() => this.conversations!.load());
+    await this.whenReadable(() => this.bots!.load());
     if (fresh) await this.conversations.dropWaits();
-    else await this.schedules.load();
-    this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
-    this.merged = await readState<Merged[]>(this.file('merged.json'), []);
-    this.plans = await readState<Planned[]>(this.file('plans.json'), []);
+    else await this.whenReadable(() => this.schedules!.load());
+    this.watched = await this.whenReadable(() => loadState<Watched[]>(this.file('pulls.json'), []));
+    this.merged = await this.whenReadable(() => loadState<Merged[]>(this.file('merged.json'), []));
+    this.plans = await this.whenReadable(() => loadState<Planned[]>(this.file('plans.json'), []));
+    for (const { cancelled, taken } of [...this.watched, ...this.plans]) if (cancelled) this.runs.cancelled.add(taken.message);
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
-    for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
+    for (const file of old) this.watched.push(...(await this.whenReadable(() => loadState<Watched[]>(file, []))));
     await this.saveWatched();
     for (const file of old) await fs.rm(file, { force: true });
     await this.scan();
@@ -254,17 +263,26 @@ export class Plugin {
     return true;
   }
 
-  private async account(file: string) {
+  private account(file: string) {
+    return this.whenReadable(() =>
+      AgentClient.load(file).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        if (!error.syscall) return null;
+        throw error;
+      }),
+    );
+  }
+
+  private async whenReadable<T>(read: () => Promise<T>) {
     const { problem } = this;
     for (;;) {
       try {
-        const client = await AgentClient.load(file);
+        const kept = await read();
         this.problem = problem;
-        return client;
+        return kept;
       } catch (error) {
-        const { code, syscall } = error as NodeJS.ErrnoException;
-        if (code === 'ENOENT') return undefined;
-        if (!syscall) return null;
+        const { code, path: file } = error as NodeJS.ErrnoException;
+        if (!file) throw error;
         const said = `Your agent cannot read ${shown(file)} (${code}). It tries again every second and goes on by itself once it can.`;
         if (this.problem !== said) console.error((this.problem = said));
         await sleep(1000, undefined, { ref: false });
@@ -952,6 +970,7 @@ export class Plugin {
 
   private async cancel(message: OpenedMessage, request: number) {
     await this.runs!.handle(message);
+    await this.keepStop(request);
     if (message.security === 'encrypted' && message.senderId === this.client!.owner) await this.endUnheld(message, request);
   }
 
@@ -973,6 +992,10 @@ export class Plugin {
       return void (await this.runs!.report(taken, { kind: 'failed', note: text }, text));
     }
     if (plan) {
+      if (this.isRunning(plan.request)) {
+        const text = `${plan.request.card} is running already, from a later start. Answer me again once that run has ended.`;
+        return void (await this.runs!.report(taken, { kind: 'planned', note: text }, text));
+      }
       this.plans = this.plans.filter((p) => p !== plan);
       await this.savePlans();
       const note = fix.note?.trim() ?? '';
@@ -1039,9 +1062,36 @@ export class Plugin {
     const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
     this.watched.push(watched);
     await this.saveWatched();
-    const holder = await this.heldBy(watched);
-    if (holder) return this.held(watched, holder, { start: brief(pull) }, signal);
-    return this.finish(watched, brief(pull), true, signal);
+    return this.orPause(watched, async () => {
+      const holder = await this.persist('GitHub did not show which files the open drafts hold', () => this.heldBy(watched), signal);
+      const met = holder && (await this.meet(watched, holder, { start: brief(pull) }, signal));
+      if (met) return 'number' in met ? this.goOn(watched, met, signal) : met;
+      return this.finish(watched, brief(pull), true, signal);
+    });
+  }
+
+  private async persist<T>(what: string, work: () => Promise<T>, signal?: AbortSignal) {
+    for (const wait of this.options.retryAfter ?? RETRY_AFTER) {
+      if (signal?.aborted) break;
+      try {
+        return await work();
+      } catch (error) {
+        log(error);
+        await sleep(wait, undefined, { signal }).catch(() => undefined);
+      }
+    }
+    return work().catch((error: unknown) => {
+      throw new Away(whyFailed(what, error).replace(/\.?$/, '.'));
+    });
+  }
+
+  private orPause(pull: Watched, work: () => Promise<RunResult>) {
+    return work().catch((error: unknown) => {
+      if (!(error instanceof Away)) throw error;
+      if (pull.unfinished) return this.pause(pull, undefined, error.message);
+      pull.seenHead = '';
+      throw error;
+    });
   }
 
   private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal, owner?: true): Promise<RunResult> {
@@ -1056,16 +1106,17 @@ export class Plugin {
     }
     const { answer, seen, drafts, decision, head } = worked;
     if (decision) {
-      pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
+      const unsent = await this.pushRest(pull, signal);
       pull.unfinished = { paused: Date.now() };
       await this.saveWatched();
-      return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: answer.note || undefined, card: decision };
+      return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: [answer.note, unsent && `${unsent} ${LOCAL}`].filter(Boolean).join(' ') || undefined, card: decision };
     }
     if (!head) return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
-    const holder = await this.heldBy(pull, files);
-    if (holder) return this.held(pull, holder, { files }, signal);
-    await this.keep.push(pull.pull.repo, pull.branch, head);
+    const holder = await this.persist('GitHub did not show which files the open drafts hold', () => this.heldBy(pull, files), signal);
+    const met = holder && (await this.meet(pull, holder, { files }, signal));
+    if (met) return 'number' in met ? this.goOn(pull, met, signal) : met;
+    await this.persist('GitHub did not take my commits', () => this.keep.push(pull.pull.repo, pull.branch, head), signal);
     pull.head = head;
     delete pull.unfinished;
     const made = (Array.isArray(answer.decisions) ? answer.decisions : []).filter((d): d is string => typeof d === 'string' && d.startsWith('D-') && d in seen);
@@ -1073,17 +1124,30 @@ export class Plugin {
     await this.saveWatched();
     const title = answer.title?.trim();
     const body = answer.body?.trim() && `${answer.body.trim()}${pull.stacked ? `\n\n${stackedLine(pull.stacked)}` : ''}`;
-    if (title || body) await gh(['pr', 'edit', String(pull.pull.number), '--repo', pull.pull.repo, ...(title ? ['--title', title] : []), ...(body ? ['--body', body] : [])]);
-    return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
+    const edit = () => gh(['pr', 'edit', String(pull.pull.number), '--repo', pull.pull.repo, ...(title ? ['--title', title] : []), ...(body ? ['--body', body] : [])]);
+    const unnamed = title || body ? await this.persist('The work is pushed, but the draft kept its old title and description', edit, signal).then(() => '', messageOf) : '';
+    return { branch: pull.branch, pull: pull.pull, note: [answer.note, unnamed].filter(Boolean).join(' ') || undefined, drafts };
   }
 
-  private async pause(pull: Watched, slip?: NoForm): Promise<RunResult> {
+  private async pause(pull: Watched, slip?: NoForm, away?: string): Promise<RunResult> {
     await this.leftovers(pull);
-    pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
-    pull.unfinished = { paused: Date.now(), stopped: true, ...(slip && { itself: true }) };
+    const unsent = await this.pushRest(pull);
+    pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }) };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
-    return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip };
+    return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip, note: unsent ? `${away ?? unsent} ${LOCAL}` : away };
+  }
+
+  private async pushRest(pull: Watched, signal?: AbortSignal) {
+    const head = await this.accept(pull.pull.repo, pull, pull.head);
+    if (!head) return '';
+    try {
+      await this.persist('GitHub did not take my newest commits', () => this.keep.push(pull.pull.repo, pull.branch, head), signal);
+      pull.head = head;
+      return '';
+    } catch (error) {
+      return messageOf(error);
+    }
   }
 
   private progress(taken: TakenRequest) {
@@ -1148,11 +1212,16 @@ export class Plugin {
     };
   }
 
-  private async abandon(taken: TakenRequest, why: string) {
+  private async giveUp(taken: TakenRequest, why: string) {
+    await this.abandon(taken, why);
+    await this.runs!.fail(taken, why);
+  }
+
+  private async abandon(taken: TakenRequest, why = '') {
     const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
     if (!pull) return;
     await this.unwatch(pull);
-    await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped: ${why.replace(/\.?$/, '.')} The branch stays.`]).catch(log);
+    await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped${why && `: ${why.replace(/\.$/, '')}`}. The branch stays.`]).catch(log);
   }
 
   private projectOf(request: RunRequest) {
@@ -1238,7 +1307,7 @@ export class Plugin {
     const answer = { ...given, note: given.note.trim() };
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
-    const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
+    const { seen } = await seenOf(named ? await this.persist('WebChat did not show me the board', () => this.board(this.projectOf(pull.request)), signal) : undefined);
     const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
     await this.leftovers(pull, answer.title);
     if (answer.outcome === 'decision') {
@@ -1657,7 +1726,7 @@ export class Plugin {
       }
       for (const pull of [...this.watched]) {
         try {
-          if (this.runs.running.some((r) => r.docId === pull.request.docId && r.section === pull.request.section)) continue;
+          if (this.isRunning(pull.request)) continue;
           const folder = this.folderOf(pull.pull.repo);
           if (!folder && !pull.handed) continue;
           const { harness, refused } = await this.pick(pull.harness);
@@ -1666,7 +1735,7 @@ export class Plugin {
           const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
           const ended = this.endOf(pull, view, now);
           if (ended && pull.unfinished && view.state !== 'MERGED') {
-            await this.runs.fail(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
+            await this.giveUp(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
             continue;
           }
           if (ended) {
@@ -1804,17 +1873,18 @@ export class Plugin {
         why.push(`it conflicts with ${pull.base}`);
         details.push(`The branch conflicts with ${pull.base}, which is fetched. Merge it into the branch and resolve the conflicts.`);
       }
-      if (why.length) pull.seenHead = view.headRefOid;
     }
-    const notes = await this.reviewNotes(pull, view).catch((error) => (log(error), []));
-    if (notes.length) pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
-    if (notes.length) {
+    const notes = await this.reviewNotes(pull, view).catch((error) => log(error));
+    if (notes?.length) {
       const names = [...new Set(notes.map((n) => n.author))].join(', ');
       const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`;
       const shown = await this.runs!.report(pull.taken, { kind: 'review', note: `${names} asked for changes`, pull: pull.pull }, text);
       pull.waiting = [...(pull.waiting ?? []), { report: shown.id, line: `review from ${names}`, details: text }];
-      await this.saveWatched();
+      pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
     }
+    if (notes) pull.seenUpdate = view.updatedAt;
+    if (why.length) pull.seenHead = view.headRefOid;
+    if (notes?.length) await this.saveWatched();
     return why.length ? { line: why.join('; '), details: details.join('\n\n') } : null;
   }
 
@@ -1834,7 +1904,6 @@ export class Plugin {
     ].filter((n) => n.at > pull.seenNote);
     const notes = [];
     for (const note of all) if (await this.mayPush(pull.pull.repo, note.author)) notes.push(note);
-    pull.seenUpdate = view.updatedAt;
     return notes;
   }
 
@@ -1862,13 +1931,15 @@ export class Plugin {
   private async fix(pull: Watched, why: { line: string; details: string; owner?: true; round?: [number, number] }, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    const base = await this.fetchBase(folder);
-    if (pull.moved) await this.takeBranch(folder, pull.branch, base.tip);
-    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
-    delete pull.moved;
-    const resume = pull.session !== undefined;
-    pull.session ??= randomUUID();
-    return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal, why.owner);
+    return this.orPause(pull, async () => {
+      const base = await this.persist(NO_COMMITS, () => this.fetchBase(folder), signal);
+      if (pull.moved) await this.persist(NO_COMMITS, () => this.takeBranch(folder, pull.branch, base.tip), signal);
+      await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
+      delete pull.moved;
+      const resume = pull.session !== undefined;
+      pull.session ??= randomUUID();
+      return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal, why.owner);
+    });
   }
 
   private async heldBy(pull: Watched, files?: string[]) {
@@ -1883,11 +1954,11 @@ export class Plugin {
     return other && { number: other.number, waits: cardOfPull(other) ?? `#${other.number}`, branch: other.headRefName, files: first.files };
   }
 
-  private async held(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult> {
-    const stacked = await this.stackBy(pull, holder, wait);
-    if (!stacked) return this.wait(pull, holder, wait);
+  private async meet(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult | Overlap> {
+    const stacked = await this.persist('GitHub did not take the new description of my draft', () => this.stackBy(pull, holder, wait), signal);
+    if (!stacked) return this.persist('WebChat did not show me the board', () => this.wait(pull, holder, wait), signal);
     await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
-    return this.goOn(pull, stacked.on, signal);
+    return stacked.on;
   }
 
   private async stackBy(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>) {
@@ -1920,7 +1991,7 @@ export class Plugin {
   private async stackOn(pull: Watched, number: number) {
     const where = ['--repo', pull.pull.repo];
     const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
-    await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
+    if (!body.includes(stackedLine(number))) await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
     pull.stacked = number;
     await this.saveWatched();
   }
@@ -1952,7 +2023,7 @@ export class Plugin {
   private async overlapLook(pull: Watched, wait: Overlap, rounds: Promise<unknown>[]) {
     const found = await this.overlapCards(pull, wait.waits);
     const choice = found && choiceOf(found.card.words ?? [], found.owners, wait.waits, wait.since);
-    if (choice === 'fold') return this.runs!.fail(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
+    if (choice === 'fold') return this.giveUp(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
     if (choice === 'stack' && pull.stacked !== wait.number) await this.stackOn(pull, wait.number);
     const holder = await this.heldBy(pull, wait.files);
     const stacked = holder && (await this.stackBy(pull, holder, wait));
@@ -1964,13 +2035,15 @@ export class Plugin {
   private async goOn(pull: Watched, wait: Overlap, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    await this.fetchBase(folder);
-    const stacked = pull.stacked === wait.number ? wait.branch : undefined;
-    if (stacked) pull.stackedTip = await this.takeBranch(folder, stacked);
-    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
-    pull.unfinished = {};
-    await this.saveWatched();
-    return this.finish(pull, overlapBrief(pull, wait.waits, stacked, wait.start), true, signal);
+    return this.orPause(pull, async () => {
+      await this.persist(NO_COMMITS, () => this.fetchBase(folder), signal);
+      const stacked = pull.stacked === wait.number ? wait.branch : undefined;
+      if (stacked) pull.stackedTip = await this.persist(NO_COMMITS, () => this.takeBranch(folder, stacked), signal);
+      await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
+      pull.unfinished = {};
+      await this.saveWatched();
+      return this.finish(pull, overlapBrief(pull, wait.waits, stacked, wait.start), true, signal);
+    });
   }
 
   private endSession(session?: string) {
@@ -1986,6 +2059,18 @@ export class Plugin {
     this.endSession(pull.session);
     this.watched = this.watched.filter((w) => w !== pull);
     await this.saveWatched();
+  }
+
+  private isRunning(request: RunRequest) {
+    return this.runs!.running.some((r) => r.docId === request.docId && r.section === request.section);
+  }
+
+  private async keepStop(request: number) {
+    if (!this.runs!.cancelled.has(request) || this.runs!.active.includes(request)) return;
+    const of = (held: Watched | Planned) => held.taken.message === request;
+    for (const held of [...this.watched, ...this.plans].filter(of)) held.cancelled = true;
+    if (this.watched.some(of)) await this.saveWatched();
+    if (this.plans.some(of)) await this.savePlans();
   }
 
   private saveWatched() {

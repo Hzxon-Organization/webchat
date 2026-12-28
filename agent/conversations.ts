@@ -8,6 +8,7 @@ import type { AgentClient, OpenedMessage } from './client.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 import type { Task } from './schedules.ts';
+import { loadState } from './pluginFiles.ts';
 
 export const CONVERSATION_TTL_MS = 24 * 60 * 60_000;
 
@@ -176,11 +177,7 @@ export class Conversations {
   }
 
   async load() {
-    try {
-      this.list = JSON.parse(await fs.readFile(this.file, 'utf8')) as Conversation[];
-    } catch {
-      this.list = [];
-    }
+    this.list = await loadState<Conversation[]>(this.file, []);
   }
 
   async dropWaits() {

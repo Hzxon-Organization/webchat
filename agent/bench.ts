@@ -133,12 +133,18 @@ async function worktreeAt(worktree: string) {
 
 const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args], { maxBuffer: 64 << 20 })).stdout;
 
+async function underLink(root: string, file: string) {
+  for (let dir = path.dirname(file); dir !== '.'; dir = path.dirname(dir)) if (await fs.lstat(path.join(root, dir)).then((s) => s.isSymbolicLink(), () => false)) return true;
+  return false;
+}
+
 async function copyChanges(from: string, to: string, head: string) {
   const list = async (...args: string[]) => (await worktreeGitRaw(from, ...args)).split('\0').filter(Boolean);
   const untracked = await list('ls-files', '-z', '--others', '--exclude-standard');
   const files = [...(await list('diff-index', '-z', '--name-only', head)), ...untracked];
   for (const file of files) await fs.rm(path.join(to, file), { recursive: true, force: true });
   for (const file of files) {
+    if (await underLink(from, file)) continue;
     await fs.cp(path.join(from, file), path.join(to, file), { recursive: file.endsWith('/'), verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'EACCES' || error.code === 'EPERM') throw new Error(`I could not read \`${file}\` in the copy that the chat you forked works in, so I made no copy of it.`);
       if (!['ENOENT', 'ENOTDIR', 'ERR_FS_EISDIR'].includes(error.code!)) throw error;
@@ -345,7 +351,7 @@ export class LocalBench implements Bench {
     if (leftovers) {
       const status = await worktreeGitRaw(worktree, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all');
       const files = status.split('\0').filter(Boolean).map((entry) => entry.slice(3));
-      for (let i = 0; i < files.length; i += 200) await git('add', '--all', '--', ...files.slice(i, i + 200));
+      for (let i = 0; i < files.length; i += 200) await git('--literal-pathspecs', 'add', '--all', '--', ...files.slice(i, i + 200));
       if (files.length && (await git('diff', '--cached', '--quiet').then(() => false, () => true))) await git('commit', '-q', '-m', message);
     }
     return git('rev-parse', 'HEAD');

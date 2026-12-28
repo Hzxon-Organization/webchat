@@ -122,7 +122,7 @@ export class Runs {
       done: `I finished ${taken.card} on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}.${note ? ` ${note}` : ''}`,
       stale: `${taken.card} no longer holds: ${note}.`,
       decision: `${taken.card} needs a decision first: ${card?.title}. Add it on the board, then tell me to go on.`,
-      paused: `${slip ? `I paused ${taken.card}: my last answer ${slip.missing}.` : `I stopped ${taken.card} as you asked.`} What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me ${slip ? 'how to go on' : 'what to change'}, or start the card over.${slip?.said ? `\n\nMy last words:\n\n${slip.said}` : ''}`,
+      paused: `${slip ? `I paused ${taken.card}: my last answer ${slip.missing}.${note ? ` ${note}` : ''}` : note ? `I paused ${taken.card}. ${note}` : `I stopped ${taken.card} as you asked.`} What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me ${slip || note ? 'how to go on' : 'what to change'}, or start the card over.${slip?.said ? `\n\nMy last words:\n\n${slip.said}` : ''}`,
       planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
       overlap: `${taken.card} waits for ${waits}: ${note}. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];

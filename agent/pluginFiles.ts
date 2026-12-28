@@ -48,6 +48,20 @@ export async function readState<T>(file: string, missing: T, torn = missing): Pr
   }
 }
 
+export async function loadState<T>(file: string, missing: T, torn = missing): Promise<T> {
+  const text = await fs.readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (text === undefined) return missing;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    await fs.rename(file, `${file}.broken`);
+    console.error(`${shown(file)} is broken, so your agent starts without what it held. The file is now ${shown(`${file}.broken`)}.`);
+    return torn;
+  }
+}
+
 export const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
