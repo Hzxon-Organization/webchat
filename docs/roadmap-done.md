@@ -268,6 +268,9 @@ finishes an item adds its row (D-237).
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-529: On a Mac, the desktop app with its window closed asks for its event stream again when the server gives no answer for a minute. Before, no message alerted until its owner opened the window (D-234) | #949 |
 | K-530: A page whose answer stops halfway checks in again after a minute, and a photo or a file that stops loading fails and can be opened again. Before, the page showed no new message until a reload (D-077) | #949 |
+| K-531: A photo or a file whose upload gets no answer shows "Not sent" after a limit that grows with its size. Before, it and every later message in its chat waited until a reload (D-077) | #949 |
+| K-532: A push shows its notification at once. Before, it waited until the server answered that the message had arrived, so a server out of reach could cost the notification | #949 |
+| K-533: An agent on a slow line reads an answer or a file whole while parts of it keep coming. Before, it dropped an answer after a minute, and asked for the same messages again for good (D-077) | #949 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
