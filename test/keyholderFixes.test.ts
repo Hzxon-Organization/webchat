@@ -352,6 +352,17 @@ test('a claim is on record before it is made, and what a power cut leaves of it 
   keyholder.claiming.add('x');
   await keyholder.dropClaims();
   assert.equal(freed.length, 1, 'a claim under way stays');
+
+  keyholder.claiming.clear();
+  const old = () => ({ ...left(), at: Date.now() - 8 * 86_400_000 });
+  away = true;
+  keyholder.claims = [old()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [1, []], 'GitHub refused for over 7 days');
+  away = false;
+  keyholder.claims = [old()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [2, []], 'a machine that was off for over 7 days lets go of it too');
 });
 
 test('a watched draft follows its default branch to a new name, and the folder gets that branch (K-510)', async () => {
