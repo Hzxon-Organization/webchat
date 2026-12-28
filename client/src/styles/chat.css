@@ -731,10 +731,6 @@
     padding: 8px 6px 8px 10px;
   }
 
-  .chat-search-toggle {
-    display: none;
-  }
-
   .composer {
     padding: 8px 10px max(14px, env(safe-area-inset-bottom));
   }

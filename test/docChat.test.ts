@@ -322,6 +322,17 @@ describe('Everyday writing in docs goes on', () => {
     assert.deepEqual((await readBy(bo, id)).slice(-2), [TYPED, 'From my phone']);
   });
 
+  test('a doc that is deleted while it is open says so (K-502)', async () => {
+    const { tab, id } = await withDoc();
+    const other = await openTab();
+    await other.launch();
+    const said = () => tab.store.get().toasts.map((t: { title: string; body: string }) => `${t.title}: ${t.body}`);
+    tab.store.set((s: object) => ({ ...s, docOpen: id }));
+    await other.deleteDoc(id);
+    await tab.hears(() => tab.store.get().docOpen === null);
+    assert.deepEqual(said(), ['Demo day: It was deleted, or you were removed.']);
+  });
+
   test('a team gets a new key, a new name, a new owner and one channel fewer while the editor is open', async () => {
     const { tab, id, section } = await withDoc();
     const editing = await tab.beginEditing(tab.doc(id), section.id, section.text, 1, false, () => true);

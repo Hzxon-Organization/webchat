@@ -63,8 +63,10 @@ export function fitToVisualViewport(): () => void {
 
 export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
-export const sendsOnKey = (event: KeyboardEvent) =>
-  event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
+// Safari ends a composition before the key that ends it, and gives that key the code 229.
+export const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229;
+
+export const sendsOnKey = (event: KeyboardEvent) => event.key === 'Enter' && !event.shiftKey && !isComposing(event) && onComputer();
 
 export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active = true) {
   useEffect(() => {

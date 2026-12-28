@@ -6,9 +6,10 @@ import { KIND_NAMES } from '../board';
 import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
+import { showHidden } from '../hidden';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
 import { actions, useAppState } from '../store';
-import { onComputer, sendsOnKey, useSlashFocus } from '../viewport';
+import { isComposing, onComputer, sendsOnKey, useSlashFocus } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
@@ -157,7 +158,7 @@ export function Box(props: {
   }
   const current = Math.min(active, offered.length - 1);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (offered.length && !event.nativeEvent.isComposing) {
+    if (offered.length && !isComposing(event)) {
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (move) setActive((current + move + offered.length) % offered.length);
       else if (event.key === 'Escape') setClosed(text);
@@ -551,7 +552,7 @@ export function AgentThread({
                     <>
                       {message.prompt?.kind === 'due' && <p className={styles.muted}>Your scheduled task for {formatTime(message.prompt.at)}</p>}
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
-                      <span className="bubble-text">{message.text}</span>
+                      <span className="bubble-text">{message.permit ? showHidden(message.text) : message.text}</span>
                     </>
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
@@ -858,7 +859,7 @@ export function AgentThread({
                 />
               ) : panel ? (
                 <RunAsk
-                  text={thread.ask.message.text}
+                  text={showHidden(thread.ask.message.text)}
                   days={askDays}
                   isDisabled={!!blocked || thread.ask.answered}
                   onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
@@ -866,7 +867,7 @@ export function AgentThread({
               ) : (
                 <QuestionCard
                   key={thread.ask.message.clientId}
-                  text={thread.ask.message.text}
+                  text={showHidden(thread.ask.message.text)}
                   days={askDays}
                   answered={thread.ask.answered}
                   isDisabled={!!blocked}

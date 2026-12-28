@@ -35,7 +35,7 @@ export function MembersDialog({
   const [busy, setBusy] = useState(false);
 
   if (!me || (!project && !group)) return null;
-  const noun = target.kind;
+  const noun = target.kind === 'project' ? 'team' : 'group';
   const name = project?.name ?? group?.title ?? 'Group';
   const memberIds = project?.memberIds ?? group?.members.map((m) => m.userId) ?? [];
   const ownerId = project?.ownerId ?? group?.ownerId ?? null;
@@ -106,7 +106,7 @@ export function MembersDialog({
       !(await confirmAction({
         title: `Leave ${name}?`,
         body: `${warning} Someone in it can add you again later.`,
-        confirmLabel: `Leave ${target.kind === 'project' ? 'team' : 'group'}`,
+        confirmLabel: `Leave ${noun}`,
       }))
     )
       return;
@@ -121,7 +121,7 @@ export function MembersDialog({
     const yes = await confirmAction({
       title: `Delete ${name} for everyone?`,
       body: `${what} will be deleted for all members. This cannot be undone.`,
-      confirmLabel: `Delete ${target.kind === 'project' ? 'team' : 'group'}`,
+      confirmLabel: `Delete ${noun}`,
     });
     if (!yes) return;
     const deleted = await run(() =>

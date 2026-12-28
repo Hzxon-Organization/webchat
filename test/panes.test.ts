@@ -17,6 +17,9 @@ const agentBrief = '../client/src/components/AgentBrief.tsx';
 const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
+const tabsModule = '../client/src/components/Tabs.tsx';
+const docView = '../client/src/components/DocView.tsx';
+const viewport = '../client/src/viewport.ts';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
 const appearanceModule = '../client/src/appearance.ts';
 const settingsDialog = '../client/src/components/SettingsDialog.tsx';
@@ -37,7 +40,10 @@ const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
 const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
 const { AgentThread, Box } = await import(agentThread);
-const { FileBubble } = await import(chatView);
+const { ChatView, FileBubble } = await import(chatView);
+const { showRoute } = await import(tabsModule);
+const { markWideTables } = await import(docView);
+const { sendsOnKey } = await import(viewport);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
 const { SettingsDialog } = await import(settingsDialog);
@@ -72,6 +78,8 @@ beforeEach(() => {
     users: { [AGENT]: { id: AGENT, username: 'laptop', displayName: 'Laptop', agentOwner: ME, agentRepos: [] } },
     conversations: { 9: { id: 9, type: 'direct', members: [{ userId: ME }, { userId: AGENT }], unread: 0, muted: false } },
     messages: {},
+    historyComplete: {},
+    docs: {},
     pending: {},
   }));
 });
@@ -90,6 +98,48 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
     store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
     assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
   });
+});
+
+test('a quote leads to its original while that may still load, and is plain words once the chat holds no such message (K-492)', () => {
+  const reply = { ...message(5, AGENT, 'r1', {}), ask: null, kind: 'message', text: 'Yes', replyTo: { id: 1, senderId: ME, text: 'Are you there?' } };
+  const leads = (historyComplete: boolean) => {
+    store.set((s: object) => ({ ...s, messages: { 9: [reply] }, reactions: {}, historyComplete: { 9: historyComplete } }));
+    const html = renderToStaticMarkup(React.createElement(ChatView, { conversation: store.get().conversations[9], onAddPeople: () => {}, onMembers: () => {} }));
+    assert.match(html, /Are you there\?/);
+    return html.includes('Show the original message');
+  };
+  assert.deepEqual([leads(false), leads(true)], [true, false]);
+});
+
+test('an address opens no doc by a name that every object has (K-496)', () => {
+  store.set((s: object) => ({ ...s, docs: { d1: { id: 'd1', conversationId: 9 } } }));
+  const open = (id: string) => (showRoute({ kind: 'doc', id }), store.get().docOpen);
+  assert.deepEqual(['d1', 'toString', 'constructor', '__proto__'].map(open), ['d1', null, null, null]);
+});
+
+test('the Enter that ends a word of an input method sends nothing, also in Safari, which says so only by its code (K-503)', () => {
+  const { window: page } = globalThis as unknown as { window: { matchMedia: unknown } };
+  const { matchMedia } = page;
+  page.matchMedia = () => ({ matches: false });
+  const sends = (isComposing: boolean, keyCode: number) => sendsOnKey({ key: 'Enter', shiftKey: false, keyCode, nativeEvent: { isComposing } });
+  assert.deepEqual([sends(false, 13), sends(true, 229), sends(false, 229)], [true, false, false]);
+  page.matchMedia = matchMedia;
+});
+
+test('on paper only a table that is wider than the page breaks its words (K-493)', () => {
+  const table = (narrowest: number) => {
+    const marks = new Set<string>();
+    const style = { width: '' };
+    return { marks, style, classList: { toggle: (name: string, on: boolean) => (on ? marks.add(name) : marks.delete(name)) }, get offsetWidth() { return style.width === 'min-content' ? narrowest : 5000; } };
+  };
+  const [fits, wide] = [table(600), table(900)];
+  const page = (globalThis as unknown as { document: { querySelectorAll: unknown } }).document;
+  const { querySelectorAll } = page;
+  page.querySelectorAll = () => [fits, wide];
+  markWideTables();
+  page.querySelectorAll = querySelectorAll;
+  assert.deepEqual([fits, wide].map((t) => [...t.marks]), [[], ['is-wide']]);
+  assert.deepEqual([fits, wide].map((t) => t.style.width), ['', '']);
 });
 
 test('one ask for terminal sessions shows the list of each coding agent that answered it, and says which one could not be read (R-36)', () => {
@@ -120,6 +170,17 @@ test("a permission card keeps its lines and wraps a long path, in a run's panel 
     const css = fs.readFileSync(`client/src/styles/${file}.css`, 'utf8');
     const rule = css.slice(css.indexOf(`\n${card} {`)).split('}')[0];
     assert.match(rule!, /overflow-wrap: anywhere;\n  white-space: pre-wrap;/, card);
+  }
+});
+
+test('a permission card names each mark that draws nothing or turns the text around, in a run as in a session (K-501)', () => {
+  const text = 'Your agent asks your permission to run a command:\nls #\u202e kcab\u200b ✅';
+  const question = { ...message(2, AGENT, 'p1', {}), ask: null, text, permit: { kind: 'question', to: 'r1', what: 'run', detail: text, expires: now + 1000 } };
+  for (const panel of [true, false]) {
+    const thread = { kind: 'question', root: 'r1', conversationId: 9, repo: 'acme/app', messages: [question], ask: { message: question, answered: false }, state: 'waiting', last: now, added: {} };
+    const html = renderToStaticMarkup(React.createElement(AgentThread, { thread, agentId: AGENT, panel }));
+    assert.match(html, /ls #\[U\+202E\] kcab\[U\+200B\] ✅/);
+    assert.doesNotMatch(html, /[\u202e\u200b]/);
   }
 });
 

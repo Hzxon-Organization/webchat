@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, describe, test } from 'node:test';
-import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
-import type { EnvelopeDTO } from '../shared/types.ts';
+import { createIdentity, decryptContent, encryptFile, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
+import { LIMITS, type EnvelopeDTO } from '../shared/types.ts';
 
 const noop = () => undefined;
 const events = { addEventListener: noop, removeEventListener: noop };
@@ -38,11 +38,11 @@ registerHooks({
 });
 
 const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
-const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
+const { handedOver, handOver, loadBack, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
 const { disablePushHere, syncPushSubscription } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
-const { openFile, RefusedFileError } = await import(clientFiles);
+const { openFile, prepareFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
 const { answerPermit, pairingKeys, replaceAgent } = await import(clientAgent);
 const { removeGroupMember, removeProjectMember } = await import(clientMembers);
@@ -208,6 +208,21 @@ describe('Files on the page, in client/src/files.ts', () => {
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
   });
 
+  test('an empty file is refused as it is picked, with the reason (K-494)', async () => {
+    await assert.rejects(prepareFile(new File([], 'notes.txt')), { message: 'notes.txt is empty.' });
+  });
+
+  test('a name shows its real ending, also one with a mark that turns its letters around (K-495)', async () => {
+    const name = 'we\u202efdp.txt';
+    assert.equal((await prepareFile(new File(['x'], name))).file.name, 'wefdp.txt');
+    const file = { id: 'f'.repeat(22), key: 'k'.repeat(43), name, type: 'text/plain', size: 1 };
+    const key = await importChatKey(newChatKeyBytes());
+    const secrets = await createIdentity();
+    const about = { conversationId: 1, senderId: 1, urgent: false, clientId: 'c1' };
+    const sealed = await encryptMessage(key, newKeyId(), (await importIdentity(secrets)).signPrivate, about, { text: '', file });
+    assert.equal((await decryptContent(key, secrets.publicKeys.sign, about, sealed)).file?.name, 'wefdp.txt');
+  });
+
   test('a program renamed to .pdf that got past the sender is refused (R-005)', async () => {
     const program = new TextEncoder().encode('MZ, as a Windows program starts');
     const sealed = await encryptFile(program);
@@ -292,6 +307,28 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual(note!.card, card);
     assert.equal(trusted!.trust?.fingerprint, 'f1');
     assert.ok(trusted!.trust!.sentAt > 1);
+  });
+
+  test('a jump to an old message loads the pages between, and stops at the start of the chat (K-492)', async () => {
+    const CHAT = 36;
+    await chatWithBo(CHAT);
+    const asked: number[] = [];
+    globalThis.fetch = async (url) => {
+      const query = new URL(String(url), 'http://x').searchParams;
+      const before = Number(query.get('before')) || 1000;
+      const count = query.has('long') ? LIMITS.longPageSize : LIMITS.pageSize;
+      asked.push(before);
+      const ids = Array.from({ length: 900 }, (_, i) => i + 1).filter((id) => id < before).slice(-count);
+      return Response.json(ids.map((id) => ({ id, conversationId: CHAT, senderId: BO, kind: 'message', body: `${id}`, createdAt: id })));
+    };
+    const oldest = () => store.get().messages[CHAT][0].id;
+    await loadBack(CHAT, 700);
+    assert.ok(oldest() <= 700 && asked.length > 1, `${oldest()}`);
+    const pages = asked.length;
+    await loadBack(CHAT, 800);
+    assert.equal(asked.length, pages, 'nothing to load');
+    await loadBack(CHAT, 0);
+    assert.deepEqual([oldest(), store.get().historyComplete[CHAT]], [1, true]);
   });
 
   test('answers to several questions name each question that has a header, and only those (R-132)', async () => {
