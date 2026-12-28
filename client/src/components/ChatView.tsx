@@ -5,13 +5,13 @@ import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
-import { sendsOnKey, useSlashFocus } from '../viewport';
+import { sendsOnKey, useDrawAt, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
-import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
+import { cancelRun, discardMessage, loadDraft, loadBack, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openedName, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
-import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
+import { actions, chatTitle, docOf, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { ImageLightbox } from '../ui/ImageLightbox';
@@ -63,6 +63,8 @@ const copyText = (text: string) =>
     () => actions.addToast({ conversationId: null, title: 'Not copied', body: 'This browser did not allow copying.' }),
   );
 
+const focusTools = (id: number) => document.querySelector<HTMLElement>(`#message-${id} .message-tools button`)?.focus({ preventScroll: true });
+
 function keepTrayInView(tray: HTMLDivElement | null) {
   if (!tray) return;
   const box = tray.getBoundingClientRect();
@@ -103,6 +105,10 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const project = useAppState((s) => (conversation.projectId === null ? undefined : s.projects[conversation.projectId]));
   const [showCodes, setShowCodes] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
+  const closeSearch = (event: { currentTarget: Element }) => {
+    event.currentTarget.closest('section')!.querySelector<HTMLElement>('[data-search]')?.focus();
+    setQuery(null);
+  };
   useEffect(() => setQuery(null), [conversation.id]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [dropped, setDropped] = useState<File | null>(null);
@@ -169,7 +175,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
             <IconButton
               variant="ghost"
               label="Search this chat"
-             
+              data-search
               onClick={() => setQuery((q) => (q === null ? '' : null))}
               icon={<SearchIcon />}
             />
@@ -231,10 +237,10 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
+              onKeyDown={(e) => e.key === 'Escape' && closeSearch(e)}
             />
           </label>
-          <IconButton variant="ghost" label="Close search" onClick={() => setQuery(null)} icon={<CloseIcon />} />
+          <IconButton variant="ghost" label="Close search" onClick={closeSearch} icon={<CloseIcon />} />
         </div>
       )}
       <MessageList conversation={conversation} filter={query?.trim().toLowerCase() ?? ''} onShowCodes={() => setShowCodes(true)} onReply={setReplyTo} />
@@ -270,6 +276,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const pending = useAppState((s) => s.pending);
   const scroller = useRef<HTMLDivElement>(null);
   const restoreFrom = useRef<number | null>(null);
+  const lastKey = useRef<string | number>(undefined);
   const { stick, away, jump } = useFollow(scroller, conversation.id);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [trayFor, setTrayFor] = useState<number | null>(null);
@@ -309,13 +316,21 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   useEffect(() => {
     if (trayFor === null) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setTrayFor(null);
+      if (event.key !== 'Escape') return;
+      if (document.activeElement?.closest('.reaction-tray')) focusTools(trayFor);
+      setTrayFor(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [trayFor]);
 
-  const jumpTo = useCallback((id: number) => {
+  const jumpTo = useCallback(async (id: number) => {
+    if (!store.get().messages[conversation.id]?.some((m) => m.id === id)) {
+      setLoadingOlder(true);
+      await loadBack(conversation.id, id).catch((error: Error) => actions.addToast({ conversationId: null, title: 'Message not loaded', body: error.message }));
+      setLoadingOlder(false);
+      await new Promise((resolve) => setTimeout(resolve));
+    }
     if (!document.getElementById(`message-${id}`)) flushSync(() => setHidden(0));
     const el = document.getElementById(`message-${id}`);
     if (!el) return;
@@ -324,15 +339,19 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     clearTimeout(flashTimer.current);
     setFlashId(id);
     flashTimer.current = window.setTimeout(() => setFlashId(null), 1600);
-  }, []);
+  }, [conversation.id]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    const last = messages.at(-1);
+    const key = last && (last.clientId ?? last.id);
+    const sent = last?.senderId === meId && key !== lastKey.current;
+    lastKey.current = key;
     if (restoreFrom.current !== null) {
       el.scrollTop = el.scrollHeight - restoreFrom.current;
       restoreFrom.current = null;
-    } else if (stick.current || messages.at(-1)?.senderId === meId) {
+    } else if (stick.current || sent) {
       el.scrollTop = el.scrollHeight;
     }
   }, [messages, reactions, meId, hidden]);
@@ -409,7 +428,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               tray={trayFor === message.id}
               flash={flashId === message.id}
               onTray={setTrayFor}
-              onJump={jumpTo}
+              onJump={!message.replyTo || !complete || byId.has(message.replyTo.id) ? jumpTo : undefined}
               onReply={onReply}
             />
             {i === lastUnderOldKey && newKeyLine}
@@ -436,7 +455,7 @@ interface MessageRowProps {
   tray: boolean;
   flash: boolean;
   onTray: (id: number | null) => void;
-  onJump: (id: number) => void;
+  onJump?: (id: number) => void;
   onReply: (message: ChatMessage) => void;
 }
 
@@ -471,7 +490,7 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
           )}
           {message.urgent && <span className="bubble-urgent-label">Urgent</span>}
           {message.replyTo && (
-            <Quote quote={message.replyTo} original={original} onJump={() => onJump(message.replyTo!.id)} />
+            <Quote quote={message.replyTo} original={original} onJump={onJump && (() => onJump(message.replyTo!.id))} />
           )}
           {message.security === 'failed' ? (
             <span className="bubble-text bubble-failed">
@@ -536,7 +555,8 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
               key={emoji}
               role="menuitem"
               className={`tray-emoji ${meId !== undefined && marks?.[meId]?.emoji === emoji ? 'is-mine' : ''}`}
-              onClick={() => {
+              onClick={(event) => {
+                if (event.detail === 0) focusTools(message.id);
                 onTray(null);
                 void react(message, emoji);
               }}
@@ -553,6 +573,7 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
             onChange={(e) => {
               const emoji = firstEmoji(e.target.value);
               if (!emoji) return;
+              focusTools(message.id);
               onTray(null);
               void react(message, emoji);
             }}
@@ -571,7 +592,8 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
             <button
               role="menuitem"
               className="tray-reply"
-              onClick={() => {
+              onClick={(event) => {
+                if (event.detail === 0) focusTools(message.id);
                 onTray(null);
                 void copyText(message.text);
               }}
@@ -599,7 +621,7 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
 
 function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
   const projectId = useAppState((s) => {
-    const doc = s.docs[note.docId];
+    const doc = docOf(s, note.docId);
     return (doc && s.conversations[doc.conversationId]?.projectId) ?? null;
   });
   if (projectId === null) return <span className="bubble-text">{text}</span>;
@@ -729,9 +751,11 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   closed: ['muted', 'Closed'],
 };
 
-function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
+export function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
   const users = useAppState((s) => s.users);
-  const unanswered = !state && Date.now() - (run.sentAt ?? 0) > RUN_PICKUP_MS;
+  const due = (run.sentAt ?? 0) + RUN_PICKUP_MS;
+  const unanswered = !state && due < Date.now();
+  useDrawAt(state ? 0 : due);
   const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
   const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
   const agent = users[run.runtime];

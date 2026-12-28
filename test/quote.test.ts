@@ -247,6 +247,17 @@ describe('extractSelection and answerForRange (R-34)', () => {
     assert.equal(extractSelection(fakeRange({ common: diffBox, fragment: [diffBox] })), '');
   });
 
+  test("quotes a formula once, as the TeX it came from (K-474)", () => {
+    const formula = (source: string) => el('span', el('math', el('semantics', el('mrow', el('mi', 'x'), el('mn', '2')), el('annotation', source))));
+    const line = el('p', 'Energy ', formula('x^2'), ' grows');
+    const block = el('div', formula('\\frac{a}{b}'));
+    const answer = el('div', line, block);
+    assert.equal(extractSelection(fakeRange({ common: answer, fragment: [line, block] })), 'Energy $$x^2$$ grows\n\n$$\\frac{a}{b}$$');
+    assert.equal(extractSelection(fakeRange({ common: line, fragment: line.childNodes })), 'Energy $$x^2$$ grows');
+    const cut = el('p', el('span', el('math', el('semantics', el('mrow', el('mi', 'x'))))));
+    assert.equal(extractSelection(fakeRange({ common: cut, fragment: [cut] })), 'x', 'a selection that ends inside a formula keeps its letters');
+  });
+
   test('only accepts selections inside one agent answer, never user messages or steps', () => {
     const answerText = new FakeText('Agent reply');
     const answer = new FakeElement('div', { attrs: { 'data-agent-answer': '' } }, el('p', answerText));

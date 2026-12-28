@@ -70,7 +70,7 @@ Object.assign(globalThis, {
   removeEventListener: events.removeEventListener.bind(events),
   dispatchEvent: events.dispatchEvent.bind(events),
   localStorage: { getItem: (key: string) => local.get(key) ?? null, setItem: (key: string, value: string) => void local.set(key, value), removeItem: (key: string) => void local.delete(key) },
-  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+  matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
   document: Object.assign(new EventTarget(), {
     visibilityState: 'visible',
     hasFocus: () => true,

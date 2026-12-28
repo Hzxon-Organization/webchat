@@ -1,6 +1,6 @@
-import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { ASKED, cardText, CHECKED, checkBlock, checkHash, dateOf, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
-import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
+import { isCodePath, LIMITS, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
 import type { Chip } from './components/BoardParts';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
@@ -81,6 +81,13 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
   }
 }
 
+export function closeBlock(card: Card, status: string, me: Parameters<typeof moved>[2], owner: string) {
+  if (laneOf(status) !== 'done' || card.owner === undefined) return;
+  if (card.owner !== me.id) return `Only ${owner}, who opened ${card.cardId}, can mark it done or drop it.`;
+  if (!status.startsWith('Dropped') && laneOf(card.status) === 'review' && moved(card, 'close', me) === null)
+    return `${card.cardId} is in review. Close it once it is approved and no requested change is open.`;
+}
+
 export function startable(card: Card, name: string) {
   const lane = laneOf(card.status);
   return !!card.kind && !card.waits && !checkBlock(card) && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
@@ -119,8 +126,6 @@ export function newCardBlock(kind: CardKind, title: string, body: string, draft?
 export const withSession = (body: string, session: string) => `${body}\n\nSession: ${session}`;
 
 export const sessionOf = (body: string) => SESSION.exec(body)?.[1];
-
-export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
 
 export function unchecked(card: Card) {
   const open = card.kind === 'D' ? groupOf('decisions', card.status) === 0 : (card.kind === 'R' || card.kind === 'K') && laneOf(card.status) !== 'done';
@@ -175,7 +180,8 @@ export function cardTemplate(kind: CardKind, id: string): string {
   return cardText(id, 'Title', NEW_STATUS[kind], body);
 }
 
-export const fitsPrompt = (text: string, card: CardAskDTO) => new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
+export const fitsPrompt = (text: string, card: CardAskDTO) =>
+  card.body.length <= LIMITS.docSectionLength && new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
 
 export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<number, ChatConversation>, projectId: number) {
   const found: Partial<Record<BoardColumn, ChatDoc>> = {};
@@ -239,16 +245,16 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
   };
   for (const m of messages) {
     const run = m.run;
-    if (!run) continue;
+    const status = m.clientId ? pending[m.clientId] : undefined;
+    if (!run || status === 'failed') continue;
     if (run.kind === 'request') {
-      const status = m.clientId ? pending[m.clientId] : undefined;
-      if (m.senderId !== meId || run.docId !== docId || status === 'failed') continue;
+      if (m.senderId !== meId || run.docId !== docId) continue;
       sections.set(m.id, run.section);
-      const state = status === 'sending' ? 'sending' : now - (run.sentAt ?? 0) < RUN_PICKUP_MS ? 'waiting' : 'unanswered';
+      const state = status === 'sending' ? 'sending' : now - (run.sentAt ?? 0) <= RUN_PICKUP_MS ? 'waiting' : 'unanswered';
       runs.set(run.section, { request: m.id, runtime: run.runtime, repo: run.repo, harness: run.harness, state });
     } else if (run.kind === 'cancel') {
       const target = m.senderId === meId ? latest(run.request) : undefined;
-      if (target?.state === 'waiting') target.state = 'cancelled';
+      if (target?.state === 'waiting' || target?.state === 'unanswered') target.state = 'cancelled';
       else if (target) target.stopping = true;
     } else if (run.kind === 'progress') {
       const target = latest(run.request);
@@ -262,6 +268,11 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
     }
   }
   return runs;
+}
+
+export function nextNoAnswer(messages: ChatMessage[], now: number) {
+  const ends = messages.flatMap(({ run }) => (run?.kind === 'request' ? [(run.sentAt ?? 0) + RUN_PICKUP_MS] : [])).filter((end) => end >= now);
+  return ends.length ? Math.min(...ends) : 0;
 }
 
 export const threadOf = (run: CardRun | undefined, threads: Thread[]) => run && threads.find((t) => t.request === run.request);

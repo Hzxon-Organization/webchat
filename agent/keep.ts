@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -31,6 +31,12 @@ async function packStart(file: string) {
     }
   } finally {
     await handle.close();
+  }
+}
+
+export class NoCommits extends Error {
+  constructor(repo: string) {
+    super(`${repo} has no commit on its default branch on GitHub yet. Push a first one, then ask again.`);
   }
 }
 
@@ -78,11 +84,22 @@ export class Keep {
         await exec('git', ['init', '-q', '--bare', '--template=', this.dir(repo)]);
         await this.git(repo, ['remote', 'add', 'origin', `https://github.com/${repo}.git`]);
       }
-      await this.git(repo, ['fetch', '-q', 'origin']);
-      const head = () => this.git(repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-      const ref = await head().catch(() => this.git(repo, ['remote', 'set-head', 'origin', '--auto']).then(head)).catch(() => 'origin/main');
-      return { ref, tip: await this.git(repo, ['rev-parse', `refs/remotes/${ref}`]) };
+      await this.git(repo, ['fetch', '-q', '--prune', 'origin']);
+      await this.can(repo, ['remote', 'set-head', 'origin', '--auto']);
+      const ref = await this.head(repo);
+      const tip = await this.git(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${ref}`]).catch(() => {
+        throw new NoCommits(repo);
+      });
+      return { ref, tip };
     });
+  }
+
+  private head(repo: string) {
+    return this.git(repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => 'origin/main');
+  }
+
+  private async known(repo: string, base: string) {
+    return `refs/remotes/${(await this.can(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${base}`])) ? base : await this.head(repo)}`;
   }
 
   branches(repo: string) {
@@ -124,7 +141,7 @@ export class Keep {
   updates(repo: string, head: string, next: string, base: string) {
     return this.locked(repo, async () => {
       const [, first, second, ...more] = (await this.git(repo, ['rev-list', '--parents', '-n', '1', next])).split(' ');
-      if (first !== head || !second || more.length || !(await this.can(repo, ['merge-base', '--is-ancestor', second, `refs/remotes/${base}`]))) return false;
+      if (first !== head || !second || more.length || !(await this.can(repo, ['merge-base', '--is-ancestor', second, await this.known(repo, base)]))) return false;
       const tree = await this.git(repo, ['merge-tree', '--write-tree', head, second]).catch(() => '');
       return tree.split('\n')[0] === (await this.git(repo, ['rev-parse', `${next}^{tree}`]));
     });
@@ -132,7 +149,7 @@ export class Keep {
 
   changed(repo: string, base: string, head: string) {
     return this.locked(repo, async () => {
-      const out = await this.git(repo, ['diff', '--name-only', '--no-renames', '-z', `refs/remotes/${base}...${head}`]);
+      const out = await this.git(repo, ['diff', '--name-only', '--no-renames', '-z', `${await this.known(repo, base)}...${head}`]);
       return out.split('\0').filter(Boolean);
     });
   }
@@ -162,7 +179,7 @@ export class Keep {
 
   restack(repo: string, branch: string, head: string, tip: string, base: string) {
     return this.locked(repo, async () => {
-      const onto = `refs/remotes/${base}`;
+      const onto = await this.known(repo, base);
       const since = await this.git(repo, ['merge-base', head, tip]);
       const tree = (await this.git(repo, ['merge-tree', '--write-tree', `--merge-base=${since}`, onto, head]).catch(() => '')).split('\n')[0];
       if (!tree) return;
@@ -173,19 +190,41 @@ export class Keep {
     });
   }
 
-  claim(repo: string, card: string, branch: string, tip: string) {
+  claim(repo: string, card: string, branch: string, tip: string, isOver: (branch: string, at: number) => Promise<boolean> = async () => false, id: string = randomUUID()) {
     return this.locked(repo, async () => {
       if (!/^[RKQ]-\d+$/.test(card)) throw new Error(`${card} is no card an agent may claim.`);
       const ref = `refs/tags/claim/${card}`;
-      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`], { env: AGENT });
+      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`, '-m', id], { env: AGENT });
       await this.git(repo, ['push', '-q', 'origin', `${mark}:${ref}`]).catch(async (error: unknown) => {
-        const first = await this.git(repo, ['fetch', '-q', 'origin', ref]).then(() => this.git(repo, ['log', '-1', '--format=%s', 'FETCH_HEAD']), () => '');
-        throw first ? new Error(`${card} is already claimed: ${first}. Pick another card, or ask whoever opened it.`) : error;
+        const tag = await this.git(repo, ['fetch', '-q', 'origin', ref]).then(() => this.git(repo, ['log', '-1', '--format=%H%n%ct%n%s', 'FETCH_HEAD']), () => '');
+        if (!tag) throw error;
+        const [held, at, first] = tag.split('\n') as [string, string, string];
+        const holder = / for (\S+)$/.exec(first)?.[1];
+        const over = !!holder && (await isOver(holder, Number(at) * 1000).catch(() => false));
+        if (over && (await this.can(repo, ['push', '-q', `--force-with-lease=${ref}:${held}`, 'origin', `${mark}:${ref}`]))) return;
+        throw new Error(`${card} is already claimed: ${first}. Pick another card, or ask whoever opened it.`);
       });
     });
   }
 
-  release(repo: string, card: string) {
-    return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `:refs/tags/claim/${card}`]));
+  /** The commit of the card's tag on GitHub, when it is the claim `id`. */
+  private async claimed(repo: string, card: string, id: string) {
+    const ref = `refs/tags/claim/${card}`;
+    if (!(await this.git(repo, ['ls-remote', 'origin', ref]))) return;
+    await this.git(repo, ['fetch', '-q', 'origin', ref]);
+    const [held, ...message] = (await this.git(repo, ['log', '-1', '--format=%H%n%B', 'FETCH_HEAD'])).split('\n');
+    return message.includes(id) ? held : undefined;
+  }
+
+  ownsClaim(repo: string, card: string, id: string) {
+    return this.locked(repo, async () => !!(await this.claimed(repo, card, id)));
+  }
+
+  release(repo: string, card: string, id: string) {
+    return this.locked(repo, async () => {
+      const ref = `refs/tags/claim/${card}`;
+      const held = await this.claimed(repo, card, id);
+      if (held) await this.git(repo, ['push', '-q', `--force-with-lease=${ref}:${held}`, 'origin', `:${ref}`]);
+    });
   }
 }

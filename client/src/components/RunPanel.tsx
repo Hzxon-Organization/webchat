@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode, type Ref } from 'react';
+import { useShown } from './AgentAsks';
 import { LaneIcon } from './BoardParts';
 import type { Tone } from './PullTags';
 
@@ -77,12 +78,13 @@ export function RunAsk({
   isDisabled?: boolean;
   onAnswer: (decision: 'once' | 'run' | 'deny') => void;
 }) {
+  const shown = useShown();
   return (
     <div className="run-ask">
       <p>{text}</p>
       <div className="run-ask-answers">
         {ANSWERS.map(([decision, label]) => (
-          <button key={decision} type="button" className="board-small-button" disabled={isDisabled} onClick={() => onAnswer(decision)}>
+          <button key={decision} type="button" className="board-small-button" disabled={isDisabled || !shown} onClick={() => onAnswer(decision)}>
             {label}
           </button>
         ))}

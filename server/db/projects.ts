@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type GithubRepoGrant, type ProjectChangeRefusal, type ProjectRepoRow, type ProjectRow, type SharedChannelKey, one, sameIds, toProjectRepoDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, projectChannels, withTheirAgents, canReplace, replaceKey, leaveChat }: Helpers) {
+export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, projectChannels, withTheirAgents, ownersStay, canReplace, replaceKey, leaveChat }: Helpers) {
   return {
     createProject(
       name: string,
@@ -69,6 +69,7 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         const { memberIds } = await lockProject(tx, projectId);
         if (!memberIds.includes(addedBy)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';
+        if (!(await ownersStay(tx, userIds, memberIds))) return 'stale';
         const channels = await tx.query<{ id: number; key_id: string | null; last_message_id: number }>(
           'SELECT id, key_id, last_message_id FROM webchat.conversations WHERE project_id = $1',
           [projectId],

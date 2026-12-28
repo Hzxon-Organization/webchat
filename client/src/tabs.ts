@@ -1,5 +1,5 @@
 import { formatRoute, type Route } from './route';
-import type { State } from './store';
+import { docOf, type State } from './store';
 
 export interface Tab {
   route: Route;
@@ -17,7 +17,7 @@ export function tabKey(s: Pick<State, 'conversations' | 'docs' | 'projects'>, ro
   const project =
     route.kind === 'board' || route.kind === 'github'
       ? route.id
-      : s.conversations[route.kind === 'chat' ? route.id : (s.docs[route.id]?.conversationId ?? -1)]?.projectId;
+      : s.conversations[route.kind === 'chat' ? route.id : (docOf(s, route.id)?.conversationId ?? -1)]?.projectId;
   return project != null && s.projects[project] ? `team:${project}` : null;
 }
 

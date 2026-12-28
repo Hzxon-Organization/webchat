@@ -9,7 +9,7 @@ const apiServer = `http://localhost:${process.env.PORT ?? 3000}`;
  * which Safari before 16.4 ignores: iPhones on older iOS got the desktop layout. The floor is iOS 15.4,
  * the first that has `<dialog>` and `Array.prototype.at`.
  */
-export const browserTargets = ['chrome111', 'edge111', 'firefox114', 'safari15.4', 'ios15.4'];
+export const browserTargets = ['chrome111', 'edge111', 'firefox125', 'safari15.4', 'ios15.4'];
 
 function serviceWorkerInDev(): Plugin {
   return {

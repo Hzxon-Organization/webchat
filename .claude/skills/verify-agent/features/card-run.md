@@ -32,6 +32,5 @@ request, works, and moves the card. The repository is a local one, and `gh` is a
 
 - **Start over** closes the draft at the agent's next look, up to a minute later.
 - A hold ends by itself after a minute, and the run then finishes.
-- In the new card form, the picker's tabs are cut off (K-413). Pick Claude Code under **Ask your
-  agent** first, since the form starts with your last pick.
+- The new card form starts with your last pick of a harness. Pick Claude Code in its picker first.
 - **Run with your agent** takes your last pick from any page too: look at the harness beside **Start**.

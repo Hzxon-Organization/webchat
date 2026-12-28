@@ -30,6 +30,7 @@ describe('changeMarks in client/src/diff.ts (R-108)', () => {
   test('rewrapping changes nothing, and a code block is marked as a whole on lines of its own', () => {
     assert.equal(marks('One two\nthree.', 'One two three.'), 'One two three.');
     assert.equal(marks('A.', 'A.\n\n```\nx. y\n```'), 'A.\n\n\n[+\n```\nx. y\n```\n+]\n');
+    assert.equal(marks('A.', 'A.\n\n````\n```\nx. y\n```\n````'), 'A.\n\n\n[+\n````\n```\nx. y\n```\n````\n+]\n');
   });
 
   test('a new text with nothing before it is all marked, and the marks it holds are dropped', () => {

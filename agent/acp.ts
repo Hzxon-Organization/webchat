@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { HARNESS_WARNING, LIMITS, type PermissionMode, type SessionAboutDTO, typ
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers, noForm, replyOf, SOCKET_FOLDER } from './answer.ts';
 import { strings } from './drafts.ts';
-import { writeState } from './pluginFiles.ts';
+import { writeState, writeStateSync } from './pluginFiles.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, strayed, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
@@ -316,7 +316,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const save = (next: Listed) => {
     listed = next;
     mkdirSync(dataDir, { recursive: true });
-    writeFileSync(optionsFile, JSON.stringify(listed));
+    writeStateSync(optionsFile, JSON.stringify(listed));
   };
   const see = (options?: ConfigOption[], fresh = false) => {
     if (!options) return;
@@ -666,7 +666,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     live.about = { ...live.about, ...configAbout(options) };
     if (!goesOn && !bot) {
       mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
+      writeStateSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
     }
   }
 
@@ -780,7 +780,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     offers: () => {
       const { models } = listed;
       const efforts = Object.fromEntries(['', ...models].map((m) => [m, listed.efforts[m] ?? []]));
-      return { knobs: ['own', ...(agent.bot ? ['bot'] : [])], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
+      return { knobs: ['own', ...(agent.attended ? ['attended'] : agent.bot ? ['bot'] : [])], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
     },
     async found({ skipModels } = {}) {
       if (!program) return {};

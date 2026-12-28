@@ -3,6 +3,7 @@ import type { PermissionMode, UserDTO } from '../../../shared/types';
 import type { Thread } from '../agents';
 import { tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
+import { useEscape } from '../ui/Dialog';
 import { TextArea } from '../ui/TextArea';
 import styles from './Agents.module.css';
 import { effortsOf, MODE_WORDS, ModelButton, useHarnessPick } from './HarnessPicker';
@@ -114,17 +115,15 @@ export function Popover({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  useEscape(box, onClose);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       const target = e.target as Element;
       if (!box.current?.contains(target) && !target.closest('[aria-expanded]')) onClose();
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
     return () => {
       document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
     };
   }, []);
   return (

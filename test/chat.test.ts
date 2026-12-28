@@ -61,7 +61,7 @@ import type {
   UploadDTO,
   UserDTO,
 } from '../shared/types.ts';
-import { AGENT_LEVEL, LIMITS, toChannelName } from '../shared/types.ts';
+import { AGENT_LEVEL, LIMITS, MAX_AGENT_LEVEL, toChannelName } from '../shared/types.ts';
 import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
@@ -661,7 +661,7 @@ describe('chat server', () => {
     };
     const level = AGENT_LEVEL.terminals | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
     assert.equal(await stored(level), level);
-    assert.equal(await stored(2 ** 26), 0);
+    assert.equal(await stored(MAX_AGENT_LEVEL), 0);
     await bob.request('POST', '/sync', { tabId: 'level' });
   });
 
@@ -2698,6 +2698,38 @@ describe('chat server', () => {
     assert.equal((await alice.request('DELETE', `/projects/${left.project.id}`)).status, 204);
   });
 
+  test('an agent whose owner leaves while it is being added stays out, and gets no key (K-421)', async () => {
+    const rover = new Client(baseUrl, 'rover');
+    assert.equal((await rover.register()).status, 201);
+    await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [rover.id, bob.id]);
+    const leavesFirst = async (leave: string, add: string, body: object) => {
+      const transaction = instance.sql.transaction;
+      instance.sql.transaction = async <T,>(work: (tx: Querier) => Promise<T>) => {
+        instance.sql.transaction = transaction;
+        assert.equal((await bob.request('POST', leave)).status, 204);
+        return transaction(work);
+      };
+      try {
+        return (await alice.request('POST', add, body)).status;
+      } finally {
+        instance.sql.transaction = transaction;
+      }
+    };
+    const memberIds = [bob.id, carol.id];
+    const firstKey = () => alice.newChatKey([alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+
+    const { project, channel } = (await alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Race', memberIds, key: await firstKey() })).data;
+    const channelKeys = [await alice.shareChatKey(channel, keysOf(alice), [rover])];
+    assert.equal(await leavesFirst(`/projects/${project.id}/leave`, `/projects/${project.id}/members`, { userIds: [rover.id], channelKeys }), 409);
+    assert.deepEqual(memberIdsOf(await viewOf(alice, channel.id)), [alice.id, carol.id]);
+
+    const group = (await alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Race', memberIds, key: await firstKey() })).data;
+    const key = await alice.shareChatKey(group, keysOf(alice), [rover]);
+    assert.equal(await leavesFirst(`/conversations/${group.id}/leave`, `/conversations/${group.id}/members`, { userIds: [rover.id], key }), 409);
+    assert.deepEqual(memberIdsOf(await viewOf(alice, group.id)), [alice.id, carol.id]);
+    assert.equal((await alice.request('DELETE', `/projects/${project.id}`)).status, 204);
+  });
+
   test('migration 31 takes out the agents that stayed after their owner left, and nobody else', async () => {
     const [robo] = await instance.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username = 'robo'");
     const now = Date.now();
@@ -2812,9 +2844,9 @@ describe('chat server', () => {
     await instance.sql.query('UPDATE webchat.files SET created_at = $1 WHERE id = $2', [Date.now() - 3_600_001, unsent.id]);
     const expired = await bob.request<{ code?: string }>('GET', `/files/${old.id}`);
     assert.deepEqual([expired.status, expired.data.code], [410, 'expired']);
-    assert.ok(isStored(old.id) && isStored(unsent.id), 'with no scheduler, nothing goes before the next upload address');
+    assert.ok(isStored(old.id) && isStored(unsent.id));
 
-    await upload(alice, directChat.id, new TextEncoder().encode('new'));
+    await instance.sweepFiles();
     assert.ok(!isStored(old.id) && !isStored(unsent.id));
     const retry = await alice.send(directChat.id, { text: '📎 notes.txt', file: { id: unsent.id, key: unsent.key, name: 'notes.txt', type: 'text/plain', size: 10 } });
     assert.deepEqual([retry.status, retry.data.code], [409, 'file_gone'], 'a page that retries learns to upload again');

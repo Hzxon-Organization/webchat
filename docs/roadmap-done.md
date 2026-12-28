@@ -261,6 +261,125 @@ finishes an item adds its row (D-237).
 | K-407: The card of a Claude Code command says when Claude Code asks to run it outside its sandbox, and Allow for this run covers exactly what the card says. A `cd` holds only for the command it is in, so a later one for that folder names it on its card (D-392) | #882 |
 | K-409: The test that a run's image reaches the server only sealed no longer fails at random. The test was at fault: it looked for the letters `IHDR` in rows whose base64 spells them in about one run of 18,000. Now it looks for the start of the image as base64, the form a row would hold, which it missed before. The tests of a push's text and of a saved agent chat look for words with a space for the same reason | #881 |
 | K-411: The panel of a card's run shows each line of a permission card on its own, as a session does, and a long path or command wraps inside it. It drew the text as one paragraph before | #883 |
+| K-413: The harness picker shows whole in the pane beside the new card form, so its harness tabs take a click | #923 |
+| K-414: New project shows the request for the folder it waits for, so its owner approves it there and keeps the name they typed. A decline, a folder window that does not open and a folder that is connected already each end the wait | #924 |
+| K-415: When a second request of one check-in fails, the agent acts at once on the messages that the first brought. It threw them away before, and the server did not send them again, so a question, a Stop or a yes to a permission could vanish (D-048) | #915 |
+| K-416: An edit that Claude Code asks about comes back as it was sent, whatever language it is in. A character of several bytes, such as `é` or `日`, that fell across two pieces of the request became `�`, and Claude Code wrote that to the file | #916 |
+| K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
+| K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
+| K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
+| K-420: Antigravity starts only on its owner's press, since Google may suspend an account for unattended runs. It runs no bot and no scheduled task, and says why, and a failed check or a conflict on its draft waits for the owner's go (D-422) | #922 |
+| K-421: An agent stays out of a team or group when its owner leaves while someone adds it. The server looked for the owner before it took the lock, so the agent could stay without them and get the chat's next keys (D-044) | #928 |
+| K-422: Whoever pressed Land hears it when someone else takes the pull request out of the line, and who did. They waited for a merge that never came (D-238) | #928 |
+| K-423: In the desktop app an agent chat on the screen counts as read when a message comes over the app's own channel. The badge stayed at 1, since that way did not move the chat's last message (D-168) | #925 |
+| K-424: A reaction that did not send gives way to the last one the server has, also when two quick ones wait at once. The first stayed on the page, and none from another device replaced it before a reload | #925 |
+| K-425: A pause, or any other end of a card's run, that the server does not hear is told once it is back, after a restart of the agent too, and the run keeps what it had. A pause reported while the server restarted counted as a failed run before, which ended the session and closed the draft (D-136) | #926 |
+| K-426: A crash while the agent saves what it knows of its chats leaves the last whole file, for `conversations.json` and for the files of Codex and the ACP agents. Half a `conversations.json` read as no sessions at all before, and half a file of Codex made every turn fail. A torn `codex-writes.json` now gives no wider access until the computer restarts | #926 |
+| K-427: A link or connect request made while the server restarts shows once it is back, and shows once. The agent deleted the request's file before it sent it, so the terminal said to approve it in WebChat and nothing showed there | #926 |
+| K-428: Ctrl+B and Ctrl+G move the cursor in a text box on a Mac again, and only Cmd opens the board and the pull requests there. Under an open window, no shortcut of the sidebar or of the desktop tabs acts, and a number key answers no question behind it, so typed text stays | #927 |
+| K-429: Escape with the model picker, the permissions menu, the list of files or the Quote button open in a card's window closes only that, and the next press closes the card. It closed the card at once before | #927 |
+| K-430: When a message with a file does not upload to the agent, the box gets it back above what was typed meanwhile, with its files, and a toast says that it was not sent. It replaced the next message before, without a word | #927 |
+| K-431: A card's Ask for changes note and a pull request's review ask before Escape or Close drops them, also with the review's box folded. Both went without a question before | #927 |
+| K-432: Sessions from your terminal offers its button again after a change of machine. It waited for ever, since the first machine was the one asked | #927 |
+| K-433: In the desktop app's launcher, the Enter that ends a word typed with an input method only takes the word. It opened the row under it too | #927 |
+| K-434: A run's card in a chat and its card on the board say No answer when the wait ends, also while nothing else on the page changes. They said Waiting for the agent until something did | #927 |
+| K-435: An urgent message shows above an open window, with its buttons in reach, and Escape leaves it up. It waited behind the window, where no click reached it. Open chat asks first when that window holds typed words | #927 |
+| K-436: A message that arrives while a chat's first page is still being opened shows. It was missing until a reload | #925 |
+| K-437: The Mac app says so when an update does not download, and keeps running. It restarted in the old version as if the update had worked (D-183) | #929 |
+| K-438: The desktop app runs one agent when a code or a quit comes while it still looks for another one on the machine. It could start a second agent that nothing stopped | #929 |
+| K-439: Turn off on this device lasts until its person turns push on again there. The next start of the page turned it on again | #929 |
+| K-440: A GitHub poll saves and tells nothing once its owner has connected another account. It could save the first account's pull requests under the second | #930 |
+| K-441: The server keeps no stream of a page that closed while the stream opened, and a second page that opens at the same moment hides no change from the first (D-201) | #930 |
+| K-442: A request with a NUL in a name, an address or a sign-in gets a 400. It got a 500 and an entry in the server's log | #930 |
+| K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
+| K-444: Every button of the board's header is on screen in a narrow window. At 768 pixels the switch between the list and the board was cut off | #931 |
+| K-445: The box for a follow-up keeps room for words in a narrow window, and its harness picker stays inside the pane. At 768 pixels the box showed one letter and the picker's tabs were cut off (K-413) | #931 |
+| K-446: A long word in a card's title wraps. It ran out of the card's window, and in the preview of a new card it pushed the form's buttons off a phone's screen | #931 |
+| K-447: An agent's draft that names something no card is called, such as `constructor`, as the card it changes is a new card. It got a kind that no card has, so nobody could add it | #926 |
+| K-448: Text right under a card's status stays the card's text. It counted as part of the status, and the card's next button wrote over it | #932 |
+| K-449: A team's skill does not load on a machine whose disk takes two of its files as one, and the agent says so. The second replaced the first, so the agent could follow other words than the review showed (D-364) | #932 |
+| K-451: Only an agent's owner learns which repositories it has a folder for, and when it was there last. The server told every account | #933 |
+| K-452: The server deletes files past their 7 days, and uploads that nobody sent, every 10 minutes. They stayed until the next upload (D-123) | #933 |
+| K-453: A pull request keeps its place in the landing line when GitHub answers with a rate limit or `Something went wrong`. It left the line (D-238) | #933 |
+| K-454: A team can link any repository of an organization that its owner manages. The list ended after 100 of one installation, and after 20 installations (D-050) | #933 |
+| K-455: A pause or a removal of a scheduled task counts however late it reaches the agent, and so do sleep, removal and the end of a talk for a bot. After 10 minutes the agent dropped it, and the task ran (D-410) | #934 |
+| K-456: A chat works in a folder with very many changed files. The list of them could be too long for one line, which ended the agent's runner and every turn in it | #934 |
+| K-457: A bot that gets a message over 10 minutes late says that it skipped it, as a coding agent does. It said nothing | #934 |
+| K-458: A draft of a doc's section or a card that a teammate changed since says so, shows what it would change, and saves only on its person's word. It replaced the newer text by itself (D-081) | #935 |
+| K-459: The text of a new section that never reached the server comes back in the next one. It was lost (D-081) | #935 |
+| K-460: A chat stays where its reader is while a reaction or a report comes in. It jumped to the end when the last message was theirs | #935 |
+| K-461: One tab at a time edits a section of a doc, and a second tab can take it over, which starts a new version. Two tabs of one person overwrote each other (D-081) | #935 |
+| K-462: Code in four backticks shows whole, with the three inside it, and three backticks around words in one line no longer turn the rest of the text into code | #935 |
+| K-463: Code in a list keeps its empty lines | #935 |
+| K-464: An owner can pause or remove a scheduled task, and put a bot to sleep or remove it, while their computer is off. The page offered neither, so what they wanted to stop ran once it woke (D-410) | #934 |
+| K-465: The agent keeps the answers of a chat until the server has them, through a restart too, and each arrives once and in its order. One that was sent while the server restarted was lost, and the chat said Working for good | #936 |
+| K-466: A card whose pull request closed can run again in any repository. The mark of its first claim stayed for good without this repository's own workflow | #936 |
+| K-467: A file attached to a first question whose download failed reaches the next turn. It was dropped without a word | #936 |
+| K-468: The agent follows a default branch to its new name, and forgets a branch that is gone. It went on from the old one's last commit | #936 |
+| K-469: A chat goes on in its own copy after its owner moved the folder and connected it again | #936 |
+| K-470: Each permission request that an agent has open gets its buttons, the oldest first, and the buttons of a card's run take no press in their first moment. A second request hid the first for good (D-120) | #937 |
+| K-471: The board counts no Stop and no fix that was not sent | #937 |
+| K-472: A run that its owner cancelled stays cancelled. After half an hour it said No answer | #937 |
+| K-473: A pin, a name, a snooze, a folder's team or a skill's tick that did not send does not count, and the list of sessions offers to send it again or drop it | #937 |
+| K-474: A quoted formula is its TeX, once. It came out as its letters and its TeX | #937 |
+| K-475: The names of senders in a group, the grey words and “Asking you” of a selected row, and green initials, stand out by at least 4.5 to 1 in both themes, which a test holds. Names in the dark theme had 2.6 to 3.3 | #938 |
+| K-476: A long name wraps in the dialog of security codes. It made the dialog scroll sideways on a phone | #938 |
+| K-477: Escape in a search, and closing a doc's editor, put the keyboard back on the button that opened it. It started again at the top of the page | #938 |
+| K-478: The browser's Back over a dialog with typed text asks before the text goes, as Escape does. The page changed and the text was lost | #938 |
+| K-479: A message whose key a device could not take opens as soon as the chat has a new key. It stayed “Encrypted message” until a reload, and its reactions were missing | #939 |
+| K-480: A read mark whose request fails goes out again with the next check-in. The open chat showed as unread, and the sender never saw it as read | #939 |
+| K-481: A failed run says on its public pull request only a reason that WebChat itself gives. It wrote the error there, with the command and the paths of the owner's machine, and the agent's words to its owner | #940 |
+| K-482: A card's finished work outlives a GitHub that is away: the agent tries again for half a minute, then the run pauses with its commits until its owner says go on. One failed answer closed the draft, and nobody pushed the work | #940 |
+| K-483: A Stop on a watched draft or an open plan holds over a restart of the agent. It went on | #940 |
+| K-484: A review or a failed check that comes while the server is away is reported and fixed at the next look. It was lost | #940 |
+| K-485: The agent waits for a record it cannot read, and says which, and it sets a broken one aside. It took both for empty and wrote over them | #940 |
+| K-486: A card whose work is pushed is finished, also when GitHub refuses the draft's new title. It read as failed | #940 |
+| K-487: A run whose end finds a full disk says once how it ended. It said that it finished, and then that it failed | #926 |
+| K-488: A go on a plan whose card runs from a later start leaves the plan open, and the agent says why it waits. The plan was gone, with no word | #940 |
+| K-489: A bot whose save found no room on the disk is saved at the next one. It was gone after a restart | #940 |
+| K-490: A file whose name Git reads as a pattern, such as `:notes.txt`, is committed like any other for a harness that cannot commit. It stopped the commit | #940 |
+| K-491: A forked chat's copy holds a folder that became a link as that link. It held the files from behind the link, which may lie outside the copy | #940 |
+| K-492: A tap on a quote leads to its message, also one that the page had not loaded. It did nothing then. A quote whose message is gone from the chat is no button (D-029) | #941 |
+| K-493: Export to PDF holds the whole of long lines of code, wide tables and wide formulas. It cut what the screen scrolls to | #941 |
+| K-494: An empty file is refused at once, with the reason. The server said that a file is at most 10 MB. A large text file is called too large, and no longer sometimes of the wrong type | #941 |
+| K-495: A file's name shows its real ending. A mark that turns text around could show `fdp.txt` as `txt.pdf` | #941 |
+| K-496: An address with a name that every object has, as in `#/doc/toString`, opens nothing. It opened an empty doc | #941 |
+| K-497: The dialog of a team or group that a person was removed from stays closed when they are added again. It came back by itself | #941 |
+| K-498: A phone shows the button that searches a chat (D-245) | #941 |
+| K-499: A reaction, a sign-in that failed, and a change under Members give the keyboard its place back | #941 |
+| K-500: The Members dialog of a team says team. It asked to leave or delete the project | #941 |
+| K-501: A permission card names each mark that draws nothing or turns the text around, as the review of a skill does (D-364). Such a mark could make a command read as another one | #941 |
+| K-502: A doc that is deleted while it is open says so. It went without a word | #941 |
+| K-503: The Enter that ends a word of an input method sends no message in Safari | #941 |
+| K-504: A card's run whose coding agent fails, such as at a usage limit, or that a restart of the machine cuts off, pauses with its commits. It closed the draft, and nobody pushed the work | #940 |
+| K-505: Text with an invisible line separator, common in text copied from a web page or a PDF, reaches the agent, and its answer comes back. The chat said Working for good | #942 |
+| K-506: A question about a repository with Git LFS files gets its answer. Making the copy for it failed | #942 |
+| K-507: The agent commits no file that still holds merge conflict marks, and says which one it is. It pushed them to the draft | #942 |
+| K-508: A start after a power cut or a kill, in the moment an agent claimed a card, closes the draft it had just opened and frees the card. Every later start said that the card is claimed already | #936 |
+| K-509: After a power cut the agent starts again though another program has its old process number. It waited for that program to end | #942 |
+| K-510: A fix of a watched draft names the default branch by its new name after a rename, and fetches it. It told the agent to merge the old one, which changed nothing | #936 |
+| K-511: Two agents that claim one card in the same second for branches of one name do not both get it | #936 |
+| K-512: Uninstall says where the folders of chats and cards stay, since they can hold work that is nowhere else | #942 |
+| K-514: A review and a merge name the commit the reader opened. A push in between sent the review to commits that they never saw. The page now asks them to load it again first | #943 |
+| K-515: A doc's section and a new card keep a text of more than 10,000 characters and say how far over it is. The box cut a paste without a word | #943 |
+| K-516: On a touch screen the edge of the agents sidebar follows the finger, and only that finger. A later swipe moved it too | #943 |
+| K-517: The page names Firefox 125 as the oldest it runs in. Before it, the box for any emoji sent nothing | #943 |
+| K-518: A notification of a chat that is gone says so also when it starts the app | #943 |
+| K-519: The next key of a chat links only to a key this device knows, or one that follows from it, when the person who goes has new keys. A server could make up the one before, so later members could not read the earlier messages | #943 |
+| K-520: On an iPhone, a tap into the text of a doc no longer zooms the page and cuts off Done. Every field on a touch screen has letters of 16 px or more, also with a small interface text size (D-053) | #944 |
+| K-521: A submodule that an agent plants in its own copy runs none of its programs when the chat is forked, published or ended (D-423). A publish holds the commit a submodule moved to, a fork keeps the submodule's folder, and new code arrives though a submodule's own server refuses | #945 |
+| K-522: On an iPhone, the time of a scheduled task or a bot fits its dialog, and the first tap opens the picker (D-053) | #944 |
+| K-523: A GitHub repository with no commit gets a sentence that says so and what to do, in a chat, a card's run and a clone | #946 |
+| K-524: On an iPhone, a banner of Safari's no longer hides the bar of places, and a field low in a form scrolls above the keyboard (D-053) | #944 |
+| K-525: In Settings on an iPhone, the color scheme pictures fill their frames, the ring of the close button is whole, and no text points at a Bark section that is not there | #944 |
+| K-526: When a command fails, a chat reads what it said, not its command line and the owner's folders, and a copy that could not be made leaves no branch behind | #947 |
+| K-527: An agent whose event stream gets no answer asks again after a minute | #947 |
+| K-528: A turn goes on after the laptop slept for hours. Before, the agent counted the sleep as silence and gave the turn up as the machine woke | #948 |
+| K-529: On a Mac, the desktop app with its window closed asks for its event stream again when the server gives no answer for a minute. Before, no message alerted until its owner opened the window (D-234) | #949 |
+| K-530: A page whose answer stops halfway checks in again after a minute, and a photo or a file that stops loading fails and can be opened again. Before, the page showed no new message until a reload (D-077) | #949 |
+| K-531: A photo or a file whose upload gets no answer shows "Not sent" after a limit that grows with its size. Before, it and every later message in its chat waited until a reload (D-077) | #949 |
+| K-532: A push shows its notification at once. Before, it waited until the server answered that the message had arrived, so a server out of reach could cost the notification | #949 |
+| K-533: An agent on a slow line reads an answer or a file whole while parts of it keep coming. Before, it dropped an answer after a minute, and asked for the same messages again for good (D-077) | #949 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

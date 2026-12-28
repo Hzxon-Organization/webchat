@@ -6,6 +6,7 @@ import { DOC_TEMPLATES } from '../docTemplates';
 import { createDoc } from '../docs';
 import { actions, useAppState } from '../store';
 import { Avatar } from './Avatar';
+import { closeTyped } from './ConfirmHost';
 import { Dialog } from './Dialog';
 import { GithubIcon, HashIcon, SearchIcon } from './icons';
 import type { MembersTarget } from './MembersDialog';
@@ -62,7 +63,7 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
 
   if (!project) return null;
   return (
-    <Dialog title={`New channel in ${project.name}`} onClose={onClose}>
+    <Dialog title={`New channel in ${project.name}`} onClose={() => void closeTyped(!!name.trim(), onClose)}>
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -118,7 +119,7 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
 
   if (!project) return null;
   return (
-    <Dialog title={`New doc in ${project.name}`} onClose={onClose}>
+    <Dialog title={`New doc in ${project.name}`} onClose={() => void closeTyped(!!title.trim(), onClose)}>
       <form
         className={styles.form}
         onSubmit={(e) => {

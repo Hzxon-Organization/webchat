@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { arrayBuffer } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   createIdentity,
@@ -50,10 +49,11 @@ import {
   type SyncResponse,
   type UploadDTO,
   type UserDTO,
+  uploadMs,
 } from '../shared/types.ts';
-import { Api, ApiError, send } from './api.ts';
+import { Api, ApiError, send, sendWhole } from './api.ts';
 import { writeState } from './pluginFiles.ts';
-import { REQUEST_TTL_MS } from './runs.ts';
+import { REQUEST_TTL_MS, type Owed } from './runs.ts';
 
 export interface AccountFile {
   server: string;
@@ -84,6 +84,7 @@ export interface TakenRequest {
   conversation: number;
   card: string;
   clientId?: string;
+  owed?: Owed;
 }
 
 export interface Credentials {
@@ -330,7 +331,10 @@ export class AgentClient {
     let dirty = false;
     for (let rounds = 0; rounds < 10; rounds++) {
       const body: SyncRequest = { cursor: this.file.cursor, stamp: this.stamp, attentive: true, tabId: this.tabId, endpoint: null, repos: this.repos ?? undefined, protocol: this.protocol };
-      const answer = await this.request<SyncResponse>('POST', '/sync', body);
+      const answer = await this.request<SyncResponse>('POST', '/sync', body).catch((error: unknown) => {
+        if (fresh.length === 0) throw error;
+      });
+      if (!answer) break;
       dirty ||= answer.cursor !== this.file.cursor;
       this.file.cursor = answer.cursor;
       this.stamp = answer.stamp;
@@ -417,6 +421,11 @@ export class AgentClient {
     for (let failures = 0; !signal.aborted; ) {
       const connection = new AbortController();
       let silent: ReturnType<typeof setTimeout> | undefined;
+      const heard = () => {
+        clearTimeout(silent);
+        silent = setTimeout(() => connection.abort(), 60_000);
+      };
+      heard();
       try {
         const res = await send(`${this.api.baseUrl}/api/events`, {
           headers: { cookie: this.api.cookie, accept: 'text/event-stream' },
@@ -428,8 +437,7 @@ export class AgentClient {
         const decoder = new TextDecoder();
         let buffer = '';
         for await (const chunk of res) {
-          clearTimeout(silent);
-          silent = setTimeout(() => connection.abort(), 60_000);
+          heard();
           buffer += decoder.decode(chunk, { stream: true });
           for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
             if (buffer.slice(0, end).includes('event: ring')) onRing();
@@ -505,17 +513,16 @@ export class AgentClient {
   async uploadFile(conversationId: number, plain: Uint8Array<ArrayBuffer>) {
     const sealed = await encryptFile(plain);
     const { id, url } = await this.request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size: sealed.data.length });
-    const res = await send(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
-    res?.resume();
+    const res = await sendWhole(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data }, uploadMs(sealed.data.length)).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload.');
     return { id, key: sealed.key, hash: sealed.hash };
   }
 
   async downloadFile(file: FileDTO) {
     const { url } = await this.request<{ url: string }>('GET', `/files/${file.id}`);
-    const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
-    if (!res?.ok) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
-    const plain = await decryptFile(file, new Uint8Array(await arrayBuffer(res)));
+    const res = await sendWhole(new URL(url, this.api.baseUrl)).catch(() => null);
+    if (!res?.ok || !res.bytes) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
+    const plain = await decryptFile(file, res.bytes);
     if (fileTypeOf(file.name, plain) !== file.type) throw new Error(`${file.name} was refused: its contents do not match its name.`);
     return plain;
   }
@@ -561,9 +568,9 @@ export class AgentClient {
   async entryFiles(entry: ContextEntry) {
     if (!entry.bundle.hash) throw new Error(`${entry.name} has no hash.`);
     const { url } = await this.request<{ url: string }>('GET', `/files/${entry.bundle.id}`);
-    const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
-    if (!res?.ok) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
-    return unpack(entry, await decryptFile(entry.bundle, new Uint8Array(await arrayBuffer(res))));
+    const res = await sendWhole(new URL(url, this.api.baseUrl)).catch(() => null);
+    if (!res?.ok || !res.bytes) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
+    return unpack(entry, await decryptFile(entry.bundle, res.bytes));
   }
 
   async sections(doc: DocDTO): Promise<DocSection[]> {

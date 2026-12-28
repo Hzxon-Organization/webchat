@@ -6,7 +6,7 @@ import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { KeepAwake } from './awake.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, INSTALL, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
 import { Rings } from './rings.ts';
 import { splashPage } from './splash.ts';
 
@@ -186,7 +186,7 @@ async function checkForUpdates(asked: boolean) {
   if (!version || !laterVersion(version, app.getVersion())) return none(version);
   if (!(await say(`WebChat ${version} is out. You have ${app.getVersion()}.`, ['Update and restart', 'Later']))) return;
   if (!app.getPath('exe').startsWith(installed + path.sep)) return void shell.openExternal(`${releases}/tag/v${version}`);
-  execFile('/bin/sh', ['-c', 'curl -fsSL "$1" | sh', 'sh', `${releases}/download/v${version}/install-desktop.sh`], (error, _out, err) => {
+  execFile('/bin/sh', ['-c', INSTALL, 'sh', `${releases}/download/v${version}/install-desktop.sh`], (error, _out, err) => {
     if (!error) {
       app.relaunch();
       return app.quit();

@@ -126,11 +126,14 @@ self.addEventListener('push', (event) => {
       if (payload.kind === 'reaction' || payload.kind === 'sync') return;
 
       if (payload.conversationId !== null && payload.messageId !== null) {
-        await fetch('/api/delivered', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ conversationId: payload.conversationId, messageId: payload.messageId }),
-        }).catch(() => undefined);
+        const { conversationId, messageId } = payload;
+        event.waitUntil(
+          fetch('/api/delivered', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ conversationId, messageId }),
+          }).catch(() => undefined),
+        );
       }
 
       const someoneLooking = clients.some((c) => c.focused && c.visibilityState === 'visible');

@@ -1,12 +1,12 @@
-import { newStatus, WAITING, withStatus, type Card } from '../../shared/board';
+import { dateOf, newStatus, WAITING, withStatus, type Card } from '../../shared/board';
 import { cardKey, choosers } from '../../shared/overlap';
 import type { RunRequest } from '../../shared/types';
 import { agentChats, inOrder } from './agents';
-import { boardDocs, cardRuns, chooserNames, dateOf, standsAt, statusMove, waitsFor, workingStatus } from './board';
+import { boardDocs, cardRuns, chooserNames, standsAt, statusMove, waitsFor, workingStatus } from './board';
 import { sendCardNote, startDirectChat } from './chat';
 import { boardCards, rewriteCard } from './docs';
 import type { ChatDoc } from './e2ee/keyring';
-import { store } from './store';
+import { docOf, store } from './store';
 
 const tried = new Set<string>();
 
@@ -22,7 +22,7 @@ export async function followRuns() {
   const read = new Map<string, Promise<Card[]>>();
   const cardsOf: Cards = (doc) => read.get(doc.id) ?? read.set(doc.id, boardCards(doc)).get(doc.id)!;
   for (const docId of new Set([...requests.values()].map((r) => r.docId))) {
-    const doc = state.docs[docId];
+    const doc = docOf(state, docId);
     if (!doc) continue;
     for (const [section, run] of cardRuns(messages, me.id, docId, state.pending, Date.now())) {
       const request = requests.get(run.request)!;

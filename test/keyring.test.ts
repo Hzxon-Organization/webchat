@@ -31,6 +31,7 @@ interface Keyring {
   forget: () => Promise<void>;
   chatKey: (conversation: Conversation, keysOf: KeyLookup) => Promise<CryptoKey> | null;
   remember: (conversationId: number, keyId: string, key: CryptoKey) => Promise<void>;
+  rotateChatKey: (conversation: Conversation & Pick<ConversationDTO, 'type'>, keysOf: KeyLookup, members: Array<{ id: number; name: string; keys: PublicKeysDTO }>) => Promise<{ input: { link: { previousKeyId: string } } }>;
   open: (message: MessageDTO, conversation: ConversationDTO, keysOf: KeyLookup) => Promise<Opened>;
   reopen: (conversations: Record<number, ConversationDTO>, keysOf: KeyLookup) => Promise<Opened[]>;
 }
@@ -112,6 +113,34 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
   test('refuses to open a chat key that the changed keys wrapped, so nothing is sent under it', async () => {
     const conversation = await keyedBySwappedKeys();
     await assert.rejects(keyring.chatKey(conversation, keysOf)!, EncryptionUnavailableError);
+  });
+
+  test('makes the next key when the person whose keys changed goes, and not while they stay', async () => {
+    const conversation = { ...(await keyedBySwappedKeys()), type: 'group' as const };
+    const me = { id: ME, name: 'Me', keys: mine.publicKeys };
+    await assert.rejects(keyring.rotateChatKey(conversation, keysOf, [me, { id: OTHER, name: 'Other', keys: swapped.publicKeys }]), /security code/);
+    assert.equal((await keyring.rotateChatKey(conversation, keysOf, [me])).input.link.previousKeyId, conversation.keyId, 'their owner need not trust them first');
+  });
+
+  test('the next key links no key that the server made in the name of the person who goes (K-519)', async () => {
+    const [last, next] = [newKeyId(), newKeyId()];
+    const [lastRaw, nextRaw] = [newChatKeyBytes(), newChatKeyBytes()];
+    await keyring.remember(CHAT, last, await importChatKey(lastRaw));
+    const from = async (keyId: string, raw: Uint8Array<ArrayBuffer>, keyLinks: object[] = []) => ({
+      ...(await keyedBySwappedKeys()),
+      type: 'group' as const,
+      keyId,
+      myKey: { wrappedBy: OTHER, ...(await wrapChatKey(raw, { id: OTHER, identity: swapped }, { id: ME, dh: mine.publicKeys.dh }, keyId, CHAT)) },
+      keyLinks,
+    }) as unknown as ConversationDTO;
+    const rotate = async (chat: ConversationDTO) => (await keyring.rotateChatKey(chat, keysOf, [{ id: ME, name: 'Me', keys: mine.publicKeys }])).input.link.previousKeyId;
+    const link = async (raw: Uint8Array<ArrayBuffer>) => ({ keyId: next, previousKeyId: last, ...(await linkChatKey(await importChatKey(nextRaw), next, CHAT, raw, last)) });
+    for (const made of [await from(next, nextRaw), await from(last, nextRaw), await from(next, nextRaw, [await link(newChatKeyBytes())])]) await assert.rejects(rotate(made), /security code/);
+    assert.equal(await rotate(await from(next, nextRaw, [await link(lastRaw)])), next, 'they made it with their new keys');
+    assert.equal(await rotate(await from(last, lastRaw)), last);
+    rows.clear();
+    await keyring.adopt(ME, mine);
+    assert.equal(await rotate(await from(next, nextRaw)), next, 'a device that knows no key of the chat');
   });
 
   test('refuses a chat key that somebody outside the chat made (D-015)', async () => {

@@ -20,6 +20,7 @@ export interface ReactionMark {
   emoji: string;
   senderId?: number;
   clientId?: string;
+  last?: ReactionMark;
 }
 
 export type MessageReactions = Record<number, ReactionMark>;
@@ -139,21 +140,27 @@ function insertMessages(list: ChatMessage[], added: ChatMessage[]): ChatMessage[
   return [...[...settled.values()].sort((a, b) => a.id - b.id), ...sending, ...fresh.filter((m) => m.id < 0)];
 }
 
-function withReaction(
+const SENDING = Number.MAX_SAFE_INTEGER;
+
+function changeReaction(
   reactions: State['reactions'],
   conversationId: number,
   messageId: number,
   userId: number,
-  mark: ReactionMark,
-  force = false,
+  change: (last: ReactionMark | undefined, sending: ReactionMark | undefined) => ReactionMark | undefined,
 ): State['reactions'] {
   const chat = reactions[conversationId] ?? {};
   const people = chat[messageId] ?? {};
   const current = people[userId];
-  if (current && !force && current.eventId >= mark.eventId) return reactions;
-  if (current && current.eventId === mark.eventId && current.emoji === mark.emoji) return reactions;
-  return { ...reactions, [conversationId]: { ...chat, [messageId]: { ...people, [userId]: mark } } };
+  const sending = current?.eventId === SENDING ? current : undefined;
+  const mark = change(sending ? sending.last : current, sending);
+  return mark ? { ...reactions, [conversationId]: { ...chat, [messageId]: { ...people, [userId]: mark } } } : reactions;
 }
+
+const withReaction = (reactions: State['reactions'], conversationId: number, messageId: number, userId: number, mark: ReactionMark) =>
+  changeReaction(reactions, conversationId, messageId, userId, (last, sending) =>
+    last && last.eventId >= mark.eventId ? undefined : sending ? { ...sending, last: mark } : mark,
+  );
 
 function withEvents(current: State, events: ChatMessage[]): Pick<State, 'messages' | 'reactions'> {
   const added = new Map<number, ChatMessage[]>();
@@ -314,11 +321,20 @@ export const actions = {
 
   dropConversation: (conversationId: number) => editChats((s) => withoutChats(s, new Set([conversationId]))),
 
-  setMyReaction: (conversationId: number, messageId: number, userId: number, mark: ReactionMark) =>
-    store.set((s) => {
-      const reactions = withReaction(s.reactions, conversationId, messageId, userId, mark, true);
-      return reactions === s.reactions ? s : { ...s, reactions };
-    }),
+  sendingReaction: (conversationId: number, messageId: number, userId: number, mark: Omit<ReactionMark, 'eventId'>) =>
+    store.set((s) => ({
+      ...s,
+      reactions: changeReaction(s.reactions, conversationId, messageId, userId, (last) => ({ ...mark, eventId: SENDING, ...(last && { last }) })),
+    })),
+
+  sentReaction: (conversationId: number, messageId: number, userId: number, mark: ReactionMark) =>
+    store.set((s) => ({ ...s, reactions: withReaction(s.reactions, conversationId, messageId, userId, mark) })),
+
+  settleReaction: (conversationId: number, messageId: number, userId: number) =>
+    store.set((s) => ({
+      ...s,
+      reactions: changeReaction(s.reactions, conversationId, messageId, userId, (last, sending) => sending && (last ?? { eventId: 0, emoji: '' })),
+    })),
 
   setConnected: (connected: boolean) => store.set((s) => (s.connected === connected ? s : { ...s, connected })),
 
@@ -496,6 +512,8 @@ export function rememberedProject() {
     return null;
   }
 }
+
+export const docOf = ({ docs }: Pick<State, 'docs'>, id: string) => (Object.hasOwn(docs, id) ? docs[id] : undefined);
 
 export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
 

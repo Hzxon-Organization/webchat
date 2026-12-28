@@ -58,41 +58,44 @@ export function docsQueries(sql: Sql, { docs, keyRefusal, lockLiveUsers }: Helpe
         )
       ).map(toDocRevisionDTO),
 
-    lockSection: (docId: string, section: string, userId: number) =>
+    lockSection: (docId: string, section: string, userId: number, tab: string | null, take = false) =>
       sql.transaction(async (tx) => {
         if (!(await lockLiveUsers(tx, [userId]))) return undefined;
         const now = Date.now();
         const row = await one(
-          tx.query<{ user_id: number }>(
+          tx.query<{ user_id: number; held: boolean }>(
             `WITH claimed AS (
-               INSERT INTO webchat.doc_locks AS l (doc_id, section, user_id, expires_at) VALUES ($1, $2, $3, $4)
-               ON CONFLICT (doc_id, section) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at,
-                 revision_id = CASE WHEN l.user_id = EXCLUDED.user_id AND l.expires_at > $5 THEN l.revision_id END
-               WHERE l.user_id = EXCLUDED.user_id OR l.expires_at <= $5
+               INSERT INTO webchat.doc_locks AS l (doc_id, section, user_id, expires_at, tab) VALUES ($1, $2, $3, $4, $6)
+               ON CONFLICT (doc_id, section) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at, tab = EXCLUDED.tab,
+                 revision_id = CASE WHEN l.user_id = EXCLUDED.user_id AND l.tab IS NOT DISTINCT FROM EXCLUDED.tab AND l.expires_at > $5 THEN l.revision_id END
+               WHERE l.expires_at <= $5 OR (l.user_id = EXCLUDED.user_id AND ($7::boolean OR l.tab IS NOT DISTINCT FROM EXCLUDED.tab))
                RETURNING user_id
              )
-             SELECT user_id FROM claimed
+             SELECT user_id, true AS held FROM claimed
              UNION ALL
-             SELECT user_id FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND NOT EXISTS (SELECT 1 FROM claimed)`,
-            [docId, section, userId, now + DOC_LOCK_MS, now],
+             SELECT user_id, false FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND NOT EXISTS (SELECT 1 FROM claimed)`,
+            [docId, section, userId, now + DOC_LOCK_MS, now, tab, take],
           ),
         );
-        return row?.user_id;
+        return row && { userId: row.user_id, held: row.held };
       }),
-    unlockSection: async (docId: string, section: string, userId: number) => {
-      await sql.query('DELETE FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND user_id = $3', [docId, section, userId]);
+    unlockSection: async (docId: string, section: string, userId: number, tab: string | null) => {
+      await sql.query('DELETE FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND user_id = $3 AND tab IS NOT DISTINCT FROM $4', [docId, section, userId, tab]);
     },
-    renewSectionLock: async (userId: number, docId: string, section: string) => {
+    unlockTab: async (userId: number, tab: string) => {
+      await sql.query('DELETE FROM webchat.doc_locks WHERE user_id = $1 AND tab = $2', [userId, tab]);
+    },
+    renewSectionLock: async (userId: number, docId: string, section: string, tab: string) => {
       await sql.query(
         `UPDATE webchat.doc_locks l SET expires_at = $4
-         WHERE l.doc_id = $1 AND l.section = $2 AND l.user_id = $3
+         WHERE l.doc_id = $1 AND l.section = $2 AND l.user_id = $3 AND (l.tab IS NULL OR l.tab = $5)
            AND EXISTS (SELECT 1 FROM webchat.docs d JOIN webchat.members m ON m.conversation_id = d.conversation_id
                        WHERE d.id = l.doc_id AND m.user_id = l.user_id)`,
-        [docId, section, userId, Date.now() + DOC_LOCK_MS],
+        [docId, section, userId, Date.now() + DOC_LOCK_MS, tab],
       );
     },
 
-    saveSection(docId: string, conversationId: number, section: string, userId: number, envelope: EnvelopeDTO) {
+    saveSection(docId: string, conversationId: number, section: string, userId: number, tab: string | null, envelope: EnvelopeDTO) {
       return sql.transaction(async (tx): Promise<DocRevisionDTO | KeyRefusal | null> => {
         const refused = await keyRefusal(tx, conversationId, userId, [envelope.kid]);
         if (refused) return refused;
@@ -100,8 +103,8 @@ export function docsQueries(sql: Sql, { docs, keyRefusal, lockLiveUsers }: Helpe
         const lock = await one(
           tx.query<{ revision_id: number | null }>(
             `SELECT revision_id FROM webchat.doc_locks
-             WHERE doc_id = $1 AND section = $2 AND user_id = $3 AND expires_at > $4 FOR UPDATE`,
-            [docId, section, userId, now],
+             WHERE doc_id = $1 AND section = $2 AND user_id = $3 AND expires_at > $4 AND tab IS NOT DISTINCT FROM $5 FOR UPDATE`,
+            [docId, section, userId, now, tab],
           ),
         );
         if (!lock) return null;

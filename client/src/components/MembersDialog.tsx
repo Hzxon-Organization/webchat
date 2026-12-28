@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   deleteGroup,
   deleteProject,
@@ -33,9 +33,10 @@ export function MembersDialog({
   const group = useAppState((s) => (target.kind === 'group' ? s.conversations[target.conversationId] : undefined));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const count = useRef<HTMLHeadingElement>(null);
 
   if (!me || (!project && !group)) return null;
-  const noun = target.kind;
+  const noun = target.kind === 'project' ? 'team' : 'group';
   const name = project?.name ?? group?.title ?? 'Group';
   const memberIds = project?.memberIds ?? group?.members.map((m) => m.userId) ?? [];
   const ownerId = project?.ownerId ?? group?.ownerId ?? null;
@@ -78,11 +79,12 @@ export function MembersDialog({
       }))
     )
       return;
-    void run(() =>
+    const removed = await run(() =>
       target.kind === 'project'
         ? removeProjectMember(target.projectId, person.id)
         : removeGroupMember(target.conversationId, person.id),
     );
+    if (removed) count.current?.focus();
   }
 
   async function handOver(person: { id: number; name: string }) {
@@ -93,11 +95,12 @@ export function MembersDialog({
       destructive: false,
     });
     if (!yes) return;
-    void run(() =>
+    const made = await run(() =>
       target.kind === 'project'
         ? handOverProject(target.projectId, person.id)
         : handOverGroup(target.conversationId, person.id),
     );
+    if (made) count.current?.focus();
   }
 
   async function leave() {
@@ -106,7 +109,7 @@ export function MembersDialog({
       !(await confirmAction({
         title: `Leave ${name}?`,
         body: `${warning} Someone in it can add you again later.`,
-        confirmLabel: `Leave ${target.kind === 'project' ? 'team' : 'group'}`,
+        confirmLabel: `Leave ${noun}`,
       }))
     )
       return;
@@ -121,7 +124,7 @@ export function MembersDialog({
     const yes = await confirmAction({
       title: `Delete ${name} for everyone?`,
       body: `${what} will be deleted for all members. This cannot be undone.`,
-      confirmLabel: `Delete ${target.kind === 'project' ? 'team' : 'group'}`,
+      confirmLabel: `Delete ${noun}`,
     });
     if (!yes) return;
     const deleted = await run(() =>
@@ -167,7 +170,7 @@ export function MembersDialog({
         </button>
       </section>
       <section>
-        <h3 className="mlbl">
+        <h3 ref={count} className="mlbl" tabIndex={-1}>
           {people.length} {people.length === 1 ? 'member' : 'members'}
         </h3>
         <div className="mlist">

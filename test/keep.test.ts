@@ -66,6 +66,19 @@ describe("the keyholder's clone", () => {
     assert.equal((await fs.readdir(path.join(repoHome(data, REPO), 'git'))).includes('hooks'), false);
   });
 
+  test('says that a repository has no commit, and fetches it once it has one (K-523)', async () => {
+    const [bare, first] = [path.join(root, 'fresh.git'), path.join(root, 'fresh')];
+    await sh('git', ['init', '-q', '--bare', '-b', 'main', bare]);
+    await stand('acme/fresh', bare);
+    await assert.rejects(keep.fetch('acme/fresh'), { message: 'acme/fresh has no commit on its default branch on GitHub yet. Push a first one, then ask again.' });
+    await sh('git', ['clone', '-q', bare, first]);
+    await git(first, 'commit', '-q', '--allow-empty', '-m', 'First');
+    await git(first, 'push', '-q', 'origin', 'HEAD:main');
+    assert.deepEqual(await keep.fetch('acme/fresh'), { ref: 'origin/main', tip: await git(first, 'rev-parse', 'HEAD') });
+    await stand('acme/gone', path.join(root, 'gone.git'));
+    await assert.rejects(keep.fetch('acme/gone'), (error: Error) => !/no commit/.test(error.message), 'a repository out of reach is another matter');
+  });
+
   test('names only the paths the default branch holds, so a check cites only code that exists (D-208)', async () => {
     assert.deepEqual(await keep.holds(REPO, base.tip, ['README.md', 'src/none.ts', 'README.md/x']), ['README.md']);
     assert.deepEqual(await keep.holds(REPO, base.tip, []), []);
@@ -205,5 +218,18 @@ describe("the keyholder's clone", () => {
     assert.equal(await updates(head, sneaky), false, 'a merge that changes a file of its own');
     assert.equal(await updates(head, plain), false, 'a commit of its own');
     assert.equal(await updates(news, clean), false, 'a merge onto another head');
+  });
+
+  test('follows the default branch to its new name, also for a pull request from before, and forgets a branch that is gone (K-468)', async () => {
+    const head = await commit('agent/k-2-named', 'named.txt', base.tip);
+    await git(work, 'push', '-q', 'origin', 'agent/k-2-named', `${base.tip}:refs/heads/fix`);
+    await keep.fetch(REPO);
+    await sh('git', ['--git-dir', origin, 'branch', '-m', 'main', 'trunk']);
+    await sh('git', ['--git-dir', origin, 'symbolic-ref', 'HEAD', 'refs/heads/trunk']);
+    await sh('git', ['--git-dir', origin, 'branch', '-D', 'fix']);
+    await git(work, 'push', '-q', 'origin', `${base.tip}:refs/heads/fix/sums`);
+    const now = await keep.fetch(REPO);
+    assert.deepEqual([now.ref, now.tip], ['origin/trunk', (await sh('git', ['--git-dir', origin, 'rev-parse', 'trunk'])).stdout.trim()]);
+    assert.deepEqual(await keep.changed(REPO, 'origin/main', head), ['named.txt']);
   });
 });

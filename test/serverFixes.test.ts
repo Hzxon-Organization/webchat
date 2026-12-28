@@ -262,9 +262,9 @@ describe('the list of people (server/db/accounts.ts)', () => {
     try {
       const db = await openDb(sql);
       await sql.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Sam', '', 0), ('bo', 'Sam', '', 0)");
-      const before = (await db.listUsers()).map((u) => u.username);
+      const before = (await db.listUsers(0)).map((u) => u.username);
       await sql.query("UPDATE webchat.users SET last_active_at = 1 WHERE username = 'ann'");
-      assert.deepEqual((await db.listUsers()).map((u) => u.username), before);
+      assert.deepEqual((await db.listUsers(0)).map((u) => u.username), before);
     } finally {
       await sql.close();
     }
@@ -711,6 +711,36 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     });
   }
 
+  test('a GitHub poll that a new sign-in overtakes saves nothing under the new account (K-440)', async (t) => {
+    const me = await someone();
+    await (await connectGithub(me, 'first'))();
+    const { query } = app.sql;
+    const save = gate();
+    let polls = 0;
+    t.mock.method(app.sql, 'query', (async (text, params, planName) => {
+      if (/SET login = \$\d, pulls/.test(text) && !polls++) await save.wait();
+      return query(text, params, planName);
+    }) as Sql['query']);
+    await query('UPDATE webchat.github_accounts SET polled_at = 0 WHERE user_id = $1', [me.id]);
+    const poll = call('GET', '/github?refresh=1', me.cookie);
+    await save.reached;
+    await (await connectGithub(me, 'second'))();
+    const now = JSON.stringify({ authored: [], reviewRequested: [], second: true });
+    await query("UPDATE webchat.github_accounts SET login = 'second', pulls = $2 WHERE user_id = $1", [me.id, now]);
+    save.open();
+    assert.equal((await poll).status, 200);
+    assert.deepEqual(await query('SELECT login, pulls FROM webchat.github_accounts WHERE user_id = $1', [me.id]), [{ login: 'second', pulls: now }]);
+    assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
+  });
+
+  test('a NUL in a name, an address or a sign-in is refused as a request that cannot be read (K-442)', async () => {
+    const me = await someone();
+    const body = { name: 'a\0b', memberIds: [], key: await firstKey(me) };
+    assert.equal((await call('POST', '/projects', me.cookie, body)).status, 400);
+    assert.equal((await call('GET', '/pairings/%00')).status, 400);
+    assert.equal((await call('POST', '/auth/login', '', { username: 'a\0b', authKey: random(32) })).status, 400);
+  });
+
   test('an agent is removed while its own message is on the way (K-197)', async (t) => {
     const owner = await someone();
     const pairing = await newPairing();
@@ -822,12 +852,12 @@ describe('the chat key under its lock (K-97)', () => {
       const sealed = (kid: string) => ({ kid }) as EnvelopeDTO;
       assert.equal(typeof (await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'before')), 'object');
       assert.equal(await db.createDoc('doc-k97', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), null);
-      assert.equal(await db.lockSection('doc-k97', 'title', ann), ann);
+      assert.equal((await db.lockSection('doc-k97', 'title', ann, 'tab'))?.held, true);
 
       await sql.query("UPDATE webchat.conversations SET key_id = 'k2' WHERE id = $1", [chat]);
       assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'after'), 'stale_key');
       assert.equal(await db.createDoc('doc-k97-2', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), 'stale_key');
-      assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, sealed('k1')), 'stale_key');
+      assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, 'tab', sealed('k1')), 'stale_key');
 
       await sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, bo]);
       await sql.query('UPDATE webchat.conversations SET needs_new_key = true WHERE id = $1', [chat]);

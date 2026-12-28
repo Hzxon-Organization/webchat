@@ -28,6 +28,11 @@ test('A settle row keeps its height in the scrolling sidebar', () => {
   assert.match(css, /\.settleRow \{[^}]*flex-shrink: 0;/, 'a row that clips its swipe may otherwise shrink to nothing on a phone');
 });
 
+test('A touch screen shows no field with letters under 16px, so an iPhone never zooms into one (K-520)', () => {
+  const base = fs.readFileSync('client/src/styles/base.css', 'utf8');
+  assert.match(base, /@media \(pointer: coarse\) \{\s*input,\s*select,\s*textarea \{\s*font-size: max\(16px, var\(--field-size, 1rem\)\) !important;/);
+});
+
 test('The link under the sign-in form reads at 4.5:1 on the page, in every theme and accent', () => {
   const auth = modules.find((m) => m.name.endsWith('Auth.module.css'))!.css;
   const link = /\.switch button \{[^}]*?\scolor: var\((--[\w-]+)\)/.exec(auth)![1]!;

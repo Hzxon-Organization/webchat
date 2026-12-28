@@ -173,13 +173,14 @@ export function workBrief(pull: { repo: string; number: number }) {
   ].join('\n');
 }
 
+export function withWords(brief: string, note = '') {
+  return note ? `${brief}\n\n${fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])}` : brief;
+}
+
+export const BEGUN = 'You may have begun before you were stopped: read `git log` and `git status` first, and go on from there.';
+
 export function planBrief(pull: { repo: string; number: number }, note: string) {
-  return [
-    note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.',
-    '',
-    workBrief(pull),
-    ...(note ? ['', fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])] : []),
-  ].join('\n');
+  return withWords(`${note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.'}\n\n${workBrief(pull)}`, note);
 }
 
 export function fence(title: string, texts: string[], [said, whose] = [TEAMMATES, "TEAMMATES' TEXT"]) {
@@ -228,6 +229,7 @@ export function talkRules(main?: { ref: string }) {
   return [
     'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
     'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
+    'Asked to close, drop or reopen a card, draft it as it is, with status set. They set any other status on the board.',
     'A reply with drafts starts with one paragraph of three short sentences at most, with no path, line or rule number:',
     'one says whether the card still holds, one what the drafts do, one which your owner adds first. Your findings,',
     'with files and lines, follow. Name each card or decision with its title the first time, such as R-3 (pairing again',

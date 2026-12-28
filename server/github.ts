@@ -54,6 +54,10 @@ const POLL_CONCURRENCY = 4;
 const SCHEDULED_POLL_STALE_MS = 10 * 60_000;
 export const REST_API_VERSION = '2022-11-28';
 
+// GitHub answers a request over its limit with 403 or 429 and one of these headers, or with 200 and RATE_LIMITED.
+const overLimit = (res: Response) => res.status === 429 || (res.status === 403 && (res.headers.has('retry-after') || res.headers.get('x-ratelimit-remaining') === '0'));
+const passes = (error?: GraphqlError) => !error || error.type === 'RATE_LIMITED' || error.message.startsWith('Something went wrong while executing your query');
+
 export class GithubError extends Error {
   constructor(message: string, readonly revoked = false, readonly retry = false) {
     super(message);
@@ -484,7 +488,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
     if (res.status === 401) throw new GithubError('GitHub no longer accepts this connection. Connect GitHub again.', true);
     if (res.status >= 400 && res.status < 500) {
       const detail = (await res.json().catch(() => ({}))) as { errors?: Array<{ message?: string }>; message?: string };
-      throw new GithubError(`GitHub refused it: ${detail.errors?.[0]?.message ?? detail.message ?? res.status}.`);
+      throw new GithubError(`GitHub refused it: ${detail.errors?.[0]?.message ?? detail.message ?? res.status}.`, false, overLimit(res));
     }
     if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Try again in a few minutes.`, false, true);
     return (await res.json()) as T;
@@ -500,7 +504,8 @@ export function createGithub(db: Db, push: Push, config: Config) {
     if (res.status === 401) throw new GithubError('GitHub no longer accepts this connection. Connect GitHub again.', true);
     if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Trying again in a few minutes.`, false, true);
     const body = (await res.json()) as { data?: T | null; errors?: GraphqlError[] };
-    if (!body.data) throw new GithubError(body.errors?.[0]?.message ?? 'GitHub sent an empty answer.');
+    const [error] = body.errors ?? [];
+    if (!body.data) throw new GithubError(error?.message ?? 'GitHub sent an empty answer.', false, passes(error));
     return { data: body.data, errors: body.errors ?? [] };
   }
 
@@ -629,8 +634,8 @@ export function createGithub(db: Db, push: Push, config: Config) {
         const changes = comparePulls(before, pulls, login);
         events.push(...changes.events, ...(await endings(token, changes.left)));
       }
-      await db.saveGithubPulls(userId, login, JSON.stringify(pulls));
-      if (events.length === 0) return;
+      const saved = await db.saveGithubPulls(account, login, JSON.stringify(pulls));
+      if (!saved || events.length === 0) return;
       events.sort((a, b) => IMPORTANCE.indexOf(a.kind) - IMPORTANCE.indexOf(b.kind));
       const added = await db.addGithubEvents(userId, events);
       if (account.notify) await alert(userId, added);
@@ -876,7 +881,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
     async mergePull(userId: number, id: string, input: MergePullInput) {
       const { token } = await tokenOf(userId);
       const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...(input.action !== 'ready' && { method: input.method.toUpperCase(), head: input.head }) });
-      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
+      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`, false, passes(errors[0]));
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
     },
 
@@ -890,7 +895,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
         event: input.event.toUpperCase(),
         body: input.body || null,
       });
-      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
+      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`, false, passes(errors[0]));
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
       return null;
     },

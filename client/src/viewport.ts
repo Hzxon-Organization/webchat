@@ -1,16 +1,18 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows.
 
-const TYPING_FIELDS = 'textarea, input:not([type="checkbox"]):not([type="radio"])';
+const TYPING_FIELDS = 'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="time"])';
 const LIFT_MS = 400;
 
 export function fitToVisualViewport(): () => void {
   const viewport = window.visualViewport;
   if (!viewport) return () => undefined;
   const root = document.documentElement;
-  const keyboardOpen = () => viewport.height < root.clientHeight - 100;
+  // A banner of Safari's own makes the page shorter too, with no field in focus.
+  const typing = () => !!document.activeElement?.matches(TYPING_FIELDS);
+  const keyboardOpen = () => typing() && viewport.height < root.clientHeight - 100;
 
   // Safari animates its scroll to the focused field, and resetting the scroll midway made the page
   // drop and slide back up. So a field that takes the focus while the keyboard is closed is moved
@@ -25,7 +27,7 @@ export function fitToVisualViewport(): () => void {
   };
   const lift = (event: FocusEvent) => {
     const field = event.target;
-    if (!(field instanceof HTMLElement) || !field.matches(TYPING_FIELDS) || keyboardOpen()) return;
+    if (!(field instanceof HTMLElement) || !field.matches(TYPING_FIELDS) || root.classList.contains('keyboard-open')) return;
     if (!window.matchMedia('(hover: none)').matches) return;
     putBack();
     lifted = field;
@@ -45,14 +47,19 @@ export function fitToVisualViewport(): () => void {
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
   };
 
+  const refit = () => {
+    fit();
+    if (keyboardOpen()) document.activeElement?.scrollIntoView({ block: 'nearest' });
+  };
+
   fit();
   document.addEventListener('focusin', lift);
-  viewport.addEventListener('resize', fit);
+  viewport.addEventListener('resize', refit);
   viewport.addEventListener('scroll', fit);
   window.addEventListener('scroll', fit);
   return () => {
     document.removeEventListener('focusin', lift);
-    viewport.removeEventListener('resize', fit);
+    viewport.removeEventListener('resize', refit);
     viewport.removeEventListener('scroll', fit);
     window.removeEventListener('scroll', fit);
     putBack();
@@ -63,8 +70,15 @@ export function fitToVisualViewport(): () => void {
 
 export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
-export const sendsOnKey = (event: KeyboardEvent) =>
-  event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
+export const onMac = () => /Mac/.test(navigator.userAgent);
+
+// Ctrl with a letter moves the cursor in a Mac's text box.
+export const commandKey = (event: { metaKey: boolean; ctrlKey: boolean }) => (onMac() ? event.metaKey : event.ctrlKey);
+
+// Safari ends a composition before the key that ends it, and gives that key the code 229.
+export const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229;
+
+export const sendsOnKey = (event: KeyboardEvent) => event.key === 'Enter' && !event.shiftKey && !isComposing(event) && onComputer();
 
 export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active = true) {
   useEffect(() => {
@@ -79,4 +93,14 @@ export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [box, active]);
+}
+
+export function useDrawAt(at: number) {
+  const [, draw] = useState(0);
+  useEffect(() => {
+    const left = at - Date.now();
+    if (!(left >= 0)) return;
+    const timer = setTimeout(() => draw(at), left + 1);
+    return () => clearTimeout(timer);
+  }, [at]);
 }

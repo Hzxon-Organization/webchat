@@ -23,6 +23,7 @@ import {
   FILE_TYPE_LIST,
   type FileDTO,
   type HarnessState,
+  plainName,
   isFileHash,
   type LiveDTO,
   type MessageDTO,
@@ -938,7 +939,7 @@ function readCardNote(raw: Record<string, unknown> | undefined): CardNoteDTO | u
 const PREVIEW = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 function readFile(raw: Record<string, unknown> | undefined): FileDTO | undefined {
-  const [id, key, name, type] = [raw?.id, raw?.key, short(raw?.name, LIMITS.fileNameLength), raw?.type];
+  const [id, key, name, type] = [raw?.id, raw?.key, plainName(short(raw?.name, LIMITS.fileNameLength) ?? ''), raw?.type];
   if (typeof id !== 'string' || !FILE_ID.test(id) || typeof key !== 'string' || !FILE_KEY.test(key) || !name) return;
   if (typeof type !== 'string' || !FILE_TYPE_LIST.includes(type) || !isSize(raw?.size) || raw.size > LIMITS.fileBytes) return;
   if (!isFileHash(raw.hash)) return;

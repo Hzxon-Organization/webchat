@@ -26,6 +26,24 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.ok(html.includes('<span>Code</span>'), 'a fence with no language');
   });
 
+  test('a block ends only at as many backticks as it began with, and three around words in a line begin none (K-462)', () => {
+    const code = (html: string) => [...html.matchAll(/<pre><code>(.*?)<\/code><\/pre>/gs)].map((m) => m[1]);
+    const nested = render('````md\n```ts\nconst a = 1;\n```\n````\nafter');
+    assert.deepEqual(code(nested), ['```ts\nconst a = 1;\n```']);
+    assert.ok(nested.includes('<span>md</span>') && nested.endsWith('<p>after</p></div>'));
+    assert.deepEqual(code(render('~~~~\n~~~\n~~~~')), ['~~~']);
+    assert.equal(render('```npm test```\nThen push.'), '<div class="markdown"><p><code>npm test</code><br/>Then push.</p></div>');
+    assert.ok(render(`${'`'.repeat(60_000)}a\``).length < 61_000);
+  });
+
+  test('code in a list keeps its empty lines, and empty lines between items keep one list (K-463)', () => {
+    const html = render('1. Run:\n\n   ```sh\n   one\n\n\n   two\n   ```\n\n\n2. Done.');
+    assert.ok(html.includes('<pre><code>one\n\n\ntwo</code></pre>'), html);
+    assert.equal(html.match(/<ol/g)?.length, 1);
+    assert.ok(html.endsWith('<li>Done.</li></ol></div>'));
+    assert.equal(render('- a\n\n  b\n\nc'), '<div class="markdown"><ul><li>a<p>b</p></li></ul><p>c</p></div>');
+  });
+
   test('a diff fence shows its rows as a diff, with its changed words marked (R-125)', () => {
     const html = render('```diff\n@@ -3,2 +3,2 @@\n-  return a - b;\n+  return a + b;\n```');
     assert.ok(!html.includes('<pre>'));

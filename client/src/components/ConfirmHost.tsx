@@ -14,6 +14,10 @@ export function confirmAction(ask: Ask): Promise<boolean> {
   return new Promise((done) => show!(ask, done));
 }
 
+export async function closeTyped(typed: boolean, onClose: () => void) {
+  if (!typed || (await confirmAction({ title: 'Discard what you typed?', body: 'It is lost.', confirmLabel: 'Discard' }))) onClose();
+}
+
 export function ConfirmHost() {
   const [open, setOpen] = useState<{
     ask: Ask;

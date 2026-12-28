@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type FirstKey, type LeaveRefusal, one, sameIds } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockLiveUsers, lockProject, chatMembers, withTheirAgents, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
+export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockLiveUsers, lockProject, chatMembers, withTheirAgents, ownersStay, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
   return {
 
     findDirect: async (userA: number, userB: number) =>
@@ -138,6 +138,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         ).map((row) => row.user_id);
         if (!chat || !memberIds.includes(addedBy) || chat.key_id !== (key?.keyId ?? null)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';
+        if (!(await ownersStay(tx, userIds, memberIds))) return 'stale';
 
         for (const userId of userIds) {
           await tx.query(

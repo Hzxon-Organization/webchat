@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acpHarness } from '../agent/acp.ts';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
+import { openApprover, type Call } from '../agent/approve.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness, COUNT_PATCH } from '../agent/codex.ts';
 import { doingOf, ForkRefused, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
@@ -15,6 +18,7 @@ import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/ty
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
+import { readStateSync } from '../agent/pluginFiles.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
@@ -59,6 +63,12 @@ test('cuts a long plan after its last whole line and marks the cut, and leaves a
   assert.ok(cut.length <= 1000 && cut.endsWith('again…'), cut.slice(-20));
   assert.ok(steps.startsWith(cut.slice(0, -1) + '\n'), 'only whole lines stay');
   assert.equal(clip(`${'word '.repeat(300)}`, 1000), `${'word '.repeat(199)}word…`, 'with no line break it cuts at a space');
+});
+
+test('a draft that replaces a name no card has, such as constructor, is a new card (K-447)', () => {
+  const draft = (replaces: string) => draftOf({ kind: 'issue', title: 'Sums', body: 'Why.', replaces }, { 'K-7': { doc: 'd5', section: 'k7', hash: 'h' } }, new Set())!;
+  assert.deepEqual(draft('K-7').replaces, { card: 'K-7', doc: 'd5', section: 'k7', seen: 'h' });
+  for (const name of ['constructor', 'toString', '__proto__', 'K-8']) assert.deepEqual([draft(name).kind, draft(name).replaces], ['K', undefined], name);
 });
 
 test('marks a draft body longer than a card may be, and leaves one that fits as it is (K-133)', () => {
@@ -493,6 +503,28 @@ test('a Codex that exits while it starts fails its turn with the reason, and one
   } finally {
     restore();
     await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('hands an approved edit back as it was sent when a character of it falls across two pieces of the request (K-416)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-approve-'));
+  const input = { file_path: 'notes.md', old_string: 'cafe', new_string: '日本' };
+  const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: 'Edit', input } } }));
+  const asked: Call[] = [];
+  const approver = await openApprover(dir, async (call) => (asked.push(call), { allow: true }), { image: async () => '' });
+  try {
+    const answer = await new Promise<string>((resolve, reject) => {
+      const req = http.request(approver.url, { method: 'POST', headers: { authorization: `Bearer ${approver.token}` } }, (res) => text(res).then(resolve, reject)).on('error', reject);
+      const cut = body.indexOf('日') + 1;
+      req.write(body.subarray(0, cut));
+      setTimeout(() => req.end(body.subarray(cut)), 50);
+    });
+    assert.deepEqual(asked.map((call) => call.input), [input], 'the owner reads what was sent');
+    const { result } = JSON.parse(answer.split('data: ')[1]!) as { result: { content: Array<{ text: string }> } };
+    assert.deepEqual(JSON.parse(result.content[0]!.text), { behavior: 'allow', updatedInput: input });
+  } finally {
+    await approver.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
@@ -939,6 +971,26 @@ async function askingCodex(sandbox = '') {
   };
   return { dir, cwd, harness, run, heard, asking, end: () => harness.end?.(), close };
 }
+
+test('a torn file of Codex threads or grants fails no turn and gives no wider access, and a save never writes into the old one (K-426)', async () => {
+  const { dir, cwd, run, close } = await askingCodex('readOnly');
+  try {
+    const notes = path.join(dir, 'notes');
+    await fs.mkdir(notes);
+    const [threads, grants] = [path.join(dir, 'codex-threads.json'), path.join(dir, 'codex-writes.json')];
+    for (const file of [threads, grants]) await fs.writeFile(file, '{"torn');
+    await fs.link(threads, `${threads}.was`);
+    const permissions = { network: null, fileSystem: { read: [notes], write: null, entries: [{ path: { type: 'path', path: notes }, access: 'read' }] } };
+    const request = { method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions } };
+    assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: {}, scope: 'turn' }]);
+    assert.ok(JSON.parse(await fs.readFile(threads, 'utf8'))['s-1']);
+    assert.equal(await fs.readFile(`${threads}.was`, 'utf8'), '{"torn');
+    assert.deepEqual((JSON.parse(await fs.readFile(grants, 'utf8')) as { dir: string }[]).map((w) => w.dir), ['*'], 'every drive, on Windows too');
+    assert.throws(() => readStateSync(notes, []), /EISDIR|EPERM/, 'one that cannot be read never counts as no grants');
+  } finally {
+    await close();
+  }
+});
 
 test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
   const { run, asking, close } = await askingCodex();

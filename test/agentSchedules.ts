@@ -62,13 +62,13 @@ export default function scheduleTests(w: World) {
     const dataDir = path.join(file('-agent'), 'laptop');
     const plugins: Plugin[] = [];
     const start = async (code?: string) => {
-      const plugin = new Plugin({ harnesses: [fake, { ...fake, name: 'Other', found: async () => ({}) }], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: code ? `${w.baseUrl}#${code}` : '' });
+      const plugin = new Plugin({ harnesses: [fake, { ...fake, name: 'Other', found: async () => ({}) }, { ...fake, name: 'Antigravity', offers: () => ({ knobs: ['own', 'attended'] }) }], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: code ? `${w.baseUrl}#${code}` : '' });
       plugins.push(plugin);
       const starting = plugin.start();
       const agent = code && (await approve(w.alice, code, 'Timed'));
       assert.equal(await starting, true);
       const inside = plugin as unknown as Inside;
-      inside.setup.choice.own = ['Fake'];
+      inside.setup.choice.own = ['Fake', 'Antigravity'];
       await inside.updateLevel();
       return { plugin, inside, agent };
     };
@@ -200,12 +200,20 @@ export default function scheduleTests(w: World) {
       await only({ harness: 'Other' });
       await run('failed');
       assert.match(said('failed').at(-1)!.content!.text, /linked Other/, 'a coding agent that is not there gives way to no other');
+      await only({ harness: 'Antigravity' });
+      const unasked = (await run('failed')).clientId!;
+      assert.equal(said('failed', unasked).at(-1)!.content!.text, 'I did not start this task. Antigravity runs only when you start it, since its maker may suspend an account for unattended runs. Reply to run it now, or pick another coding agent for the task.');
+      assert.deepEqual([turns.length, inside.schedules.running(), threads().find((t) => t.root === unasked)!.state], [ran, 0, 'failed'], 'its owner has not started it (K-420)');
+      await say({ kind: 'reply', to: unasked, sentAt: Date.now() }, 'Go on.');
+      await listen();
+      assert.equal(said('answer', unasked).at(-1)!.content!.text, 'Done.');
+      assert.match(turns.at(-1)!.message, /Check the sums\.\n\nGo on\./, 'their reply does, with the words of the task');
       await only({ repo: 'acme/lost' });
       await run('failed');
       assert.match(said('failed').at(-1)!.content!.text, /could not get your team’s code from GitHub/);
       await only({ repo: 'acme/elsewhere' });
       const { clientId } = await run('nocopy');
-      assert.equal(turns.length, ran, 'with no copy to work in, nothing runs, in no folder of its owner');
+      assert.equal(turns.length, ran + 1, 'with no copy to work in, nothing runs, in no folder of its owner');
       assert.equal(inside.schedules.running(), 0, 'a chat that waits for its owner keeps no other task waiting');
       await say({ kind: 'cancel', to: clientId!, sentAt: Date.now() });
       await only({ mode: undefined });
@@ -213,7 +221,7 @@ export default function scheduleTests(w: World) {
       assert.equal(turns.at(-1)!.mode, 'default', 'a task that names no mode asks before it acts');
       await only({ paused: true });
       await inside.schedules.tick(tomorrow());
-      assert.equal(turns.length, ran + 1, 'a paused one never starts');
+      assert.equal(turns.length, ran + 2, 'a paused one never starts');
     } finally {
       restore();
       freeLock(path.join(dataDir, 'watch.lock'));

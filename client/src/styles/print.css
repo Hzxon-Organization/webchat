@@ -50,6 +50,20 @@
     break-after: avoid;
   }
 
+  .markdown pre {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+
+  .markdown .is-wide :is(th, td) {
+    overflow-wrap: anywhere;
+  }
+
+  .markdown .math-block {
+    overflow: visible;
+    font-size: calc(var(--fit, 1) * 1em);
+  }
+
   .markdown pre,
   .markdown tr {
     break-inside: avoid;

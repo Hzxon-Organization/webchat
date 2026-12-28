@@ -69,8 +69,10 @@ export function createRings(stamp: (userId: number) => Promise<string>, logger: 
     },
 
     async open(userId: number, res: Response) {
+      const now = closing || streams.has(userId) ? undefined : await stamp(userId);
       if (closing) return false;
-      if (!streams.has(userId)) stamps.set(userId, await stamp(userId));
+      if (res.destroyed) return true;
+      if (now !== undefined && !streams.has(userId)) stamps.set(userId, now);
       const set = streams.get(userId) ?? new Set<Response>();
       streams.set(userId, set);
       if (set.size >= MAX_STREAMS) {

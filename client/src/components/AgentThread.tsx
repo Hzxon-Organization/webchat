@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, queuesReplies, resumesLater, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { answerDrafts, asleep, blockedBy, canSendNow, ENDED, forkAt, isCancel, isStopping, laterLine, limitResets, NO_ANSWER, QUEUE_FULL, startAt, THREAD_STATE, threadProject, threadTitle, useAgentChat, useAgentThreads, type ForkPoint, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
+import { answerPermit, askAgent, askClone, askFiles, askFix, cancelRun, discardMessage, loadDraft, loadSteps, retryMessage, saveDraft, sendNow, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { useFileDrop } from '../drop';
+import { showHidden } from '../hidden';
 import { answerForRange, extractSelection, insertQuote } from '../quote';
 import { actions, useAppState } from '../store';
-import { onComputer, sendsOnKey, useSlashFocus } from '../viewport';
+import { isComposing, onComputer, sendsOnKey, useSlashFocus } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
@@ -55,6 +56,10 @@ function matchFiles(files: string[], query: string) {
 
 const ONE_LINE = 40;
 
+// A send can fail after its box closed and another one with the name opened.
+const restorers = new Map<string, (failed: string, files: Attachment[]) => void>();
+const before = (failed: string, typed: string) => [failed, typed].filter((text) => text.trim()).join('\n\n');
+
 export function Box(props: {
   name: string;
   placeholder: string;
@@ -79,15 +84,16 @@ export function Box(props: {
   editRef.current = edit;
   useEffect(() => void (first && edit(first)), []);
   const long = tooLong(text);
-  const canSend = props.canSend && !long;
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const tooMany = attached.length > LIMITS.promptFiles;
+  const canSend = props.canSend && !long && !tooMany;
   const input = useRef<HTMLTextAreaElement>(null);
   useSlashFocus(input, useContext(PaneFocus));
   const picker = useRef<HTMLInputElement>(null);
-  const [attached, setAttached] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState<string>();
   async function add(picked: File[]) {
     const room = LIMITS.promptFiles - attached.length;
-    const results = await Promise.allSettled(picked.slice(0, room).map(prepareFile));
+    const results = await Promise.allSettled(picked.slice(0, Math.max(0, room)).map(prepareFile));
     const refused = results.find((r) => r.status === 'rejected');
     setProblem(refused ? (refused.reason as Error).message : picked.length > room ? `A message carries at most ${LIMITS.promptFiles} files.` : undefined);
     setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
@@ -104,11 +110,20 @@ export function Box(props: {
     const sent = attached;
     edit('');
     setAttached([]);
-    onSend(text, sent).catch(() => {
-      edit(text);
-      setAttached(sent);
+    onSend(text, sent).catch(async () => {
+      const restore = restorers.get(name);
+      if (restore) restore(text, sent);
+      else saveDraft(name, before(text, await loadDraft(name)));
     });
   }
+  useEffect(() => {
+    const restore = (failed: string, files: Attachment[]) => {
+      editRef.current(before(failed, textRef.current));
+      setAttached((now) => [...files, ...now]);
+    };
+    restorers.set(name, restore);
+    return () => void (restorers.get(name) === restore && restorers.delete(name));
+  }, [name]);
   const [caret, setCaret] = useState(0);
   useEffect(() => {
     const onCaret = () => document.activeElement === input.current && setCaret(input.current!.selectionStart);
@@ -157,7 +172,7 @@ export function Box(props: {
   }
   const current = Math.min(active, offered.length - 1);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (offered.length && !event.nativeEvent.isComposing) {
+    if (offered.length && !isComposing(event)) {
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (move) setActive((current + move + offered.length) % offered.length);
       else if (event.key === 'Escape') setClosed(text);
@@ -180,7 +195,7 @@ export function Box(props: {
         ))}
       </List>
     )}
-    {problem && <Banner status="warning" title={problem} />}
+    {(problem || tooMany) && <Banner status="warning" title={problem ?? `A message carries at most ${LIMITS.promptFiles} files.`} />}
     {long && <Banner status="warning" title={long} />}
     {attached.map((a, i) => (
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
@@ -367,6 +382,7 @@ export function AgentThread({
       if (document.querySelector('dialog[open]') !== dlg) return;
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         setQuote(null);
         window.getSelection()?.removeAllRanges();
       } else if (event.key === '>' || event.key === 'q') {
@@ -374,8 +390,8 @@ export function AgentThread({
         applyQuote(quote.text);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [quote]);
   const { stick, away, jump } = useFollow(list, `${thread.conversationId}:${thread.root}`);
   const [notNow, setNotNow] = useState(false);
@@ -403,7 +419,7 @@ export function AgentThread({
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const canQueue = thread.kind === 'question' && !inForm && !!seat && queuesReplies(seat.protocol);
   const queued = thread.queued ?? [];
-  const { list: harnesses } = useHarnessPick(canQueue ? agent : undefined, true);
+  const { list: harnesses } = useHarnessPick(canQueue || request ? agent : undefined, true);
   const queueFull = working && canQueue && queued.length >= LIMITS.queuedReplies;
   const [choice, setChoice] = useState<Choice>({});
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
@@ -414,12 +430,16 @@ export function AgentThread({
   };
   const stop = () =>
     void (request ? cancelRun(request) : tellAgent(thread.conversationId, thread.root, 'cancel', 'Stop'));
+  const notSent = (error: unknown) => {
+    actions.addToast({ conversationId: null, title: 'Message not sent', body: (error as Error).message });
+    throw error;
+  };
   const send = (text: string, attachments?: Attachment[]) =>
     request
       ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
       : inForm
         ? inForm(text, choice)
-        : tellAgent(thread.conversationId, thread.root, 'reply', text, working ? {} : choice, attachments);
+        : tellAgent(thread.conversationId, thread.root, 'reply', text, working ? {} : choice, attachments).catch(notSent);
   const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
@@ -431,7 +451,7 @@ export function AgentThread({
   const begun = thread.messages[0]!.prompt;
   const startFork = async (text: string, attachments: Attachment[]) => {
     const { harness, workspace } = thread;
-    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }));
+    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }).catch(notSent));
   };
   const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {
@@ -439,7 +459,10 @@ export function AgentThread({
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
   };
   const [now, setNow] = useState(Date.now);
-  const askDays = thread.ask ? Math.max(1, Math.round((thread.ask.message.permit.expires - now) / 86_400_000)) : 0;
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const waits = thread.open?.filter((a) => !skipped.includes(a.message.id));
+  const ask = waits?.length || !thread.open?.length ? (waits?.[0] ?? thread.ask) : undefined;
+  const askDays = ask ? Math.max(1, Math.round((ask.message.permit.expires - now) / 86_400_000)) : 0;
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -455,8 +478,11 @@ export function AgentThread({
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
   };
+  const lastKey = useRef<string | number>(undefined);
   useEffect(() => {
-    if (stick.current || last.senderId === meId) pin();
+    const key = last.clientId ?? last.id;
+    if (stick.current || (last.senderId === meId && key !== lastKey.current)) pin();
+    lastKey.current = key;
   }, [thread.messages.length]);
   const queuedCount = useRef(queued.length);
   useEffect(() => {
@@ -493,8 +519,9 @@ export function AgentThread({
   };
   const newest = steps.at(-1);
   const watch = thread.state === 'draft' || thread.state === 'waiting' ? thread.about?.watch : undefined;
+  const attended = harnesses?.find((h) => h.name === thread.harness)?.knobs?.includes('attended');
   const watchDetail = seat?.online
-    ? `${watch}\nI check it every minute.${watch === WATCH_HANDED ? '' : ' I fix failed checks and conflicts myself, three rounds at most. A review waits for your go.'}`
+    ? `${watch}\nI check it every minute.${watch === WATCH_HANDED ? '' : attended ? ' Failed checks, conflicts and reviews wait for your go.' : ' I fix failed checks and conflicts myself, three rounds at most. A review waits for your go.'}`
     : `${asleep(seat?.lastSeen ?? null)}, so nothing checks the draft.\nLast seen: ${watch}`;
 
   const blocked = blockedBy(seat);
@@ -551,7 +578,7 @@ export function AgentThread({
                     <>
                       {message.prompt?.kind === 'due' && <p className={styles.muted}>Your scheduled task for {formatTime(message.prompt.at)}</p>}
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
-                      <span className="bubble-text">{message.text}</span>
+                      <span className="bubble-text">{message.permit ? showHidden(message.text) : message.text}</span>
                     </>
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
@@ -846,32 +873,34 @@ export function AgentThread({
             {queueFull && (
               <Banner status="warning" title={QUEUE_FULL} />
             )}
-            {thread.ask &&
-              (thread.ask.message.permit.questions ? (
+            {ask &&
+              (ask.message.permit.questions ? (
                 <QuestionForm
-                  key={thread.ask.message.clientId}
-                  questions={thread.ask.message.permit.questions}
+                  key={ask.message.clientId}
+                  questions={ask.message.permit.questions}
                   days={askDays}
-                  answered={thread.ask.answered}
+                  answered={ask.answered}
                   isDisabled={!!blocked}
-                  onAnswer={(answers) => void answerPermit(thread.conversationId, thread.ask!.message, answers ? 'once' : 'deny', answers)}
+                  onAnswer={(answers) => void answerPermit(thread.conversationId, ask.message, answers ? 'once' : 'deny', answers)}
                 />
               ) : panel ? (
                 <RunAsk
-                  text={thread.ask.message.text}
+                  key={ask.message.clientId}
+                  text={showHidden(ask.message.text)}
                   days={askDays}
-                  isDisabled={!!blocked || thread.ask.answered}
-                  onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
+                  isDisabled={!!blocked || ask.answered}
+                  onAnswer={(decision) => void answerPermit(thread.conversationId, ask.message, decision)}
                 />
               ) : (
                 <QuestionCard
-                  key={thread.ask.message.clientId}
-                  text={thread.ask.message.text}
+                  key={ask.message.clientId}
+                  text={showHidden(ask.message.text)}
                   days={askDays}
-                  answered={thread.ask.answered}
+                  answered={ask.answered}
                   isDisabled={!!blocked}
                   options={DECISIONS}
-                  onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
+                  onSkip={() => setSkipped((all) => [...all, ask.message.id])}
+                  onAnswer={(decision) => void answerPermit(thread.conversationId, ask.message, decision)}
                 />
               ))}
             <Box

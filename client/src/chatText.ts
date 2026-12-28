@@ -9,7 +9,7 @@ export interface Span {
 // `chatSpans` checks the character before a star by hand, since Safari before 16.4 has no
 // lookbehind and the page would not load on iOS 15 (D-052).
 const STYLES = [
-  ['block', /```(?:([\w#+-]*)[ \t]*\n)?([\s\S]*?)\n?```\n?/y],
+  ['block', /(`{3,})(?!`)(?:([\w#+-]*)[ \t]*\n)?([\s\S]*?)\n?\1\n?/y],
   ['code', /`([^`\n]+)`/y],
   ['math', /\$\$(?!\$)([\s\S]{1,2000}?)\$\$/y],
   ['bold', /\*\*(?=\S)([\s\S]*?\S)\*\*(?![\w*])/y],
@@ -29,6 +29,7 @@ export function chatSpans(text: string): Span[] {
     for (const [style, pattern] of STYLES) {
       if (style === 'bold' && at + 5 > boldEnd) continue;
       if (style === 'math' && at + 2 >= mathEnd) continue;
+      if (style === 'block' && at > last && text[at - 1] === '`') continue;
       pattern.lastIndex = at;
       const match = pattern.exec(text);
       if (!match) continue;
@@ -45,8 +46,8 @@ export function chatSpans(text: string): Span[] {
       }
       if (at > last) out.push({ style: 'plain', text: text.slice(last, at) });
       if (style === 'block') {
-        const lang = match[1] || undefined;
-        out.push({ style: 'block', text: match[2]!, ...(lang ? { lang } : {}) });
+        const lang = match[2] || undefined;
+        out.push({ style: 'block', text: match[3]!, ...(lang ? { lang } : {}) });
       } else {
         out.push({ style, text: match[1]! });
       }

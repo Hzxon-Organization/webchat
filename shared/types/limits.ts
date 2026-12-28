@@ -12,6 +12,8 @@ export const LIMITS = {
   fileListBytes: 20_000,
   patchBytes: 28_000,
   pathLength: 512,
+  changedPaths: 1000,
+  changedPathLength: 1000,
   groupTitleLength: 60,
   projectNameLength: 60,
   channelNameLength: 40,
@@ -70,3 +72,8 @@ export const LIMITS = {
   uploadsPerPerson: UPLOADS_PER_MONTH / 4,
   storedBytesPerPerson: STORED_BYTES / 4,
 } as const;
+
+export const SILENT_MS = 60_000;
+
+/** A browser does not say how far an upload is, so its limit grows with its size, down to 64 kbit/s. */
+export const uploadMs = (bytes: number) => SILENT_MS + bytes / 8;

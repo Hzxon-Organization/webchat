@@ -1,4 +1,4 @@
-import './fakeBrowser.ts';
+import { FakeElement } from './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import * as React from 'react';
@@ -55,5 +55,49 @@ describe('A message that was not sent, in client/src/components/ChatView.tsx (K-
     const mine = { ...message(-5, 'k2'), senderId: ME, clientId: 'c1' };
     const parts = shown([message(1, 'k2'), mine]).split('Not sent. Try again');
     assert.deepEqual([parts.length, /Text 1.*Text -5/s.test(parts[0]!)], [2, true]);
+  });
+});
+
+describe('Where a chat stays while it changes, in client/src/components/ChatView.tsx (K-460)', () => {
+  test('a reaction or an older page leaves a reader where they are under their own last message, and a message they send scrolls to the end', async () => {
+    const Watcher = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { ResizeObserver: Watcher, MutationObserver: Watcher, Element: FakeElement, HTMLTextAreaElement: Watcher, CSS: { supports: () => true } });
+    Object.assign(FakeElement.prototype, { scrollHeight: 1000, clientHeight: 100, getAnimations: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }) });
+    const preact = 'preact';
+    const { render: draw } = await import(preact);
+    const mine = (id: number) => ({ ...message(id, 'k2'), senderId: ME });
+    const set = (messages: object[], fields = {}) => store.set((s: object) => ({ ...s, pending: {}, messages: { [CHAT]: messages }, ...fields }));
+    shown([message(1, 'k2'), mine(2)]);
+    set([message(1, 'k2'), mine(2)]);
+    const root = new FakeElement('main');
+    draw(React.createElement(ChatView, { conversation: store.get().conversations[CHAT], onAddPeople: () => undefined, onMembers: () => undefined }), root);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+    await settle();
+    const list = root.all().find((el) => (el as { class?: string }).class === 'messages')!;
+    assert.equal(list.scrollTop, 1000, 'it opens at the end');
+    const readHere = () => {
+      list.dispatchEvent(new Event('scroll'));
+      list.scrollTop = 300;
+      list.dispatchEvent(new Event('scroll'));
+    };
+    readHere();
+    set([message(1, 'k2'), mine(2)], { reactions: { [CHAT]: { c1: { [ANN]: '👍' } } } });
+    await settle();
+    assert.equal(list.scrollTop, 300, 'a reaction');
+    set([message(0, 'k2'), message(1, 'k2'), mine(2)]);
+    await settle();
+    assert.equal(list.scrollTop, 300, 'an older message');
+    set([message(1, 'k2'), mine(2), { ...mine(-5), clientId: 'c5' }]);
+    await settle();
+    assert.equal(list.scrollTop, 1000, 'their own message');
+    readHere();
+    set([message(1, 'k2'), mine(2), { ...mine(5), clientId: 'c5' }]);
+    await settle();
+    assert.equal(list.scrollTop, 300, 'the server got it');
+    draw(null, root);
   });
 });

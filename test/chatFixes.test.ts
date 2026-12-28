@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, describe, test } from 'node:test';
-import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
-import type { EnvelopeDTO } from '../shared/types.ts';
+import { createIdentity, decryptContent, encryptFile, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
+import { LIMITS, type EnvelopeDTO } from '../shared/types.ts';
 
 const noop = () => undefined;
 const events = { addEventListener: noop, removeEventListener: noop };
@@ -38,11 +38,11 @@ registerHooks({
 });
 
 const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
-const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
-const { disablePushHere, syncPushSubscription } = await import(clientPush);
+const { handedOver, handOver, loadBack, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
+const { disablePushHere, enableNotifications, syncPushSubscription, turnOffPushHere } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
-const { openFile, RefusedFileError } = await import(clientFiles);
+const { openFile, prepareFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
 const { answerPermit, pairingKeys, replaceAgent } = await import(clientAgent);
 const { removeGroupMember, removeProjectMember } = await import(clientMembers);
@@ -208,6 +208,21 @@ describe('Files on the page, in client/src/files.ts', () => {
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
   });
 
+  test('an empty file is refused as it is picked, with the reason (K-494)', async () => {
+    await assert.rejects(prepareFile(new File([], 'notes.txt')), { message: 'notes.txt is empty.' });
+  });
+
+  test('a name shows its real ending, also one with a mark that turns its letters around (K-495)', async () => {
+    const name = 'we\u202efdp.txt';
+    assert.equal((await prepareFile(new File(['x'], name))).file.name, 'wefdp.txt');
+    const file = { id: 'f'.repeat(22), key: 'k'.repeat(43), name, type: 'text/plain', size: 1 };
+    const key = await importChatKey(newChatKeyBytes());
+    const secrets = await createIdentity();
+    const about = { conversationId: 1, senderId: 1, urgent: false, clientId: 'c1' };
+    const sealed = await encryptMessage(key, newKeyId(), (await importIdentity(secrets)).signPrivate, about, { text: '', file });
+    assert.equal((await decryptContent(key, secrets.publicKeys.sign, about, sealed)).file?.name, 'wefdp.txt');
+  });
+
   test('a program renamed to .pdf that got past the sender is refused (R-005)', async () => {
     const program = new TextEncoder().encode('MZ, as a Windows program starts');
     const sealed = await encryptFile(program);
@@ -292,6 +307,46 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual(note!.card, card);
     assert.equal(trusted!.trust?.fingerprint, 'f1');
     assert.ok(trusted!.trust!.sentAt > 1);
+  });
+
+  test('a newer choice takes the place of one that was not sent, and only of that one (K-473)', async () => {
+    const CHAT = 35;
+    await chatWithBo(CHAT);
+    let up = false;
+    globalThis.fetch = async (_url, init) => (up ? stored(CHAT, 9, JSON.parse(String(init?.body)) as Sent) : Response.json({ error: 'Try again.' }, { status: 503 }));
+    const link = (team: number, on: boolean) => sendContent(CHAT, { text: 'Folder', link: { workspace: 'w', team, on } }, false);
+    await link(5, true);
+    await link(6, true);
+    await sendContent(CHAT, { text: 'Pinned', mark: { to: 'p1', pinned: true } }, false);
+    await sendContent(CHAT, { text: 'Named', mark: { to: 'p1', title: 'Mine' } }, false);
+    const failed = () => store.get().messages[CHAT].filter((m: { clientId: string }) => store.get().pending[m.clientId] === 'failed').map((m: { link?: { team: number }; mark?: object }) => m.link?.team ?? m.mark);
+    assert.deepEqual(failed(), [5, 6, { to: 'p1', pinned: true }, { to: 'p1', title: 'Mine' }]);
+    up = true;
+    await link(5, false);
+    await sendContent(CHAT, { text: 'Unpinned', mark: { to: 'p1', pinned: false } }, false);
+    assert.deepEqual(failed(), [6, { to: 'p1', title: 'Mine' }]);
+  });
+
+  test('a jump to an old message loads the pages between, and stops at the start of the chat (K-492)', async () => {
+    const CHAT = 36;
+    await chatWithBo(CHAT);
+    const asked: number[] = [];
+    globalThis.fetch = async (url) => {
+      const query = new URL(String(url), 'http://x').searchParams;
+      const before = Number(query.get('before')) || 1000;
+      const count = query.has('long') ? LIMITS.longPageSize : LIMITS.pageSize;
+      asked.push(before);
+      const ids = Array.from({ length: 900 }, (_, i) => i + 1).filter((id) => id < before).slice(-count);
+      return Response.json(ids.map((id) => ({ id, conversationId: CHAT, senderId: BO, kind: 'message', body: `${id}`, createdAt: id })));
+    };
+    const oldest = () => store.get().messages[CHAT][0].id;
+    await loadBack(CHAT, 700);
+    assert.ok(oldest() <= 700 && asked.length > 1, `${oldest()}`);
+    const pages = asked.length;
+    await loadBack(CHAT, 800);
+    assert.equal(asked.length, pages, 'nothing to load');
+    await loadBack(CHAT, 0);
+    assert.deepEqual([oldest(), store.get().historyComplete[CHAT]], [1, true]);
   });
 
   test('answers to several questions name each question that has a header, and only those (R-132)', async () => {
@@ -408,34 +463,67 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
 });
 
 describe('Subscribing to push, in client/src/push.ts', () => {
-  test('a browser whose subscription another account holds makes a new one by itself (D-140)', async () => {
-    let made = 1;
-    let current: object | null = null;
-    const subscribe = async () => {
-      const endpoint = `https://push.test/${made++}`;
-      return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
-    };
-    await subscribe();
-    const registration = { pushManager: { getSubscription: async () => current, subscribe } };
-    Object.assign(navigator, { serviceWorker: { register: async () => registration, ready: registration } });
+  let made: number;
+  let current: object | null;
+  const subscribe = async () => {
+    const endpoint = `https://push.test/${made++}`;
+    return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
+  };
+  // The page keeps the first registration that it gets.
+  const registration = { pushManager: { getSubscription: async () => current, subscribe } };
+
+  async function withPush(answer: (path: string, endpoint: string) => Response, work: () => Promise<void>) {
+    [made, current] = [1, null];
+    Object.assign(navigator, { serviceWorker: { register: async () => registration, getRegistration: async () => registration, ready: registration } });
     const { window } = globalThis as unknown as { window: object };
     Object.assign(window, { Notification: noop, PushManager: noop });
-    Object.assign(globalThis, { Notification: { permission: 'granted' } });
+    Object.assign(globalThis, { Notification: { permission: 'granted', requestPermission: async () => 'granted' } });
+    globalThis.fetch = async (url, init) =>
+      String(url).endsWith('/config') ? Response.json({ vapidPublicKey: 'AQAB' }) : answer(String(url), JSON.parse(String(init?.body)).endpoint);
+    try {
+      await work();
+    } finally {
+      for (const [from, name] of [[navigator, 'serviceWorker'], [window, 'Notification'], [window, 'PushManager'], [globalThis, 'Notification']] as const) Reflect.deleteProperty(from, name);
+    }
+  }
+
+  test('a browser whose subscription another account holds makes a new one by itself (D-140)', async () => {
     const answers: string[] = [];
-    globalThis.fetch = async (url, init) => {
-      if (String(url).endsWith('/config')) return Response.json({ vapidPublicKey: 'AQAB' });
-      const { endpoint } = JSON.parse(String(init?.body));
+    const answer = (_path: string, endpoint: string) => {
       const taken = endpoint === 'https://push.test/1';
       answers.push(`${endpoint} ${taken ? 'refused' : 'kept'}`);
       return taken ? Response.json({ code: 'endpoint_taken' }, { status: 409 }) : new Response(null, { status: 204 });
     };
-    try {
+    await withPush(answer, async () => {
+      await subscribe();
       await syncPushSubscription();
       await syncPushSubscription();
-    } finally {
-      for (const [from, name] of [[navigator, 'serviceWorker'], [window, 'Notification'], [window, 'PushManager'], [globalThis, 'Notification']] as const) Reflect.deleteProperty(from, name);
-    }
+    });
     assert.deepEqual(answers, ['https://push.test/1 refused', 'https://push.test/2 kept', 'https://push.test/2 kept']);
+  });
+
+  test('push that a person turned off here stays off at the next start, until they turn it on, and an expired session turns nothing off for good (K-439)', async () => {
+    const told: string[] = [];
+    const answer = (path: string, endpoint: string) => (told.push(`${path} ${endpoint}`), new Response(null, { status: 204 }));
+    await withPush(answer, async () => {
+      await syncPushSubscription();
+      await disablePushHere();
+      await syncPushSubscription();
+      assert.equal((await turnOffPushHere()).subscribed, false);
+      const before = told.length;
+      await syncPushSubscription();
+      assert.deepEqual(told.slice(before), []);
+      assert.equal((await enableNotifications()).subscribed, true);
+      await syncPushSubscription();
+    });
+    assert.deepEqual(told, [
+      '/api/push/subscribe https://push.test/1',
+      '/api/push/unsubscribe https://push.test/1',
+      '/api/push/subscribe https://push.test/2',
+      '/api/push/unsubscribe https://push.test/2',
+      '/api/push/subscribe https://push.test/3',
+      '/api/push/subscribe https://push.test/3',
+    ]);
   });
 });
 

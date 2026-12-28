@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { LIMITS, PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
-import { agentOf, blockedBy, short, THREAD_STATE, useAgentChats, type Thread } from '../agents';
-import { botPick } from '../bots';
+import { attendedOnly, LIMITS, PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { agentOf, awaySince, blockedBy, short, THREAD_STATE, useAgentChats, type Thread } from '../agents';
+import { forUnattended, botPick } from '../bots';
 import { holdReloadWhile } from '../build';
 import { newClientId, tellSchedule, tooLong } from '../chat';
 import { DAYS, daysWords, foldSchedules, type Scheduled, type Task } from '../schedules';
@@ -25,8 +25,10 @@ const STATE_WORDS: Record<NonNullable<Scheduled['state']>, string> = {
   saving: 'Waiting for your agent to save it',
   removing: 'Waiting for your agent to remove it',
   lost: 'Not saved: your agent did not confirm it in time',
-  stale: 'Your last change was not saved',
+  stale: 'Your agent has not confirmed your last change',
 };
+
+const stops = (agent: UserDTO | undefined) => awaySince(agent) !== undefined;
 
 function send({ agent, task }: Pick<Scheduled, 'agent' | 'task'>, change: Partial<Task> | 'remove') {
   const sentAt = Math.max(Date.now(), task.sentAt + 1);
@@ -50,7 +52,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   }, []);
   const rows = chats.flatMap((chat) => {
     const agent = agents.find((a) => a.id === agentOf({ users, me }, chat)?.id);
-    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending) : [];
+    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending, Date.now(), awaySince(agent)) : [];
   });
   if (edited) return <TaskForm agents={agents} rows={rows} row={edited === 'new' ? undefined : edited} onBack={() => setEdited(undefined)} onClose={onClose} />;
 
@@ -66,6 +68,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
       }
     >
       {[...new Set(agents.map((a) => blockedBy(a)))].map((why) => why && <Banner key={why} status="warning" title={why} />)}
+      {rows.some((row) => stops(users[row.agent])) && <Banner status="info" title="You can still pause or remove a task. It counts before your agent starts one." />}
       {rows.length === 0 && <p className={styles.note}>{loading ? 'Loading your tasks…' : 'No tasks yet. At the times you choose, your agent starts a chat and works in its own copy of a repository.'}</p>}
       {rows.length > 0 && (
         <List hasDividers isFlush>
@@ -75,6 +78,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
               row={row}
               machine={agents.length > 1 ? users[row.agent]?.displayName : undefined}
               blocked={!!blockedBy(users[row.agent])}
+              stops={row.state !== 'lost' && stops(users[row.agent])}
               last={threads.filter((t) => t.task?.id === row.task.id).sort((a, b) => b.messages[0]!.id - a.messages[0]!.id)[0]}
               onEdit={() => setEdited(row)}
               onOpen={(root) => {
@@ -89,7 +93,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   );
 }
 
-function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; last?: Thread; onEdit: () => void; onOpen: (root: string) => void }) {
+function TaskRow({ row, machine, blocked, stops, last, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; stops: boolean; last?: Thread; onEdit: () => void; onOpen: (root: string) => void }) {
   const { task, state, next, skipped } = row;
   const due = last?.messages[0]!.prompt;
   const ran = due?.kind === 'due' && `Last run: ${formatListTime(due.at)}${last!.state === 'ended' ? '' : ` (${THREAD_STATE[last!.state].label})`}`;
@@ -109,13 +113,13 @@ function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Schedul
         </>
       }
       endContent={
-        (last || !blocked) && (
+        (last || !blocked || stops) && (
           <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label={`More for ${task.text.slice(0, 80)}`} icon={<MoreIcon width={16} height={16} />} />}>
             {last && <MenuItem label="Open the last run" onClick={() => onOpen(last.root)} />}
-            {!blocked && (
+            {(!blocked || stops) && (
               <>
-                <MenuItem label="Change" onClick={onEdit} />
-                <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />
+                {!blocked && <MenuItem label="Change" onClick={onEdit} />}
+                {(!blocked || !task.paused || state === 'saving') && <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />}
                 <MenuItem
                   label="Remove"
                   destructive
@@ -136,8 +140,9 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
   const { task } = form;
   const change = (next: Partial<Task>) => setForm({ ...form, task: { ...task, ...next } });
   const agent = agents.find((a) => a.id === form.agent) ?? agents[0]!;
-  const { list } = useHarnessPick(agent, true);
+  const list = forUnattended(useHarnessPick(agent, true).list);
   const pick = botPick(list, task, offered);
+  const attended = list?.find((h) => h.reason === attendedOnly(h.name));
   const { models, efforts } = list?.find((h) => h.name === pick.harness) ?? {};
   const levels = efforts?.[pick.model ?? ''] ?? efforts?.[''] ?? [];
   const repos = [...new Set([...agent.agentRepos.map((s) => s.repo), ...(row ? [row.task.repo] : [])])];
@@ -155,6 +160,7 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
       title={row ? 'Change task' : 'New task'}
       maxHeight="min(760px, 90dvh)"
       onClose={() => void leave(onClose)}
+      asks
       width={600}
       footer={
         <>
@@ -187,7 +193,7 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
         <Field label="Time" type="time" required value={task.at} description="By the clock of the computer it runs on, which must be awake." onChange={(at) => change({ at })} />
         {!row && agents.length > 1 && <Select label="Runs on" value={String(agent.id)} options={agents.map((a) => ({ value: String(a.id), label: a.displayName }))} onChange={(id) => setForm({ agent: Number(id), task: { ...task, repo: '', harness: undefined, model: undefined, effort: undefined } })} />}
         <Select label="Repository" value={repo} options={repos.map((r) => ({ value: r, label: r }))} onChange={(r) => change({ repo: r })} />
-        {list && !pick.canRun && <Banner status="warning" title="No coding agent is linked on this machine. Link one in Agent settings." />}
+        {list && !pick.canRun && <Banner status="warning" title={attended ? `${attended.reason}. Link another one in Agent settings.` : 'No coding agent is linked on this machine. Link one in Agent settings.'} />}
         <div className={styles.pair}>
           <Select label="Coding agent" value={pick.harness} placeholder={list ? undefined : 'Loading…'} options={(list ?? []).map((h) => ({ value: h.name, label: h.name, description: h.reason, disabled: !!h.reason }))} onChange={(harness) => change({ harness, model: undefined, effort: undefined })} />
           {models && <Select label="Model" value={pick.model} options={models.map((m) => ({ value: m, label: modelName(m) }))} onChange={(model) => change({ harness: pick.harness, model, effort: pick.effort })} />}
