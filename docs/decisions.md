@@ -736,9 +736,9 @@ animated scroll midway makes the page drop (K-25). So on a touch screen with the
 field taking the focus moves far above the screen, and Safari finds nothing to scroll to. It comes
 back when the visual viewport resizes, or after 400ms. A time field stays, since Safari opens its
 picker where the field is, and opens none for a field off the screen. Opening a chat does not focus
-the message box. Safari also zooms into a field whose letters are smaller than 16px, so `base.css` gives every
-field on a touch screen 16px or more, whatever text size its owner picked (D-249). A field with
-larger letters names them in `--field-size`. Every hover style sits behind `@media (hover: hover)`,
+the message box. Safari also zooms into a field whose letters are smaller than 16px, so `base.css`
+gives every field on a touch screen 16px or more, whatever text size its owner picked (D-249). A
+field with larger letters names them in `--field-size`. Every hover style sits behind `@media (hover: hover)`,
 since a touch screen keeps `:hover` on the last thing tapped.
 
 Cost: the field disappears for a moment as the keyboard opens. Whether Safari skips its scroll
