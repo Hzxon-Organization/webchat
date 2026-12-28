@@ -474,7 +474,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
 
   test('a new card waits while another tab of the same person adds one', async () => {
     const tab = await signedIn();
-    const { id } = await tab.createBoard(await tab.createProject('Cards', [bo.id]), 'decisions');
+    const { id } = await tab.createBoard((await newTeam(tab)).project, 'decisions');
     await tab.hears(() => tab.doc(id));
     const second = await openTab();
     await second.launch();
