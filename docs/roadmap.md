@@ -143,6 +143,15 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-523: A new repository with no commit reads as a machine that is offline
+
+Status: Ready.
+
+Seen: with a bare repository in place of GitHub. A question about it gets "Check that it is online", and
+a card and a clone get Git's own "ambiguous argument 'refs/remotes/origin/main'".
+
+Fix: say that the repository has no commit yet, and to push a first one.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
