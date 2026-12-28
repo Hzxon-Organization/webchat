@@ -5050,7 +5050,7 @@ that loads by itself just after a click can leave the reader above the end. Inst
 
 ### D-401: A chat can work in a worktree of its own
 
-Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420).
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420). Changed in #945: a copy with a submodule stays (D-422).
 
 A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
 branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
@@ -5081,7 +5081,7 @@ Instead of: a path as the page sends it, which reads any file; `--no-index`, whi
 
 ### D-409: A chat publishes its branch on its owner's press
 
-Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167.
+Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167. Changed in #945: submodules (D-422).
 
 The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
 (D-401), take the branch into its keep, have one turn of the session write the description, push,
@@ -5155,3 +5155,19 @@ again. A chat in its own worktree forks into another, which starts as the first 
 files too, or from the branch an ended one left, or else, saying so, from the default branch. The
 page asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors
 all that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.
+
+### D-422: The agent's own Git calls never look inside a submodule
+
+Status: Accepted 2026-12-28 in #945, for K-521. It adds to D-400, D-401 and D-409.
+
+An agent can make a submodule in the folder it writes, with a configuration that names programs. Git
+starts them outside that agent's sandbox and permissions when `status`, `add`, `diff-index` or
+`worktree remove` looks for changes inside. So every call that can look passes
+`--ignore-submodules=dirty`, which no `.gitmodules` file overrides. A moved submodule goes into a
+publish with `update-index`, which reads only its commit, and no fetch or checkout enters one. A copy
+in which a submodule is checked out stays when its chat ends. A fork gets each submodule at its
+branch's commit. A repository of its own that is no submodule stops a publish, since Git would push
+its commit without its files. Why: closing a chat ran what its agent had planted, and a submodule
+whose server refused made every fetch fail. Cost: such a copy stays on disk until its owner deletes
+it, and what is not committed inside a submodule shows nowhere. Instead of:
+`diff.ignoreSubmodules=all`, which `ignore = none` undoes and `diff-index` does not read.

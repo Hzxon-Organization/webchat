@@ -20,9 +20,12 @@ import { WALLED } from './wall.ts';
 
 const exec = promisify(execFile);
 
-const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
+const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'fetch.recurseSubmodules=false'];
+// To see what changed inside a submodule, Git starts the programs that the submodule's own configuration names. `ignore`
+// in a .gitmodules file overrides diff.ignoreSubmodules, but not this option.
+const SHUT = '--ignore-submodules=dirty';
 export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-relative', '--ignore-submodules=dirty', '--submodule=short'];
+const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-relative', SHUT, '--submodule=short'];
 const LOOK_MS = 30_000;
 // Git before 2.45 knows no GIT_NO_LAZY_FETCH, but fetches over no protocol that GIT_ALLOW_PROTOCOL leaves out.
 const NO_FETCH = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
@@ -131,12 +134,18 @@ async function worktreeAt(worktree: string) {
   return [`--git-dir=${gitDir}`, `--work-tree=${worktree}`];
 }
 
-const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args], { maxBuffer: 64 << 20 })).stdout;
+const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, ...args], { maxBuffer: 64 << 20 })).stdout;
+
+async function submodulesOf(worktree: string) {
+  const rows = (await worktreeGitRaw(worktree, 'ls-files', '--stage', '-z')).split('\0');
+  return new Set(rows.filter((row) => row.startsWith('160000 ')).map((row) => row.slice(row.indexOf('\t') + 1)));
+}
 
 async function copyChanges(from: string, to: string, head: string) {
   const list = async (...args: string[]) => (await worktreeGitRaw(from, ...args)).split('\0').filter(Boolean);
   const untracked = await list('ls-files', '-z', '--others', '--exclude-standard');
-  const files = [...(await list('diff-index', '-z', '--name-only', head)), ...untracked];
+  const submodules = await submodulesOf(from);
+  const files = [...(await list('diff-index', SHUT, '-z', '--name-only', head)), ...untracked].filter((file) => !submodules.has(file));
   for (const file of files) await fs.rm(path.join(to, file), { recursive: true, force: true });
   for (const file of files) {
     await fs.cp(path.join(from, file), path.join(to, file), { recursive: file.endsWith('/'), verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
@@ -331,7 +340,8 @@ export class LocalBench implements Bench {
   async retire({ worktree, branch, tip }: { worktree: string; branch: string; tip: string }) {
     const dir = await fs.readFile(`${worktree}.checkout`, 'utf8');
     const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]).then((r) => r.stdout.trim());
-    if ((await worktreeGit(worktree, 'rev-parse', '--symbolic-full-name', 'HEAD')) !== `refs/heads/${branch}` || (await worktreeGit(worktree, 'status', '--porcelain', '--untracked-files=all'))) return 'worktree' as const;
+    if ((await worktreeGit(worktree, 'rev-parse', '--symbolic-full-name', 'HEAD')) !== `refs/heads/${branch}` || (await worktreeGit(worktree, 'status', SHUT, '--porcelain', '--untracked-files=all'))) return 'worktree' as const;
+    for (const submodule of await submodulesOf(worktree)) if (existsSync(path.join(worktree, submodule, '.git'))) throw new Error(`${submodule} is a submodule, and I do not look inside.`);
     const commits = await git('rev-list', '--count', `${tip}..refs/heads/${branch}`);
     await git('worktree', 'remove', worktree);
     await fs.rm(`${worktree}.checkout`);
@@ -343,10 +353,16 @@ export class LocalBench implements Bench {
     const git = (...args: string[]) => worktreeGit(worktree, ...args);
     if (allowEmpty) await git('commit', '-q', '--allow-empty', '-m', message);
     if (leftovers) {
-      const status = await worktreeGitRaw(worktree, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all');
-      const files = status.split('\0').filter(Boolean).map((entry) => entry.slice(3));
+      const status = await worktreeGitRaw(worktree, 'status', SHUT, '--porcelain', '-z', '--no-renames', '--untracked-files=all');
+      const all = status.split('\0').filter(Boolean).map((entry) => entry.slice(3));
+      const apart = all.find((file) => file.endsWith('/'));
+      if (apart) throw new Error(`\`${apart}\` is a Git repository of its own, so a commit would leave its files out. Delete its \`.git\` folder, or name it in \`.gitignore\`.`);
+      const submodules = await submodulesOf(worktree);
+      const files = all.filter((file) => !submodules.has(file));
+      const moved = all.filter((file) => submodules.has(file));
       for (let i = 0; i < files.length; i += 200) await git('add', '--all', '--', ...files.slice(i, i + 200));
-      if (files.length && (await git('diff', '--cached', '--quiet').then(() => false, () => true))) await git('commit', '-q', '-m', message);
+      if (moved.length) await git('update-index', '--remove', '--', ...moved);
+      if (all.length && (await git('diff', SHUT, '--cached', '--quiet').then(() => false, () => true))) await git('commit', '-q', '-m', message);
     }
     return git('rev-parse', 'HEAD');
   }
@@ -508,7 +524,7 @@ export class LocalBench implements Bench {
     let [base, fork] = ['', ''];
     for (const ref of ['origin/HEAD', 'origin/main', 'origin/master']) if (!fork && (await find('rev-parse', '-q', '--verify', `refs/remotes/${ref}`)) && (fork = await find('merge-base', 'HEAD', `refs/remotes/${ref}`))) base = ref;
     const committed = fork ? (await git(...DIFF, '--name-only', '-z', fork, 'HEAD', '--', folder)).split('\0') : [];
-    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=dirty', '--', folder)).split('\0');
+    const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', SHUT, '--', folder)).split('\0');
     const fresh = new Set(status.filter((entry) => entry.startsWith('??')).map((entry) => entry.slice(3)));
     const files = [...new Set([...committed, ...status.map((entry) => entry.slice(3))].filter(Boolean))];
     const against = fork || (await find('rev-parse', '-q', '--verify', 'HEAD')) || (await find('hash-object', '-t', 'tree', '/dev/null'));
