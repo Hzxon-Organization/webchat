@@ -18,12 +18,14 @@ describe('The request helper in client/src/api.ts', () => {
     bootstrap: () => Promise<unknown>;
     bootstrapEarly: () => void;
   } & Record<string, (...args: unknown[]) => Promise<unknown>>;
+  let fetchWhole: (url: string) => Promise<{ bytes: Promise<Uint8Array> }>;
   let ApiError: new (...args: never[]) => Error & { status: number };
   const originalFetch = globalThis.fetch;
 
   before(async () => {
     const mod = await import(clientApi);
     api = mod.api;
+    fetchWhole = mod.fetchWhole;
     ApiError = mod.ApiError;
   });
 
@@ -128,5 +130,53 @@ describe('The request helper in client/src/api.ts', () => {
       return true;
     });
     assert.equal(await next, 'next');
+  });
+
+  const answerInParts = () => {
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    globalThis.fetch = async (_input: unknown, init?: RequestInit) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            body = controller;
+            init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+          },
+        }),
+      );
+    return { say: (text: string) => body.enqueue(new TextEncoder().encode(text)), end: () => body.close() };
+  };
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  test('an answer or a file that stops halfway fails after a minute with no new byte (K-530)', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const answer = answerInParts();
+    for (const ask of [() => api.bootstrap(), () => fetchWhole('/file').then((whole) => whole.bytes)]) {
+      const asked = ask();
+      let failed = false;
+      asked.catch(() => (failed = true));
+      await settle();
+      answer.say('{"cursor"');
+      await settle();
+      t.mock.timers.tick(59_000);
+      await settle();
+      assert.equal(failed, false);
+      t.mock.timers.tick(1000);
+      await settle();
+      assert.equal(failed, true);
+    }
+  });
+
+  test('a slow answer that keeps coming is read whole, however long it takes (K-32, K-530)', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const answer = answerInParts();
+    const asked = api.bootstrap();
+    await settle();
+    for (const part of ['{"cur', 'sor"', ':', '7', '}']) {
+      answer.say(part);
+      await settle();
+      t.mock.timers.tick(50_000);
+    }
+    answer.end();
+    assert.deepEqual(await asked, { cursor: 7 });
   });
 });

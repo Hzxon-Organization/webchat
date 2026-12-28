@@ -87,17 +87,46 @@ accountChannel?.addEventListener('message', reloadForAccount);
 
 const ANSWER_TIMEOUT_MS = 60_000;
 
+export async function fetchWhole(url: string, init: RequestInit = {}) {
+  // A timer and not AbortSignal.timeout, which iOS 15.4 lacks (D-052).
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
+  };
+  heard();
+  const res = await fetch(url, { ...init, signal: abort.signal }).catch((error: unknown) => {
+    clearTimeout(timer);
+    throw error;
+  });
+  const read = async () => {
+    heard();
+    const parts: BlobPart[] = [];
+    try {
+      const reader = res.body?.getReader();
+      for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+        heard();
+        parts.push(part.value);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  };
+  const bytes = read();
+  bytes.catch(() => undefined);
+  return { res, bytes };
+}
+
 async function request<T>(method: string, path: string, body?: unknown, userId = tabUserId): Promise<T> {
   const asker = tabUserId;
-  let res: Response;
+  let answer: Awaited<ReturnType<typeof fetchWhole>>;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (userId !== null) headers['x-webchat-user'] = String(userId);
-  // A timer and not AbortSignal.timeout, which iOS 15.4 lacks (D-052).
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   try {
-    res = await fetch(`/api${path}`, {
+    answer = await fetchWhole(`/api${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -105,18 +134,16 @@ async function request<T>(method: string, path: string, body?: unknown, userId =
       // A browser answers a tab it restores or goes back to from its cache, however old the answer is.
       // Unlike 'no-store', 'reload' also drops what the cache holds for this address.
       cache: 'reload',
-      signal: abort.signal,
       keepalive: path === '/auth/logout',
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your connection.');
-  } finally {
-    clearTimeout(timer);
   }
+  const { res } = answer;
   noteBuild(res);
   let data: { error?: string; code?: string } | undefined;
   try {
-    if (res.status !== 204) data = await res.json();
+    if (res.status !== 204) data = JSON.parse(new TextDecoder().decode(await answer.bytes));
   } catch {
     if (res.ok) throw new ApiError(res.status, 'The server answer broke off. Try again.');
     data = {};

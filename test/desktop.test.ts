@@ -343,9 +343,11 @@ test('a window built again opens where the last page was, on the built-in origin
 test('the app’s own ring stream tells of each ring and each connection, and connects again when the server refuses, ends the stream or goes silent (R-110, D-234)', { timeout: 15_000 }, async () => {
   const streams: http.ServerResponse[] = [];
   let refuse = true;
+  let mute = false;
   let asked = 0;
   const server = http.createServer((_, res) => {
     asked++;
+    if (mute) return void (mute = false);
     if (refuse) return void res.writeHead(401).end();
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('retry: 3000\n\n');
@@ -375,12 +377,16 @@ test('the app’s own ring stream tells of each ring and each connection, and co
     await waitFor('the app connects again when the stream ends', () => streams.length === 2 && heard === 4);
     await waitFor('the app connects again when the stream goes silent', () => streams.length === 3 && heard === 5);
 
+    mute = true;
+    streams[2]!.end();
+    await waitFor('the app asks again when its request gets no answer (K-529)', () => streams.length === 4 && heard === 6);
+
     rings.close();
     assert.equal(rings.live, false);
-    await waitFor('closing ends the request', () => streams[2]!.destroyed);
+    await waitFor('closing ends the request', () => streams[3]!.destroyed);
     const before = asked;
     await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.deepEqual([asked, heard], [before, 5], 'closed, it asks no more');
+    assert.deepEqual([asked, heard], [before, 6], 'closed, it asks no more');
   } finally {
     rings.close();
     server.closeAllConnections();

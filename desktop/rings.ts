@@ -33,6 +33,7 @@ export class Rings {
       clearTimeout(this.timer);
       this.timer = setTimeout(lost, this.options.silentMs ?? SILENT_MS);
     };
+    heard();
     let buffer = '';
     request.on('response', (answer) => {
       if (this.request !== request) return;
