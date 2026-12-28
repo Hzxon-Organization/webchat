@@ -1,10 +1,11 @@
-import type { IncomingMessage, OutgoingHttpHeaders } from 'node:http';
+import type { Agent, IncomingMessage, OutgoingHttpHeaders } from 'node:http';
 import https from 'node:https';
+import zlib from 'node:zlib';
 import { SILENT_MS } from '../shared/types.ts';
 
 export const http = process.getBuiltinModule('node:http');
 
-export const send = (url: string | URL, { body, ...options }: { method?: string; headers?: OutgoingHttpHeaders; body?: string | Uint8Array; signal?: AbortSignal } = {}) =>
+export const send = (url: string | URL, { body, ...options }: { agent?: Agent | false; method?: string; headers?: OutgoingHttpHeaders; body?: string | Uint8Array; signal?: AbortSignal } = {}) =>
   new Promise<IncomingMessage & { status: number; ok: boolean }>((resolve, reject) => {
     const target = new URL(url);
     (target.protocol === 'https:' ? https : http)
@@ -52,7 +53,12 @@ export async function sendWhole(url: string | URL, options: Omit<NonNullable<Par
   }
 }
 
+const REUSED_WAIT_MS = 10_000;
+
 export class Api {
+  // Node's own agent drops a connection after 5 idle seconds, and probes an open one every second.
+  private readonly checkIns: Agent;
+
   constructor(
     readonly baseUrl: string,
     public cookie = '',
@@ -62,14 +68,25 @@ export class Api {
     if (protocol !== 'https:' && !local) {
       throw new Error(`Use the https:// address of the server, not ${baseUrl}.`);
     }
+    this.checkIns = new (protocol === 'https:' ? https : http).Agent({ keepAlive: true, keepAliveMsecs: SILENT_MS, timeout: 2 * SILENT_MS });
+  }
+
+  private async checkIn(options: Parameters<typeof sendWhole>[1]) {
+    const ask = (firstWait?: number) => sendWhole(`${this.baseUrl}/api/sync`, { ...options, agent: this.checkIns }, firstWait);
+    if (Object.keys(this.checkIns.freeSockets).length === 0) return ask();
+    return ask(REUSED_WAIT_MS).catch(() => {
+      this.checkIns.destroy();
+      return ask();
+    });
   }
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await sendWhole(`${this.baseUrl}/api${path}`, {
+    const options = {
       method,
-      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), cookie: this.cookie },
+      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'accept-encoding': 'br', cookie: this.cookie },
       body: body === undefined ? undefined : JSON.stringify(body),
-    }).catch(() => {
+    };
+    const res = await (method === 'POST' && path === '/sync' ? this.checkIn(options) : sendWhole(`${this.baseUrl}/api${path}`, options)).catch(() => {
       throw new ApiError(0, 'Cannot reach the server.');
     });
     for (const line of res.headers['set-cookie'] ?? []) {
@@ -80,7 +97,8 @@ export class Api {
     if (res.status === 204) return undefined as T;
     let data: { error?: string; code?: string };
     try {
-      data = JSON.parse(new TextDecoder().decode(res.bytes)) as { error?: string; code?: string };
+      const bytes = res.bytes && res.headers['content-encoding'] === 'br' ? zlib.brotliDecompressSync(res.bytes) : res.bytes;
+      data = JSON.parse(new TextDecoder().decode(bytes)) as { error?: string; code?: string };
     } catch {
       if (res.ok) throw new ApiError(res.status, 'The server answer broke off.');
       data = {};

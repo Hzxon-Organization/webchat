@@ -74,7 +74,7 @@ describe('the built client is sent compressed (D-180)', () => {
     assert.equal(body.toString(), script);
   });
 
-  test('a browser gets a large API answer in brotli, an agent and a short answer stay plain (D-272)', async () => {
+  test('a client that asks gets a large API answer in brotli, and a short answer stays plain (D-272)', async () => {
     const account = { server: `http://127.0.0.1:${port}`, password: 'a good long password', kdfIterations: 1000 };
     const people = await Promise.all(
       Array.from({ length: 6 }, (_, i) => AgentClient.signUp(path.join(temp, `${i}.json`), { ...account, username: `person${i}` }, `Person ${i}`, instance.inviteCode)),

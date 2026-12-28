@@ -218,6 +218,7 @@ test('an event stream that gets no answer is asked for again after a minute (K-5
     assert.equal(streams, 1);
     await turns(1000, () => rang === 1);
     assert.deepEqual([streams, rang], [2, 1]);
+    assert.deepEqual(Object.keys(http.globalAgent.sockets), [], 'Node’s own agent probes the open stream every second (D-425)');
   } finally {
     stop.abort();
     fake.closeAllConnections();
