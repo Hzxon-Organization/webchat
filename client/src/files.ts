@@ -1,6 +1,7 @@
 import { decryptFile } from '../../shared/e2ee';
 import { fileTypeOf, isPhotoType, LIMITS, plainName, type FileDTO } from '../../shared/types';
-import { api, fetchWhole } from './api';
+import { api } from './api';
+import { fetchWhole } from './fetch';
 
 export interface Attachment {
   blob: Blob;

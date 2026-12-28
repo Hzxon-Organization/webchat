@@ -1,5 +1,5 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, uploadMs, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, dropTabUser, newClientId, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabId, tabUserGone } from '../api';
 import { attention } from '../attention';
@@ -18,6 +18,7 @@ import {
 } from '../e2ee/keyring';
 import { keystore, type StoredStart, type StoredUnsent } from '../e2ee/keystore';
 import { refreshGithub, startGithub } from '../github';
+import { fetchWhole } from '../fetch';
 import { followRings } from '../rings';
 import {
   disablePushHere,
@@ -1087,7 +1088,7 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
 export async function uploadSealed(conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
   const sealed = await encryptFile(plain);
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
-  const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
+  const res = await fetchWhole(url, { method: 'PUT', body: sealed.data }, uploadMs(sealed.data.length)).then((answer) => answer.res, () => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   return { id, key: sealed.key, hash: sealed.hash };
 }

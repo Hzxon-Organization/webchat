@@ -1,4 +1,5 @@
 import { BUILD_HEADER } from '../../shared/types';
+import { fetchWhole } from './fetch';
 
 let current: string | null = null;
 let checking = false;
@@ -39,9 +40,9 @@ function differs(html: string): boolean {
 }
 
 async function pageChanged(): Promise<boolean> {
-  const res = await fetch('/', { cache: 'no-store' });
+  const { res, bytes } = await fetchWhole('/', { cache: 'no-store' });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);
-  return differs(await res.text());
+  return differs(new TextDecoder().decode(await bytes));
 }
 
 async function dropSamePage() {

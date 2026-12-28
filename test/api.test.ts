@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, describe, test } from 'node:test';
 import { keyedQueue } from '../client/src/queue.ts';
+import { uploadMs } from '../shared/types.ts';
 
 // The client module opens a BroadcastChannel when it loads. Node has that global too, and an open
 // channel would keep this process alive after the tests.
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 const clientApi = '../client/src/api.ts';
+const clientFetch = '../client/src/fetch.ts';
 
 type Answer = { status: number; body: string | null };
 
@@ -18,14 +20,14 @@ describe('The request helper in client/src/api.ts', () => {
     bootstrap: () => Promise<unknown>;
     bootstrapEarly: () => void;
   } & Record<string, (...args: unknown[]) => Promise<unknown>>;
-  let fetchWhole: (url: string) => Promise<{ bytes: Promise<Uint8Array> }>;
+  let fetchWhole: (url: string, init?: RequestInit, firstWait?: number) => Promise<{ bytes: Promise<Uint8Array> }>;
   let ApiError: new (...args: never[]) => Error & { status: number };
   const originalFetch = globalThis.fetch;
 
   before(async () => {
     const mod = await import(clientApi);
     api = mod.api;
-    fetchWhole = mod.fetchWhole;
+    fetchWhole = (await import(clientFetch)).fetchWhole;
     ApiError = mod.ApiError;
   });
 
@@ -164,6 +166,24 @@ describe('The request helper in client/src/api.ts', () => {
       await settle();
       assert.equal(failed, true);
     }
+  });
+
+  test('a photo whose upload gets no answer fails in time for its size, and the next message in its chat goes out (K-531)', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    globalThis.fetch = (_input: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+    const enqueue = keyedQueue();
+    const photo = enqueue(1, () => fetchWhole('/file', { method: 'PUT' }, uploadMs(480_000)));
+    let gone = false;
+    const next = enqueue(1, async () => (gone = true));
+    photo.catch(() => undefined);
+    await settle();
+    t.mock.timers.tick(119_000);
+    await settle();
+    assert.equal(gone, false, 'a slow line gets a minute more for its 480 kB');
+    t.mock.timers.tick(1000);
+    assert.equal(await next, true);
+    await assert.rejects(photo);
   });
 
   test('a slow answer that keeps coming is read whole, however long it takes (K-32, K-530)', async (t) => {
