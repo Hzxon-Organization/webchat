@@ -143,6 +143,25 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-529: A closed desktop window can stop hearing messages
+
+Status: Ready.
+
+Seen: with a server that takes the request and stays silent. `desktop/rings.ts` starts its 60 seconds
+once the server answers, so a request with no answer is never given up. With no window, that stream is
+all that hears a message, so nothing alerts until the owner opens the app.
+
+Fix: count from the request.
+
+### K-530: An answer that stops halfway ends the page's check-ins
+
+Status: Ready.
+
+Seen: in `client/src/api.ts`, whose timer stops at the answer's first byte (D-077). `syncNow` waits for
+the rest for good, so the page shows no new message until a reload, and says nothing.
+
+Fix: give up after 60 seconds with no new byte, so a large answer on a slow connection still arrives.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
