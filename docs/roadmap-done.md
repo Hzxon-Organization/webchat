@@ -326,6 +326,8 @@ finishes an item adds its row (D-237).
 | K-476: A long name wraps in the dialog of security codes. It made the dialog scroll sideways on a phone | #938 |
 | K-477: Escape in a search, and closing a doc's editor, put the keyboard back on the button that opened it. It started again at the top of the page | #938 |
 | K-478: The browser's Back over a dialog with typed text asks before the text goes, as Escape does. The page changed and the text was lost | #938 |
+| K-479: A message whose key a device could not take opens as soon as the chat has a new key. It stayed “Encrypted message” until a reload, and its reactions were missing | #939 |
+| K-480: A read mark whose request fails goes out again with the next check-in. The open chat showed as unread, and the sender never saw it as read | #939 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

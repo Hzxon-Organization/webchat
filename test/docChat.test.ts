@@ -190,6 +190,53 @@ const showsNothing = async (tab: Tab, id: string) => {
   assert.deepEqual([tab.doc(id).name, shown.every((s) => s.failed)], ['Doc that could not be decrypted', true]);
 };
 
+describe('A chat that is open on a page, in client/src/chat/core.ts', () => {
+  const shown = (tab: Tab, chat: number): string[] => tab.store.get().messages[chat]?.map((m: { security: string; text: string }) => `${m.security}: ${m.text}`);
+
+  test('a message whose key this device could not take opens once the chat has a new key, without a reload', async () => {
+    const alice = await signedIn();
+    const chat: number = await alice.startGroupChat('Trip', [bo.id, mallory.id]);
+    await mallory.sync();
+    const { id } = await mallory.send(chat, { text: 'The train leaves at nine.' });
+    await app.sql.query('UPDATE webchat.messages SET created_at = created_at - 60000 WHERE id = $1', [id]);
+
+    await newDevice();
+    const bob = await pageOf('bob');
+    await bob.hears(() => bob.store.get().conversations[chat]);
+    await bob.makeNewKey(chat);
+    await bob.leaveGroup(chat);
+
+    await newDevice();
+    const page = await signedIn();
+    await page.openConversation(chat);
+    assert.deepEqual(shown(page, chat), ['failed: ']);
+    await page.makeNewKey(chat);
+    assert.deepEqual(shown(page, chat), ['encrypted: The train leaves at nine.']);
+  });
+
+  test('a read mark that did not get through is sent again, and the chat does not show as unread', async (t) => {
+    const alice = await signedIn();
+    const [chat, elsewhere] = [await alice.startGroupChat('Trip', [bo.id]), await alice.startGroupChat('Lunch', [bo.id])] as [number, number];
+    await alice.openConversation(chat);
+    const read = async () => (await app.sql.query<{ last_read_id: number }>('SELECT last_read_id FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, alice.store.get().me.id]))[0]!.last_read_id;
+    const through = globalThis.fetch;
+    const lost: string[] = [];
+    t.mock.method(console, 'warn', noop);
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+      if (!input.endsWith('/read') || lost.length) return through(input, init);
+      lost.push(input);
+      throw new TypeError('Failed to fetch');
+    });
+    await bo.sync();
+    const { id } = await bo.send(chat, { text: 'Did you see this?' });
+    await alice.hears(() => lost.length);
+    await bo.send(elsewhere, { text: 'And this?' });
+    await alice.hears(async () => (await read()) === id);
+    assert.equal(alice.store.get().conversations[chat].unread, 0);
+    assert.deepEqual(lost, [`/api/conversations/${chat}/read`]);
+  });
+});
+
 describe('A doc is written only for the team it belongs to, in client/src/e2ee/keyring.ts', () => {
   for (const [how, sign] of ways) {
     test(`a section that is open in the editor${how}`, async () => {
