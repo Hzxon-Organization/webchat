@@ -42,7 +42,7 @@ const { Checks, Files, MergeBox, PullDetails, ReviewBox } = await import(pullDet
 const { AgentThread, Box } = await import(agentThread);
 const { ChatView, FileBubble, RunCard } = await import(chatView);
 const { showRoute } = await import(tabsModule);
-const { markWideTables } = await import(docView);
+const { fitPaper } = await import(docView);
 const { sendsOnKey } = await import(viewport);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
@@ -167,7 +167,7 @@ test('the Enter that ends a word of an input method sends nothing, also in Safar
   page.matchMedia = matchMedia;
 });
 
-test('on paper only a table that is wider than the page breaks its words (K-493)', () => {
+test('on paper only a table that is wider than the page breaks its words, and a wide formula is smaller (K-493)', () => {
   const table = (narrowest: number) => {
     const marks = new Set<string>();
     const style = { width: '' };
@@ -176,8 +176,12 @@ test('on paper only a table that is wider than the page breaks its words (K-493)
   const [fits, wide] = [table(600), table(900)];
   const page = (globalThis as unknown as { document: { querySelectorAll: unknown } }).document;
   const { querySelectorAll } = page;
-  page.querySelectorAll = () => [fits, wide];
-  markWideTables();
+  const formula = (narrowest: number) => ({ fit: '', style: { width: '', setProperty(_: string, value: string) { made.get(this)!.fit = value; } }, get scrollWidth() { return this.style.width === 'min-content' ? narrowest : 5000; } });
+  const formulas = [formula(300), formula(1285)];
+  const made = new Map(formulas.map((f) => [f.style as object, f]));
+  page.querySelectorAll = (what: string) => (what.includes('math') ? formulas : [fits, wide]);
+  fitPaper();
+  assert.deepEqual(formulas.map((f) => Number(f.fit).toFixed(2)), ['1.00', '0.50']);
   page.querySelectorAll = querySelectorAll;
   assert.deepEqual([fits, wide].map((t) => [...t.marks]), [[], ['is-wide']]);
   assert.deepEqual([fits, wide].map((t) => t.style.width), ['', '']);

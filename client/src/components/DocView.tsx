@@ -58,11 +58,16 @@ export async function openSection(...asked: Parameters<typeof beginEditing>) {
 // A4 paper, which is narrower than Letter, with margins of 2 cm.
 const PAPER_PX = (170 / 25.4) * 96;
 
-export function markWideTables() {
+export function fitPaper() {
   for (const table of document.querySelectorAll<HTMLElement>('.markdown table')) {
     table.style.width = 'min-content';
     table.classList.toggle('is-wide', table.offsetWidth > PAPER_PX);
     table.style.width = '';
+  }
+  for (const block of document.querySelectorAll<HTMLElement>('.markdown .math-block')) {
+    block.style.width = 'min-content';
+    block.style.setProperty('--fit', `${Math.min(1, PAPER_PX / block.scrollWidth)}`);
+    block.style.width = '';
   }
 }
 
@@ -97,8 +102,8 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   }, [doc.id, doc.version, editing]);
 
   useEffect(() => {
-    window.addEventListener('beforeprint', markWideTables);
-    return () => window.removeEventListener('beforeprint', markWideTables);
+    window.addEventListener('beforeprint', fitPaper);
+    return () => window.removeEventListener('beforeprint', fitPaper);
   }, []);
 
   const nameOf = (id: number) => (id === meId ? 'You' : senderName(users, id));
