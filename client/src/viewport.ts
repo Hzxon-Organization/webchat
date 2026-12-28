@@ -3,7 +3,7 @@ import { useEffect, type KeyboardEvent, type RefObject } from 'react';
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows.
 
-const TYPING_FIELDS = 'textarea, input:not([type="checkbox"]):not([type="radio"])';
+const TYPING_FIELDS = 'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="time"])';
 const LIFT_MS = 400;
 
 export function fitToVisualViewport(): () => void {

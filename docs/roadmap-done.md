@@ -267,6 +267,7 @@ finishes an item adds its row (D-237).
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-520: On an iPhone, a tap into the text of a doc no longer zooms the page and cuts off Done. Every field on a touch screen has letters of 16 px or more, also with a small interface text size (D-053) | #944 |
+| K-522: On an iPhone, the time of a scheduled task or a bot fits its dialog, and the first tap opens the picker (D-053) | #944 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
