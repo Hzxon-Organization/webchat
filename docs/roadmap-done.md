@@ -293,6 +293,9 @@ finishes an item adds its row (D-237).
 | K-440: A GitHub poll saves and tells nothing once its owner has connected another account. It could save the first account's pull requests under the second | #930 |
 | K-441: The server keeps no stream of a page that closed while the stream opened, and a second page that opens at the same moment hides no change from the first (D-201) | #930 |
 | K-442: A request with a NUL in a name, an address or a sign-in gets a 400. It got a 500 and an entry in the server's log | #930 |
+| K-444: Every button of the board's header is on screen in a narrow window. At 768 pixels the switch between the list and the board was cut off | #931 |
+| K-445: The box for a follow-up keeps room for words in a narrow window, and its harness picker stays inside the pane. At 768 pixels the box showed one letter and the picker's tabs were cut off (K-413) | #931 |
+| K-446: A long word in a card's title wraps. It ran out of the card's window, and in the preview of a new card it pushed the form's buttons off a phone's screen | #931 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

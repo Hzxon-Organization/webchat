@@ -740,9 +740,28 @@
   border-color: var(--accent);
 }
 
+.composer-row.agents-pill .model-button {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.composer-row.agents-pill .model-button > button {
+  max-width: 100%;
+}
+
+.composer-row.agents-pill .model-button > button > :not(.model-button-mode) {
+  flex: none;
+}
+
+.composer-row.agents-pill .model-button-mode {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .composer-row.agents-pill textarea,
 .composer-row.agents-pill textarea:focus {
-  min-width: 0;
+  min-width: 110px;
   min-height: 32px;
   padding: 5px 0;
   border: 0;
@@ -920,6 +939,21 @@
 .model-button.is-up .model-picker {
   top: auto;
   bottom: calc(100% + 16px);
+}
+
+@media (min-width: 761px) {
+  .agents-pill {
+    position: relative;
+  }
+
+  .agents-pill .model-button {
+    position: static;
+  }
+
+  .agents-pill .model-picker {
+    right: 0;
+    max-width: 100%;
+  }
 }
 
 .agents-repo .model-picker {
