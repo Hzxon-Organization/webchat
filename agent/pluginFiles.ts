@@ -19,7 +19,7 @@ export const folderTaken = (dir: string) => `${shown(dir)} holds something else.
 
 const writes = new Map<string, Promise<void>>();
 
-export function writeState(file: string, text: string) {
+export function writeState(file: string, text: string | Uint8Array) {
   const write = (writes.get(file) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {

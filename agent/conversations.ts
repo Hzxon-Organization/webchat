@@ -615,7 +615,7 @@ export class Conversations {
         const name = `${file.id.slice(0, 8)}-${path.basename(file.name).replace(/^\.+/, '')}`;
         const where = path.join(dir, name);
         try {
-          await fs.writeFile(where, (from && (await fs.readFile(path.join(all, from, name)).catch(() => undefined))) || (await this.client.downloadFile(file)));
+          await writeState(where, (from && (await fs.readFile(path.join(all, from, name)).catch(() => undefined))) || (await this.client.downloadFile(file)));
         } catch (error) {
           if (!from) throw error;
           return `- ${file.name}, which I could not get again`;

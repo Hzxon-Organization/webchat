@@ -76,9 +76,10 @@ const openPulls = (repo: string, fields = 'number,title') =>
   );
 
 async function claimIsOver(repo: string, branch: string, since: number) {
-  const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state,isCrossRepository'])) as Array<{ state: string; isCrossRepository: boolean }>;
+  const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state,closedAt,isCrossRepository'])) as Array<{ state: string; closedAt: string | null; isCrossRepository: boolean }>;
   const own = listed.filter((p) => !p.isCrossRepository);
-  return own.length ? own.every((p) => p.state !== 'OPEN') : Date.now() - since > CLAIM_MS;
+  if (own.some((p) => p.state === 'OPEN')) return false;
+  return own.some((p) => Date.parse(p.closedAt ?? '') >= since) || Date.now() - since > CLAIM_MS;
 }
 
 export const NO_REPOSITORY = 'This folder is no GitHub repository, so there is nothing to connect here. Your agent works in every folder it knows, and offers to clone the others when you ask it in WebChat.';

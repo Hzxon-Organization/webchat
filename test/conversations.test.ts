@@ -125,6 +125,25 @@ test('a file whose download failed reaches the next turn with the first question
   }
 });
 
+test('a file that was cut off as the agent saved it comes whole with the next turn (K-467)', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const attached = { ...client, downloadFile: async () => Buffer.from('the whole file') } as unknown as AgentClient;
+  const inputs: string[] = [];
+  const conversations = new Conversations(attached, path.join(dir, 'conversations.json'), async ({ input }) => (inputs.push(input), { reply: 'Read.' }));
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  const { writeFile } = fs;
+  const full = t.mock.method(fs, 'writeFile', async (...[file, data, options]: Parameters<typeof writeFile>) => {
+    await writeFile(file, String(file).includes('attachments') ? '' : data, options);
+    if (String(file).includes('attachments')) throw new Error('ENOSPC: no space left on device');
+  });
+  await conversations.handle(say(1, 'Read this', { kind: 'prompt', files: [{ id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'notes.txt', type: 'text/plain', size: 14 }] }));
+  assert.equal(inputs.length, 0);
+  full.mock.restore();
+  await conversations.handle(say(2, 'Try again', { kind: 'reply', to: 'p-1' }));
+  assert.equal(await fs.readFile(inputs[0]!.split('\n- ')[1]!, 'utf8'), 'the whole file');
+});
+
 describe('an answer that the server could not take (K-465)', () => {
   const start = async (t: TestContext, answer: Answerer = async () => ({ reply: `${'a'.repeat(3000)}\n${'b'.repeat(3000)}`, drafts: [{ kind: 'K', title: 'Bug', body: 'Details' }] })) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
