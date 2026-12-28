@@ -290,6 +290,9 @@ finishes an item adds its row (D-237).
 | K-437: The Mac app says so when an update does not download, and keeps running. It restarted in the old version as if the update had worked (D-183) | #929 |
 | K-438: The desktop app runs one agent when a code or a quit comes while it still looks for another one on the machine. It could start a second agent that nothing stopped | #929 |
 | K-439: Turn off on this device lasts until its person turns push on again there. The next start of the page turned it on again | #929 |
+| K-440: A GitHub poll saves and tells nothing once its owner has connected another account. It could save the first account's pull requests under the second | #930 |
+| K-441: The server keeps no stream of a page that closed while the stream opened, and a second page that opens at the same moment hides no change from the first (D-201) | #930 |
+| K-442: A request with a NUL in a name, an address or a sign-in gets a 400. It got a 500 and an entry in the server's log | #930 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

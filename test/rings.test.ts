@@ -163,6 +163,40 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
   });
 });
 
+test('a stream that closes while it opens is not kept, and a second one that opens hides no change from the first (K-441)', async () => {
+  let stamp = 'a';
+  const rang: string[] = [];
+  const rounds: Array<(stamp: string) => void> = [];
+  let held = true;
+  const rings = createRings(() => (held ? new Promise((resolve) => rounds.push(resolve)) : Promise.resolve(stamp)), { error: assert.fail });
+  const stream = (name: string) =>
+    ({ on() {}, writeHead() {}, end() {}, write: (frame: string) => frame.includes('ring') && rang.push(name) }) as unknown as Parameters<typeof rings.open>[1];
+  try {
+    const gone = stream('closed');
+    const closed = rings.open(1, gone);
+    Object.assign(gone, { destroyed: true });
+    rounds.shift()!(stamp);
+    assert.equal(await closed, true);
+
+    const [first, second] = [rings.open(2, stream('first')), rings.open(2, stream('second'))];
+    rounds.shift()!(stamp);
+    await first;
+    stamp = 'b';
+    rounds.shift()!(stamp);
+    await second;
+    held = false;
+    rings.notify(true);
+    await until(() => rang.length > 0);
+    assert.deepEqual(rang, ['first', 'second']);
+    stamp = 'c';
+    rings.notify(true);
+    await until(() => rang.length === 4);
+    assert.ok(!rang.includes('closed'));
+  } finally {
+    rings.close();
+  }
+});
+
 test('a sent message rings at once, while check-ins and the write that counts its rate limit wait their turn (D-272)', async () => {
   let stamp = 'a';
   const rang: number[] = [];
