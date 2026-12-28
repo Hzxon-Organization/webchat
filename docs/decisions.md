@@ -724,24 +724,30 @@ line moves with it.
 
 ### D-053: The chat fits the part of a touch screen still visible
 
-Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open. Changed 2026-12-23 in #676: a touch screen no longer zooms the page.
+Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open. Changed 2026-12-23 in #676: a touch screen no longer zooms the page. Changed 2026-12-28 in #944: nor does a tap into a field.
 
 Safari on iPhone keeps the page at full height when the on-screen keyboard opens, and scrolls the
 page up until the focused field shows, pushing the chat's header off the top. `viewport.ts` sets
 `--visible-height` from the visual viewport, the layout takes that height, and the page stays at the
 top. Dialogs centre in the same area and scroll inside. While the keyboard is open, a phone hides
-the bottom bar of places, so the message box keeps that room. This runs only while the chat layout
-shows. A zoomed page no longer fits the screen, so `touch-action` on `html` stops a pinch or a double
-tap from zooming; a trackpad still can, and the fit leaves that page alone. Resetting Safari's
-animated scroll midway makes the page drop (K-25). So on a touch screen with the keyboard closed, a
-field taking the focus moves far above the screen, and Safari finds nothing to scroll to. It comes
-back when the visual viewport resizes, or after 400ms. Opening a chat does not focus the message
-box. Every hover style sits behind `@media (hover: hover)`, since a touch screen keeps `:hover` on
-the last thing tapped.
+the bottom bar of places, so the message box keeps that room. A shorter page counts as a keyboard
+only while a field has the focus, since a banner of Safari's makes it shorter too. This runs only
+while the chat layout shows. A zoomed page no longer fits the screen, so `touch-action` on `html`
+stops a pinch or a double tap from zooming; a trackpad still can, and the fit leaves that page
+alone. Resetting Safari's animated scroll midway makes the page drop (K-25). So on a touch screen
+with the keyboard closed, a field taking the focus moves far above the screen, and Safari finds
+nothing to scroll to. It comes back when the visual viewport resizes, or after 400ms. Then the page
+scrolls to it, since Safari no longer does. A time field stays, since Safari opens its picker where
+the field is, and opens none for a field off the screen. Opening a chat does not focus the message
+box. Safari also zooms into a field whose letters are smaller than 16px, so `base.css` gives every
+field on a touch screen 16px or more, whatever text size its owner picked (D-249). A field with
+larger letters names them in `--field-size`. Every hover style sits behind `@media (hover: hover)`,
+since a touch screen keeps `:hover` on the last thing tapped.
 
 Cost: the field disappears for a moment as the keyboard opens. Whether Safari skips its scroll
 depends on when it reads the field's position. Nobody can pinch into small text or a picture; the
-interface text size (D-249) helps with text only. Checked in Chromium, not yet on an iPhone.
+interface text size (D-249) helps with text only. Checked in Chromium and in Safari on a simulated
+iPhone with iOS 27.3.
 
 ### D-054: iPhones without Web Push get alerts through the Bark app
 

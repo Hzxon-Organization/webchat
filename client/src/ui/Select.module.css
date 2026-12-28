@@ -50,11 +50,4 @@
       background: var(--hover);
     }
   }
-
-  /* Safari on iPhone zooms into a select whose text is smaller than 16px. */
-  @media (pointer: coarse) {
-    .select {
-      font-size: 1rem;
-    }
-  }
 }

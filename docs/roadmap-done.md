@@ -365,6 +365,10 @@ finishes an item adds its row (D-237).
 | K-517: The page names Firefox 125 as the oldest it runs in. Before it, the box for any emoji sent nothing | #943 |
 | K-518: A notification of a chat that is gone says so also when it starts the app | #943 |
 | K-519: The next key of a chat links only to a key this device knows, or one that follows from it, when the person who goes has new keys. A server could make up the one before, so later members could not read the earlier messages | #943 |
+| K-520: On an iPhone, a tap into the text of a doc no longer zooms the page and cuts off Done. Every field on a touch screen has letters of 16 px or more, also with a small interface text size (D-053) | #944 |
+| K-522: On an iPhone, the time of a scheduled task or a bot fits its dialog, and the first tap opens the picker (D-053) | #944 |
+| K-524: On an iPhone, a banner of Safari's no longer hides the bar of places, and a field low in a form scrolls above the keyboard (D-053) | #944 |
+| K-525: In Settings on an iPhone, the color scheme pictures fill their frames, the ring of the close button is whole, and no text points at a Bark section that is not there | #944 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

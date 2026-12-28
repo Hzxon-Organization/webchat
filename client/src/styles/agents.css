@@ -1195,7 +1195,8 @@ form.qcard .qhead {
 
 /* 16px keeps Safari on iPhone from zooming the page on focus. */
 form.qcard input {
-  font-size: var(--agent-rem, 1rem);
+  --field-size: var(--agent-rem, 1rem);
+  font-size: var(--field-size);
 }
 
 .qlist {
@@ -1745,7 +1746,11 @@ form.qcard input {
   padding: 8px 14px;
 }
 
-.setup-knob + .setup-knob {
+.setup-knobs > p {
+  padding: 12px 14px;
+}
+
+.setup-knobs > * + .setup-knob {
   border-top: 1px solid var(--line);
 }
 

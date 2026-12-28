@@ -493,7 +493,6 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  /* 16px keeps iOS from zooming in on the box. */
   font: inherit;
   font-size: 1rem;
   line-height: 24px;

@@ -31,7 +31,8 @@
   border-radius: calc(var(--radius) - 2px);
   background: transparent;
   color: var(--text);
-  font-size: 1.25rem;
+  --field-size: 1.25rem;
+  font-size: var(--field-size);
   text-align: center;
 }
 
