@@ -547,6 +547,30 @@ describe('end-to-end encryption', () => {
     for (const list of Object.values(capped)) assert.deepEqual(list, manyModels.slice(0, 20));
   });
 
+  test('the usage of a setup answer opens as it was sealed, and what does not fit is left out (R-55)', async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 's3' };
+    const state = { to: 's1', claudeMd: false, skills: [], choice: { claudeMd: false, skills: [], noAttribution: false } };
+    const seal = (usage: unknown) => encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', setupState: { ...state, usage } } as MessageContent);
+    const open = async (usage: unknown) => (await decryptContent(key, alice.identity.publicKeys.sign, meta, await seal(usage))).setupState!;
+
+    const tokens = { input: 12, output: 340, cacheRead: 4_100_000_000, cacheWrite: 900 };
+    const claude = { harness: 'Claude Code', turns: 2, ms: 61_000, models: [{ model: 'claude-opus-5-5', tokens, usd: 1.25 }, { model: '', usd: 0 }] };
+    const hermes = { harness: 'Hermes', turns: 1, ms: 900, models: [{ model: 'gemini-4' }] };
+    const usage = { plans: [{ harness: 'Codex', at: 1_798_000_000_000, limits: { session: 40, week: 100 }, ends: { week: 1_798_400_000 } }], spent: { today: [claude], week: [claude, hermes], month: [claude, hermes] } };
+    assert.deepEqual((await open(usage)).usage, usage);
+    assert.ok(!atob((await seal(usage)).ct.replace(/-/g, '+').replace(/_/g, '/')).includes('claude-opus'), 'nothing reads in what the server gets');
+    assert.deepEqual(await open(undefined), state, 'an agent from before usage sends none');
+
+    const none = { today: [], week: [], month: [] };
+    for (const bad of [null, 7, {}, { plans: [] }, { plans: {}, spent: none }, { plans: [], spent: null }]) assert.deepEqual(await open(bad), state, JSON.stringify(bad));
+    const plan = usage.plans[0]!;
+    for (const bad of [null, { ...plan, at: 0 }, { ...plan, harness: 3 }, { ...plan, limits: { session: 101 } }, { ...plan, limits: {} }]) assert.deepEqual((await open({ plans: [bad, plan], spent: none })).usage, { plans: [plan], spent: none }, JSON.stringify(bad));
+    for (const bad of [null, { ...claude, turns: -1 }, { ...claude, ms: 'long' }, { ...claude, models: {} }]) assert.deepEqual((await open({ plans: [], spent: { ...none, today: [bad, hermes] } })).usage!.spent.today, [hermes], JSON.stringify(bad));
+    const models = [{ model: 'bad name', tokens }, { model: 'a', tokens: { ...tokens, output: 1.5 }, usd: -1 }, { model: 'b', tokens, usd: Infinity }];
+    assert.deepEqual((await open({ plans: [], spent: { ...none, today: [{ ...claude, models }] } })).usage!.spent.today[0]!.models, [{ model: 'a' }, { model: 'b', tokens }]);
+  });
+
   test('the harnesses a pairing asks to link open only with its code, for its agent, and whole', async () => {
     const code = newPairingCode();
     const { publicKeys } = alice.identity;

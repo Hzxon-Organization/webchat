@@ -10,7 +10,7 @@ import { Lab } from './browser.ts';
 import { skillDescription } from '../shared/context.ts';
 import type { MessageContent } from '../shared/e2ee.ts';
 import { openFolder } from './folder.ts';
-import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
+import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn, type UsageNote } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { folderTaken } from './pluginFiles.ts';
@@ -93,6 +93,7 @@ export interface Bench {
   changeList(dir: string, to: string): Promise<MessageContent['changeList']>;
   patch(dir: string, to: string, file: string): Promise<MessageContent['patch']>;
   files(dir: string): Promise<string[]>;
+  metered?: (harness: string, note: UsageNote) => void;
 }
 
 export interface TurnJob {
@@ -198,6 +199,7 @@ function repoOfUrl(url: string) {
 }
 
 export class LocalBench implements Bench {
+  metered?: Bench['metered'];
   private list: Harness[];
   private choice?: SetupChoice;
   private labs = new Map<string, Promise<Lab | undefined>>();
@@ -205,6 +207,11 @@ export class LocalBench implements Bench {
 
   constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '', private readonly worktrees = path.join(path.dirname(dataDir), 'worktrees')) {
     this.list = harnesses;
+    this.listen(harnesses);
+  }
+
+  private listen(harnesses: Harness[]) {
+    for (const h of harnesses) h.meter?.((note) => this.metered?.(h.name, note));
   }
 
   private harness(name: string) {
@@ -218,6 +225,7 @@ export class LocalBench implements Bench {
       const next = await this.find();
       const fresh = next.filter((h) => !this.list.includes(h));
       this.list = next;
+      this.listen(fresh);
       if (this.choice) await Promise.all(fresh.map((h) => h.apply(this.choice!)));
     }
     return Promise.all(

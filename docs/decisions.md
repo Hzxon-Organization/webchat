@@ -2846,7 +2846,7 @@ results; keeping them all on the server, which each check of the page would then
 
 ### D-190: The box shows how much of the plan's limits is used
 
-Status: Accepted 2026-12-03 in #400.
+Status: Accepted 2026-12-03 in #400. Changed in #919: Codex reports its limits too, and the agent keeps the last ones (D-424).
 
 Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
@@ -2855,7 +2855,7 @@ sends them though its docs leave them out. They travel sealed in the session's `
 percentages from 0 to 100. A line with neither window goes once to the agent's log (K-101). No
 test runs the installed Claude Code: its result hung on a sign-in, the network and the plan's use,
 and CI skipped it (#572). Why: what stops a session is the plan's limit, not its context. Cost:
-Codex and ACP agents show no chip; a change to that line still hides it for Claude Code, but with
+ACP agents show no chip; a change to that line still hides it for Claude Code, but with
 a warning. The documented `usage_report` stays unused: it is experimental and arrives only for a
 `/usage` prompt, which would add a turn to every live session.
 
@@ -5042,11 +5042,13 @@ Status: Accepted 2026-12-27. It adds to D-210 and D-395.
 
 A person tries the new version in the app and compares it with what the code expects:
 - Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
-  (D-118, D-269), `unifiedWindows` (D-190), the origin `task-notification` (D-248), the fields of its
-  Bash tool, that a `cd` holds for one command (D-392), and `entrypoint` `cli` of a terminal (D-213).
+  (D-118, D-269), `unifiedWindows` (D-190), a `modelUsage` that runs over the session (D-424), the
+  origin `task-notification` (D-248), the fields of its Bash tool, that a `cd` holds for one command
+  (D-392), and `entrypoint` `cli` of a terminal (D-213).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
   and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
-  `turn/steer`: its fields, a refusal once the turn has ended (D-408), and source kind `cli` (D-213).
+  `turn/steer`: its fields, a refusal once the turn has ended (D-408), source kind `cli` (D-213), and
+  the fields of `account/rateLimits/read`, its `updated` and `thread/tokenUsage/updated` (D-424).
 - A fork (D-420): `--resume-session-at` with an `assistant` `uuid`, `thread/fork` with `lastTurnId`.
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
@@ -5137,9 +5139,33 @@ file shows as saved. The tasks end with the agent's account (D-236). Why: nobody
 when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
 stops it. Instead of: a timer, which could start a task before its pause came.
 
+### D-424: The agent keeps what each turn spent and how full each plan is
+
+Status: Accepted 2026-12-28 in #919, for R-55. It changes D-190 and adds to D-421.
+
+Agent settings has a Usage page: each coding agent's plan limits with the time they are from, and
+what it spent today, in 7 and in 30 days, by model. The agent takes only what a coding agent says by
+itself or answers on its own protocol: Claude Code's `rate_limit_event` and `result`, Codex's
+`account/rateLimits/read`, `account/rateLimits/updated` and `thread/tokenUsage/updated`, and the
+`cost` of an ACP `usage_update`, whose `used` is the context and not a spend. These totals run over
+a session, so the agent keeps the last of each and counts what it grew by. When Claude Code's start
+is unknown, as in a fork, the turn counts its own tokens and no cost. `usage.jsonl` holds each
+turn's time, coding agent, models, tokens, duration and cost for `LIMITS.usageDays` (90), never a
+word of a chat, and goes when the agent is paired with another account. A duration leaves out what a
+turn waited for its owner, and a day is one of the agent's machine. The page gets sums, sealed in
+`setupState`, with at most `LIMITS.usageModels` (6) rows for each coding agent, so they fit one
+message. An older agent sends none, and the page says to update it. Why: an owner of several could
+not see which had room left. Cost: work outside WebChat is not counted, but a session used in a
+terminal between two turns counts into the next; a Claude Code turn that ends before its `result`,
+as when a card is stopped, counts its time and no tokens; when Claude Code starts its totals again,
+a turn that then spends more than the old total counts only the difference; the last limits stay
+after a switch to an API key; Codex reports no cost, and a limit that is neither 5 hours nor a week
+is only logged. Instead of: a price table of ours, which goes stale; a billing address asked with
+the owner's sign-in, which is not ours to use; a `/usage` turn (D-190).
+
 ### D-421: A chat goes on when its usage limit resets, if its owner says so
 
-Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410.
+Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410. Changed in #919: Codex reports limits too (D-424).
 
 After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
 when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
@@ -5151,7 +5177,7 @@ the page. Any Stop or new message drops it, whatever the clock of its device say
 minutes late if it is signed later. It ends with the agent's account (D-236). The page promises a
 start only once the agent has the reply. Nothing tries again. Why: a limit often resets at night.
 Cost: the server sees a chat go on with no message, which hints at the reset, and could hold back a
-Stop; only Claude Code reports limits. Instead of: trying again by itself, unasked.
+Stop; ACP agents report no limits. Instead of: trying again by itself, unasked.
 
 ### D-420: A fork copies the session up to an answer, or retells the chat when it cannot
 

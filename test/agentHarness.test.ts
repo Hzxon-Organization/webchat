@@ -14,7 +14,7 @@ import { openApprover, type Call } from '../agent/approve.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness, COUNT_PATCH } from '../agent/codex.ts';
 import { doingOf, ForkRefused, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
-import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { LIMITS, type ModelSpend, type PlanLimits, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
@@ -1716,4 +1716,213 @@ test('gives a message to the turn that Codex runs, and says so only once that tu
   const crashed = await running({ FAKE_CODEX_EXIT: 'turn/steer' });
   await assert.rejects(steer(), /exited with code 3/);
   await assert.rejects(crashed.turn, /exited with code 3/);
+});
+
+async function metered(fake: string, make: (program: string, dir: string) => Harness) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-usage-')));
+  const program = path.join(dir, 'program');
+  await fs.writeFile(program, fake, { mode: 0o755 });
+  await fs.mkdir(path.join(dir, 'laptop'));
+  const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'log'), FAKE_CODEX_LOG: path.join(dir, 'log'), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}', CODEX_HOME: path.join(dir, 'home'), CLAUDE_CONFIG_DIR: path.join(dir, 'config') });
+  const made: Harness[] = [];
+  const [turns, plans, times]: [ModelSpend[][], PlanLimits[], number[]] = [[], [], []];
+  const start = () => {
+    const harness = make(program, dir);
+    harness.meter!((note) => (note.kind === 'plan' ? plans.push(note.plan) : (times.push(note.turn.ms), turns.push(note.turn.models))));
+    made.push(harness);
+    return harness;
+  };
+  const turn = (harness: Harness, env: Record<string, string> = {}, over: Partial<Turn> = {}) =>
+    withEnv(env, () => harness.turn({ cwd: dir, session: 's-1', resume: true, message: 'Hi', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, signal: new AbortController().signal, ...over }));
+  const end = async () => {
+    restore();
+    await Promise.all(made.map((h) => h.end?.()));
+    await fs.rm(dir, { recursive: true, force: true });
+  };
+  return { dir, start, turn, turns, plans, times, end };
+}
+
+const counts = (input: number, output = 0, cacheRead = 0, cacheWrite = 0) => ({ input, output, cacheRead, cacheWrite });
+
+test('counts what each turn of Claude Code spent once: after a restart, from totals that start at zero, in a fork, in a turn it starts on its own and for a bot (R-55)', async () => {
+  const { dir, start, turn, turns, end } = await metered(FAKE_CLAUDE, claudeHarness);
+  const opus = (...spent: number[]) => ({ FAKE_CLAUDE_USAGE: JSON.stringify({ 'claude-opus-5-5': spent }), FAKE_CLAUDE_MORE: '1' });
+  const both = { ...opus(), FAKE_CLAUDE_USAGE: JSON.stringify({ 'claude-opus-5-5': [1, 2, 3, 4, 0.5], 'claude-haiku-5-5': [10, 0, 0, 0, 0.25] }) };
+  const row = (tokens: ReturnType<typeof counts>, usd?: number, model = 'claude-opus-5-5') => ({ model, tokens, ...(usd !== undefined && { usd }) });
+  const count = async (run: Promise<unknown>) => (await run, turns.splice(0));
+  try {
+    const harness = start();
+    let point = '';
+    assert.deepEqual(await count(turn(harness, opus(10, 20, 30, 40, 1), { resume: false, point: (at) => (point = at) })), [[row(counts(10, 20, 30, 40), 1)]]);
+    assert.deepEqual(await count(turn(harness, both)), [[row(counts(1, 2, 3, 4), 0.5), row(counts(10), 0.25, 'claude-haiku-5-5')]], 'the second turn of one process, with a subagent on another model');
+    await harness.end!();
+    const again = start();
+    assert.deepEqual(await count(turn(again, opus(5, 5, 5, 5, 0.5))), [[row(counts(5, 5, 5, 5), 0.5)]], 'a restart that brings the totals back');
+    await again.end!();
+    await fs.rm(path.join(dir, 'log.s-1.spent'));
+    assert.deepEqual(await count(turn(start(), opus(7, 7, 7, 7, 0.5))), [[row(counts(7, 7, 7, 7), 0.5)]], 'and one that lost them');
+
+    assert.deepEqual(await count(turn(harness, opus(2, 2, 2, 2, 0.5), { session: 's-2', resume: false, fork: { session: 's-1', at: point } })), [[row(counts(2, 2, 2, 2))]], 'a fork starts from totals nobody told, so its first turn has no cost');
+    assert.deepEqual(await count(turn(harness, opus(3, 3, 3, 3, 0.5), { session: 's-2' })), [[row(counts(3, 3, 3, 3), 0.5)]]);
+
+    const later: Later[] = [];
+    await withEnv({ ...opus(4, 4, 4, 4, 1), FAKE_CLAUDE_LATER: '{"reply":"Later."}' }, async () => {
+      await turn(harness, {}, { session: 's-3', resume: false, later: (note) => later.push(note) });
+      await waitFor('the turn it starts on its own', () => later.some((note) => note.kind === 'answer'));
+    });
+    assert.deepEqual(turns.splice(0), [[row(counts(4, 4, 4, 4), 1)], [row(counts(4, 4, 4, 4), 1)]]);
+
+    assert.deepEqual(await count(turn(harness, { ...opus(6, 0, 0, 0, 1), FAKE_CLAUDE_ANSWER: 'null' }, { session: 's-4', resume: false }).catch(() => undefined)), [[row(counts(6), 1)]], 'a turn that came without its form');
+    assert.deepEqual(await count(turn(harness, { ...opus(8, 0, 0, 0, 1), FAKE_CLAUDE_FAIL: 'Overloaded.' }, { session: 's-4' }).catch(() => undefined)), [[row(counts(8), 1)]], 'one that failed after it spent');
+    assert.deepEqual(await count(turn(harness, { FAKE_CLAUDE_FAIL: 'Overloaded.' }, { session: 's-4' }).catch(() => undefined)), [], 'one that failed and spent nothing');
+    assert.deepEqual(await count(turn(harness, { FAKE_CLAUDE_MORE: '1' }, { session: 's-4' })), [[{ model: 'claude-opus-5-5' }]], 'one whose Claude Code reports nothing still counts');
+
+    const kept = await fs.readFile(path.join(dir, 'laptop', 'claude-totals.json'), 'utf8');
+    await turn(harness, { ...opus(9, 0, 0, 0, 1), FAKE_CLAUDE_MORE: '' }, { session: 's-bot', resume: false, talk: true });
+    assert.deepEqual(turns.splice(0), [[row(counts(9), 1)]]);
+    assert.equal(await fs.readFile(path.join(dir, 'laptop', 'claude-totals.json'), 'utf8'), kept, 'a session that nothing goes on with leaves no totals behind');
+  } finally {
+    await end();
+  }
+});
+
+test('a turn’s time leaves out what it waited for its owner (R-55)', async () => {
+  const wait = 700;
+  const waits = () => {
+    const quiet = new Quiet();
+    return { quiet, ask: () => quiet.during(sleep(wait).then((): Reply => ({ allow: true }))) };
+  };
+  const asks: Array<[fake: string, make: typeof claudeHarness, env: Record<string, string>]> = [
+    [FAKE_CLAUDE, claudeHarness, { FAKE_CLAUDE_ASK: '[{"tool_name":"Bash","input":{"command":"npm test"}}]' }],
+    [FAKE_CODEX, codexHarness, { FAKE_CODEX_ASK: '[{"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","command":"npm test"}}]' }],
+  ];
+  for (const [fake, make, env] of asks) {
+    const { dir, start, turn, times, end } = await metered(fake, make);
+    try {
+      const began = performance.now();
+      const harness = start();
+      await turn(harness, { ...env, FAKE_CLAUDE_ASKED: path.join(dir, 'asked') }, { resume: false, own: true, ...waits() });
+      const took = performance.now() - began;
+      assert.ok(took >= wait && times.length === 1 && times[0]! >= 0 && times[0]! <= took - wait, `${harness.name}: ${times} of ${took}`);
+    } finally {
+      await end();
+    }
+  }
+});
+
+test('a turn of Claude Code that is stopped before its result counts with its time, and not as one that spent nothing (R-55)', async () => {
+  const { dir, start, turn, turns, times, end } = await metered(FAKE_CLAUDE, claudeHarness);
+  try {
+    const stop = new AbortController();
+    const events: SessionEventDTO[] = [];
+    const running = turn(start(), { FAKE_CLAUDE_MORE: '1', FAKE_CLAUDE_HOLD: path.join(dir, 'go') }, { resume: false, signal: stop.signal, events: (e) => events.push(e) });
+    await waitFor('its first steps', () => events.length > 0);
+    stop.abort();
+    await assert.rejects(running, /cancelled/);
+    await waitFor('the note of the turn', () => turns.length > 0);
+    assert.deepEqual(turns, [[{ model: 'claude-opus-5-5' }]]);
+    assert.ok(times[0]! > 0);
+  } finally {
+    await end();
+  }
+});
+
+test('Claude Code says how full the plan is on each rate_limit_event, in a turn that fails, for a bot and in none (R-55, D-190)', async () => {
+  const { start, turn, plans, turns, end } = await metered(FAKE_CLAUDE, claudeHarness);
+  try {
+    const harness = start();
+    await assert.rejects(turn(harness, { FAKE_CLAUDE_LIMIT: '{"five_hour":{"utilization":1,"resetsAt":1798800000},"seven_day":{"utilization":0.31}}' }, { resume: false }));
+    await turn(harness, { FAKE_CLAUDE_PLAN: '{"seven_day":{"utilization":0.32}}' }, { session: 's-2', resume: false, talk: true });
+    assert.deepEqual(plans, [{ limits: { session: 100, week: 31 }, ends: { session: 1798800000 } }, { limits: { week: 32 } }]);
+    assert.equal(turns.length, 1, 'the refused turn spent nothing, so it does not count');
+  } finally {
+    await end();
+  }
+});
+
+test('counts what each turn of Codex spent from totals that run over a thread: its subagents’ too, and nothing twice (R-55)', async () => {
+  const { dir, start, turn, turns, end } = await metered(FAKE_CODEX, codexHarness);
+  const spends = (inputTokens: number, cachedInputTokens: number, outputTokens: number, more: object[] = [], env: Record<string, string> = {}) => ({ FAKE_CODEX_USAGE: JSON.stringify({ inputTokens, cachedInputTokens, outputTokens, reasoningOutputTokens: 1 }), FAKE_CODEX_MORE: JSON.stringify(more), ...env });
+  const said = (threadId: string, total: object, last = total) => ({ method: 'thread/tokenUsage/updated', params: { threadId, tokenUsage: { total, last } } });
+  const count = async (run: Promise<unknown>) => (await run, turns.splice(0));
+  const row = (tokens: ReturnType<typeof counts>) => [[{ model: 'gpt-5.5-codex', tokens }]];
+  try {
+    const harness = start();
+    assert.deepEqual(await count(turn(harness, spends(100, 60, 10), { resume: false })), row(counts(40, 10, 60)));
+    const thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
+    const twice = said(thread, { inputTokens: 150, cachedInputTokens: 90, outputTokens: 15 }, { inputTokens: 50, cachedInputTokens: 30, outputTokens: 5 });
+    assert.deepEqual(await count(turn(harness, spends(50, 30, 5, [twice, said('child', { inputTokens: 7, cacheWriteInputTokens: 3, outputTokens: 1 }), said('child', { inputTokens: 17, cacheWriteInputTokens: 3, outputTokens: 2 }, { inputTokens: 10, outputTokens: 1 })]))), row(counts(20 + 14, 5 + 2, 30, 3)));
+    const after = said('slow child', { inputTokens: 900, outputTokens: 1 });
+    assert.deepEqual(await count(turn(harness, spends(1, 0, 0, [], { FAKE_CODEX_AFTER: JSON.stringify(after) }))), row(counts(1)));
+    await sleep(300);
+    assert.deepEqual(await count(turn(harness, spends(1, 0, 0))), row(counts(901, 1)), 'what a subagent spent after its turn goes to the next one');
+    await harness.end!();
+    assert.deepEqual(await count(turn(start(), spends(9, 0, 1))), row(counts(9, 1)), 'after a restart, when Codex says the old total again');
+    await fs.rm(path.join(dir, 'codex-totals.json'));
+    assert.deepEqual(await count(turn(start(), spends(8, 0, 1), { about: () => undefined })), row(counts(8, 1)), 'and when the totals are gone');
+    assert.deepEqual(await count(turn(harness, spends(6, 0, 1, [], { FAKE_CODEX_FAIL: 'Overloaded.' })).catch(() => undefined)), row(counts(6, 1)), 'a turn that failed after it spent');
+    assert.deepEqual(await count(turn(harness, { FAKE_CODEX_FAIL: 'Overloaded.' }).catch(() => undefined)), []);
+    assert.deepEqual(await count(turn(harness)), [[{ model: 'gpt-5.5-codex' }]], 'a Codex that reports no total');
+  } finally {
+    await end();
+  }
+});
+
+test('Codex says how full the plan is when a thread opens, as it changes, and when it lists its models (R-55)', async (t) => {
+  const said = t.mock.method(console, 'error', () => undefined);
+  const { start, turn, plans, end } = await metered(FAKE_CODEX, (program, dir) => codexHarness(program, dir, undefined, undefined, 300));
+  const soon = Math.round(Date.now() / 1000) + 3600;
+  const window = (usedPercent: number, windowDurationMins?: number | null, resetsAt?: number | null) => ({ usedPercent, windowDurationMins, resetsAt });
+  const answer = (rateLimits: object, more = {}) => ({ FAKE_CODEX_LIMITS: JSON.stringify({ rateLimits, ...more }) });
+  const update = (rateLimits: object) => ({ method: 'account/rateLimits/updated', params: { rateLimits } });
+  const seen = async (env: Record<string, string>) => (await withEnv(env, () => start().found()), plans.splice(0));
+  try {
+    const plan = { limitId: 'codex', primary: window(12, 299, soon), secondary: window(40, 10080, soon + 9) };
+    const full = { limits: { session: 12, week: 40 }, ends: { session: soon, week: soon + 9 } };
+    assert.deepEqual(await seen(answer(plan)), [full]);
+    assert.deepEqual(await seen(answer({ limitId: 'codex_other', primary: window(99, 300) }, { rateLimitsByLimitId: { codex_other: { limitId: 'codex_other', primary: window(99, 300) }, codex: plan } })), [full], 'the plan’s own, beside the quota of one model');
+    assert.deepEqual(await seen(answer({ limitId: 'codex_other', primary: window(99, 300) })), []);
+    assert.deepEqual(await seen(answer({ primary: window(70, 10080), secondary: null })), [{ limits: { week: 70 } }], 'a plan with a week alone, first');
+    assert.deepEqual(await seen(answer({ primary: window(5, null), secondary: window(6) })), [{ limits: { session: 5, week: 6 } }]);
+    assert.deepEqual(await seen(answer({ primary: window(85, 10080, soon), secondary: window(60, 10080, soon) })), [{ limits: { week: 85 }, ends: { week: soon } }], 'a plan that lost its session limit, beside a week it said before');
+    for (let i = 0; i < 2; i++) assert.deepEqual(await seen(answer({ primary: window(5, 43200, soon) })), []);
+    assert.deepEqual(said.mock.calls.map((c) => String(c.arguments[0]).match(/over \d+ minutes/)?.[0]), ['over 43200 minutes'], 'an unknown length is noted once');
+
+    const listed = async (env: Record<string, string>) => {
+      const harness = start();
+      const began = performance.now();
+      await withEnv(env, () => harness.found());
+      return [harness.offers().models, performance.now() - began < 5000];
+    };
+    const models = [['gpt-5.5-codex', 'gpt-5.5-mini'], true];
+    assert.deepEqual([await listed({}), await listed({ FAKE_CODEX_HANG: 'account/rateLimits/read' }), plans.splice(0)], [models, models, []], 'with an API key, or no answer, it still lists its models');
+
+    const about: SessionAboutDTO[] = [];
+    const heard = async (more: object[], env = {}) => {
+      await turn(harness, { FAKE_CODEX_MORE: JSON.stringify(more), ...env }, { resume: about.length > 0, about: (a) => a.limits && about.push(a) });
+    };
+    const harness = start();
+    await heard([update({ limitId: null, primary: window(20, 300, soon), secondary: window(41, 10080, 1000) }), update({ limitId: 'codex_other', primary: window(99, 300) }), update({ limitId: 'codex', primary: window(21), secondary: null }), update({ secondary: window(42) })]);
+    const steps = [{ limits: { session: 20, week: 41 }, ends: { session: soon, week: 1000 } }, { limits: { session: 21, week: 41 }, ends: { session: soon, week: 1000 } }, { limits: { session: 21, week: 42 }, ends: { session: soon } }];
+    assert.deepEqual([about, plans.splice(0)], [steps, steps], 'the turn hears the whole plan each time, from what changed');
+    await heard([], answer(plan));
+    assert.deepEqual(plans, [], 'one process asks once');
+    await harness.end!();
+    await heard([], answer(plan));
+    await waitFor('the plan of the new thread', () => plans.length > 0);
+    assert.deepEqual(plans.splice(0), [full]);
+
+    const told = async (from: Harness, env: Record<string, string>) => {
+      const seen: SessionAboutDTO[] = [];
+      await turn(from, env, { resume: true, about: (a) => a.limits && seen.push(a) }).catch(() => undefined);
+      return seen[0];
+    };
+    assert.deepEqual(await told(harness, { FAKE_CODEX_FAIL: 'You hit your usage limit.' }), full, 'a turn that fails before Codex says anything of the plan shows what it last said');
+    await harness.end!();
+    const fresh = start();
+    await withEnv(answer({ primary: window(100, 300, soon), secondary: window(43, 10080, 1000) }), () => fresh.found());
+    assert.deepEqual(await told(fresh, {}), { limits: { session: 100 }, ends: { session: soon } }, 'a first turn too, without a window that has reset since');
+  } finally {
+    await end();
+  }
 });

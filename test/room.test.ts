@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { NoForm, noForm } from '../agent/answer.ts';
 import { LocalBench, PrerequisitesMissing, type Permit } from '../agent/bench.ts';
-import { ForkRefused, type Ask, type Harness, type Turn } from '../agent/harness.ts';
+import { ForkRefused, type Ask, type Harness, type Turn, type UsageNote } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 import { askUpdater, callRoom, connectRunner, LINE_MAX, Room, runRunner, type Handlers } from '../agent/room.ts';
 import { Channel } from '../desktop/channel.ts';
@@ -111,6 +111,26 @@ describe('the room', () => {
     await wait(50);
     closers.push((await connectRunner({ file, bench: new LocalBench([harness, other]), version: VERSION })).close);
     assert.deepEqual((await room.bench.harnesses()).map((h) => h.name), ['Claude Code'], 'a name WebChat does not support is not one');
+  });
+
+  test('hears the usage notes of the harnesses it supports, and drops what does not fit (R-55)', async () => {
+    const heard: unknown[][] = [];
+    room.bench.metered = (name, note) => void heard.push([name, note]);
+    const say = new Map<string, (note: UsageNote) => void>();
+    const meters = (name: string) => ({ ...harness, name, meter: (hear) => void say.set(name, hear) }) as Harness;
+    let found = [meters('Claude Code'), meters('Not supported')];
+    const bench = new LocalBench(found, async () => found, keys);
+    closers.push((await connectRunner({ file, bench, version: VERSION })).close);
+    const plan = { kind: 'plan' as const, plan: { limits: { session: 12 }, ends: { session: 1798800000 } } };
+    const turn = { kind: 'turn' as const, turn: { ms: 5, models: [{ model: 'opus', tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, usd: 0.5 }] } };
+    for (const note of [plan, turn]) for (const hear of say.values()) hear(note);
+    say.get('Claude Code')!({ kind: 'plan', plan: { limits: { session: 101 } } });
+    say.get('Claude Code')!({ kind: 'turn', turn: { ms: -1, models: [] } });
+    found = [found[0]!, meters('Codex')];
+    await room.bench.harnesses();
+    say.get('Codex')!(turn);
+    await room.bench.harnesses();
+    assert.deepEqual(heard, [['Claude Code', plan], ['Claude Code', turn], ['Codex', turn]]);
   });
 
   test('hands a message to a running turn, and tells a refusal and a coding agent that cannot take one (R-50)', async () => {

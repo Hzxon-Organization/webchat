@@ -1,4 +1,5 @@
 import { type FileDTO } from './files.js';
+import { type PlanLimits } from './usage.js';
 
 export const RUN_PICKUP_MS = 30 * 60_000;
 
@@ -124,8 +125,8 @@ export interface SessionAboutDTO {
   hooks?: number;
   mcp?: string[];
   context?: number;
-  limits?: { session?: number; week?: number; fable?: number };
-  ends?: { session?: number; week?: number; fable?: number };
+  limits?: PlanLimits['limits'];
+  ends?: PlanLimits['ends'];
   window?: number;
   commands?: string[];
   tasks?: string[];

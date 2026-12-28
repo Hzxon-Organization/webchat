@@ -14,17 +14,25 @@ export const IDLE_MS = 2 * 60 * 60_000;
 
 export class Quiet {
   private holds = 0;
+  private since = 0;
+  private past = 0;
   release?: () => void;
 
   get held() {
     return this.holds > 0;
   }
 
+  get ms() {
+    return this.past + (this.held ? performance.now() - this.since : 0);
+  }
+
   async during<T>(work: Promise<T>) {
+    if (!this.held) this.since = performance.now();
     this.holds++;
     try {
       return await work;
     } finally {
+      if (this.holds === 1) this.past = this.ms;
       if (--this.holds === 0) this.release?.();
     }
   }

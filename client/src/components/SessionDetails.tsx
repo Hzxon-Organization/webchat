@@ -2,32 +2,18 @@ import { Fragment, useMemo, useState } from 'react';
 import { LIMITS, publishesBranches, showsChanges, type UserDTO } from '../../../shared/types';
 import { blockedBy, folderName, threadPull, threadTitle, UPDATE, useAgentChats, type Thread } from '../agents';
 import { askPublish } from '../chat';
+import { tokens, windowsOf } from '../usage';
 import { BranchIcon } from './AgentThread';
 import { ChangesDialog } from './ChangesDialog';
 import { confirmAction } from './ConfirmHost';
 import { BotIcon, FolderIcon } from './icons';
+import { Bar } from './UsagePane';
 import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Field';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 
 const PLAN_MARKS: Record<string, string> = { '[x]': 'Done', '[~]': 'Doing', '[ ]': 'To do' };
-
-const HOUR_MS = 3_600_000;
-const LIMIT_ROWS = [
-  { key: 'session', label: 'Session', span: 5 * HOUR_MS },
-  { key: 'week', label: 'Weekly', span: 7 * 24 * HOUR_MS },
-  { key: 'fable', label: 'Weekly · Fable', span: 7 * 24 * HOUR_MS },
-] as const;
-
-const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}m` : `${Math.round(n / 1000)}k`);
-
-const Bar = ({ used, ran }: { used: number; ran?: number }) => (
-  <span className={styles.bar}>
-    <span style={{ width: `${used}%` }} />
-    {ran !== undefined && <span className={styles.tick} style={{ left: `${ran}%` }} />}
-  </span>
-);
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
@@ -119,13 +105,7 @@ export function SessionDetails({ thread, folder, repo, agent, send }: { thread: 
   const place = folder ? folderName(folder) : thread.repo;
   const where = thread.kind === 'card' ? `The worktree of ${thread.repo}` : thread.kind === 'question' && (apart ? `Its own copy of ${place}` : place);
   const several = useAgentChats().length > 1;
-  const now = Date.now();
-  const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
-    const used = about.limits?.[key];
-    const left = about.ends?.[key] === undefined ? undefined : about.ends[key]! * 1000 - now;
-    const ran = left !== undefined && left > 0 && left <= span ? Math.round((1 - left / span) * 100) : undefined;
-    return used === undefined ? [] : [{ label, used, ran }];
-  });
+  const limits = windowsOf(about, Date.now());
   const counts = [counted(about.plugins, 'plugin'), counted(about.skills, 'skill'), counted(about.hooks, 'hook')].filter(Boolean);
   return (
     <div className={styles.details}>

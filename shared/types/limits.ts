@@ -67,6 +67,8 @@ export const LIMITS = {
   queuedReplies: 5,
   schedules: 20,
   scheduledRuns: 3,
+  usageDays: 90,
+  usageModels: 6,
   uploadsPerMonth: UPLOADS_PER_MONTH,
   storedBytes: STORED_BYTES,
   uploadsPerPerson: UPLOADS_PER_MONTH / 4,

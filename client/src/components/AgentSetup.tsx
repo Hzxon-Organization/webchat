@@ -21,9 +21,12 @@ import { Select } from '../ui/Select';
 import { Switch } from '../ui/Switch';
 import { AgentAsks } from './AgentAsks';
 import { HarnessLogo, modelName } from './HarnessPicker';
+import { UsageIcon } from './icons';
+import { UsagePane } from './UsagePane';
 import styles from './Agents.module.css';
 
 const ANSWER_MS = 60_000;
+const USAGE = 'usage';
 
 const sorted = (list: string[] = []) => [...list].sort().join();
 const flip = (list: string[], item: string) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
@@ -60,12 +63,13 @@ const OLD_PLUGIN: HarnessState = {
   knobs: ['claudeMd', 'skills', 'noAttribution'],
 };
 
-export function AgentSetup({ onClose }: { onClose: () => void }) {
+export function AgentSetup({ usage, onClose }: { usage?: boolean; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const [picked, setPicked] = useState(agents[0]?.id);
   const agent = agents.find((a) => a.id === picked) ?? agents[0];
+  const [sel, setSel] = useState(usage ? USAGE : '');
   return (
     <Dialog title="Agent settings" onClose={onClose} width={900} maxHeight="min(680px, 90dvh)" phoneFullscreen flush>
       {agents.length > 1 && (
@@ -79,12 +83,12 @@ export function AgentSetup({ onClose }: { onClose: () => void }) {
           />
         </div>
       )}
-      {agent && <SetupForm key={agent.id} agent={agent} />}
+      {agent && <SetupForm key={agent.id} agent={agent} sel={sel} setSel={setSel} />}
     </Dialog>
   );
 }
 
-function SetupForm({ agent }: { agent: UserDTO }) {
+function SetupForm({ agent, sel, setSel }: { agent: UserDTO; sel: string; setSel: (sel: string) => void }) {
   const chat = useAgentChat(agent);
   const messages = useAppState((s) => (chat ? s.messages[chat.id] : undefined));
   const [asks, setAsks] = useState<string[]>([]);
@@ -112,7 +116,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
     return () => clearTimeout(timer);
   }, [asks.length, waiting]);
 
-  const [sel, setSel] = useState('');
   if (blocked)
     return (
       <div className="setup-wait">
@@ -122,7 +125,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
   if (!answer)
     return (
       <div className="setup-wait">
-        <p className={styles.muted}>{late ? `Your agent did not answer. ${WAKE}` : 'Asking your agent what it can load…'}</p>
+        <p className={styles.muted}>{late ? `Your agent did not answer. ${WAKE}` : `Asking your agent ${sel === USAGE ? 'for your usage' : 'what it can load'}…`}</p>
       </div>
     );
   const links = answer.harnesses?.some((h) => h.linked !== undefined);
@@ -147,6 +150,53 @@ function SetupForm({ agent }: { agent: UserDTO }) {
 
   const harnesses = answer.harnesses ?? [OLD_PLUGIN];
   const h = harnesses.find((x) => x.name === sel) ?? harnesses[0]!;
+  const nav = (
+    <nav className="setup-nav" aria-label="Usage and harnesses">
+      <button type="button" className="setup-nav-row" aria-current={sel === USAGE || undefined} onClick={() => setSel(USAGE)}>
+        <span className="setup-logo">
+          <UsageIcon width={16} height={16} />
+        </span>
+        <span className="setup-nav-text">
+          <strong>Usage</strong>
+        </span>
+      </button>
+      {harnesses.map((x) => {
+        const r = x.linked === undefined ? 'linked' : harnessRow(x);
+        return (
+          <button
+            key={x.name}
+            type="button"
+            className={`setup-nav-row is-${r}`}
+            aria-current={(sel !== USAGE && x === h) || undefined}
+            title={`${x.name}: ${HARNESS_ROW_WORDS[r]}`}
+            onClick={() => setSel(x.name)}
+          >
+            <span className="setup-logo">
+              <HarnessLogo name={x.name} size={16} />
+            </span>
+            <span className="setup-nav-text">
+              <strong>{x.name}</strong>
+              {r === 'attention' && <span>{x.signedIn === false ? 'Not signed in' : 'Needs attention'}</span>}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+  const noAnswer = late && <Banner status="error" title={`Your agent did not answer. ${WAKE}`} />;
+  if (sel === USAGE)
+    return (
+      <form className="setup" onSubmit={(e) => e.preventDefault()}>
+        <div className="setup-body">
+          {nav}
+          <div className="setup-main">
+            <AgentAsks />
+            <UsagePane usage={answer.usage} harnesses={harnesses} machine={agent.displayName} />
+            {noAnswer}
+          </div>
+        </div>
+      </form>
+    );
   const row: HarnessRow = h.linked === undefined ? 'linked' : harnessRow(h);
   const help = row === 'linked' ? undefined : helpFor(h, row);
   const loads = row === 'linked' || row === 'attention';
@@ -170,29 +220,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
       }}
     >
       <div className="setup-body">
-        <nav className="setup-nav" aria-label="Harnesses">
-          {harnesses.map((x) => {
-            const r = x.linked === undefined ? 'linked' : harnessRow(x);
-            return (
-              <button
-                key={x.name}
-                type="button"
-                className={`setup-nav-row is-${r}`}
-                aria-current={x === h || undefined}
-                title={`${x.name}: ${HARNESS_ROW_WORDS[r]}`}
-                onClick={() => setSel(x.name)}
-              >
-                <span className="setup-logo">
-                  <HarnessLogo name={x.name} size={16} />
-                </span>
-                <span className="setup-nav-text">
-                  <strong>{x.name}</strong>
-                  {r === 'attention' && <span>{x.signedIn === false ? 'Not signed in' : 'Needs attention'}</span>}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+        {nav}
         <div className="setup-main">
           <AgentAsks />
           <div className="setup-title">
@@ -343,7 +371,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
               Update your agent to be asked before an action its harness would ask about; until then it refuses it.
             </p>
           )}
-          {late && <Banner status="error" title={`Your agent did not answer. ${WAKE}`} />}
+          {noAnswer}
         </div>
       </div>
       <footer className="setup-foot">

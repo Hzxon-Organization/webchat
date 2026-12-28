@@ -3,7 +3,7 @@
 | You changed | Run |
 | --- | --- |
 | Pairing, linking, start, sign-in, folders | [Connect](connect.md) |
-| Questions, steps, Stop, permission cards, a harness adapter | [Session](session.md) |
+| Questions, steps, Stop, permission cards, plan limits and usage, a harness adapter | [Session](session.md) |
 | Runs, claims, drafts, the board's run states | [Card run](card-run.md) |
 | Bots, their clock, talks or page | [Bots](bots.md) |
 | A bot's tools, its wall, who it hears | [What a bot must not do](bot-limits.md) |
@@ -17,8 +17,9 @@ After an update of the real program, its owner looks at these in the app. D-406 
 `docs/decisions.md` says exactly what to compare.
 
 - Claude Code: an answer still comes when it forgets or misfills its form (D-118, D-269).
-- Claude Code: the usage chip and the limit bars show numbers (D-190).
-- Claude Code: a turn that a used-up limit ends shows 100% and **Continue at** the right time, and goes on from there (D-421).
+- Claude Code and Codex: the usage chip and the limit bars show the numbers of `/usage` and `/status` (D-190, D-424).
+- Claude Code and Codex: the Usage page counts a turn's tokens once, also after the agent restarted (D-424).
+- Claude Code and Codex: a turn that a used-up limit ends shows 100% and **Continue at** the right time, and goes on from there (D-421).
 - Claude Code: an answer to a command that ended in the background comes after the owner's (D-248).
 - Claude Code: a card says when a command may leave the sandbox, and a `cd` holds for one command (D-392).
 - Claude Code and Codex: a bot still answers a day later, with its owner still signed in (D-290).

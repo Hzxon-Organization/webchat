@@ -358,6 +358,21 @@ describe('questions to the owner', () => {
     assert.deepEqual(settled(), ['stopped']);
   });
 
+  test('says how long it waited, with questions that overlap counted once', async () => {
+    const quiet = new Quiet();
+    assert.equal(quiet.ms, 0);
+    const began = performance.now();
+    const both = Promise.all([quiet.during(sleep(60)), quiet.during(sleep(120))]);
+    await sleep(30);
+    assert.ok(quiet.ms > 20, 'one still open counts');
+    await both;
+    const took = performance.now() - began;
+    const waited = quiet.ms;
+    assert.ok(waited >= 115 && waited <= took, `${waited} of ${took}`);
+    await sleep(30);
+    assert.equal(quiet.ms, waited);
+  });
+
   test('a turn outlives a laptop that slept longer than a turn may stay silent (K-528)', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let stalled = 0;

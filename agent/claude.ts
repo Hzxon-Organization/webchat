@@ -6,18 +6,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
+import { LIMITS, type ModelSpend, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO, type TokenCounts } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, publishFolder, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { FOLDER_TOOLS } from './folder.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, ForkRefused, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, ForkRefused, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn, type UsageNote } from './harness.ts';
 import { eachLine } from './lines.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { readState, writeState } from './pluginFiles.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
+import { costs, countOf, covers, minus, NONE, plus, sizeOf, SessionTotals, turnNote } from './spend.ts';
 import { named, walled, type Wall } from './wall.ts';
 
 const exec = promisify(execFile);
@@ -118,6 +119,35 @@ export function claudeUsage(line: string) {
   const event = JSON.parse(line) as { num_turns?: unknown; duration_ms?: unknown; total_cost_usd?: unknown; modelUsage?: Record<string, { inputTokens?: unknown; cacheCreationInputTokens?: unknown; cacheReadInputTokens?: unknown; outputTokens?: unknown } | undefined> };
   const models = Object.entries(event.modelUsage ?? {}).map(([model, u]) => ({ model, input: u?.inputTokens, cacheWrite: u?.cacheCreationInputTokens, cacheRead: u?.cacheReadInputTokens, output: u?.outputTokens }));
   return { turns: event.num_turns, ms: event.duration_ms, usd: event.total_cost_usd, models };
+}
+
+export function claudeSaid(line: string) {
+  const { usage, modelUsage } = JSON.parse(line) as { usage?: Record<string, unknown>; modelUsage?: Record<string, Record<string, unknown> | undefined> };
+  const own: TokenCounts = { input: countOf(usage?.input_tokens), output: countOf(usage?.output_tokens), cacheRead: countOf(usage?.cache_read_input_tokens), cacheWrite: countOf(usage?.cache_creation_input_tokens) };
+  const total = Object.entries(modelUsage ?? {}).map(
+    ([model, u]): ModelSpend => ({
+      model,
+      tokens: { input: countOf(u?.inputTokens), output: countOf(u?.outputTokens), cacheRead: countOf(u?.cacheReadInputTokens), cacheWrite: countOf(u?.cacheCreationInputTokens) },
+      ...(typeof u?.costUSD === 'number' && { usd: u.costUSD }),
+    }),
+  );
+  return { own, total: total.filter(costs) };
+}
+
+/**
+ * A result's `modelUsage` runs over the whole session. Since 2.1.277 a process that resumes or forks a session goes on
+ * from its earlier totals when the process before it exited normally, and starts at zero when it did not. A crashed one
+ * can end with zeroed totals. `usage` covers the turn alone, without its subagents.
+ */
+export function claudeSpent({ own, total }: ReturnType<typeof claudeSaid>, last: ModelSpend[] | undefined, model: string): { models: ModelSpend[]; last?: ModelSpend[] } {
+  if (!last || !total.length) return { models: [{ model, ...(sizeOf(own) && { tokens: own }) }], last: total.length ? total : last };
+  const before = new Map(last.map((m) => [m.model, m]));
+  const grown = total.map((m) => {
+    const { tokens = NONE, usd = 0 } = before.get(m.model) ?? {};
+    return { ...m, tokens: minus(m.tokens!, tokens), ...(m.usd !== undefined && { usd: Math.max(0, m.usd - usd) }) };
+  });
+  const goesOn = last.every((m) => total.some((t) => t.model === m.model)) && grown.every((m) => covers(m.tokens, NONE)) && covers(grown.map((m) => m.tokens).reduce(plus, NONE), own);
+  return { models: goesOn ? grown.filter(costs) : total, last: total };
 }
 
 function claudeWords(output: string) {
@@ -420,6 +450,11 @@ interface Live {
   model?: string;
   tasks?: boolean;
   unprompted?: { over: Promise<void>; done: () => void };
+  since?: number;
+  spoke?: boolean;
+  quiet?: Quiet;
+  ephemeral: boolean;
+  last?: ModelSpend[];
 }
 
 const laterOf = (result: Final, reply: string, at?: string): Later =>
@@ -521,6 +556,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   const versionOf = () => (version ??= exec(program, ['--version'], { timeout: 10_000 }).then((r) => /^\d[\w.-]*/.exec(r.stdout.trim())?.[0], () => undefined));
   let listed: ClaudeModels | undefined;
   const lives = new Map<string, Live>();
+  const totals = new SessionTotals<ModelSpend[]>(path.join(dataDir, 'laptop', 'claude-totals.json'));
+  let hear: ((note: UsageNote) => void) | undefined;
   let attribution = false;
   const writeSettings = async () => {
     await fs.mkdir(path.dirname(settings), { recursive: true });
@@ -552,8 +589,23 @@ export function claudeHarness(program: string, dataDir: string): Harness {
 
   // Claude Code starts a turn of its own when a background task ends or a Monitor sees an event.
   const planNext = { mode: CLAUDE_MODES.plan };
+  const speaks = (output: string) => !bySubagent(output) && (output.startsWith('{"type":"stream_event"') || output.startsWith('{"type":"assistant"'));
+
+  function count(live: Live, output: string, failed: boolean) {
+    const { models, last } = claudeSpent(claudeSaid(output), live.last, live.model ?? '');
+    live.last = last;
+    if (last && !live.ephemeral) totals.keep([[live.session, last]]);
+    if (!failed || models.some(costs)) hear?.(turnNote(live.since ?? performance.now(), models, live.quiet));
+    Object.assign(live, { since: undefined, spoke: false, quiet: undefined });
+  }
 
   function heard(live: Live, output: string) {
+    const { limits, ends } = (output.includes('"rate_limit_event"') && claudeAbout(output)) || {};
+    if (limits) hear?.({ kind: 'plan', plan: { limits, ...(ends && { ends }) } });
+    if (speaks(output)) {
+      live.since ??= performance.now();
+      live.spoke = true;
+    }
     if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
     if (output.includes('"subtype":"init"')) {
       live.model = claudeAbout(output)?.model ?? live.model;
@@ -570,10 +622,11 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       live.tries = [[]];
       live.open.delete(WORDS);
       console.error(`webchat-usage ${JSON.stringify({ session: live.session, ...claudeUsage(output) })}`);
+      count(live, output, result.error);
     }
     if (live.turn && !result?.unprompted) return live.turn.line(output, said);
     if (!live.later) return idle(live);
-    if (!live.unprompted && !bySubagent(output) && (output.startsWith('{"type":"stream_event"') || output.startsWith('{"type":"assistant"'))) {
+    if (!live.unprompted && speaks(output)) {
       let done!: () => void;
       const over = new Promise<void>((resolve) => (done = resolve));
       live.unprompted = { over, done };
@@ -601,7 +654,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   async function open(t: Turn, schema: Schema, key: string): Promise<Live> {
     const resume = typeof t.resume === 'string' ? await kept(t.session) : t.resume;
     if (t.resume === 'terminal' && !resume) throw new Error(lost('Claude Code'));
-    const live = { key, session: t.session, real: realpathSync(t.cwd), open: new Map(), tries: [[]] as string[][] } as Live;
+    const live = { key, session: t.session, real: realpathSync(t.cwd), open: new Map(), tries: [[]] as string[][], ephemeral: !!t.bot || !!t.talk, last: resume ? totals.get(t.session) : t.fork ? undefined : [] } as Live;
     live.approver = t.ask
       ? await openApprover(approveDir, async (call) => {
           const turn = live.turn;
@@ -636,6 +689,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     child.on('error', (error) => live.turn?.fail(error));
     child.on('close', (code) => {
       live.turn?.fail(live.forking ? new ForkRefused() : new Error(`the agent exited with code ${code} and no result.`));
+      if (live.spoke) hear?.(turnNote(live.since!, [{ model: live.model ?? '' }], live.quiet));
       void close(live, 'Claude Code closed on your machine before it answered.');
     });
     return live;
@@ -727,6 +781,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       };
       hold(live.child, true);
       const fresh = `\n\nAnswer this message only: write the structured answer afresh, and keep nothing of an earlier answer.${(t.schemas?.length ?? 1) > 1 ? ` It must fit this schema: ${JSON.stringify(t.schema)}` : ''}`;
+      Object.assign(live, { since: performance.now(), quiet: t.quiet });
       live.child.stdin!.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: t.message + fresh } })}\n`);
     });
   }
@@ -745,7 +800,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     offers: () => ({
       instructions: path.join(claudeHome(), 'CLAUDE.md'),
       skills: path.join(claudeHome(), 'skills'),
-      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot', 'sessions'],
+      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk', 'bot', 'sessions', 'limits'],
       models: listed?.models ?? CLAUDE_MODELS,
       ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
       team: true,
@@ -790,6 +845,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       live.later = t.later;
       return converse(live, t);
     },
+    meter: (listener) => void (hear = listener),
     async sessions(cwd) {
       return claudeSessions(path.join(claudeHome(), 'projects', (await fs.realpath(cwd)).replace(/[^a-zA-Z0-9]/g, '-')));
     },

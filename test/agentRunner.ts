@@ -321,6 +321,73 @@ export default function runnerTests(w: World) {
     }
   });
 
+  test('the owner opens what their coding agents spent and how full their plans are, and the disk keeps no word of a chat (R-55)', { timeout: 60_000 }, async () => {
+    const bin = path.join(w.home, 'usage-bin');
+    await fs.mkdir(bin);
+    for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
+    const limits = (usedPercent: number) => JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent, windowDurationMins: 300, resetsAt: 1893456000 }, secondary: null } });
+    const restore = setEnv({
+      FAKE_CLAUDE_LOG: path.join(w.home, 'usage-claude.log'),
+      FAKE_CLAUDE_COMMIT: '0',
+      FAKE_CLAUDE_ANSWER: '{"reply":"canary-reply"}',
+      FAKE_CLAUDE_MORE: '1',
+      FAKE_CLAUDE_USAGE: '{"claude-opus-5-5":[1200,800,41000,3000,0.5]}',
+      FAKE_CLAUDE_PLAN: '{"five_hour":{"utilization":0.42,"resetsAt":1893456000}}',
+      FAKE_CODEX_LOG: path.join(w.home, 'usage-codex.log'),
+      FAKE_CODEX_ANSWER: '{"reply":"canary-reply"}',
+      FAKE_CODEX_USAGE: '{"inputTokens":50000,"cachedInputTokens":40000,"outputTokens":900}',
+      FAKE_CODEX_LIMITS: limits(17),
+      CODEX_HOME: path.join(w.home, 'usage-codex'),
+      CLAUDE_CONFIG_DIR: path.join(w.home, 'usage-config'),
+    });
+    const dataDir = path.join(w.home, 'usage');
+    const runnerDir = path.join(w.home, 'usage-runner');
+    await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
+    await fs.mkdir(runnerDir);
+    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] } }));
+    const harnesses = [claudeHarness(path.join(bin, 'claude'), runnerDir), codexHarness(path.join(bin, 'codex'), runnerDir)];
+    const room = new Room({ version: '1' });
+    const file = path.join(w.home, 'usage.sock');
+    const code = newPairingCode();
+    const plugin = new Plugin({ bench: room.bench, runner: room, cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
+    await room.listen(file, plugin);
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%' OR key LIKE 'send:%'");
+    let runner: { close: () => void } | undefined;
+    try {
+      const starting = plugin.start();
+      runner = await connectRunner({ file, bench: new LocalBench(harnesses, undefined, runnerDir), version: '1' });
+      const agent = await approve(w.alice, code, 'Metered');
+      assert.equal(await starting, true);
+      await w.alice.sync();
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
+      await w.alice.sync();
+      await plugin.client!.sync();
+      const send = async (content: Parameters<typeof w.alice.send>[1]) => {
+        await w.alice.send(direct, content);
+        await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+      };
+      const began = Date.now();
+      for (const harness of ['Codex', 'Claude Code', 'Claude Code']) await send({ text: 'canary-prompt', prompt: { kind: 'prompt', harness, sentAt: Date.now() } });
+      await withEnv({ FAKE_CODEX_LIMITS: limits(18) }, () => send({ text: 'Settings', setup: { sentAt: Date.now() } }));
+      const { plans, spent } = (await w.alice.sync()).findLast((m) => m.content?.setupState)!.content!.setupState!.usage!;
+      assert.deepEqual(new Map(plans.map(({ harness, at, ...plan }) => (assert.ok(at >= began && at <= Date.now()), [harness, plan]))), new Map([['Codex', { limits: { session: 18 }, ends: { session: 1893456000 } }], ['Claude Code', { limits: { session: 42 }, ends: { session: 1893456000 } }]]), 'Codex says it anew as the settings open');
+      const rows = [
+        { harness: 'Claude Code', turns: 2, models: [{ model: 'claude-opus-5-5', tokens: { input: 2400, output: 1600, cacheRead: 82000, cacheWrite: 6000 }, usd: 1 }] },
+        { harness: 'Codex', turns: 1, models: [{ model: 'gpt-5.5-codex', tokens: { input: 10000, output: 900, cacheRead: 40000, cacheWrite: 0 } }] },
+      ];
+      for (const span of [spent.week, spent.month]) assert.deepEqual(span.map(({ ms, ...row }) => (assert.ok(ms > 0), row)), rows);
+
+      const kept = await Promise.all(['usage.jsonl', 'usage.json'].map((name) => fs.readFile(path.join(dataDir, 'laptop', name), 'utf8')));
+      assert.equal(kept[0]!.trim().split('\n').length, 3);
+      for (const word of ['canary', w.home, ...(await logLines<{ session?: string; thread?: string }>(process.env.FAKE_CLAUDE_LOG!)).map((l) => l.session!)]) assert.ok(!kept.join('').includes(word), word);
+    } finally {
+      runner?.close();
+      await Promise.all(harnesses.map((h) => h.end?.()));
+      room.close();
+      restore();
+    }
+  });
+
   test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 120_000 }, async (t) => {
     const dateIn = datesFromNow();
     const origin = path.join(w.home, 'codex-app.git');

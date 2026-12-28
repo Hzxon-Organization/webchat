@@ -8,3 +8,4 @@ export * from './types/github.js';
 export * from './types/limits.js';
 export * from './types/push.js';
 export * from './types/runs.js';
+export * from './types/usage.js';

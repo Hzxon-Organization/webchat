@@ -73,7 +73,7 @@ export class Peer {
     this.send({ method, params });
   }
 
-  request<T = any>(method: string, params: object) {
+  request<T = any>(method: string, params?: object) {
     const id = this.next++;
     return new Promise<T>((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });

@@ -67,6 +67,21 @@ no longer finds that session. With `FAKE_CODEX_THREADS={` the page says that you
 read the sessions of Codex. A session picked a second time says that another conversation already
 goes on with it.
 
+## Usage
+
+**How its owner gets there:** the gear in Agents, then **Usage**.
+
+1. `world say $W FAKE_CLAUDE_MORE=1 'FAKE_CLAUDE_USAGE={"claude-opus-5-5":[1200,800,41000,3000,0.42]}' 'FAKE_CLAUDE_PLAN={"five_hour":{"utilization":0.42,"resetsAt":<seconds, some hours from now>}}'`:
+   for each model input, output, cache read, cache written and USD. Ask Claude Code twice.
+2. `world say $W 'FAKE_CODEX_USAGE={"inputTokens":50000,"cachedInputTokens":40000,"outputTokens":900}' 'FAKE_CODEX_LIMITS={"rateLimits":{"primary":{"usedPercent":85,"windowDurationMins":300,"resetsAt":<seconds>}}}'`,
+   and ask Codex. Say `FAKE_ACP_COST=0.25`, and start a chat with Hermes.
+3. Open **Usage**, restart the agent, ask Claude Code once more in the same chat, and open it again.
+
+It works when Claude Code and Codex show a bar with its reset and "As of" a time, Hermes and
+Antigravity say "Not reported by harness", and each turn adds its tokens once, also the one after the
+restart. The session's details show the bars of Codex too. `$W` holds the turns in `usage.jsonl`
+beside the agent's other files, with no word of a chat.
+
 ## Traps
 
 - While a card waits, the message box answers nothing. Use the card.

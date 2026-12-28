@@ -22,6 +22,7 @@ import { reverts } from './reverts.ts';
 import { Permits, Unanswered } from './permits.ts';
 import { isLate, messageOf, REQUEST_TTL_MS, Runs, saidBy, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
+import { Usage } from './usage.ts';
 import { type AgentStatus, type Answer, type Asked, type Claimed, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
@@ -149,6 +150,7 @@ export class Plugin {
   private harnesses: HarnessInfo[] = [];
   private lookedOn?: string;
   private readonly bench: Bench;
+  private usage?: Usage;
   private readonly keep: Keep;
   private readonly sent = new Map<string, { ref: string; tip: string }>();
   private readonly adding = new Map<string, (card: string) => void>();
@@ -157,6 +159,7 @@ export class Plugin {
   constructor(private readonly options: PluginOptions) {
     this.home = path.join(options.dataDir, 'laptop');
     this.bench = options.bench ?? new LocalBench(options.harnesses!, options.find, options.dataDir);
+    this.bench.metered = (harness, note) => void this.usage?.hear(harness, note);
     this.keep = new Keep({ dataDir: options.dataDir });
   }
 
@@ -230,6 +233,7 @@ export class Plugin {
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
+    this.usage = await Usage.open(this.home, `${client.api.baseUrl} ${client.owner}`).catch((error: unknown) => void log(error));
     this.setup = await this.whenReadable(this.file('setup.json'), (file) => loadState(file, this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } }));
     await this.refreshHarnesses();
     if (fresh && paired!.picked) this.setup.choice.linked = paired!.picked;
@@ -859,7 +863,7 @@ export class Plugin {
     const [owner, ...states] = await Promise.all([this.bench.ownerSetup(), ...this.harnesses.map((h) => this.stateOf(h))]);
     await this.client!.send(chat, {
       text: `My runs load ${setupWords(choice)}.`,
-      setupState: { to, ...owner, choice, ...(applied && { applied }), harnesses: states },
+      setupState: { to, ...owner, choice, ...(applied && { applied }), harnesses: states, ...(this.usage && { usage: this.usage.summary() }) },
     });
   }
 
