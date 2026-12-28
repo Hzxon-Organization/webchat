@@ -17,12 +17,15 @@ export function createLand(db: Db, github: Github, config: Config) {
 
   async function leave(row: LandRow, why: string) {
     await db.leaveLand(row.pull_id);
-    await github.tell(row.user_id, { kind: 'left_line', repo: row.repo, number: row.number, title: row.title, url: row.url, actor: null, detail: why });
+    await tell(row, why);
   }
+
+  const tell = (row: LandRow, why: string) =>
+    github.tell(row.user_id, { kind: 'left_line', repo: row.repo, number: row.number, title: row.title, url: row.url, actor: null, detail: why });
 
   async function look(row: LandRow, now: number) {
     const pull = await github.pull(row.user_id, row.repo, row.number);
-    if (pull.state !== 'open') return db.leaveLand(row.pull_id);
+    if (pull.state !== 'open') return void (await db.leaveLand(row.pull_id));
     const refusal = (
       [
         [pull.draft, 'It is a draft again.'],
@@ -74,7 +77,8 @@ export function createLand(db: Db, github: Github, config: Config) {
     },
 
     async leave(userId: number, repo: string, number: number) {
-      await db.leaveLand((await github.pull(userId, repo, number)).id);
+      const row = await db.leaveLand((await github.pull(userId, repo, number)).id);
+      if (row && row.user_id !== userId) await tell(row, `${(await db.githubAccount(userId))?.login ?? 'Someone'} took it out of the line.`);
     },
   };
 }

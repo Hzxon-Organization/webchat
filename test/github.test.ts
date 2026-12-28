@@ -1281,6 +1281,25 @@ describe('GitHub connector', () => {
     assert.equal(await line(32), null);
   });
 
+  test('whoever pressed Land hears that somebody else took it out of the line, and only then (K-422)', async () => {
+    const { main, pulls } = github.state.site;
+    const changes = [...main, 'd'];
+    pulls.set(34, { id: 'PR_34', changes, checks: 'pending', state: 'OPEN' });
+    const presser = await addUser('presser', 'Presser');
+    const told = async (id: number) => (await instance.sql.query<{ detail: string }>("SELECT detail FROM webchat.github_events WHERE user_id = $1 AND number = 34 AND kind = 'left_line'", [id])).map((e) => e.detail);
+    const land = async () => assert.equal((await request('POST', '/github/pulls/acme/site/34/land', { body: { method: 'squash', head: oidOf(changes) } })).status, 204);
+    const leave = async () => assert.equal((await request('DELETE', '/github/pulls/acme/site/34/land')).status, 204);
+    await land();
+    await leave();
+    assert.deepEqual(await told(userId), [], 'your own click is no news');
+    await land();
+    await instance.sql.query('UPDATE webchat.land_line SET user_id = $1 WHERE number = 34', [presser.id]);
+    await leave();
+    assert.deepEqual(await told(presser.id), ['octo took it out of the line.']);
+    await instance.sql.query('DELETE FROM webchat.users WHERE id = $1', [presser.id]);
+    pulls.delete(34);
+  });
+
   test('Land merges only the commit its presser saw, or its own merge of the base into it (D-238)', async () => {
     const { site } = github.state;
     const add = (number: number, changes: string[], fork = false) => {

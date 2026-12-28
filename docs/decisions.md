@@ -3577,7 +3577,8 @@ base, with the commit the page showed. Every 20 seconds the server looks at the 
 with the presser's token: when the base moved, it merges the base into the branch and keeps that
 merge as the commit; then it waits for its checks and merges exactly it. Anyone else's push, failed
 checks, a conflict, a missing approval or GitHub's refusal take it out of the line, and an event
-says why. So does a fork's branch that is behind, since GitHub names no commit for its update. A
+says why. So does a fork's branch that is behind, since GitHub names no commit for its update.
+Anyone who can open the pull request can take it out too, and the event then names them. A
 base with GitHub's merge queue gets no Land. Why: a personal account's repository has no merge queue
 (D-204), so two pull requests that pass apart could break the base together, and code pushed after
 the press would merge unread. Cost: each land waits for a full CI run after the one ahead, a head
