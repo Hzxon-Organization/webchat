@@ -1178,8 +1178,11 @@ export class Plugin {
   /** A stop of the machine as a card was claimed can leave a tag and a draft that no other record here names. */
   private async dropClaims(now = Date.now()) {
     for (const claim of this.claims.filter((c) => !this.claiming.has(c.id))) {
-      const kept = now - claim.at > 7 * DAY_MS || this.watched.some((w) => w.pull.repo === claim.repo && w.branch === claim.branch);
-      await (kept ? this.forgetClaim(claim) : this.dropClaim(claim)).catch(log);
+      const kept = this.watched.some((w) => w.pull.repo === claim.repo && w.branch === claim.branch);
+      await (kept ? this.forgetClaim(claim) : this.dropClaim(claim)).catch(async (error: unknown) => {
+        log(error);
+        if (now - claim.at > 7 * DAY_MS) await this.forgetClaim(claim).catch(log);
+      });
     }
   }
 
