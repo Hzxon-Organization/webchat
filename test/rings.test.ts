@@ -163,6 +163,35 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
   });
 });
 
+test('an event stream that gets no answer is asked for again after a minute (K-527)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let streams = 0;
+  let rang = 0;
+  const fake = http.createServer((_, res) => {
+    if (++streams > 1) res.writeHead(200, { 'content-type': 'text/event-stream' }).write('retry: 3000\n\n');
+  });
+  await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
+  const api = { baseUrl: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, cookie: '' };
+  const client = Object.assign(Object.create(AgentClient.prototype) as object, { api }) as unknown as { listen(signal: AbortSignal, onRing: () => void): Promise<void> };
+  const stop = new AbortController();
+  const listening = client.listen(stop.signal, () => rang++);
+  const turns = async (ms: number, done: () => boolean) => {
+    for (const end = performance.now() + 3000; !done() && performance.now() < end; t.mock.timers.tick(ms)) await new Promise((resolve) => setImmediate(resolve));
+  };
+  try {
+    await turns(0, () => streams === 1);
+    t.mock.timers.tick(59_000);
+    assert.equal(streams, 1);
+    await turns(1000, () => rang === 1);
+    assert.deepEqual([streams, rang], [2, 1]);
+  } finally {
+    stop.abort();
+    fake.closeAllConnections();
+    fake.close();
+    await listening;
+  }
+});
+
 test('a sent message rings at once, while check-ins and the write that counts its rate limit wait their turn (D-272)', async () => {
   let stamp = 'a';
   const rang: number[] = [];

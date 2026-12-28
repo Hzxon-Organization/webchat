@@ -420,6 +420,11 @@ export class AgentClient {
     for (let failures = 0; !signal.aborted; ) {
       const connection = new AbortController();
       let silent: ReturnType<typeof setTimeout> | undefined;
+      const heard = () => {
+        clearTimeout(silent);
+        silent = setTimeout(() => connection.abort(), 60_000);
+      };
+      heard();
       try {
         const res = await send(`${this.api.baseUrl}/api/events`, {
           headers: { cookie: this.api.cookie, accept: 'text/event-stream' },
@@ -431,8 +436,7 @@ export class AgentClient {
         const decoder = new TextDecoder();
         let buffer = '';
         for await (const chunk of res) {
-          clearTimeout(silent);
-          silent = setTimeout(() => connection.abort(), 60_000);
+          heard();
           buffer += decoder.decode(chunk, { stream: true });
           for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
             if (buffer.slice(0, end).includes('event: ring')) onRing();

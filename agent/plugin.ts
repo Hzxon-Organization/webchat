@@ -20,7 +20,7 @@ import { WALLED } from './wall.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
-import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
+import { messageOf, REQUEST_TTL_MS, Runs, saidBy, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
@@ -83,11 +83,10 @@ const NONE_LINKED = 'You have linked no coding agent on this machine, so I start
 
 const CARD_WAIT_MS = 30 * 60_000;
 
-const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
+const log = (error: unknown) => console.error(`webchat: ${error instanceof Error ? error.message : String(error)}`);
 
 const failed = (what: string) => (error: unknown) => {
-  // The message of a failed command starts with the whole command, local paths included.
-  const why = ((error as { stderr?: string }).stderr ?? messageOf(error).replace(/^Command failed:.*\n?/, '')).trim();
+  const why = saidBy(error).trim();
   throw new Error(why ? `${what}: ${why}` : `${what}.`);
 };
 
@@ -869,7 +868,7 @@ export class Plugin {
       } else {
         await say(`Cloning ${asked.repo} into ${shown(dir)}. This can take a while.`);
         const { ref, tip } = await this.keep.fetch(asked.repo).catch((error: unknown) => {
-          throw new Error(`I could not clone ${asked.repo}: ${messageOf(error).split('\n').find((l) => l.trim()) ?? 'git failed'}`);
+          throw new Error(`I could not clone ${asked.repo}: ${messageOf(error).split('\n').find((l) => l.trim())}`);
         });
         await this.bundled(async (file) => {
           await this.keep.baseBundle(asked.repo, file, ref);
