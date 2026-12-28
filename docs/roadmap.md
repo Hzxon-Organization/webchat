@@ -143,6 +143,18 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-520: A tap into a text field zooms the page on an iPhone
+
+Status: Ready.
+
+Seen: in Safari on a simulated iPhone, iOS 27.3. A tap into the text of a doc zooms the page, so Done
+is cut off. The page stays zoomed when the keyboard closes, and D-053 stops a pinch.
+
+Cause: Safari zooms into a field whose letters are smaller than 16 px. The doc editor has 14 px, and
+with a smaller interface text size every field has less than 16.
+
+Fix: on a touch screen no field has letters smaller than 16 px.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
