@@ -143,6 +143,27 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-526: A failed command shows its whole command line in a chat
+
+Status: Ready.
+
+Seen: with a copy that Git LFS could not fill. A card's run and a chat say "Command failed: git -C
+/Users/<name>/..." before Git's reason, so a team reads the folders and the login name of the
+machine's owner. "I could not clone" shows only that line, and not the reason. Each try also leaves a
+branch `agent/...` in the owner's folder.
+
+Fix: say what the command said, with `~` for the home folder, and take back what a failed copy made.
+
+### K-527: An agent whose event stream gets no answer never asks again
+
+Status: Ready.
+
+Seen: with a server that takes the request and stays silent. The 60 seconds of `listen` in
+`agent/client.ts` start at the first byte, so the agent hears no ring until it restarts, and checks in
+only each 15 to 60 seconds.
+
+Fix: count from the request.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
