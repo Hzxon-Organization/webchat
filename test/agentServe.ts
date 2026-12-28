@@ -361,8 +361,8 @@ export function serveTests(w: World) {
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
         const tools = WALLED ? AGENT_LEVEL.botTools : 0;
-        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.publishes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools;
-        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, forks a chat, takes schedules, obeys a late stop and, on a Mac, gives them tools');
+        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.publishes + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools;
+        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, forks a chat, obeys a late stop and, on a Mac, gives them tools');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
@@ -373,7 +373,7 @@ export function serveTests(w: World) {
         assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools, 'with none linked the agent still answers settings, and its owner can pause its tasks');
+        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);

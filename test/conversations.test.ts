@@ -775,40 +775,6 @@ test("a chat publishes only on its owner's signed press, once, within 10 minutes
   }
 });
 
-test('a scheduled run starts its chat once, also when the agent hears of it again after a crash (R-46)', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
-  const file = path.join(dir, 'conversations.json');
-  const ran: string[] = [];
-  let end!: () => void;
-  const works = new Promise<void>((resolve) => (end = resolve));
-  const steered: string[] = [];
-  const make = () => new Conversations(client, file, async ({ conversation }) => (ran.push(conversation.root), await works, { reply: 'Done.' }), undefined, undefined, undefined, undefined, undefined, undefined, async ({ root }, words) => void steered.push(root, words));
-  const tell = (clientId: string, text: string, prompt: object) => conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
-  const conversations = make();
-  const task = { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it.', repo: 'acme/app' };
-  try {
-    await conversations.due('d-1', CHAT, task);
-    await conversations.due('d-1', CHAT, task);
-    void tell('p-1', 'Hi', { kind: 'prompt' });
-    while (ran.length < 2) await new Promise(setImmediate);
-    assert.deepEqual([ran, conversations.activeRoots, conversations.activeScheduled], [['d-1', 'p-1'], ['d-1', 'p-1'], ['d-1']]);
-    void tell('r-1', 'And the docs.', { kind: 'reply', to: 'd-1' });
-    await tell('s-1', '', { kind: 'steer', to: 'd-1', message: 'r-1' });
-    assert.deepEqual(steered, ['d-1', 'And the docs.'], 'its running turn takes a queued message, as in any chat');
-    end();
-    while (conversations.busy) await new Promise(setImmediate);
-    assert.deepEqual(conversations.activeScheduled, []);
-    await conversations.save();
-    const restarted = make();
-    await restarted.load();
-    await restarted.due('d-1', CHAT, task);
-    assert.equal(restarted.busy, false);
-    assert.deepEqual(ran, ['d-1', 'p-1']);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
-
 describe('A message that waits for the reset of a limit (R-44)', () => {
   const [MINUTE, HOUR] = [60_000, 60 * 60_000];
   const NOW = Date.UTC(2027, 0, 4, 9);
@@ -1203,23 +1169,6 @@ test('a fork gets the files attached up to its point, in a folder of its own, an
   await say('g', 'Else', { kind: 'prompt', fork: { from: 'q', at: old } });
   assert.deepEqual(await holds('g'), ['spec.pdf-spec.pdf'], 'from the server, once the first chat ended');
   assert.ok(inputs.at(-1)!.endsWith('\n- old.txt, which I could not get again'));
-});
-
-test('a fork of a chat that a scheduled task started knows its words as its owner’s, and is no run of the task (R-39, R-46)', async (t) => {
-  const told: string[] = [];
-  const scheduled: string[][] = [];
-  const { client: agent, say, said, saved, conversations } = await forkable(t, async ({ conversation, input }) => {
-    if (conversation.fork) told.push(await conversations.retell(conversation));
-    scheduled.push(conversations.activeScheduled);
-    return { reply: `Heard ${input}` };
-  });
-  await agent.send(CHAT, { text: 'Check it', prompt: { kind: 'due', schedule: 't', at: 1 } }, { kind: 'sync', clientId: 'd' });
-  await conversations.due('d', CHAT, { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it', repo: 'acme/app' });
-  await waitFor('the scheduled run', () => !conversations.busy);
-  await say('f', 'Else', { kind: 'prompt', fork: { from: 'd', at: said('d')[0]!.clientId } });
-  assert.deepEqual(told.map(words), [['Your owner: Check it', 'You: Heard Check it']]);
-  assert.deepEqual(scheduled, [['d'], []]);
-  assert.deepEqual((await saved()).map((c) => [c.root, c.scheduled]), [['d', true], ['f', undefined]]);
 });
 
 test('a fork knows a message that a running turn took before the answer to both, and a pull request by its answer alone (R-39, R-48, R-50)', async (t) => {

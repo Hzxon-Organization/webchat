@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, listsSessions, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, steersTurns, takesSchedules, worksApart, type HarnessState } from '../shared/types.ts';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, harnessRow, LIMITS, listsSessions, MAX_AGENT_LEVEL, publishesBranches, queuesReplies, resumesLater, showsChanges, steersTurns, worksApart, type HarnessState } from '../shared/types.ts';
 import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
@@ -857,53 +857,6 @@ describe('A prompt that names a fork point (R-38)', () => {
   });
 });
 
-describe('A chat that a schedule starts (R-45)', () => {
-  const schedule = (senderId: number, content: object) => ({ ...say(senderId, {}), prompt: null, schedule: { id: 's1', sentAt: 1, ...content } });
-  const set = () => schedule(ME, { at: '09:00', days: [1], text: 'Check.', repo: 'team/app', project: 4, harness: 'claude' });
-  const due = (senderId = AGENT) => say(senderId, { kind: 'due', schedule: 's1', at: 5 }, 'due1');
-  const threads = (...messages: object[]) => threadsOf(messages, ME, AGENT, {}, 100);
-
-  test('a prompt keeps a well-formed due', () => {
-    assert.deepEqual(readPrompt({ kind: 'due', schedule: 's1', at: 5, to: 'p1' }), { kind: 'due', schedule: 's1', at: 5 });
-    for (const bad of [{ schedule: '' }, { schedule: 'x'.repeat(65) }, { schedule: undefined }, { at: 0 }, { at: '5' }]) assert.equal(readPrompt({ kind: 'due', schedule: 's1', at: 5, ...bad }), undefined, JSON.stringify(bad));
-  });
-
-  test("a due from the owner's agent starts a chat that its answer follows", () => {
-    const [thread] = threads(set(), due());
-    assert.deepEqual([thread.root, thread.kind, thread.state, thread.repo, thread.project, thread.harness], ['due1', 'question', 'working', 'team/app', 4, 'claude']);
-    assert.equal(canSendNow(thread, { prompt: { kind: 'reply', to: 'due1', sentAt: 1 } }, AGENT_LEVEL.steers, [{ name: 'claude', knobs: ['steers'] }]), true);
-    const [answered] = threads(set(), due(), say(AGENT, { kind: 'answer', to: 'due1' }));
-    assert.equal(answered.state, 'answered');
-  });
-
-  test('its chat runs what the agent held, not a change that got lost (R-46)', () => {
-    const lost = schedule(ME, { sentAt: 2, at: '09:00', days: [1], text: 'Check.', repo: 'team/other', mode: 'plan' });
-    const list = (sentAt: number, senderId = AGENT) => ({ ...say(senderId, {}), prompt: null, scheduleState: [{ id: 's1', sentAt }] });
-    const task = (...messages: object[]) => threads(...messages, due())[0].task;
-    assert.equal(task(set(), lost, list(1)).repo, 'team/app');
-    assert.equal(task(set(), lost, list(1), list(2)).repo, 'team/other');
-    assert.equal(task(set(), lost, list(1, ME)).repo, 'team/other', 'and only its own agent says what it holds');
-  });
-
-  test('a removed schedule keeps the chats it started', () => {
-    assert.equal(threads(set(), due(), schedule(ME, { remove: true })).length, 1);
-  });
-
-  test('a due shows nothing with an unknown schedule, one the owner did not send, or another sender', () => {
-    assert.deepEqual(threads(due()), []);
-    assert.deepEqual(threads(schedule(ME, { remove: true }), due()), []);
-    assert.deepEqual(threads(schedule(AGENT, { repo: 'team/app' }), due()), []);
-    assert.deepEqual(threads(set(), due(3)), []);
-    assert.deepEqual(threads(set(), due(ME)), []);
-  });
-
-  test('AGENT_LEVEL.schedules is its own bit', () => {
-    assert.equal(AGENT_LEVEL.schedules, 1048576);
-    assert.equal(takesSchedules(AGENT_LEVEL.schedules), true);
-    assert.equal(takesSchedules(AGENT_LEVEL.changes), false);
-  });
-});
-
 describe('A reply that names its start time (R-43)', () => {
   const read = (extra: object) => readPrompt({ kind: 'reply', to: 'p1', sentAt: 2, ...extra });
 
@@ -919,7 +872,7 @@ describe('A reply that names its start time (R-43)', () => {
   test('AGENT_LEVEL.resumes is its own bit', () => {
     assert.equal(AGENT_LEVEL.resumes, 2097152);
     assert.equal(resumesLater(AGENT_LEVEL.resumes), true);
-    assert.equal(resumesLater(AGENT_LEVEL.schedules), false);
+    assert.equal(resumesLater(AGENT_LEVEL.forks), false);
     assert.ok(AGENT_LEVEL.resumes < MAX_AGENT_LEVEL);
   });
 });

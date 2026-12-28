@@ -10,9 +10,9 @@ import { effortsOf, MODE_WORDS, ModelButton, useHarnessPick } from './HarnessPic
 
 export type Choice = { model?: string; effort?: string; mode?: PermissionMode };
 
-export function settingsOf({ messages, task }: Thread, choice: Choice): Choice {
+export function settingsOf({ messages }: Thread, choice: Choice): Choice {
   const sent = messages.flatMap(({ prompt }) => (prompt?.kind === 'prompt' || prompt?.kind === 'reply' ? [prompt] : []));
-  const last = <K extends keyof Choice>(key: K) => choice[key] ?? (sent.findLast((p) => p[key])?.[key] as Choice[K]) ?? task?.[key];
+  const last = <K extends keyof Choice>(key: K) => choice[key] ?? (sent.findLast((p) => p[key])?.[key] as Choice[K]);
   return { model: last('model'), effort: last('effort'), mode: last('mode') };
 }
 
@@ -35,7 +35,7 @@ export function Controls({
   if (!list?.length || !thread.harness) return null;
   const { effort, mode = 'default' } = settingsOf(thread, choice);
   const first = thread.messages[0]?.prompt;
-  const own = thread.about?.own ?? (!!thread.task || (first?.kind === 'prompt' && !!first.own));
+  const own = thread.about?.own ?? (first?.kind === 'prompt' && !!first.own);
   return (
     <ModelButton
       up

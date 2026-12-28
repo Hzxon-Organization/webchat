@@ -21,7 +21,6 @@ import { Keep, NoCommits } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits, Unanswered } from './permits.ts';
 import { isLate, messageOf, REQUEST_TTL_MS, Runs, saidBy, type Runner, type RunResult } from './runs.ts';
-import { Schedules } from './schedules.ts';
 import { Usage } from './usage.ts';
 import { type AgentStatus, type Answer, type Asked, type Claimed, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
@@ -122,7 +121,6 @@ export class Plugin {
   private conversations: Conversations | null = null;
   private permits: Permits | null = null;
   private bots: Bots | null = null;
-  private schedules: Schedules | null = null;
   private recovering = false;
   private scanning: Promise<void> = Promise.resolve();
   private readonly home: string;
@@ -181,7 +179,6 @@ export class Plugin {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       this.problem = 'WebChat refused this agent’s sign-in: it was removed, or paired again. Run `webchat-agent setup` with a new code.';
-      await fs.rm(this.file('schedules.json'), { force: true });
       await this.conversations?.dropWaits();
     }
   }
@@ -251,24 +248,10 @@ export class Plugin {
       (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
       onBusy,
     );
-    this.schedules = new Schedules(
-      client,
-      this.file('schedules.json'),
-      async (root, chat, task) => {
-        const refused = unattendedRefusal((await this.pick(task.harness)).harness);
-        await this.conversations!.due(root, chat, task, refused && `I did not start this task. ${refused} Reply to run it now, or pick another coding agent for the task.`);
-        return !refused;
-      },
-      (root) => this.conversations!.activeRoots.includes(root),
-      () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
-      () => this.ownerChat(),
-      (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
-    );
     this.recovering = true;
     await this.whenReadable(this.file('conversations.json'), () => this.conversations!.load());
     await this.whenReadable(this.file('bots.json'), () => this.bots!.load());
     if (fresh) await this.conversations.dropWaits();
-    else await this.whenReadable(this.file('schedules.json'), () => this.schedules!.load());
     this.watched = await this.whenReadable(this.file('pulls.json'), (file) => loadState<Watched[]>(file, []));
     this.merged = await this.whenReadable(this.file('merged.json'), (file) => loadState<Merged[]>(file, []));
     this.plans = await this.whenReadable(this.file('plans.json'), (file) => loadState<Planned[]>(file, []));
@@ -523,7 +506,6 @@ export class Plugin {
   private async runSchedules() {
     if (existsSync(this.asleep)) return;
     this.conversations!.tick();
-    await this.schedules!.tick();
   }
 
   private async updateLevel() {
@@ -531,7 +513,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = (own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0) | (this.listing().length ? AGENT_LEVEL.terminals : 0);
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.schedules | AGENT_LEVEL.stops | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.stops | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -772,7 +754,6 @@ export class Plugin {
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
     if (message.content?.bot) return this.bots!.handle(message).catch(log);
-    if (message.content?.schedule) return this.schedules!.handle(message).catch(log);
     return (prompt ? this.conversations! : this.runs!).handle(message).catch(log);
   }
 

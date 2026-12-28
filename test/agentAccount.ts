@@ -58,12 +58,9 @@ export default function accountTests(w: World) {
     await conversations.save();
     await w.alice.request('DELETE', `/agents/${agent.id}`);
     freeLock(path.join(dataDir, 'watch.lock'));
-    const tasks = path.join(dataDir, 'laptop', 'schedules.json');
-    await fs.writeFile(tasks, '{}');
     await plugin.serve();
     assert.match(plugin.problem, /setup/);
-    await assert.rejects(fs.access(tasks), 'the words of its scheduled tasks go with it');
-    assert.deepEqual(await kept(), [['p1', undefined]], 'and so does the message that waited');
+    assert.deepEqual(await kept(), [['p1', undefined]], 'the message that waited goes with it');
   });
 
   test('reads a message once when two pages of one check-in hold it', async () => {

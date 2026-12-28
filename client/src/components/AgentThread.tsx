@@ -451,7 +451,7 @@ export function AgentThread({
   const begun = thread.messages[0]!.prompt;
   const startFork = async (text: string, attachments: Attachment[]) => {
     const { harness, workspace } = thread;
-    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: thread.task || (begun?.kind === 'prompt' && begun.worktree) ? true : undefined, fork: forking!.fork, attachments }).catch(notSent));
+    actions.openSession(await askAgent(agentId, thread.project, thread.repo, text, { harness, own: true, ...settingsOf(thread, choice), workspace, worktree: begun?.kind === 'prompt' && begun.worktree ? true : undefined, fork: forking!.fork, attachments }).catch(notSent));
   };
   const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {
@@ -565,7 +565,7 @@ export function AgentThread({
             );
           }
           const mine = message.senderId === meId;
-          const asPlainText = mine || message.prompt?.kind === 'due' || message.run?.kind === 'review' || message.permit?.kind === 'question';
+          const asPlainText = mine || message.run?.kind === 'review' || message.permit?.kind === 'question';
           const first = thread.messages[i - 1]?.senderId !== message.senderId;
           const draft =
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
@@ -576,7 +576,6 @@ export function AgentThread({
             <>
                   {asPlainText ? (
                     <>
-                      {message.prompt?.kind === 'due' && <p className={styles.muted}>Your scheduled task for {formatTime(message.prompt.at)}</p>}
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
                       <span className="bubble-text">{message.permit ? showHidden(message.text) : message.text}</span>
                     </>

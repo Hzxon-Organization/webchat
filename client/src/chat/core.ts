@@ -986,8 +986,6 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     fileList: null,
     changeList: null,
     patch: null,
-    schedule: entry.content.schedule ?? null,
-    scheduleState: null,
     workspaces: null,
     board: entry.content.board ?? null,
     ask: entry.content.ask ?? null,

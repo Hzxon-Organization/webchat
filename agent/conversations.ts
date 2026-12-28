@@ -10,7 +10,6 @@ import type { AgentClient, OpenedMessage } from './client.ts';
 import { writeState } from './pluginFiles.ts';
 import type { Place } from './pluginTypes.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
-import type { Task } from './schedules.ts';
 import { loadState } from './pluginFiles.ts';
 
 export const CONVERSATION_TTL_MS = 24 * 60 * 60_000;
@@ -36,7 +35,6 @@ export interface Conversation {
   scratch?: string;
   fetched?: string;
   apart?: true;
-  scheduled?: true;
   place?: Place & { repo?: string };
   retired?: Conversation['place'];
   closing?: string;
@@ -141,7 +139,7 @@ async function saidUpTo(client: AgentClient, chat: number, { from, at }: ForkDTO
     const [answer, card] = prompt.kind === 'answer' ? [true, prompt.card] : [false];
     if (joins && answer && !card && !starts.has(clientId!)) said.at(-1)!.text += content!.text;
     else if (answer) said.push({ who: 'You', text: `${content!.text}${card ? `\n\n${card.body}` : ''}` });
-    else if (prompt.kind === 'prompt' || prompt.kind === 'due' || (prompt.kind === 'reply' && !prompt.handover)) said.push({ who: 'Your owner', text: content!.text, files: 'files' in prompt ? prompt.files : undefined });
+    else if (prompt.kind === 'prompt' || (prompt.kind === 'reply' && !prompt.handover)) said.push({ who: 'Your owner', text: content!.text, files: 'files' in prompt ? prompt.files : undefined });
     joins = answer && !card;
   }
   return said;
@@ -175,10 +173,6 @@ export class Conversations {
 
   get activeRoots() {
     return [...this.turns.entries()].filter(([, t]) => t.queue.length > 0).map(([root]) => root);
-  }
-
-  get activeScheduled() {
-    return this.activeRoots.filter((root) => this.list.some((c) => c.root === root && c.scheduled));
   }
 
   get isTalking() {
@@ -311,15 +305,6 @@ export class Conversations {
       return this.turn(conversation, conversation.prompt, undefined, undefined, undefined, undefined, message.clientId ?? undefined);
     }
     return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined, undefined, isPlainReply(prompt) ? text : undefined);
-  }
-
-  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task, refused?: string) {
-    if (this.list.some((c) => c.root === root)) return;
-    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: !refused, last: Date.now() };
-    if (refused) await this.say(conversation, 'failed', refused);
-    this.list.push(conversation);
-    await this.save();
-    if (!refused) void this.turn(conversation, text);
   }
 
   tick(now = Date.now()) {

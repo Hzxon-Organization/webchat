@@ -1234,24 +1234,25 @@ describe('The draft that an agent watches, in client/src/components/AgentThread.
 });
 
 describe('A chat forked from the page, in client/src/components/AgentThread.tsx (R-39)', () => {
-  test('from a chat that a scheduled task started works as that task does: its own copy, with its model, effort and mode (R-46)', async () => {
+  test('from a worktree chat works as that chat does: its own copy, with its model, effort and mode', async () => {
     disk.clear();
     disk.set('identity', { userId: 0 });
     watchNothing();
     const seat = { protocol: MAX_AGENT_LEVEL - 1, online: true, lastSeen: now };
     store.set((s: { users: Record<number, object> }) => ({ ...s, users: { [AGENT]: { ...s.users[AGENT], ...seat } } }));
     const said = (id: number, senderId: number, clientId: string, prompt: object) => ({ ...message(id, senderId, clientId, {}), text: 'And the docs', security: 'encrypted', prompt: { to: 'd', ...prompt } });
-    const messages = [said(1, AGENT, 'd', { kind: 'due', schedule: 't', at: now }), said(2, AGENT, 'a1', { kind: 'answer' }), said(3, ME, 'r1', { kind: 'reply', sentAt: now, mode: 'plan' }), said(4, AGENT, 'a2', { kind: 'answer' })];
-    const task = { id: 't', sentAt: 1, at: '09:00', days: [1], text: 'Check it', repo: 'acme/app', harness: 'Codex', model: 'gpt-5.5', effort: 'high', mode: 'acceptEdits' };
-    const thread = { kind: 'question', root: 'd', conversationId: 9, repo: 'acme/app', harness: 'Codex', messages, task, state: 'answered', last: now, added: {} };
+    const messages = [said(1, ME, 'd', { kind: 'prompt', sentAt: now, repo: 'acme/app', harness: 'Codex', model: 'gpt-5.5', effort: 'high', mode: 'acceptEdits', worktree: true }), said(2, AGENT, 'a1', { kind: 'answer' }), said(3, ME, 'r1', { kind: 'reply', sentAt: now, mode: 'plan' }), said(4, AGENT, 'a2', { kind: 'answer' })];
+    const thread = { kind: 'question', root: 'd', conversationId: 9, repo: 'acme/app', harness: 'Codex', messages, state: 'answered', last: now, added: {} };
     const root = new FakeElement('main');
     const press = async (words: string) => {
       root.all().find((el) => el.localName === 'button' && [el.firstChild?.data, (el as { 'aria-label'?: string })['aria-label']].includes(words))!.click();
       for (let i = 0; i < 20; i++) await new Promise(setImmediate);
     };
     draw(React.createElement(AgentThread, { thread, agentId: AGENT, seat }), root);
-    assert.equal(root.all().filter((el) => el.localName === 'button' && el.firstChild?.data === 'Edit').length, 1, 'the words of the task change under Scheduled');
-    await press('Edit');
+    const edits = root.all().filter((el) => el.localName === 'button' && el.firstChild?.data === 'Edit');
+    assert.equal(edits.length, 2);
+    edits[1]!.click();
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate);
     await press('Send');
     const { prompt } = store.get().messages[9].at(-1);
     draw(null, root);

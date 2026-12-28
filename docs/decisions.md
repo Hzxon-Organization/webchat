@@ -5027,7 +5027,7 @@ Instead of: a button for each, which leaves a row at 375 pixels no room for its 
 
 ### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
 
-Status: Accepted 2026-12-27 in #901, for R-45.
+Status: Superseded 2026-12-29 (Scheduled tasks removed). Accepted 2026-12-27 in #901, for R-45.
 
 The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
 tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
@@ -5125,7 +5125,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 
 ### D-410: A signed schedule is the order for each of its runs
 
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
+Status: Superseded 2026-12-29 (Scheduled tasks removed). Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with

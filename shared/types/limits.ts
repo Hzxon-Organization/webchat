@@ -65,7 +65,6 @@ export const LIMITS = {
   contextPathLength: 200,
   promptFiles: 10,
   queuedReplies: 5,
-  schedules: 20,
   scheduledRuns: 3,
   usageDays: 90,
   usageModels: 6,
