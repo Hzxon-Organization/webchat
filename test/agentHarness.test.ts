@@ -18,6 +18,7 @@ import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/ty
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
+import { readStateSync } from '../agent/pluginFiles.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
@@ -985,6 +986,7 @@ test('a torn file of Codex threads or grants fails no turn and gives no wider ac
     assert.ok(JSON.parse(await fs.readFile(threads, 'utf8'))['s-1']);
     assert.equal(await fs.readFile(`${threads}.was`, 'utf8'), '{"torn');
     assert.deepEqual((JSON.parse(await fs.readFile(grants, 'utf8')) as { dir: string }[]).map((w) => w.dir), ['*'], 'every drive, on Windows too');
+    assert.throws(() => readStateSync(notes, []), /EISDIR|EPERM/, 'one that cannot be read never counts as no grants');
   } finally {
     await close();
   }
