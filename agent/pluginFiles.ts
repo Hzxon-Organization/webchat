@@ -1,4 +1,4 @@
-import { readFileSync, unlinkSync } from 'node:fs';
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +19,9 @@ export const folderTaken = (dir: string) => `${shown(dir)} holds something else.
 
 const writes = new Map<string, Promise<void>>();
 
+// Windows refuses to replace a file while another program, such as a virus scanner, has it open.
+const heldOpen = (error: unknown) => ['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!);
+
 export function writeState(file: string, text: string) {
   const write = (writes.get(file) ?? Promise.resolve())
     .catch(() => undefined)
@@ -28,14 +31,39 @@ export function writeState(file: string, text: string) {
         try {
           return await fs.rename(`${file}.tmp`, file);
         } catch (error) {
-          // Windows refuses to replace a file while another program, such as a virus scanner, has it open.
-          if (tries === 100 || !['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!)) throw error;
+          if (tries === 100 || !heldOpen(error)) throw error;
           await sleep(100);
         }
       }
     });
   writes.set(file, write);
   return write;
+}
+
+export function writeStateSync(file: string, text: string) {
+  writeFileSync(`${file}.tmp`, text, { flush: true, mode: 0o600 });
+  for (let tries = 1; ; tries++) {
+    try {
+      return renameSync(`${file}.tmp`, file);
+    } catch (error) {
+      if (tries === 100 || !heldOpen(error)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
+
+export function readStateSync<T>(file: string, missing: T, torn = missing): T {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return missing;
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return torn;
+  }
 }
 
 export async function readState<T>(file: string, missing: T, torn = missing): Promise<T> {

@@ -456,6 +456,7 @@ export class Plugin {
         this.drowse();
         void this.scan().catch(log);
         void this.sendAsks().catch(log);
+        void this.runs!.resend().catch(log);
         void this.bots!.tick().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
@@ -550,7 +551,7 @@ export class Plugin {
   private async fileAsk(filed: Filed) {
     const dir = path.join(this.options.dataDir, 'asks');
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
+    await writeState(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
   }
 
   async requestLink(name: string) {
@@ -569,28 +570,41 @@ export class Plugin {
     return `Asked your agent's owner to connect ${repo ? `${repo} in ` : ''}${shown(dir)}. They approve it in WebChat under Coding agents, within 10 minutes; nothing changes until then. The agent must be running: see \`webchat-agent status\`.`;
   }
 
-  async sendAsks() {
+  private asking: Promise<void> = Promise.resolve();
+
+  sendAsks() {
+    return (this.asking = this.asking.catch(() => undefined).then(() => this.sendFiledAsks()));
+  }
+
+  private async sendFiledAsks() {
     const dir = path.join(this.options.dataDir, 'asks');
     const chat = this.ownerChat();
-    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const names = (await fs.readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith('.json'));
     if (!names.length || chat === undefined) return;
     const asks = (this.setup.asks ??= {});
     const now = Date.now();
     for (const [id, ask] of Object.entries(asks)) if (now - ask.at > 60 * 60_000) delete asks[id];
     for (const name of names) {
       const file = path.join(dir, name);
-      const filed = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null')) as Filed | null;
-      await fs.rm(file, { force: true });
-      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) continue;
+      const filed = await readState<Filed | null>(file, null);
+      const drop = () => fs.rm(file, { force: true });
+      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) {
+        await drop();
+        continue;
+      }
       const what = filed.kind === 'link' ? this.harnesses.find((h) => h.name === filed.harness && !this.isLinked(h))?.name : filed.kind === 'connect' ? await this.connectable(filed) : undefined;
-      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
+      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) {
+        await drop();
+        continue;
+      }
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
           ? [`Link ${what} on this machine? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
           : [`Connect ${what ? `${what} in ` : ''}${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', ...(what && { repo: what }), folder: shown(filed.dir) }];
-      const sent = await this.client!.send(chat, { text, ask });
+      const sent = await this.client!.send(chat, { text, ask }, { clientId: path.basename(name, '.json') });
       asks[sent.clientId!] = { kind: filed.kind, what, ...(filed.kind === 'connect' && { dir: filed.dir }), at: now } as Asked;
       await this.keepSetup();
+      await drop();
     }
   }
 
@@ -1009,7 +1023,7 @@ export class Plugin {
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     const plan = clip(check.plan, Infinity);
     if (check.outcome === 'holds') {
-      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
+      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`).catch(log);
       return this.claim(held, workBrief, signal);
     }
     const question = clip(check.note, Infinity);
@@ -1886,7 +1900,7 @@ export class Plugin {
   private async held(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult> {
     const stacked = await this.stackBy(pull, holder, wait);
     if (!stacked) return this.wait(pull, holder, wait);
-    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`).catch(log);
     return this.goOn(pull, stacked.on, signal);
   }
 

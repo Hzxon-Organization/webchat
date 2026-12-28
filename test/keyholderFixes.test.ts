@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import { ApiError } from '../agent/api.ts';
 import { LocalBench, type Bench } from '../agent/bench.ts';
 import { AgentClient, type OpenedMessage, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
@@ -118,6 +119,152 @@ test('a stop or a word for a run the agent no longer holds gets an ended report 
   await say('cancel', 1);
   await say('fix', 1);
   assert.deepEqual(reports, [[1, 'ended'], [1, 'ended']]);
+});
+
+test('a pause the server never hears keeps its draft, and is told after a restart (K-425)', async () => {
+  const pause = { kind: 'paused' as const, branch: 'agent/k-1', pull: { repo: 'acme/app', number: 1 } };
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  let down = false;
+  const said: string[] = [];
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string } }) => {
+      if (down) throw new Error('Cannot reach the server.');
+      said.push(run.kind);
+    },
+  };
+  const failed: string[] = [];
+  const agent = () => new Runs(client as unknown as AgentClient, async () => pause, undefined, async (_, note) => void failed.push(note));
+  down = true;
+  await agent().follow(taken, { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT }, 'you answered', pause, async () => pause);
+  const restarted = agent();
+  await restarted.recover();
+  await restarted.resend();
+  assert.deepEqual([failed, said], [[], []], 'an unheard report is no failed run');
+  down = false;
+  await restarted.resend();
+  await restarted.resend();
+  assert.deepEqual([failed, said, client.running], [[], ['paused'], []]);
+});
+
+test('a report cut off halfway repeats no part, and one the server refuses is not sent again (K-425)', async () => {
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const card = { kind: 'D' as const, title: 'Pick one', body: 'Which?' };
+  const heard = new Map<string, string>();
+  let tries = 0;
+  let fails: Error | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = JSON.parse(JSON.stringify(running))),
+    send: async (_chat: number, { run }: { run: { kind: string } }, { clientId }: { clientId: string }) => {
+      assert.match(clientId, /^[\w-]{1,64}$/);
+      if (++tries >= 2 && fails) throw fails;
+      heard.set(clientId, run.kind);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }), undefined, async () => undefined);
+  const decision = { kind: 'decision' as const, branch: '', card, drafts: [card, card] };
+  fails = new Error('Cannot reach the server.');
+  await runs.done(taken, decision);
+  assert.deepEqual([[...heard.values()], client.running.length], [['decision'], 1]);
+  fails = undefined;
+  await runs.resend();
+  assert.deepEqual([[...heard.values()], client.running], [['decision', 'draft', 'draft'], []]);
+
+  fails = new ApiError(404, 'Chat not found.');
+  await runs.done(taken, decision);
+  assert.deepEqual(client.running, []);
+});
+
+test('a report the server has not heard outlives the next round of its run, and no older one replaces a newer (K-425)', async () => {
+  const card = { kind: 'K' as const, title: 'Sums are wrong', body: 'Why.' };
+  const { request } = draft(1, 'acme/app');
+  const run: RunRequest = { ...request, kind: 'request', title: 'Add', runtime: BOT };
+  const said: string[] = [];
+  let down = true;
+  let hold: Promise<void> | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string; request: number } }) => {
+      const wasDown = down;
+      if (run.request === 1) await hold;
+      if (wasDown) throw new Error('Cannot reach the server.');
+      said.push(`${run.request} ${run.kind}`);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  const taken = (message: number) => ({ message, conversation: CHAT, card: `K-${message}` });
+
+  await runs.done(taken(1), { branch: 'b', drafts: [card] });
+  await runs.follow(taken(1), run, 'CI failed', { branch: 'b' }, async () => {
+    assert.deepEqual(client.running.map((t) => Boolean(t.owed)), [true, false], 'the first report waits beside the new round');
+    down = false;
+    return { branch: 'b' };
+  });
+  assert.deepEqual([said.splice(0), client.running], [['1 done', '1 draft', '1 done'], []], 'oldest first');
+
+  down = true;
+  await runs.done(taken(1), { branch: 'b' });
+  await runs.done(taken(2), { kind: 'planned', branch: 'c', note: 'Which one?' });
+  down = false;
+  let release = () => {};
+  hold = new Promise((resolve) => (release = resolve));
+  const resending = runs.resend();
+  await new Promise(setImmediate);
+  down = true;
+  await runs.fail(taken(2), 'No word came within 7 days.');
+  const newer = runs.fail(taken(1), 'Its pull request was closed.');
+  down = false;
+  release();
+  await Promise.all([resending, newer]);
+  assert.deepEqual([said, client.running], [['1 done', '1 failed', '2 planned', '2 failed'], []]);
+});
+
+test('a run whose end finds a full disk tells how it ended, once, and drops no draft (K-487)', async () => {
+  const said: string[] = [];
+  const failed: string[] = [];
+  let full = false;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => {
+      client.running = running;
+      if (full) throw new Error('ENOSPC: no space left on device');
+    },
+    send: async (_chat: number, { run }: { run: { kind: string } }) => void said.push(run.kind),
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: 'b' }), undefined, async (_, note) => void failed.push(note));
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const run: RunRequest = { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT };
+  await runs.follow(taken, run, 'CI failed', { branch: 'b' }, async () => ((full = true), { branch: 'b' })).catch(() => undefined);
+  full = false;
+  await runs.resend();
+  assert.deepEqual([said, failed, client.running], [['fixing', 'done'], [], []]);
+});
+
+test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
+  const { plugin, inside, dataDir } = await stubPlugin([]);
+  inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } };
+  let down = true;
+  const sent: string[] = [];
+  const client = boardClient([]);
+  inside.client = {
+    ...client,
+    send: async (_chat: number, _content: object, options?: { clientId: string }) => {
+      sent.push(options?.clientId ?? '');
+      if (down) throw new Error('Cannot reach the server.');
+      return { clientId: options?.clientId };
+    },
+  };
+  await plugin.requestLink('Fake');
+  const asks = path.join(dataDir, 'asks');
+  await assert.rejects(plugin.sendAsks(), /Cannot reach/);
+  assert.equal((await fs.readdir(asks)).length, 1);
+  down = false;
+  await Promise.all([plugin.sendAsks(), plugin.sendAsks()]);
+  assert.deepEqual([sent.length, new Set(sent).size], [2, 1], 'the server can tell the second try from a new request');
+  assert.deepEqual(await fs.readdir(asks), []);
 });
 
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {

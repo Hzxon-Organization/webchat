@@ -43,6 +43,22 @@ test('a first turn that fails or a restart cuts short keeps its session, for the
   }
 });
 
+test('a save replaces conversations.json and never writes into it, so a crash in the middle loses nothing (K-426)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  try {
+    await fs.writeFile(file, '[]');
+    await fs.link(file, `${file}.was`);
+    const conversations = new Conversations(client, file, async () => ({ reply: '' }));
+    await conversations.load();
+    await conversations.save();
+    await fs.writeFile(`${file}.was`, 'the file before the save');
+    assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), []);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a prompt’s files are saved apart from the owner’s folders, named to the turn, and go when it ends (R-092)', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
   const file = path.join(dir, 'conversations.json');
