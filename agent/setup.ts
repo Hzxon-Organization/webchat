@@ -18,6 +18,7 @@ import {
   type Layout, type Read, type Root,
 } from './lockroom.ts';
 import { withoutMounts } from './mount.ts';
+import { shown } from './pluginFiles.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
 import { accountFile, agentSocket } from './socket.ts';
@@ -461,5 +462,7 @@ export async function uninstall(home: string, ask = confirm, { layout = defaultL
   await Promise.all([...['bin', 'laptop', 'runner', 'agent.log', 'update.log', path.basename(agentSocket(home))].map((name) => path.join(home, name)), linkFile()].map((file) => fs.rm(file, { recursive: true, force: true })));
   console.log('Removed the agent’s services and its account on this machine.');
   console.log('The agent stays in WebChat until you remove it under Coding agents. The repositories it cloned in ~/WebChat stay on this machine.');
+  const worktrees = path.join(home, 'worktrees');
+  if (existsSync(worktrees)) console.log(`The folders its chats and cards worked in stay too, since they may hold work that is nowhere else. They are in ${shown(worktrees)}.`);
   if (room) console.log('The room’s own GitHub login is signed out here, but it stays valid on GitHub until you revoke it: github.com/settings/applications, under Authorized OAuth Apps. Revoking “GitHub CLI” there revokes every `gh` login of that account, your own included.');
 }

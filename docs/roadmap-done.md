@@ -354,6 +354,11 @@ finishes an item adds its row (D-237).
 | K-508: A start after a power cut or a kill, in the moment an agent claimed a card, closes the draft it had just opened and frees the card. Every later start said that the card is claimed already | #936 |
 | K-510: A fix of a watched draft names the default branch by its new name after a rename, and fetches it. It told the agent to merge the old one, which changed nothing | #936 |
 | K-511: Two agents that claim one card in the same second for branches of one name do not both get it | #936 |
+| K-505: Text with an invisible line separator, common in text copied from a web page or a PDF, reaches the agent, and its answer comes back. The chat said Working for good | #942 |
+| K-506: A question about a repository with Git LFS files gets its answer. Making the copy for it failed | #942 |
+| K-507: The agent commits no file that still holds merge conflict marks, and says which one it is. It pushed them to the draft | #942 |
+| K-509: After a power cut the agent starts again though another program has its old process number. It waited for that program to end | #942 |
+| K-512: Uninstall says where the folders of chats and cards stay, since they can hold work that is nowhere else | #942 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

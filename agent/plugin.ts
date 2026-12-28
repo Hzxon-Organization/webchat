@@ -12,7 +12,7 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
-import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, UNMERGED, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, ForkRefused, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
@@ -487,6 +487,8 @@ export class Plugin {
         void this.bots!.tick().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
+        // A machine with no clock battery starts with an old time, so the lock would look older than this start of it.
+        void fs.utimes(path.join(this.options.dataDir, 'watch.lock'), new Date(), new Date()).catch(log);
         void this.updateLevel().then(() => this.pollPulls()).catch(log);
         void this.conversations!.sweep().catch(log);
         this.permits!.sweep(new Set([...this.watched, ...this.plans].flatMap((p) => (p.session ? [p.session] : []))));
@@ -1153,7 +1155,7 @@ export class Plugin {
   }
 
   private async pause(pull: Watched, slip?: NoForm, away?: string): Promise<RunResult> {
-    await this.leftovers(pull);
+    await this.leftovers(pull).catch(log);
     const unsent = await this.pushRest(pull);
     const { start, overlap } = pull.unfinished!;
     pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }), start, overlap };
@@ -1352,7 +1354,11 @@ export class Plugin {
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
     const { seen } = await seenOf(named ? await this.persist('WebChat did not show me the board', () => this.board(this.projectOf(pull.request)), signal) : undefined);
     const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
-    await this.leftovers(pull, answer.title);
+    await this.leftovers(pull, answer.title).catch((error: unknown) => {
+      const left = messageOf(error);
+      if (!left.includes(UNMERGED)) throw error;
+      throw new NoForm(left, `said "${answer.outcome}", but ${left.replace(/\.$/, '').replace(/^T/, 't')}`, answer.note);
+    });
     if (answer.outcome === 'decision') {
       const decision = drafts.find((d) => d.kind === 'D');
       if (!decision) throw new NoForm(answer.note || 'I stopped for a decision, but drafted none.', 'said "decision" but drafted no decision', answer.note);

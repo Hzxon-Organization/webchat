@@ -10,6 +10,7 @@ import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 import { LIMITS } from '../shared/types.ts';
+import { setEnv } from './agentHelpers.ts';
 
 const sh = promisify(execFile);
 
@@ -167,6 +168,26 @@ describe('the bench', () => {
     await assert.rejects(git(worktree, 'rev-parse', 'HEAD'));
     await bench.reopen({ dir: moved, worktree, branch });
     assert.deepEqual([await git(worktree, 'rev-parse', 'HEAD'), await fs.readFile(`${worktree}.checkout`, 'utf8')], [head, moved], "the copy goes on after its owner's folder moved (K-469)");
+  });
+
+  test('commits no file that a merge left with conflict marks, and takes one that is resolved but not added (K-507)', async () => {
+    const dir = path.join(root, 'conflict');
+    const put = async (where: string, text: string, message: string) => {
+      await fs.writeFile(path.join(where, 'sum.js'), text);
+      await git(where, 'add', '.');
+      await git(where, 'commit', '-qm', message);
+    };
+    await sh('git', ['init', '-q', '-b', 'main', dir]);
+    await put(dir, 'a\n', 'Start');
+    const bench = new LocalBench([], undefined, path.join(root, 'conflict-runner'));
+    const { worktree } = await bench.prepare({ dir, slug: 'conflict', taken: [], tip: 'main' });
+    await put(worktree, 'mine\n', 'Mine');
+    await put(dir, 'theirs\n', 'Theirs');
+    await assert.rejects(git(worktree, 'merge', '-q', 'main'));
+    await assert.rejects(bench.commit({ worktree, message: 'Merge', leftovers: true }), { message: 'The work still has merge conflicts in sum.js.' });
+    await fs.writeFile(path.join(worktree, 'sum.js'), 'both\n');
+    await bench.commit({ worktree, message: 'Merge', leftovers: true });
+    assert.equal(await git(worktree, 'show', 'HEAD:sum.js'), 'both');
   });
 
   describe("a fork's copy, made from the first chat's (R-39)", () => {
@@ -401,6 +422,27 @@ describe('the bench', () => {
     assert.equal(await git(scratch, 'rev-parse', 'HEAD'), now);
     assert.equal(await fs.access(path.join(scratch, 'gone.txt')).then(() => true, () => false), false, 'a file the new tip lacks is gone');
     assert.equal(await git(scratch, 'diff', '--name-status', was, now), 'D\tgone.txt\nA\tmoved.txt', 'both tips are in the copy, for the diff the turn is told to run');
+  });
+
+  test('makes a scratch copy of a repository whose Git LFS files only its remote can fill in (K-506)', async () => {
+    const dir = path.join(root, 'lfs');
+    const lfs = path.join(root, 'lfs.sh');
+    await fs.writeFile(lfs, '#!/bin/sh\n[ -n "$GIT_LFS_SKIP_SMUDGE" ] && exec cat\necho "missing protocol" >&2\nexit 1\n', { mode: 0o755 });
+    await sh('git', ['init', '-q', '-b', 'main', dir]);
+    await fs.writeFile(path.join(dir, '.gitattributes'), '*.bin filter=lfs\n');
+    await fs.writeFile(path.join(dir, 'old.bin'), 'version https://git-lfs.github.com/spec/v1\n');
+    await git(dir, 'add', '.');
+    await git(dir, 'commit', '-qm', 'Start');
+    const tip = await git(dir, 'rev-parse', 'HEAD');
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', tip);
+    const restore = setEnv({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'filter.lfs.smudge', GIT_CONFIG_VALUE_0: lfs, GIT_CONFIG_KEY_1: 'filter.lfs.required', GIT_CONFIG_VALUE_1: 'true' });
+    try {
+      const { scratch } = await bench.scratch({ dir, base: 'origin/main', tip });
+      assert.match(await fs.readFile(path.join(scratch, 'old.bin'), 'utf8'), /^version/);
+      await bench.drop(scratch);
+    } finally {
+      restore();
+    }
   });
 
   test('a lab that does not open fails its turn alone, and the next turn opens one again', async () => {

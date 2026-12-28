@@ -143,6 +143,17 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-513: An agent cannot push files that Git LFS holds
+
+Status: Idea.
+
+Why: the keyholder pushes from a bare clone of its own, which has only the pointers. GitHub refuses
+such a push, so the run pauses, or the chat says why, and the commits stay on the machine. The owner
+can push the branch from the folder by hand.
+
+Done when: a push also uploads the LFS files of its new commits, and a test with a stand-in for
+`git lfs` holds it.
+
 ### K-414: New project covers the approval it waits for
 
 Status: Ready.
