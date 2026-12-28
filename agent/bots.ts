@@ -24,6 +24,7 @@ interface State {
   bots: BotDTO[];
   saved?: Record<string, number>;
   before?: Record<string, BotDTO>;
+  heard?: Record<string, number>;
   next: Record<string, number>;
   log: Record<string, string[]>;
   used: Record<string, { day: string; turns: number }>;
@@ -126,7 +127,7 @@ export class Bots {
   }
 
   private countsLate(order: BotOrder) {
-    if (order.kind === 'say') return true;
+    if (order.kind === 'say') return order.sentAt > (this.state.heard?.[order.bot] ?? 0);
     if (order.sentAt > Date.now()) return false;
     if (order.kind !== 'save') return order.kind === 'remove' || order.kind === 'end';
     const { saved, before } = this.state;
@@ -137,6 +138,7 @@ export class Bots {
   private async obey(order: BotOrder, text: string, clientId: string) {
     if (order.kind === 'save') return this.save(order.bot, order.sentAt);
     if (order.kind === 'remove') return this.remove(order.bot);
+    if (order.kind === 'say') this.state.heard = { ...this.state.heard, [order.bot]: Math.min(Math.max(order.sentAt, this.state.heard?.[order.bot] ?? 0), Date.now()) };
     if (order.kind === 'say') return isLate(order.sentAt) ? this.skip(order.bot, clientId) : this.hear(order.bot, text, clientId);
     const talk = this.state.talks.find((t) => t.id === order.talk);
     if (!talk) return;
@@ -169,7 +171,7 @@ export class Bots {
     const bot = this.bot(id);
     if (!bot) return;
     this.state.bots = this.state.bots.filter((b) => b !== bot);
-    for (const kept of [this.state.next, this.state.log, this.state.used, this.state.saved ?? {}, this.state.before ?? {}]) delete kept[id];
+    for (const kept of [this.state.next, this.state.log, this.state.used, this.state.saved ?? {}, this.state.before ?? {}, this.state.heard ?? {}]) delete kept[id];
     await this.leave(bot);
     await this.tell({ kind: 'removed', bot: id }, `Removed ${bot.name}.`);
   }

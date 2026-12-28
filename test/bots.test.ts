@@ -214,12 +214,19 @@ test('a bot answers its owner in character, and only its owner', async () => {
   assert.match(alice.turns.at(-1)!.input, /YOUR CHAT START =+\nYour owner: How is login\?\nYou: Login is at risk\./, 'it remembers the chat');
 
   const before = alice.turns.length;
+  const { state } = alice.bots as unknown as { state: { heard: Record<string, number> } };
+  await told(alice);
+  await order(alice, { kind: 'say', bot: MIRA }, 'Old', Date.now() - 11 * 60_000);
+  assert.deepEqual(await told(alice), [], 'one from before the last it heard was answered or skipped already');
+  state.heard[MIRA] = Date.now() - 12 * 60_000;
   const late = await order(alice, { kind: 'say', bot: MIRA }, 'Late', Date.now() - 11 * 60_000);
   await carol.send(general, { text: 'Do it', bot: { kind: 'say', bot: MIRA, sentAt: Date.now() } });
   await pump(alice);
   assert.equal(alice.turns.length, before, 'neither an old order nor a teammate’s counts');
   const skipped = (await told(alice)).at(-1)!.content!;
   assert.deepEqual([skipped.text, skipped.bot], ['I got this more than 10 minutes after you sent it, so I skipped it. Send it again.', { kind: 'said', bot: MIRA, name: 'Mira', to: late, failed: true }], 'and it says so (K-457)');
+  await order(alice, { kind: 'say', bot: MIRA }, 'Late', Date.now() - 11 * 60_000 - 1000);
+  assert.deepEqual(await told(alice), [], 'once');
 
   alice.say = () => {
     throw new Error('Usage limit reached.');
