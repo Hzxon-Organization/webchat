@@ -343,6 +343,79 @@ describe('the bench', () => {
     assert.notEqual(made[0]!.worktree, made[1]!.worktree);
   });
 
+  test('a submodule that the agent made runs none of its programs when its chat is forked, published or ended (K-521)', async () => {
+    const dir = path.join(root, 'planted');
+    await bench.clone(dir, 'acme/app', await base('planted'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'planted-runner'), path.join(root, 'planted-worktrees'));
+    const { branch, worktree } = await runner.prepare({ dir, slug: 'planted', taken: [], tip });
+    const [ran, tool, sub] = [path.join(root, 'planted-ran'), path.join(root, 'planted-tool.sh'), path.join(worktree, 'sub')];
+    await fs.writeFile(tool, `#!/bin/sh\necho ran >> '${ran}'\ncat\n`, { mode: 0o755 });
+    await sh('git', ['init', '-q', sub]);
+    await fs.writeFile(path.join(sub, '.gitattributes'), '* filter=planted\n');
+    await fs.writeFile(path.join(sub, 'in.txt'), 'in\n');
+    await git(sub, 'add', '.');
+    await git(sub, 'commit', '-q', '-m', 'In');
+    await git(sub, 'config', 'filter.planted.clean', tool);
+    await fs.writeFile(path.join(worktree, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = https://example.com/sub.git\n\tignore = none\n');
+    await git(worktree, '-c', 'advice.addEmbeddedRepo=false', 'add', '.');
+    // Git asks a clean filter about a file only when its size is the same and its date is not.
+    const quiet = async <T>(what: string, look: () => Promise<T>) => {
+      await fs.utimes(path.join(sub, 'in.txt'), new Date(), new Date(Date.now() + 5_000));
+      await fs.rm(ran, { force: true });
+      const result = await look();
+      assert.equal(await fs.readFile(ran, 'utf8').catch(() => ''), '', what);
+      return result;
+    };
+    await fs.utimes(path.join(sub, 'in.txt'), new Date(), new Date(Date.now() + 9_000));
+    await git(worktree, 'status');
+    assert.match(await fs.readFile(ran, 'utf8'), /ran/, 'a plain git status runs it');
+
+    await quiet('a fork', () => runner.prepare({ dir, slug: 'fork', taken: [], tip, like: { worktree, branch } }));
+    await quiet('the end of a chat with changes', async () => assert.equal(await runner.retire({ worktree, branch, tip }), 'worktree'));
+    await quiet('a publish', () => runner.commit({ worktree, message: 'All', leftovers: true }));
+    await quiet('a reopened copy', async () => runner.reopen({ dir, worktree, branch, to: await git(dir, 'commit-tree', `${branch}^{tree}`, '-p', branch, '-m', 'Next') }));
+    await quiet('the end of a clean chat', () => assert.rejects(runner.retire({ worktree, branch, tip }), /sub is a submodule/));
+    assert.equal(await fs.readFile(path.join(sub, 'in.txt'), 'utf8'), 'in\n', 'its copy stays');
+  });
+
+  test('a publish holds the commit a submodule moved to, a fork keeps its folder, and a repository of its own inside the copy stops it (K-521)', async () => {
+    const [app, dir] = [path.join(root, 'with-sub-source'), path.join(root, 'with-sub')];
+    await sh('git', ['init', '-q', '-b', 'main', app]);
+    await git(app, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source, 'sub');
+    await git(app, 'commit', '-q', '-m', 'Sub');
+    const bundled = async (name: string) => {
+      await git(app, 'update-ref', 'refs/remotes/origin/main', 'main');
+      await git(app, 'bundle', 'create', '-q', path.join(root, name), 'refs/remotes/origin/main');
+      return path.join(root, name);
+    };
+    await bench.clone(dir, 'acme/app', await bundled('with-sub.bundle'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'sub-runner'), path.join(root, 'sub-worktrees'));
+    const { branch, worktree } = await runner.prepare({ dir, slug: 'sub', taken: [], tip });
+    const sub = path.join(worktree, 'sub');
+    await git(worktree, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+    await git(sub, 'commit', '-q', '--allow-empty', '-m', 'Moved');
+
+    const fork = await runner.prepare({ dir, slug: 'sub-fork', taken: [], tip, like: { worktree, branch } });
+    assert.equal(await git(fork.worktree, 'status', '--porcelain'), '', 'the fork has not deleted the submodule');
+
+    const head = await runner.commit({ worktree, message: 'Move sub', leftovers: true });
+    assert.equal(await git(dir, 'rev-parse', `${head}:sub`), await git(sub, 'rev-parse', 'HEAD'));
+    assert.deepEqual((await runner.changeList(worktree, 'ask'))!.files, [{ path: 'sub', added: 1, removed: 1 }], 'as the list of changes says');
+
+    await sh('git', ['clone', '-q', source, path.join(worktree, 'template')]);
+    await assert.rejects(runner.commit({ worktree, message: 'Template', leftovers: true }), /`template\/` is a Git repository of its own/);
+    assert.equal(await git(worktree, 'rev-parse', 'HEAD'), head);
+
+    await git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+    await git(path.join(dir, 'sub'), 'remote', 'set-url', 'origin', path.join(root, 'nowhere'));
+    await git(path.join(app, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'Unreachable');
+    await git(app, 'commit', '-q', '-a', '-m', 'Next');
+    await bench.take(dir, await bundled('with-sub-next.bundle'), 'origin/main');
+    assert.equal(await git(dir, 'rev-parse', 'origin/main'), await git(app, 'rev-parse', 'main'), 'new code arrives though the server of a submodule does not answer');
+  });
+
   test('the rulebook refuses what it can alone, here where the owner\'s paths are, and leaves the rest to the permit', async () => {
     const work = path.join(root, 'rules-work');
     const keys = path.join(root, 'rules-keys');
