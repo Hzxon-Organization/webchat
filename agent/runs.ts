@@ -119,10 +119,11 @@ export class Runs {
     this.current.set(card, { run, message: taken.message, stop });
     this.onChange();
     try {
-      await this.client.saveRunning([...this.owedOr(taken.message), taken]);
-      await this.done(taken, await work(stop.signal));
-    } catch (error) {
-      await this.fail(taken, messageOf(error));
+      const ended = await this.client
+        .saveRunning([...this.owedOr(taken.message), taken])
+        .then(() => work(stop.signal))
+        .then((result) => () => this.done(taken, result), (error: unknown) => () => this.fail(taken, messageOf(error)));
+      await ended();
     } finally {
       this.current.delete(card);
       this.onChange();
@@ -140,7 +141,7 @@ export class Runs {
 
   private async tell(taken: TakenRequest, result: RunResult | { kind: 'failed'; note: string }) {
     const owed: Owed = { ...result, id: randomUUID(), at: Date.now() };
-    await this.client.saveRunning([...this.owedOr(taken.message), { ...taken, owed }]);
+    await this.client.saveRunning([...this.owedOr(taken.message), { ...taken, owed }]).catch(() => undefined);
     await this.sendOwed(taken.message);
   }
 

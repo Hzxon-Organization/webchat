@@ -270,6 +270,7 @@ finishes an item adds its row (D-237).
 | K-426: A crash while the agent saves what it knows of its chats leaves the last whole file, for `conversations.json` and for the files of Codex and the ACP agents. Half a `conversations.json` read as no sessions at all before, and half a file of Codex made every turn fail. A torn `codex-writes.json` now gives no wider access until the computer restarts | #926 |
 | K-427: A link or connect request made while the server restarts shows once it is back, and shows once. The agent deleted the request's file before it sent it, so the terminal said to approve it in WebChat and nothing showed there | #926 |
 | K-447: An agent's draft that names something no card is called, such as `constructor`, as the card it changes is a new card. It got a kind that no card has, so nobody could add it | #926 |
+| K-487: A run whose end finds a full disk says once how it ended. It said that it finished, and then that it failed | #925 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

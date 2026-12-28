@@ -222,6 +222,27 @@ test('a report the server has not heard outlives the next round of its run, and 
   assert.deepEqual([said, client.running], [['1 done', '1 failed', '2 planned', '2 failed'], []]);
 });
 
+test('a run whose end finds a full disk tells how it ended, once, and drops no draft (K-487)', async () => {
+  const said: string[] = [];
+  const failed: string[] = [];
+  let full = false;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => {
+      client.running = running;
+      if (full) throw new Error('ENOSPC: no space left on device');
+    },
+    send: async (_chat: number, { run }: { run: { kind: string } }) => void said.push(run.kind),
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: 'b' }), undefined, async (_, note) => void failed.push(note));
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const run: RunRequest = { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT };
+  await runs.follow(taken, run, 'CI failed', { branch: 'b' }, async () => ((full = true), { branch: 'b' })).catch(() => undefined);
+  full = false;
+  await runs.resend();
+  assert.deepEqual([said, failed, client.running], [['fixing', 'done'], [], []]);
+});
+
 test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
   const { plugin, inside, dataDir } = await stubPlugin([]);
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } };
