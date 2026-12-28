@@ -22,7 +22,7 @@ import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
-import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
+import { type AgentStatus, type Answer, type Asked, type Claimed, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
@@ -128,6 +128,8 @@ export class Plugin {
   private merged: Merged[] = [];
   private revertLook = 0;
   private plans: Planned[] = [];
+  private claims: Claimed[] = [];
+  private readonly claiming = new Set<string>();
   private polling = false;
   private lastWork = Date.now();
   private login?: string;
@@ -254,6 +256,7 @@ export class Plugin {
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
+    this.claims = await readState<Claimed[]>(this.file('claims.json'), []);
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
     for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
     await this.saveWatched();
@@ -454,6 +457,7 @@ export class Plugin {
     if (this.recovering) {
       this.recovering = false;
       this.unprompted.clear();
+      await this.dropClaims();
       await this.runs!.recover().catch(log);
       await this.conversations!.recover().catch(log);
       await this.bots!.recover().catch(log);
@@ -1035,21 +1039,26 @@ export class Plugin {
     await this.bench.commit({ worktree: place.worktree, message: `chore: Claim ${request.card}`, allowEmpty: true });
     const tip = place.tip ?? (await this.keep.fetch(repo)).tip;
     const card = cardKey(request.card);
-    const client = this.client!;
-    await client.saveRunning(client.running.map((t) => (t.message === taken.message ? { ...t, claim: { repo, branch: place.branch } } : t)));
-    await this.keep.claim(repo, card, place.branch, tip, (holder, since) => claimIsOver(repo, holder, since));
-    let head: string;
+    const claim: Claimed = { id: randomUUID(), repo, card, branch: place.branch, at: Date.now() };
+    this.claiming.add(claim.id);
+    let watched: Watched;
     let pull: { repo: string; number: number };
     try {
-      head = (await this.publish(repo, place, tip))!;
+      this.claims.push(claim);
+      await this.saveClaims();
+      await this.keep.claim(repo, card, place.branch, tip, (holder, since) => claimIsOver(repo, holder, since), claim.id);
+      const head = (await this.publish(repo, place, tip))!;
       pull = await this.openDraft(place.branch, place.base, `${request.card}: ${request.title}`, body, repo);
+      watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
     } catch (error) {
-      await this.keep.release(repo, card, place.branch).catch(log);
+      await this.dropClaim(claim).catch(log);
       throw error;
+    } finally {
+      this.claiming.delete(claim.id);
     }
-    const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
     this.watched.push(watched);
     await this.saveWatched();
+    await this.forgetClaim(claim).catch(log);
     const holder = await this.heldBy(watched);
     if (holder) return this.held(watched, holder, { start: brief(pull) }, signal);
     return this.finish(watched, brief(pull), true, signal);
@@ -1160,18 +1169,33 @@ export class Plugin {
   }
 
   private async abandon(taken: TakenRequest, why: string) {
-    const pull = this.watched.find((w) => w.taken.message === taken.message);
-    if (!pull) return taken.claim && this.dropClaim(taken.card, taken.claim).catch(log);
-    if (!pull.unfinished) return;
+    const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
+    if (!pull) return;
     await this.unwatch(pull);
     await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped: ${why.replace(/\.?$/, '.')} The branch stays.`]).catch(log);
   }
 
-  /** A stop of the machine as the card was claimed can leave a draft that no record here names. */
-  private async dropClaim(card: string, { repo, branch }: { repo: string; branch: string }) {
-    const open = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,isCrossRepository'])) as Array<{ number: number; isCrossRepository: boolean }>;
-    for (const { number } of open.filter((p) => !p.isCrossRepository)) await gh(['pr', 'close', String(number), '--repo', repo, '--comment', 'The agent stopped. The branch stays.']);
-    await this.keep.release(repo, cardKey(card), branch);
+  /** A stop of the machine as a card was claimed can leave a tag and a draft that no other record here names. */
+  private async dropClaims(now = Date.now()) {
+    for (const claim of this.claims.filter((c) => !this.claiming.has(c.id))) {
+      const kept = now - claim.at > 7 * DAY_MS || this.watched.some((w) => w.pull.repo === claim.repo && w.branch === claim.branch);
+      await (kept ? this.forgetClaim(claim) : this.dropClaim(claim)).catch(log);
+    }
+  }
+
+  private async dropClaim(claim: Claimed) {
+    const { id, repo, card, branch } = claim;
+    if (await this.keep.ownsClaim(repo, card, id)) {
+      const open = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,isCrossRepository'])) as Array<{ number: number; isCrossRepository: boolean }>;
+      for (const { number } of open.filter((p) => !p.isCrossRepository)) await gh(['pr', 'close', String(number), '--repo', repo, '--comment', 'The agent stopped. The branch stays.']);
+      await this.keep.release(repo, card, id);
+    }
+    await this.forgetClaim(claim);
+  }
+
+  private forgetClaim(claim: Claimed) {
+    this.claims = this.claims.filter((c) => c !== claim);
+    return this.saveClaims();
   }
 
   private projectOf(request: RunRequest) {
@@ -1667,6 +1691,7 @@ export class Plugin {
     this.polling = true;
     const rounds: Promise<unknown>[] = [];
     try {
+      await this.dropClaims(now);
       for (const plan of [...this.plans]) {
         const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No word came within 7 days.' : '';
         if (!why) continue;
@@ -2016,6 +2041,10 @@ export class Plugin {
 
   private saveMerged() {
     return writeState(this.file('merged.json'), JSON.stringify(this.merged, null, 2));
+  }
+
+  private saveClaims() {
+    return writeState(this.file('claims.json'), JSON.stringify(this.claims, null, 2));
   }
 
   private savePlans() {
