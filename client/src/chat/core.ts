@@ -1104,10 +1104,10 @@ function teardown() {
   for (const cleanup of cleanups.splice(0)) cleanup();
   seen.clear();
   unsent.clear();
+  owedReads.clear();
   dropTabLock();
   pagedTo.clear();
   fetched.clear();
-  owedReads.clear();
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
