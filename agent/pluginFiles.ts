@@ -77,7 +77,9 @@ export async function takeLock(file: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const pid = Number(await fs.readFile(file, 'utf8').catch(() => ''));
-      if (pid > 0 && (pid === process.pid ? held.has(file) : alive(pid))) return false;
+      const { mtimeMs } = await fs.stat(file).catch(() => ({ mtimeMs: 0 }));
+      const thisBoot = mtimeMs > Date.now() - os.uptime() * 1000;
+      if (pid > 0 && (pid === process.pid ? held.has(file) : thisBoot && alive(pid))) return false;
       await fs.rm(file, { force: true });
     }
   }

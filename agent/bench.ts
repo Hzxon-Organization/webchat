@@ -131,6 +131,8 @@ async function worktreeAt(worktree: string) {
   return [`--git-dir=${gitDir}`, `--work-tree=${worktree}`];
 }
 
+export const UNMERGED = 'The work still has merge conflicts in';
+
 const worktreeGitRaw = async (worktree: string, ...args: string[]) => (await exec('git', [...(await worktreeAt(worktree)), ...NO_HOOKS, '-c', 'diff.ignoreSubmodules=all', ...args], { maxBuffer: 64 << 20 })).stdout;
 
 async function copyChanges(from: string, to: string, head: string) {
@@ -343,6 +345,10 @@ export class LocalBench implements Bench {
     const git = (...args: string[]) => worktreeGit(worktree, ...args);
     if (allowEmpty) await git('commit', '-q', '--allow-empty', '-m', message);
     if (leftovers) {
+      const unmerged = (await worktreeGitRaw(worktree, 'diff', '--name-only', '--diff-filter=U', '-z')).split('\0').filter(Boolean);
+      const marked = [];
+      for (const file of unmerged) if (/^<{7} [^]*^>{7} /m.test(await fs.readFile(path.join(worktree, file), 'utf8').catch(() => ''))) marked.push(file);
+      if (marked.length) throw new Error(`${UNMERGED} ${marked.join(', ')}.`);
       const status = await worktreeGitRaw(worktree, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all');
       const files = status.split('\0').filter(Boolean).map((entry) => entry.slice(3));
       for (let i = 0; i < files.length; i += 200) await git('add', '--all', '--', ...files.slice(i, i + 200));
@@ -372,7 +378,8 @@ export class LocalBench implements Bench {
       const fetchTip = (...old: string[]) => git('fetch', '-q', '--depth', '1', dir, `refs/remotes/${base}`, ...old);
       if (fetched && (await fetchTip(fetched).then(() => true, () => false))) await git('read-tree', fetched);
       else await fetchTip();
-      await git('checkout', '-q', '-f', '--detach', 'FETCH_HEAD');
+      // Git LFS asks the remote for each file it fills in, and this copy has none.
+      await exec('git', ['-C', scratch, ...NO_HOOKS, 'checkout', '-q', '-f', '--detach', 'FETCH_HEAD'], { env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' } });
       fetched = tip;
     }
     return { scratch, fetched };

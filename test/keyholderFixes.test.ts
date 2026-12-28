@@ -166,6 +166,19 @@ test("a lock file left with this process's own pid is taken, and one this proces
   }
 });
 
+test('a lock from before this machine started is taken, though its number names another program now (K-509)', async () => {
+  const file = path.join(home, 'watch.lock');
+  await fs.writeFile(file, String(process.ppid));
+  assert.equal(await takeLock(file), false, 'the program with this number may be the agent');
+  const before = new Date(Date.now() - os.uptime() * 1000 - 60_000);
+  await fs.utimes(file, before, before);
+  try {
+    assert.equal(await takeLock(file), true);
+  } finally {
+    freeLock(file);
+  }
+});
+
 test('a run stopped while it offers to clone its repository stops waiting for the folder (AG2)', async () => {
   const { plugin } = await stubPlugin([]);
   const inside = plugin as unknown as { folderFor(repo: string, signal: AbortSignal, offer: () => Promise<unknown>): Promise<unknown> };

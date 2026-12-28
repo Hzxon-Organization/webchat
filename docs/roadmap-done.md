@@ -266,6 +266,11 @@ finishes an item adds its row (D-237).
 | K-417: An idle tab on the Bots page or on a grid of sessions loads the new version after a deploy and shows the same view. It kept the old version until its owner reloaded it, since a browser takes that address as a jump inside the page (D-040) | #917 |
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
+| K-505: Text with an invisible line separator, common in text copied from a web page or a PDF, reaches the agent, and its answer comes back. The chat said Working for good | #942 |
+| K-506: A question about a repository with Git LFS files gets its answer. Making the copy for it failed | #942 |
+| K-507: The agent commits no file that still holds merge conflict marks, and says which one it is. It pushed them to the draft | #942 |
+| K-509: After a power cut the agent starts again though another program has its old process number. It waited for that program to end | #942 |
+| K-512: Uninstall says where the folders of chats and cards stay, since they can hold work that is nowhere else | #942 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
