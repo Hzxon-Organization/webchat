@@ -44,7 +44,7 @@ function awayTests(w: World) {
   const reports = async (request: number) => {
     for (const { senderId, content } of await w.alice.sync()) {
       const run = content?.run;
-      if (senderId !== agent.id || !run || run.kind === 'request') continue;
+      if (senderId !== agent.id || !run || run.kind === 'request' || run.kind === 'progress') continue;
       said.set(run.request, [...(said.get(run.request) ?? []), run as RunReport]);
       texts.set(run.request, [...(texts.get(run.request) ?? []), content!.text]);
     }
@@ -188,7 +188,7 @@ function awayTests(w: World) {
       await tell(id, 'Keep it short');
       await plugin.pollPulls();
     });
-    const steps = async () => (await reports(id)).kinds.slice(3).filter((kind) => kind !== 'progress');
+    const steps = async () => (await reports(id)).kinds.slice(3);
     assert.deepEqual(await steps(), ['fixing', 'paused']);
     await tell(id, 'Go on now');
     await plugin.pollPulls();
@@ -225,7 +225,7 @@ function awayTests(w: World) {
     await ghWorks();
     await withEnv({ FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, () => tell(id, 'Go on'));
     const { kinds, text } = await reports(id);
-    assert.deepEqual(kinds.filter((kind) => kind !== 'progress'), ['claimed', 'paused', 'fixing', 'paused']);
+    assert.deepEqual(kinds, ['claimed', 'paused', 'fixing', 'paused']);
     assert.match(text, /^I paused K-7\. My coding agent stopped: Usage limit reached\. What I committed is on agent\/k-7-/);
     assert.deepEqual([await pushed(), (await lastPull()).closed], [['Change sum.test.js', 'chore: Claim K-7'], undefined]);
     await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, () => tell(id, 'Go on now'));
@@ -235,27 +235,27 @@ function awayTests(w: World) {
 
   test('a run that the machine cut off pauses at the next start (K-504)', async () => {
     const before = (await turns()).length;
-    const { id, running } = await withEnv({ FAKE_CLAUDE_HOLD: at('cut') }, async () => {
+    const { id, worktree, branch } = await withEnv({ FAKE_CLAUDE_HOLD: at('cut') }, async () => {
       const id = await ask();
       const running = checkIn();
       await waitFor('the work turn started', async () => (await turns()).length === before + 2);
-      return { id, running };
+      const cut = plugin;
+      const sends = cut.client!.send.bind(cut.client);
+      cut.client!.send = async (...args: Parameters<typeof sends>) => (args[1].run ? undefined! : sends(...args));
+      cut['keep'].push = async () => {};
+      await restart();
+      const { worktree, branch } = (await watched()).at(-1)!;
+      await sh('git', ['-C', worktree, 'checkout', '-q', '-b', 'aside']);
+      await plugin['runs']!.recover();
+      const { kinds, text } = await reports(id);
+      assert.deepEqual(kinds, ['claimed', 'paused']);
+      assert.match(text, /^I paused K-7\. I was stopped during the run, and am back\. My newest commits are only on this machine until I go on\./);
+      assert.deepEqual(plugin.client!.running, []);
+      assert.equal((await lastPull()).closed, undefined);
+      for (const run of cut['runs']!['current'].values()) run.stop.abort();
+      await running;
+      return { id, worktree, branch };
     });
-    const cut = plugin;
-    const sends = cut.client!.send.bind(cut.client);
-    cut.client!.send = async (...args: Parameters<typeof sends>) => (args[1].run ? undefined! : sends(...args));
-    cut['keep'].push = async () => {};
-    await restart();
-    const { worktree, branch } = (await watched()).at(-1)!;
-    await sh('git', ['-C', worktree, 'checkout', '-q', '-b', 'aside']);
-    await plugin['runs']!.recover();
-    const { kinds, text } = await reports(id);
-    assert.deepEqual(kinds, ['claimed', 'paused']);
-    assert.match(text, /^I paused K-7\. I was stopped during the run, and am back\. My newest commits are only on this machine until I go on\./);
-    assert.deepEqual(plugin.client!.running, []);
-    assert.equal((await lastPull()).closed, undefined);
-    for (const run of cut['runs']!['current'].values()) run.stop.abort();
-    await running;
     await tell(id, 'Go on');
     assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'paused']);
     assert.match((await turns()).at(-1)!.input, /^Your last answer said "done", but the work is not on `agent\/k-7-[^`]+`: bring your commits onto it and switch the worktree back to it, so it does not count yet\./);
