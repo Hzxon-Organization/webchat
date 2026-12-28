@@ -59,6 +59,11 @@
     overflow-wrap: anywhere;
   }
 
+  .markdown .math-block {
+    overflow: visible;
+    font-size: calc(var(--fit, 1) * 1em);
+  }
+
   .markdown pre,
   .markdown tr {
     break-inside: avoid;

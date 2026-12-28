@@ -267,13 +267,13 @@ finishes an item adds its row (D-237).
 | K-418: An agent asked in a chat to close, drop or reopen a card drafts that status, and the draft shows it before its owner adds it. The status was dropped before without a word, and the page said "Updated K-7" though the card had not moved. A close that the board would not count, on a teammate's card or on one in review without an approval, is refused with the reason (D-104) | #918 |
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-492: A tap on a quote leads to its message, also one that the page had not loaded. It did nothing then. A quote whose message is gone from the chat is no button (D-029) | #941 |
-| K-493: Export to PDF holds the whole of long lines of code and wide tables. It cut what the screen scrolls to | #941 |
+| K-493: Export to PDF holds the whole of long lines of code, wide tables and wide formulas. It cut what the screen scrolls to | #941 |
 | K-494: An empty file is refused at once, with the reason. The server said that a file is at most 10 MB. A large text file is called too large, and no longer sometimes of the wrong type | #941 |
 | K-495: A file's name shows its real ending. A mark that turns text around could show `fdp.txt` as `txt.pdf` | #941 |
 | K-496: An address with a name that every object has, as in `#/doc/toString`, opens nothing. It opened an empty doc | #941 |
 | K-497: The dialog of a team or group that a person was removed from stays closed when they are added again. It came back by itself | #941 |
 | K-498: A phone shows the button that searches a chat (D-245) | #941 |
-| K-499: A reaction and a sign-in that failed give the keyboard its place back | #941 |
+| K-499: A reaction, a sign-in that failed, and a change under Members give the keyboard its place back | #941 |
 | K-500: The Members dialog of a team says team. It asked to leave or delete the project | #941 |
 | K-501: A permission card names each mark that draws nothing or turns the text around, as the review of a skill does (D-364). Such a mark could make a command read as another one | #941 |
 | K-502: A doc that is deleted while it is open says so. It went without a word | #941 |
