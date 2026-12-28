@@ -61,7 +61,7 @@ import type {
   UploadDTO,
   UserDTO,
 } from '../shared/types.ts';
-import { AGENT_LEVEL, LIMITS, toChannelName } from '../shared/types.ts';
+import { AGENT_LEVEL, LIMITS, MAX_AGENT_LEVEL, toChannelName } from '../shared/types.ts';
 import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
@@ -661,7 +661,7 @@ describe('chat server', () => {
     };
     const level = AGENT_LEVEL.terminals | AGENT_LEVEL.queues | AGENT_LEVEL.answers;
     assert.equal(await stored(level), level);
-    assert.equal(await stored(2 ** 26), 0);
+    assert.equal(await stored(MAX_AGENT_LEVEL), 0);
     await bob.request('POST', '/sync', { tabId: 'level' });
   });
 
