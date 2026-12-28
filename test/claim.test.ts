@@ -96,7 +96,7 @@ describe('claiming an item that another claim takes at the same time', () => {
 
   test("of two agents' claims of one card, exactly one gets it, and the other names the first", async () => {
     const tip = await sh('git', ['--git-dir', origin, 'rev-parse', 'main']).then((r) => r.stdout.trim());
-    const claim = (name: string) => new Keep({ dataDir: path.join(root, `data-${name}`) }).claim('acme/app', 'K-7', `agent/k-7-${name}`, tip);
+    const claim = (name: string) => new Keep({ dataDir: path.join(root, `data-${name}`) }).claim('acme/app', 'K-7', `agent/k-7-${name}`, tip, undefined, `id-${name}`);
     await Promise.all(['a', 'b'].map((name) => new Keep({ dataDir: path.join(root, `data-${name}`) }).fetch('acme/app')));
     const results = await Promise.allSettled([claim('a'), claim('b')]);
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
@@ -104,9 +104,11 @@ describe('claiming an item that another claim takes at the same time', () => {
     const winner = results[0]!.status === 'fulfilled' ? 'a' : 'b';
     assert.match(String(lost.reason), new RegExp(`K-7 is already claimed: Claim K-7 for agent/k-7-${winner}`));
     const keep = new Keep({ dataDir: path.join(root, `data-${winner}`) });
-    await keep.release('acme/app', 'K-7', 'agent/k-7-other');
+    await keep.release('acme/app', 'K-7', 'id-other');
+    assert.deepEqual([await keep.ownsClaim('acme/app', 'K-7', 'id-other'), await keep.ownsClaim('acme/app', 'K-7', `id-${winner}`)], [false, true]);
     assert.equal(await sh('git', ['--git-dir', origin, 'tag', '-l', 'claim/K-7']).then((r) => r.stdout.trim()), 'claim/K-7', "another agent's claim stays");
-    await keep.release('acme/app', 'K-7', `agent/k-7-${winner}`);
+    await keep.release('acme/app', 'K-7', `id-${winner}`);
+    await keep.release('acme/app', 'K-7', `id-${winner}`);
     assert.equal(await sh('git', ['--git-dir', origin, 'tag', '-l', 'claim/K-7']).then((r) => r.stdout.trim()), '');
     await claim('b');
   });

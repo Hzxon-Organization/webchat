@@ -315,23 +315,43 @@ test("a lock file left with this process's own pid is taken, and one this proces
   }
 });
 
-test('a claim is written down before it is made, and a start after a power cut closes its draft and frees the card (K-508)', async () => {
-  const { inside } = await stubPlugin([], { commit: async () => 'h' });
-  const taken = { message: 7, conversation: CHAT, card: 'K-07' };
-  const client = { running: [taken] as TakenRequest[], saveRunning: async (running: TakenRequest[]) => void (client.running = running) };
-  inside.client = client;
+test('a claim is on record before it is made, and what a power cut leaves of it goes once GitHub answers (K-508)', async () => {
+  const { inside, dataDir } = await stubPlugin([], { commit: async () => 'h' });
+  const keyholder = inside as unknown as { claims: Array<{ id: string }>; claiming: Set<string>; dropClaims(): Promise<void>; claim(plan: object, brief: () => string): Promise<unknown> };
+  const kept = async () => JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'claims.json'), 'utf8')) as Array<{ id: string; branch: string }>;
+  const closed = () => fs.readFile(path.join(home, 'bin', 'closed'), 'utf8').catch(() => '');
   const freed: unknown[] = [];
-  const cut = new Error('The power is cut.');
-  inside.keep = { claim: () => Promise.reject(cut), release: async (...args: unknown[]) => void freed.push(args) };
-  const { claim, abandon } = inside as unknown as { claim(plan: object, brief: () => string): Promise<unknown>; abandon(taken: TakenRequest, why: string): Promise<void> };
-  await assert.rejects(claim.call(inside, { ...draft(7, 'acme/orphan'), taken, repo: 'acme/orphan', branch: 'agent/k-7', worktree: home, base: 'origin/main', tip: 't' }, () => ''), cut);
-  assert.deepEqual(client.running, [{ ...taken, claim: { repo: 'acme/orphan', branch: 'agent/k-7' } }]);
-  await abandon.call(inside, client.running[0]!, 'The daemon stopped during the run.');
-  assert.equal(await fs.readFile(path.join(home, 'bin', 'closed'), 'utf8'), '4\n', 'never the draft of a fork');
-  assert.deepEqual(freed, [['acme/orphan', 'K-7', 'agent/k-7']]);
-  inside.watched = [draft(7, 'acme/orphan')];
-  await abandon.call(inside, client.running[0]!, 'The daemon stopped during the run.');
-  assert.equal(freed.length, 1, 'a finished draft is on record, so it stays');
+  let [tag, away] = ['', false];
+  let atPush: Awaited<ReturnType<typeof kept>> = [];
+  inside.keep = {
+    claim: async (...args: unknown[]) => ((atPush = await kept()), (tag = String(args[5])), (away = true), Promise.reject(new Error('The power is cut.'))),
+    ownsClaim: async (_repo: string, _card: string, id: string) => (away ? Promise.reject(new Error('GitHub is away.')) : id === tag),
+    release: async (...args: unknown[]) => void freed.push(args),
+  };
+  const plan = { ...draft(7, 'acme/orphan'), repo: 'acme/orphan', branch: 'agent/k-7', worktree: home, base: 'origin/main', tip: 't' };
+  await assert.rejects(keyholder.claim(plan, () => ''), /The power is cut/);
+  assert.deepEqual(atPush.map((c) => [c.id, c.branch]), [[tag, 'agent/k-7']]);
+  await keyholder.dropClaims();
+  assert.deepEqual([await closed(), (await kept()).length], ['', 1], 'it waits while GitHub is away');
+  away = false;
+  await keyholder.dropClaims();
+  assert.equal(await closed(), '4\n', 'never the draft of a fork');
+  assert.deepEqual([freed, await kept()], [[['acme/orphan', 'K-7', tag]], []]);
+
+  const left = () => ({ id: 'x', repo: 'acme/orphan', card: 'K-7', branch: 'agent/k-7', at: Date.now() });
+  keyholder.claims = [left()];
+  await keyholder.dropClaims();
+  assert.equal(freed.length, 1, 'the card went to another agent, whose branch has the same name');
+  tag = 'x';
+  inside.watched = [{ ...draft(7, 'acme/orphan'), branch: 'agent/k-7' }];
+  keyholder.claims = [left()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [1, []], 'a draft on record stays');
+  inside.watched = [];
+  keyholder.claims = [left()];
+  keyholder.claiming.add('x');
+  await keyholder.dropClaims();
+  assert.equal(freed.length, 1, 'a claim under way stays');
 });
 
 test('a watched draft follows its default branch to a new name, and the folder gets that branch (K-510)', async () => {

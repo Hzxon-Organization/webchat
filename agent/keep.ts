@@ -181,11 +181,11 @@ export class Keep {
     });
   }
 
-  claim(repo: string, card: string, branch: string, tip: string, isOver: (branch: string, at: number) => Promise<boolean> = async () => false) {
+  claim(repo: string, card: string, branch: string, tip: string, isOver: (branch: string, at: number) => Promise<boolean> = async () => false, id: string = randomUUID()) {
     return this.locked(repo, async () => {
       if (!/^[RKQ]-\d+$/.test(card)) throw new Error(`${card} is no card an agent may claim.`);
       const ref = `refs/tags/claim/${card}`;
-      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`, '-m', randomUUID()], { env: AGENT });
+      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`, '-m', id], { env: AGENT });
       await this.git(repo, ['push', '-q', 'origin', `${mark}:${ref}`]).catch(async (error: unknown) => {
         const tag = await this.git(repo, ['fetch', '-q', 'origin', ref]).then(() => this.git(repo, ['log', '-1', '--format=%H%n%ct%n%s', 'FETCH_HEAD']), () => '');
         if (!tag) throw error;
@@ -198,12 +198,24 @@ export class Keep {
     });
   }
 
-  release(repo: string, card: string, branch: string) {
+  /** The commit of the card's tag on GitHub, when it is the claim `id`. */
+  private async claimed(repo: string, card: string, id: string) {
+    const ref = `refs/tags/claim/${card}`;
+    if (!(await this.git(repo, ['ls-remote', 'origin', ref]))) return;
+    await this.git(repo, ['fetch', '-q', 'origin', ref]);
+    const [held, ...message] = (await this.git(repo, ['log', '-1', '--format=%H%n%B', 'FETCH_HEAD'])).split('\n');
+    return message.includes(id) ? held : undefined;
+  }
+
+  ownsClaim(repo: string, card: string, id: string) {
+    return this.locked(repo, async () => !!(await this.claimed(repo, card, id)));
+  }
+
+  release(repo: string, card: string, id: string) {
     return this.locked(repo, async () => {
       const ref = `refs/tags/claim/${card}`;
-      await this.git(repo, ['fetch', '-q', 'origin', ref]);
-      const [held, first] = (await this.git(repo, ['log', '-1', '--format=%H%n%s', 'FETCH_HEAD'])).split('\n') as [string, string];
-      if (first.endsWith(` for ${branch}`)) await this.git(repo, ['push', '-q', `--force-with-lease=${ref}:${held}`, 'origin', `:${ref}`]);
+      const held = await this.claimed(repo, card, id);
+      if (held) await this.git(repo, ['push', '-q', `--force-with-lease=${ref}:${held}`, 'origin', `:${ref}`]);
     });
   }
 }

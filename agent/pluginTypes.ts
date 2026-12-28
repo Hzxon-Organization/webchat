@@ -74,6 +74,14 @@ export interface Overlap {
   start?: string;
 }
 
+export interface Claimed {
+  id: string;
+  repo: string;
+  card: string;
+  branch: string;
+  at: number;
+}
+
 export interface Planned extends Place {
   taken: TakenRequest;
   request: RunRequest;
