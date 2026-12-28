@@ -1040,21 +1040,20 @@ texts. The id check fails when that leaves two `Status:` lines; a clash in the t
 only when someone reads it. GitHub's own merges, and so its queue, ignore the driver: it resolves
 only an author's merge of main.
 
-### D-077: A request gives up when its answer has not started after a minute
+### D-077: A request gives up after a minute with no new byte of its answer
 
-Status: Accepted 2026-11-03 in #61.
+Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530): the timer runs on until the answer is whole.
 
-`request` in `client/src/api.ts` aborts a request whose answer has not started 60 seconds after it
-went out. It uses an `AbortController` and a timer, because `AbortSignal.timeout` needs Safari 16
-and the build supports iOS 15.4 (D-052). A request that times out fails like one whose connection
-dropped: a send shows "Not sent", and the next one in its chat goes out (D-075). "Tap to retry"
-keeps the client id, so a message the server stored after all is not stored twice (D-061). The
-timer stops once the answer starts, so reading the body is not timed. Timing only the start keeps a large
-check-in answer from being cut off on a slow connection (K-32).
+`fetchWhole` in `client/src/api.ts` aborts a request 60 seconds after it went out or after the last
+part of its answer came. A photo or file loads through it too. It uses an `AbortController` and a
+timer, because `AbortSignal.timeout` needs Safari 16 and the build supports iOS 15.4 (D-052). A
+request that times out fails like one whose connection dropped: a send shows "Not sent", and the
+next one in its chat goes out (D-075). "Tap to retry" keeps the client id, so a message the server
+stored after all is not stored twice (D-061). Each part starts the minute again, so a slow
+connection never cuts off a large check-in answer (K-32).
 
-Cost: a send on a dead connection shows "Not sent" only after a minute. An answer that stops
-partway through its body still hangs. A request still uploading after a minute fails, although the
-server might have taken it.
+Cost: a send on a dead connection shows "Not sent" only after a minute. A request still uploading
+after a minute fails, although the server might have taken it.
 
 ### D-078: A page that opens alerts for the urgent messages it missed
 

@@ -1,6 +1,6 @@
 import { decryptFile } from '../../shared/e2ee';
 import { fileTypeOf, isPhotoType, LIMITS, plainName, type FileDTO } from '../../shared/types';
-import { api } from './api';
+import { api, fetchWhole } from './api';
 
 export interface Attachment {
   blob: Blob;
@@ -55,9 +55,9 @@ export class RefusedFileError extends Error {}
 
 export async function fileBytes(file: Pick<FileDTO, 'id' | 'key' | 'hash'>) {
   const { url } = await api.fileAddress(file.id);
-  const res = await fetch(url);
+  const { res, bytes } = await fetchWhole(url);
   if (!res.ok) throw new Error('The file could not be downloaded.');
-  return decryptFile(file, new Uint8Array(await res.arrayBuffer()));
+  return decryptFile(file, await bytes);
 }
 
 const opened = new Map<string, Promise<string>>();
