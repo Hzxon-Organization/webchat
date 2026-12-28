@@ -287,6 +287,9 @@ finishes an item adds its row (D-237).
 | K-434: A run's card in a chat and its card on the board say No answer when the wait ends, also while nothing else on the page changes. They said Waiting for the agent until something did | #927 |
 | K-435: An urgent message shows above an open window, with its buttons in reach, and Escape leaves it up. It waited behind the window, where no click reached it. Open chat asks first when that window holds typed words | #927 |
 | K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
+| K-437: The Mac app says so when an update does not download, and keeps running. It restarted in the old version as if the update had worked (D-183) | #929 |
+| K-438: The desktop app runs one agent when a code or a quit comes while it still looks for another one on the machine. It could start a second agent that nothing stopped | #929 |
+| K-439: Turn off on this device lasts until its person turns push on again there. The next start of the page turned it on again | #929 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

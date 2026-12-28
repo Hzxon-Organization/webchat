@@ -39,7 +39,7 @@ registerHooks({
 
 const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
 const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
-const { disablePushHere, syncPushSubscription } = await import(clientPush);
+const { disablePushHere, enableNotifications, syncPushSubscription, turnOffPushHere } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -408,34 +408,67 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
 });
 
 describe('Subscribing to push, in client/src/push.ts', () => {
-  test('a browser whose subscription another account holds makes a new one by itself (D-140)', async () => {
-    let made = 1;
-    let current: object | null = null;
-    const subscribe = async () => {
-      const endpoint = `https://push.test/${made++}`;
-      return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
-    };
-    await subscribe();
-    const registration = { pushManager: { getSubscription: async () => current, subscribe } };
-    Object.assign(navigator, { serviceWorker: { register: async () => registration, ready: registration } });
+  let made: number;
+  let current: object | null;
+  const subscribe = async () => {
+    const endpoint = `https://push.test/${made++}`;
+    return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
+  };
+  // The page keeps the first registration that it gets.
+  const registration = { pushManager: { getSubscription: async () => current, subscribe } };
+
+  async function withPush(answer: (path: string, endpoint: string) => Response, work: () => Promise<void>) {
+    [made, current] = [1, null];
+    Object.assign(navigator, { serviceWorker: { register: async () => registration, getRegistration: async () => registration, ready: registration } });
     const { window } = globalThis as unknown as { window: object };
     Object.assign(window, { Notification: noop, PushManager: noop });
-    Object.assign(globalThis, { Notification: { permission: 'granted' } });
+    Object.assign(globalThis, { Notification: { permission: 'granted', requestPermission: async () => 'granted' } });
+    globalThis.fetch = async (url, init) =>
+      String(url).endsWith('/config') ? Response.json({ vapidPublicKey: 'AQAB' }) : answer(String(url), JSON.parse(String(init?.body)).endpoint);
+    try {
+      await work();
+    } finally {
+      for (const [from, name] of [[navigator, 'serviceWorker'], [window, 'Notification'], [window, 'PushManager'], [globalThis, 'Notification']] as const) Reflect.deleteProperty(from, name);
+    }
+  }
+
+  test('a browser whose subscription another account holds makes a new one by itself (D-140)', async () => {
     const answers: string[] = [];
-    globalThis.fetch = async (url, init) => {
-      if (String(url).endsWith('/config')) return Response.json({ vapidPublicKey: 'AQAB' });
-      const { endpoint } = JSON.parse(String(init?.body));
+    const answer = (_path: string, endpoint: string) => {
       const taken = endpoint === 'https://push.test/1';
       answers.push(`${endpoint} ${taken ? 'refused' : 'kept'}`);
       return taken ? Response.json({ code: 'endpoint_taken' }, { status: 409 }) : new Response(null, { status: 204 });
     };
-    try {
+    await withPush(answer, async () => {
+      await subscribe();
       await syncPushSubscription();
       await syncPushSubscription();
-    } finally {
-      for (const [from, name] of [[navigator, 'serviceWorker'], [window, 'Notification'], [window, 'PushManager'], [globalThis, 'Notification']] as const) Reflect.deleteProperty(from, name);
-    }
+    });
     assert.deepEqual(answers, ['https://push.test/1 refused', 'https://push.test/2 kept', 'https://push.test/2 kept']);
+  });
+
+  test('push that a person turned off here stays off at the next start, until they turn it on, and an expired session turns nothing off for good (K-439)', async () => {
+    const told: string[] = [];
+    const answer = (path: string, endpoint: string) => (told.push(`${path} ${endpoint}`), new Response(null, { status: 204 }));
+    await withPush(answer, async () => {
+      await syncPushSubscription();
+      await disablePushHere();
+      await syncPushSubscription();
+      assert.equal((await turnOffPushHere()).subscribed, false);
+      const before = told.length;
+      await syncPushSubscription();
+      assert.deepEqual(told.slice(before), []);
+      assert.equal((await enableNotifications()).subscribed, true);
+      await syncPushSubscription();
+    });
+    assert.deepEqual(told, [
+      '/api/push/subscribe https://push.test/1',
+      '/api/push/unsubscribe https://push.test/1',
+      '/api/push/subscribe https://push.test/2',
+      '/api/push/unsubscribe https://push.test/2',
+      '/api/push/subscribe https://push.test/3',
+      '/api/push/subscribe https://push.test/3',
+    ]);
   });
 });
 

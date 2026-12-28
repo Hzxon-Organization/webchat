@@ -15,7 +15,7 @@ import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { KeepAwake, type PowerSaveBlocker } from '../desktop/awake.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, feedVersion, INSTALL, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
 import { Rings } from '../desktop/rings.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
@@ -259,6 +259,73 @@ test('the app runs one agent: none while another answers on the socket, and it h
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await lines()).length, 2, 'a stopped agent does not start again');
   assert.equal(agent.pick('/Users/alice/app'), false, 'a stopped agent takes no pick');
+});
+
+test('a code or a quit that comes while the app still looks for another agent leaves one agent, or none (K-438)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k438-desktop-'));
+  const socket = path.join(dir, 'keyholder.sock');
+  const said = path.join(dir, 'said');
+  const program = `require('fs').appendFileSync(process.argv[1], (process.env.WEBCHAT_PAIRING || 'no code') + ' ' + process.pid + '\\n'); setInterval(() => {}, 1e9);`;
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket: () => socket, account: await paired(dir), restartMs: 50 });
+  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).split('\n').slice(0, -1);
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+  try {
+    const first = agent.start();
+    const code = `${ORIGIN}#${newPairingCode()}`;
+    assert.deepEqual(await Promise.all([first, agent.pair(code)]), [false, true]);
+    await settled();
+    assert.deepEqual((await lines()).map((line) => line.split(' ').slice(0, -1).join(' ')), [code]);
+
+    await agent.stop();
+    const late = [agent.start(), agent.pair(code)];
+    await agent.stop();
+    assert.deepEqual(await Promise.all(late), [false, false]);
+    await settled();
+    assert.equal((await lines()).length, 1, 'a stopped app starts none');
+  } finally {
+    void agent.stop();
+    await settled();
+    for (const line of await lines()) try { process.kill(Number(line.split(' ').at(-1))); } catch { /* It stopped. */ }
+  }
+});
+
+test('two codes in a row leave the agent of the second, also while the one before them is slow to stop (K-438)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k438-slow-'));
+  const socket = path.join(dir, 'k.sock');
+  const program = `const fs = require('fs'), net = require('net'); net.createServer((s) => s.end()).listen(process.argv[1]); fs.appendFileSync(process.argv[2], process.env.WEBCHAT_PAIRING + '\\n'); process.on('SIGTERM', () => setTimeout(() => process.exit(), 200));`;
+  const said = path.join(dir, 'said');
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, socket, said], socket: () => socket, account: await paired(dir) });
+  const heard = async (code: string) => {
+    while (!(await fs.readFile(said, 'utf8').catch(() => '')).split('\n').includes(code)) await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  try {
+    await agent.start('one');
+    await heard('one');
+    assert.deepEqual(await Promise.all([agent.pair('two'), agent.pair('three')]), [false, true]);
+    await heard('three');
+    assert.equal(await fs.readFile(said, 'utf8'), 'one\nthree\n');
+  } finally {
+    await agent.stop();
+  }
+});
+
+test('an update whose script does not download fails, and one that does runs whole (K-437)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'k437-desktop-'));
+  const bin = path.join(dir, 'bin');
+  const ran = path.join(dir, 'ran');
+  await fs.mkdir(bin);
+  const install = async (curl: string) => {
+    await fs.writeFile(path.join(bin, 'curl'), `#!/bin/sh\n${curl}\n`, { mode: 0o755 });
+    const env = { PATH: `${bin}:${process.env.PATH}`, RAN: ran };
+    return promisify(execFile)('/bin/sh', ['-c', INSTALL, 'sh', 'https://releases.test/install-desktop.sh'], { env }).then(() => 0, (error: { code: number }) => error.code);
+  };
+  assert.equal(await install('echo "curl: (6) Could not resolve host" >&2; exit 6'), 6);
+  assert.equal(await install(`echo 'echo half >> "$RAN"'; exit 18`), 18);
+  assert.ok(!existsSync(ran), 'half a script never runs');
+  assert.equal(await install(`echo 'echo "$RAN" | grep -q ran && echo done >> "$RAN"'`), 0);
+  assert.equal(await fs.readFile(ran, 'utf8'), 'done\n');
+  assert.equal(await install("echo 'exit 3'"), 3, 'and a script that fails says so');
 });
 
 test('the app hands its own agent a picked folder on stdin, one line each (R-082, D-177)', { timeout: 15_000 }, async () => {
