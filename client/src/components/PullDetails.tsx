@@ -82,7 +82,6 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
 
   async function handleClose() {
     if (
-      reviewing &&
       reviewBody.trim() &&
       !(await confirmAction({
         title: 'Discard this review?',

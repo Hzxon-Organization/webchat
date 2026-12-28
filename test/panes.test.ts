@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, test } from 'node:test';
+import { beforeEach, describe, test, type TestContext } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FakeElement } from './fakeBrowser.ts';
+import { FakeElement, local } from './fakeBrowser.ts';
 import { rows as disk } from './fakeDisk.ts';
 
 Object.assign(globalThis, { React });
@@ -27,27 +27,51 @@ const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
 const alertsModule = '../client/src/components/Alerts.tsx';
 const { actions, store } = await import(clientStore);
-const { AgentAsks, QuestionForm } = await import(agentAsks);
-const { Rail } = await import(sidebar);
+const { AgentAsks, QuestionCard, QuestionForm } = await import(agentAsks);
+const { Rail, Sidebar } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
-import { AGENT_LEVEL, MAX_AGENT_LEVEL } from '../shared/types.ts';
+import { AGENT_LEVEL, MAX_AGENT_LEVEL, RUN_PICKUP_MS } from '../shared/types.ts';
 import { commandName } from '../shared/command.ts';
-const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
+const { modelName, offered, effortsOf, ModelButton, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { Checks, Files, MergeBox, ReviewBox } = await import(pullDetails);
+const { Checks, Files, MergeBox, PullDetails, ReviewBox } = await import(pullDetails);
 const { AgentThread, Box } = await import(agentThread);
-const { FileBubble } = await import(chatView);
+const { FileBubble, RunCard } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
 const { SettingsDialog } = await import(settingsDialog);
 const { lazily } = await import(lazilyModule);
 const { startGithub } = await import(githubModule);
-const { LinkHelp } = await import(projectDialogs);
+const { LinkHelp, NewChannelDialog, NewDocDialog } = await import(projectDialogs);
 await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
-const { Toasts } = await import(alertsModule);
+const { Toasts, UrgentAlert } = await import(alertsModule);
+const dialogModule = '../client/src/ui/Dialog.tsx';
+const { Dialog } = await import(dialogModule);
+const sessionControls = '../client/src/components/SessionControls.tsx';
+const { SetupButton } = await import(sessionControls);
+const boardView = '../client/src/components/BoardView.tsx';
+const { BoardView } = await import(boardView);
+const confirmHost = '../client/src/components/ConfirmHost.tsx';
+const { ConfirmHost } = await import(confirmHost);
+const clientApi = '../client/src/api.ts';
+const { api } = await import(clientApi);
+const clientKeyring = '../client/src/e2ee/keyring.ts';
+const { keyring } = await import(clientKeyring);
+const agentsView = '../client/src/components/AgentsView.tsx';
+const { AgentsView, RenameChat } = await import(agentsView);
+const newChatDialog = '../client/src/components/NewChatDialog.tsx';
+const { NewChatDialog } = await import(newChatDialog);
+const newProject = '../client/src/components/NewProject.tsx';
+const { NewProject } = await import(newProject);
+const docView = '../client/src/components/DocView.tsx';
+const { RenameDialog } = await import(docView);
+const launcher = '../client/src/components/Launcher.tsx';
+const { Launcher } = await import(launcher);
+const tabStrip = '../client/src/components/Tabs.tsx';
+const { TabStrip } = await import(tabStrip);
 const terminalSessions = '../client/src/components/TerminalSessions.tsx';
 const { SessionLists } = await import(terminalSessions);
 
@@ -1074,5 +1098,503 @@ describe('A chat forked from the page, in client/src/components/AgentThread.tsx 
     draw(null, root);
     const { kind, fork, repo, harness, worktree, model, effort, mode } = prompt;
     assert.deepEqual({ kind, fork, repo, harness, worktree, model, effort, mode }, { kind: 'prompt', fork: { from: 'd', at: 'a1' }, repo: 'acme/app', harness: 'Codex', worktree: true, model: 'gpt-5.5', effort: 'high', mode: 'plan' });
+  });
+});
+
+describe('Shortcuts that work anywhere in the window', () => {
+  const page = globalThis as unknown as { dispatchEvent: (event: Event) => boolean; document: object };
+  const press = async (key: string, mods: object, target?: object) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+    if (target) Object.defineProperty(event, 'target', { value: target });
+    page.dispatchEvent(event);
+    await new Promise(setImmediate);
+    return event.defaultPrevented;
+  };
+  const onSystem = (t: TestContext, userAgent: string, open: object[] = []) => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent });
+    Object.assign(page.document, { querySelector: () => open[0] ?? null });
+    t.after(() => {
+      Reflect.deleteProperty(navigator, 'userAgent');
+      if (before) Object.defineProperty(navigator, 'userAgent', before);
+      Reflect.deleteProperty(page.document, 'querySelector');
+    });
+  };
+
+  test("the sidebar's shortcuts take Cmd on a Mac and Ctrl elsewhere, and do nothing under an open window (K-428)", async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    Object.assign(globalThis, { Element: FakeElement });
+    store.set((s: object) => ({ ...s, tab: 'projects', boardOpen: null, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }], unread: 0 } }, activeId: 9 }));
+    const root = new FakeElement('main');
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    draw(React.createElement(Sidebar, {}), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+
+    assert.equal(await press('b', { ctrlKey: true }), false, 'Ctrl+B moves the cursor on a Mac');
+    assert.equal(store.get().boardOpen, null);
+    open.push({});
+    assert.equal(await press('b', { metaKey: true }), true);
+    assert.equal(store.get().boardOpen, null, 'a window stays open');
+    open.pop();
+    await press('b', { metaKey: true });
+    assert.equal(store.get().boardOpen, 5);
+  });
+
+  test('the tab keys of the desktop app take Cmd on a Mac, and switch no tab under an open window (K-428)', async (t) => {
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    const root = new FakeElement('header');
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { ResizeObserver: Watcher });
+    local.clear();
+    draw(React.createElement(TabStrip), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const launched = () => root.all().some((el) => el.localName === 'dialog');
+
+    assert.equal(await press('t', { ctrlKey: true }), false, 'Ctrl+T swaps two letters on a Mac');
+    open.push({});
+    assert.equal(await press('t', { metaKey: true }), true);
+    assert.equal(launched(), false, 'nothing opens over a window');
+    open.pop();
+    await press('t', { metaKey: true });
+    assert.equal(launched(), true);
+  });
+
+  test('a number key answers no question behind an open window (K-428)', async (t) => {
+    const open: object[] = [];
+    onSystem(t, 'Macintosh', open);
+    const root = new FakeElement('main');
+    const answered: unknown[] = [];
+    draw(React.createElement(QuestionCard, { options: [['once', 'Allow it'], ['deny', 'Deny it']], onAnswer: (value: string) => answered.push(value) }), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const picked = () => root.all().filter((el) => String((el as { 'aria-checked'?: unknown })['aria-checked']) === 'true').length;
+    const outside = { closest: () => null };
+
+    open.push({});
+    await press('1', {}, outside);
+    await press('1', {}, { closest: (selector: string) => (selector === 'dialog' ? open[0] : null) });
+    assert.equal(picked(), 0);
+    open.pop();
+    await press('1', {}, outside);
+    assert.equal(picked(), 1);
+  });
+});
+
+describe('Escape in a window with something open on top, in client/src/ui/Dialog.tsx', () => {
+  const escape = () => Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test('closes only the permissions menu or the model picker, and the window at the next press (K-429)', async (t) => {
+    const { document } = globalThis as unknown as { document: EventTarget & { activeElement?: null } };
+    const root = new FakeElement('main');
+    let closed = 0;
+    const picker = { list: [{ name: 'Claude Code', models: ['claude-opus-5-0'] }], value: { harness: 'Claude Code' }, onPick: () => undefined, onEffort: () => undefined };
+    const popups = [
+      ['setup-menu', React.createElement(SetupButton, { own: true, mode: 'auto', onMode: () => undefined })],
+      ['model-picker', React.createElement(ModelButton, picker)],
+    ] as const;
+    for (const [name, popup] of popups) {
+      draw(React.createElement(Dialog, { title: 'New task', onClose: () => closed++ }, popup), root);
+      t.after(() => draw(null, root));
+      const shown = () => root.all().some((el) => String((el as { class?: string }).class).includes(name));
+      root.all().find((el) => el.localName === 'button' && 'aria-expanded' in el)!.click();
+      await settle();
+      assert.equal(shown(), true, name);
+      const dialog = root.all().find((el) => el.localName === 'dialog')!;
+      const before = closed;
+      const press = async () => {
+        const event = escape();
+        document.dispatchEvent(event);
+        dialog.dispatchEvent(Object.defineProperty(event, 'type', { value: 'keydown' }));
+        await settle();
+      };
+      await press();
+      assert.deepEqual([shown(), closed - before], [false, 0], name);
+      await press();
+      assert.equal(closed - before, 1, name);
+      draw(null, root);
+    }
+  });
+
+  test('a list that took the key keeps the window open (K-429)', async (t) => {
+    const root = new FakeElement('main');
+    let closed = 0;
+    draw(React.createElement(Dialog, { title: 'New task', onClose: () => closed++ }), root);
+    t.after(() => draw(null, root));
+    const dialog = root.all().find((el) => el.localName === 'dialog')!;
+    const taken = escape();
+    taken.preventDefault();
+    dialog.dispatchEvent(taken);
+    assert.equal(closed, 0);
+    dialog.dispatchEvent(escape());
+    assert.equal(closed, 1);
+  });
+});
+
+describe('A send that fails from the message box of an agent, in client/src/components/AgentThread.tsx', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  function page(props: object) {
+    Object.assign(globalThis, { HTMLTextAreaElement: class {}, ResizeObserver: class { observe() {} disconnect() {} }, CSS: { supports: () => true } });
+    const root = new FakeElement('main');
+    const element = React.createElement(Box, { name: 'b', placeholder: 'Ask', canSend: true, attach: true, ...props });
+    const field = () => root.all().find((el) => el.localName === 'textarea') as FakeElement & { value: string };
+    const open = () => draw(element, root);
+    open();
+    return {
+      root,
+      open,
+      close: () => draw(null, root),
+      value: () => field().value,
+      async type(value: string) {
+        Object.assign(field(), { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
+      async attach(name: string) {
+        const picker = root.all().find((el) => el.localName === 'input')!;
+        Object.assign(picker, { files: [new File(['Friday'], name)] }).dispatchEvent(new Event('change'));
+        await settle();
+      },
+      async send() {
+        root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Send')!.click();
+        await settle();
+      },
+      text: () => root.all().map((el) => el.data).join(' '),
+    };
+  }
+
+  test('both texts are in the box, the first above, and its file is back (K-430)', async (t) => {
+    disk.clear();
+    let fail = (_error: Error) => {};
+    const box = page({ onSend: () => new Promise((_, reject) => (fail = reject)) });
+    t.after(box.close);
+    await settle();
+    await box.type('first');
+    await box.attach('notes.txt');
+    await box.send();
+    await box.type('second');
+    fail(new Error('offline'));
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond');
+    assert.match(box.text(), /notes\.txt/);
+  });
+
+  test('a box that closed while its message sent gets the message back when it opens again (K-430)', async (t) => {
+    disk.clear();
+    disk.set('identity', { userId: 0 });
+    let fail = (_error: Error) => {};
+    const box = page({ onSend: () => new Promise((_, reject) => (fail = reject)) });
+    t.after(box.close);
+    await settle();
+    await box.type('first');
+    await box.send();
+    box.close();
+    box.open();
+    await settle();
+    await box.type('second');
+    fail(new Error('offline'));
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond');
+    box.close();
+    box.open();
+    await settle();
+    assert.equal(box.value(), 'first\n\nsecond', 'and keeps both');
+  });
+
+  test('a reply whose file does not upload says so once (K-430)', async (t) => {
+    disk.clear();
+    t.mock.method(globalThis, 'fetch', () => Promise.reject(new Error('offline')));
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+    store.set((s: object) => ({ ...s, toasts: [], users: { [AGENT]: { id: AGENT, displayName: 'Laptop', agentOwner: ME, agentRepos: [], online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 } } }));
+    const thread = { kind: 'question', root: 'q1', conversationId: 9, messages: [{ id: 5, conversationId: 9, senderId: ME, clientId: 'q1', createdAt: now, security: 'encrypted', text: 'Go', prompt: { kind: 'prompt', sentAt: now } }], state: 'answered', added: {} };
+    const root = new FakeElement('main');
+    draw(React.createElement(AgentThread, { thread, agentId: AGENT, seat: { online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 } }), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const field = root.all().find((el) => el.localName === 'textarea')!;
+    Object.assign(field, { value: 'Read it' }).dispatchEvent(new Event('input'));
+    const picker = root.all().find((el) => el.localName === 'input' && (el as { type?: string }).type === 'file')!;
+    Object.assign(picker, { files: [new File(['Friday'], 'notes.txt')] }).dispatchEvent(new Event('change'));
+    await settle();
+    root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Send')!.click();
+    await settle();
+    assert.deepEqual(store.get().toasts.map((toast: { title: string }) => toast.title), ['Message not sent']);
+  });
+});
+
+describe('Words typed about a review are not lost without a yes', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  function page(element: ReturnType<typeof React.createElement>, t: TestContext) {
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, Element: FakeElement, CSS: { supports: () => true } });
+    const root = new FakeElement('main');
+    draw(React.createElement('div', null, element, React.createElement(ConfirmHost)), root);
+    t.after(() => draw(null, root));
+    const text = () => root.all().map((el) => el.data).join('');
+    const button = (words: string) => root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!;
+    return {
+      text,
+      async click(words: string) {
+        button(words).click();
+        await settle();
+      },
+      async type(field: string, value: string) {
+        Object.assign(root.all().find((el) => el.localName === field && (el as { type?: string }).type !== 'radio' && (field !== 'input' || (el as { 'aria-label'?: string })['aria-label'] === 'What to change'))!, { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
+      async name(value: string) {
+        Object.assign(root.all().find((el) => el.localName === 'input' && !['radio', 'checkbox', 'search'].includes((el as { type?: string }).type ?? ''))!, { value }).dispatchEvent(new Event('input'));
+        await settle();
+      },
+      async close() {
+        root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Close')!.click();
+        await settle();
+      },
+    };
+  }
+
+  test("the note of Ask for changes on a card asks before the card closes (K-431)", async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'docWords', async () => [{ id: 1, section: 's1', authorId: AGENT, createdAt: 1, updatedAt: 1, envelope: {} }]);
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    t.mock.method(keyring, 'openDoc', async () => ({ text: '### R-1: Do the thing\n\nStatus: In review: acme/app#3.\n\nReview: @ann Review required', pos: 1 }));
+    store.set((s: object) => ({
+      ...s,
+      users: { [AGENT]: { id: AGENT, username: 'bo', displayName: 'Bo', agentOwner: null } },
+      projects: { 5: { id: 5, name: 'Capstone', ownerId: AGENT, memberIds: [ME, AGENT] } },
+      conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 } },
+      docs: { d: { id: 'd', board: 'roadmap', conversationId: 9, name: 'Roadmap', version: 1, createdAt: 1, updatedAt: 1, updatedBy: AGENT, locks: [] } },
+      boardOpen: 5,
+      boardCard: 's1',
+    }));
+    const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
+    await settle();
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await board.close();
+    assert.match(board.text(), /Discard your note\?/);
+    assert.equal(store.get().boardCard, 's1', 'the card stays open');
+    await board.click('Discard');
+    assert.equal(store.get().boardCard, null);
+  });
+
+  test('a card of a run says No answer once the wait is over, without anything else changing (K-434)', async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'docWords', async () => [{ id: 1, section: 's1', authorId: ME, createdAt: 1, updatedAt: 1, envelope: {} }]);
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    t.mock.method(keyring, 'openDoc', async () => ({ text: '### R-1: Do the thing\n\nStatus: Ready.', pos: 1 }));
+    const before = store.get();
+    t.after(() => store.set(() => before));
+    const sentAt = Date.now() - RUN_PICKUP_MS + 700;
+    const request = { id: 1, conversationId: 8, senderId: ME, clientId: 'r1', createdAt: sentAt, text: '', run: { kind: 'request', card: 'R-1', title: 'Do the thing', docId: 'd', section: 's1', runtime: AGENT, repo: 'acme/app', sentAt } };
+    store.set((s: object) => ({
+      ...s,
+      users: { [AGENT]: { id: AGENT, username: 'bo', displayName: 'Bo', agentOwner: ME, online: true, agentRepos: [{ repo: 'acme/app', harness: 'Claude Code' }] } },
+      projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME, AGENT] } },
+      conversations: {
+        8: { id: 8, type: 'direct', members: [{ userId: ME }, { userId: AGENT }], unread: 0 },
+        9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 },
+      },
+      messages: { 8: [request] },
+      pending: {},
+      docs: { d: { id: 'd', board: 'roadmap', conversationId: 9, name: 'Roadmap', version: 2, createdAt: 1, updatedAt: 1, updatedBy: ME, locks: [] } },
+      boardOpen: 5,
+      boardCard: null,
+    }));
+    const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
+    await settle();
+    assert.doesNotMatch(board.text(), /No answer/);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    assert.match(board.text(), /No answer/);
+  });
+
+  const pull = { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', draft: false, author: 'bo', base: 'main', branch: 'f', body: '', createdAt: now, additions: 1, deletions: 0, conflicts: false, review: null, checks: [], checksTotal: 0, rollup: null, reviews: [], requested: [], comments: { total: 0, list: [] }, files: { total: 0, list: [] }, methods: ['squash'], autoMerge: false, autoMergeBy: null, mergeable: true, fork: false, behind: 0, queue: false, line: null };
+
+  test('a pull request review asks before it goes, also with its box folded (K-431)', async (t) => {
+    t.mock.method(api, 'githubPull', async () => ({ ...pull, id: 'PR_7', title: 'Add a thing', head: 'c'.repeat(40) }));
+    let closed = 0;
+    const dialog = page(React.createElement(PullDetails, { pull, onClose: () => closed++ }), t);
+    await settle();
+    await dialog.click('Review');
+    await dialog.type('textarea', 'Ten minutes of remarks');
+    await dialog.click('Review');
+    await dialog.close();
+    assert.match(dialog.text(), /Discard this review\?/);
+    assert.equal(closed, 0);
+    await dialog.click('Discard');
+    assert.equal(closed, 1);
+  });
+
+  const nothing = () => assert.fail('it closed without a yes');
+  const thread = { conversationId: 9, root: 1, title: 'Fix the login', messages: [{ id: 1, senderId: ME, createdAt: now, text: 'Fix the login', prompt: { kind: 'prompt', repo: 'acme/app' } }] };
+  for (const [name, view] of Object.entries({
+    'New team': (onClose: () => void) => React.createElement(NewChatDialog, { initialMode: 'project', onClose }),
+    'New channel': (onClose: () => void) => React.createElement(NewChannelDialog, { projectId: 5, onClose }),
+    'New doc': (onClose: () => void) => React.createElement(NewDocDialog, { projectId: 5, onClose }),
+    'New project': (onClose: () => void) => React.createElement(NewProject, { agents: [], spaces: [], onPick: () => {}, onClose }),
+    'Rename doc': (onClose: () => void) => React.createElement(RenameDialog, { doc: { id: 'd', name: 'Plan' }, onClose }),
+    'Rename chat': (onClose: () => void) => React.createElement(RenameChat, { thread, onClose }),
+  })) {
+    test(`${name} asks before a typed name goes, and closes at once without one (K-443)`, async (t) => {
+      store.set((s: object) => ({ ...s, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, users: {}, conversations: {} }));
+      let closed = 0;
+      let close = () => void closed++;
+      const empty = page(view(() => close()), t);
+      await settle();
+      await empty.close();
+      assert.equal(closed, 1);
+
+      close = nothing;
+      const typed = page(view(() => close()), t);
+      await settle();
+      await typed.name('Thesis');
+      await typed.close();
+      assert.match(typed.text(), /Discard what you typed\?/);
+      close = () => void closed++;
+      await typed.click('Discard');
+      assert.equal(closed, 2);
+    });
+  }
+});
+
+describe('Sessions from your terminal in the Ask your agent form, in client/src/components/AgentsView.tsx', () => {
+  test('a change of machine offers the button again (K-432)', async (t) => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
+    const Watcher = class {
+      observe() {}
+      disconnect() {}
+    };
+    Object.assign(globalThis, { HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, Element: FakeElement, CSS: { supports: () => true } });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    const agent = (id: number) => ({ id, username: `machine${id}`, displayName: `Machine ${id}`, agentOwner: ME, online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1, agentRepos: [{ repo: 'acme/app', online: true, lastSeen: 1, protocol: MAX_AGENT_LEVEL - 1 }] });
+    const chat = (id: number, other: number) => ({ id, type: 'direct', members: [{ userId: ME }, { userId: other }], unread: 0 });
+    store.set((s: object) => ({ ...s, agentsOpen: true, agentThread: null, users: { 11: agent(11), 12: agent(12) }, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME, 11, 12] } }, conversations: { 21: chat(21, 11), 22: chat(22, 12) } }));
+    const root = new FakeElement('main');
+    draw(React.createElement(AgentsView), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const offer = () => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Sessions from your terminal');
+    offer()!.click();
+    await settle();
+    assert.equal(offer(), undefined);
+    const machine = root.all().find((el) => el.localName === 'select' && (el as { 'aria-label'?: string })['aria-label'] === 'Machine')!;
+    Object.assign(machine, { value: '12' }).dispatchEvent(new Event('input'));
+    machine.dispatchEvent(new Event('change'));
+    await settle();
+    assert.ok(offer(), 'the second machine was not asked yet');
+  });
+});
+
+describe('The launcher of the desktop app, in client/src/components/Launcher.tsx', () => {
+  test('the Enter that ends a composed word opens no row (K-433)', async (t) => {
+    const root = new FakeElement('main');
+    const opened: string[] = [];
+    let keyDown = (_event: object) => {};
+    const { createElement } = React;
+    Object.assign(globalThis, {
+      React: {
+        ...React,
+        createElement: (type: unknown, props: { onKeyDown?: typeof keyDown } | null, ...children: unknown[]) => {
+          if (type === 'input' && props?.onKeyDown) keyDown = props.onKeyDown;
+          return (createElement as (...args: unknown[]) => unknown)(type, props, ...children);
+        },
+      },
+    });
+    t.after(() => Object.assign(globalThis, { React }));
+    draw(createElement(Launcher, { tabKeys: [], onOpen: (pick: { title: string }) => opened.push(pick.title), onClose: () => undefined }), root);
+    t.after(() => draw(null, root));
+    await new Promise(setImmediate);
+    const enter = (isComposing: boolean) => keyDown({ key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, currentTarget: { selectionStart: 0 }, nativeEvent: { isComposing }, preventDefault: () => undefined });
+    enter(true);
+    assert.deepEqual(opened, []);
+    enter(false);
+    assert.deepEqual(opened, ['New session']);
+  });
+});
+
+describe('The card of a run in a chat, in client/src/components/ChatView.tsx', () => {
+  test('says No answer once the wait is over, without anything else changing (K-434)', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now });
+    const root = new FakeElement('main');
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    };
+    draw(React.createElement(RunCard, { run: { kind: 'request', card: 'K-1', title: 'Do it', runtime: AGENT, sentAt: now }, state: null }), root);
+    t.after(() => draw(null, root));
+    await settle();
+    const text = () => root.all().map((el) => el.data).join('');
+    assert.match(text(), /Waiting for the agent/);
+    t.mock.timers.tick(RUN_PICKUP_MS + 1);
+    await settle();
+    assert.match(text(), /No answer/);
+  });
+});
+
+describe('The urgent alert, in client/src/components/Alerts.tsx', () => {
+  test('opens as a modal window of its own, so it shows above one that is open, and Escape leaves it (K-435)', async (t) => {
+    const modal: string[] = [];
+    t.mock.method(FakeElement.prototype, 'showModal', function (this: FakeElement) {
+      modal.push(this.localName);
+    });
+    store.set((s: object) => ({ ...s, urgent: [{ id: 5, conversationId: 9, senderId: AGENT, createdAt: now, text: 'Server is down', security: 'encrypted' }] }));
+    const root = new FakeElement('main');
+    draw(React.createElement(UrgentAlert), root);
+    t.after(() => {
+      draw(null, root);
+      store.set((s: object) => ({ ...s, urgent: [] }));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(modal, ['dialog']);
+    const escape = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
+    const alert = root.all().find((el) => el.localName === 'dialog')!;
+    alert.dispatchEvent(escape);
+    assert.equal(escape.defaultPrevented, true);
+    Object.assign(alert, { isConnected: true, open: true }).dispatchEvent(new Event('close'));
+    assert.deepEqual(modal, ['dialog'], 'it is open still');
+    Object.assign(alert, { open: false }).dispatchEvent(new Event('close'));
+    assert.deepEqual(modal, ['dialog', 'dialog'], 'the browser closed it, so it opens again');
+    Object.assign(alert, { isConnected: false }).dispatchEvent(new Event('close'));
+    assert.equal(modal.length, 2, 'one that left the page stays closed');
+  });
+
+  test('Open chat asks first when a window under it holds typed words (K-435)', async (t) => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    const { document } = globalThis as unknown as { document: { querySelectorAll?: unknown } };
+    const real = document.querySelectorAll;
+    const field = { value: 'Total is wrong' };
+    document.querySelectorAll = () => [field];
+    store.set((s: object) => ({ ...s, activeId: null, conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: AGENT }], unread: 0 } }, urgent: [{ id: 5, conversationId: 9, senderId: AGENT, createdAt: now, text: 'Server is down', security: 'encrypted' }] }));
+    const root = new FakeElement('main');
+    draw(React.createElement('div', null, React.createElement(UrgentAlert), React.createElement(ConfirmHost)), root);
+    t.after(() => {
+      draw(null, root);
+      document.querySelectorAll = real;
+      store.set((s: object) => ({ ...s, urgent: [] }));
+    });
+    const click = async (words: string) => {
+      root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!.click();
+      await settle();
+    };
+    await settle();
+    await click('Open chat');
+    assert.ok(root.all().some((el) => el.data === 'Leave the open window?'));
+    assert.notEqual(store.get().activeId, 9);
+    await click('Leave');
+    assert.equal(store.get().activeId, 9);
   });
 });

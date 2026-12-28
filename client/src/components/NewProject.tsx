@@ -12,6 +12,7 @@ import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Select } from '../ui/Select';
 import { AgentAsks } from './AgentAsks';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
+import { closeTyped } from './ConfirmHost';
 import styles from './NewProject.module.css';
 
 export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onPick: (ids: string[]) => void; onClose: () => void }) {
@@ -95,7 +96,7 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
   return (
     <Dialog
       title="New project"
-      onClose={onClose}
+      onClose={() => void closeTyped(!!name.trim() && !sent, onClose)}
       busy={busy}
       footer={
         <button type="button" className="btn btn-primary" disabled={busy || !!sent || !name.trim() || !picked.length} onClick={() => void create()}>

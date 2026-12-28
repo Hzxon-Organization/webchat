@@ -1,25 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import { dismissUrgent, openConversation, previewText } from '../chat';
 import { actions, chatTitle, senderName, useAppState, type Toast } from '../store';
+import type { ChatMessage } from '../e2ee/keyring';
+import { useModal } from '../ui/Dialog';
 import { IconButton } from '../ui/IconButton';
+import { confirmAction } from './ConfirmHost';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
 
 export function UrgentAlert() {
   const urgent = useAppState((s) => s.urgent);
+  return urgent[0] ? <UrgentDialog first={urgent[0]} more={urgent.length - 1} /> : null;
+}
+
+function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
   const users = useAppState((s) => s.users);
   const conversations = useAppState((s) => s.conversations);
-  const first = urgent[0];
+  const dialog = useRef<HTMLDialogElement>(null);
   const open = useRef<HTMLButtonElement>(null);
-  useEffect(() => open.current?.focus(), [first?.id]);
-  if (!first) return null;
+  // Only a modal dialog shows above another one.
+  useModal(dialog);
+  useEffect(() => open.current?.focus(), [first.id]);
+
+  async function openChat() {
+    const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('dialog[open] textarea, dialog[open] input:is([type="text"], :not([type]))');
+    const typed = [...fields].some((field) => field.value.trim() !== '');
+    if (typed && !(await confirmAction({ title: 'Leave the open window?', body: 'What you typed in it may be lost.', confirmLabel: 'Leave' }))) return;
+    await openConversation(first.conversationId);
+  }
 
   const sender = senderName(users, first.senderId);
   const conversation = conversations[first.conversationId];
   const inGroup = conversation && conversation.type !== 'direct' ? ` in ${chatTitle(conversation)}` : '';
 
   return (
-    <div className="urgent-overlay" role="alertdialog" aria-labelledby="urgent-title" aria-describedby="urgent-body">
+    <dialog
+      ref={dialog}
+      className="urgent-overlay"
+      role="alertdialog"
+      aria-labelledby="urgent-title"
+      aria-describedby="urgent-body"
+      onCancel={(event) => event.preventDefault()}
+      // Chrome closes a modal dialog on a second Back or Escape even when its cancel event is prevented.
+      onClose={() => {
+        const box = dialog.current;
+        if (box?.isConnected && !box.open) box.showModal();
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && event.preventDefault()}
+    >
       <div className="urgent-card">
         <div className="urgent-pulse">
           <BellRingIcon width={30} height={30} />
@@ -34,10 +62,10 @@ export function UrgentAlert() {
         </p>
         <p className="urgent-time">
           {formatTime(first.createdAt)}
-          {urgent.length > 1 ? ` · ${urgent.length - 1} more urgent` : ''}
+          {more > 0 ? ` · ${more} more urgent` : ''}
         </p>
         <div className="urgent-actions">
-          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openConversation(first.conversationId)}>
+          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openChat()}>
             Open chat
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => dismissUrgent(first)}>
@@ -45,7 +73,7 @@ export function UrgentAlert() {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

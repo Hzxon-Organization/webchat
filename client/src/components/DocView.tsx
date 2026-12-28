@@ -32,7 +32,7 @@ import styles from './DocView.module.css';
 import { formatAgo, formatListTime } from './format';
 import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } from './icons';
 import { Markdown, PAGE_ROOM } from './Markdown';
-import { confirmAction } from './ConfirmHost';
+import { closeTyped, confirmAction } from './ConfirmHost';
 
 const saveInOrder = keyedQueue();
 
@@ -357,7 +357,7 @@ export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => vo
   }
 
   return (
-    <Dialog title="Rename doc" onClose={onClose}>
+    <Dialog title="Rename doc" onClose={() => void closeTyped(name !== doc.name, onClose)}>
       <form
         className={styles.form}
         onSubmit={(e) => {

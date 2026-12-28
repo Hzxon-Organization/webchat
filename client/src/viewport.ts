@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
 
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows.
@@ -63,6 +63,11 @@ export function fitToVisualViewport(): () => void {
 
 export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
+export const onMac = () => /Mac/.test(navigator.userAgent);
+
+// Ctrl with a letter moves the cursor in a Mac's text box.
+export const commandKey = (event: { metaKey: boolean; ctrlKey: boolean }) => (onMac() ? event.metaKey : event.ctrlKey);
+
 export const sendsOnKey = (event: KeyboardEvent) =>
   event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
 
@@ -79,4 +84,14 @@ export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [box, active]);
+}
+
+export function useDrawAt(at: number) {
+  const [, draw] = useState(0);
+  useEffect(() => {
+    const left = at - Date.now();
+    if (!(left >= 0)) return;
+    const timer = setTimeout(() => draw(at), left + 1);
+    return () => clearTimeout(timer);
+  }, [at]);
 }

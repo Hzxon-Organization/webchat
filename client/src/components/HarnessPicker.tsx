@@ -4,6 +4,7 @@ import { BotIcon, DownIcon, SearchIcon } from './icons';
 import { blockedBy, useAgentChat } from '../agents';
 import { askSetup } from '../chat';
 import { useAppState } from '../store';
+import { useEscape } from '../ui/Dialog';
 import { Select } from '../ui/Select';
 
 const PICK_KEY = 'webchat.harness';
@@ -216,6 +217,7 @@ export function ModelPicker({
     remember(favs, p);
     onPick(p);
   };
+  useEscape(box, onClose);
   useEffect(() => {
     if (!window.matchMedia('(hover: none)').matches) {
       box.current?.querySelector<HTMLInputElement>('input')?.focus();
@@ -225,7 +227,6 @@ export function ModelPicker({
     return () => document.removeEventListener('pointerdown', away);
   }, []);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') onClose();
     const n = Number(e.key);
     if ((e.metaKey || e.ctrlKey) && n >= 1 && n <= 9 && shown[n - 1]) {
       e.preventDefault();

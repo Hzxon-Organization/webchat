@@ -43,6 +43,7 @@ import {
   needsYou,
   newCardBlock,
   NEW_STATUS,
+  nextNoAnswer,
   openChange,
   runnerOf,
   takeable,
@@ -75,6 +76,7 @@ import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
 import { actions, senderName, store, useAppState } from '../store';
+import { useDrawAt } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
@@ -395,6 +397,7 @@ function BoardColumnView({
   const sessionThread = session ? threads.find((t) => t.root === session) : undefined;
   const agentMessages = useMemo(() => inOrder(chats.flatMap((c) => messages[c.id] ?? [])), [chats, messages]);
   const runs = doc && meId && column === 'roadmap' ? cardRuns(agentMessages, meId, doc.id, pending, Date.now()) : null;
+  useDrawAt(nextNoAnswer(agentMessages, Date.now()));
   const needs = runs ? needsYou(cards, meId!, runs, threads) : [];
   const canRun = column === 'roadmap' && !!doc && choices.length > 0;
 
@@ -470,6 +473,10 @@ function BoardColumnView({
   const avatarOf = (id: number, size: number) => <Face person={personOf(id)} size={size} />;
   const titleOf = (card: Card) => (card.failed ? 'This card could not be decrypted.' : card.title || 'Untitled');
 
+  async function closeCard() {
+    if (changes?.trim() && !(await confirmAction({ title: 'Discard your note?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))) return;
+    openCard(null);
+  }
   function openCard(id: string | null) {
     if (editing) {
       setEditing(null);
@@ -1237,7 +1244,7 @@ function BoardColumnView({
           tools={page && [{ label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) }]}
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
-          onClose={() => openCard(null)}
+          onClose={() => void closeCard()}
           isEditing={editsPeek}
           editOff={editOff}
           onEditing={(on) => {

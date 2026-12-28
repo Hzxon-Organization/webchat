@@ -6,6 +6,7 @@ import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { CheckItem, List } from '../ui/List';
 import { Avatar } from './Avatar';
+import { closeTyped } from './ConfirmHost';
 import { Dialog } from './Dialog';
 import { presenceText } from './format';
 import styles from './NewChatDialog.module.css';
@@ -68,7 +69,7 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
   return (
     <Dialog
       title={project ? 'New team' : 'New chat'}
-      onClose={onClose}
+      onClose={() => void closeTyped(!!groupName.trim(), onClose)}
       footer={
         project ? (
           <button type="button" className="btn btn-primary" onClick={() => void startProject()} disabled={busy || !groupName.trim()}>

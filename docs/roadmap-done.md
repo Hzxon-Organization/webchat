@@ -278,6 +278,15 @@ finishes an item adds its row (D-237).
 | K-427: A link or connect request made while the server restarts shows once it is back, and shows once. The agent deleted the request's file before it sent it, so the terminal said to approve it in WebChat and nothing showed there | #926 |
 | K-447: An agent's draft that names something no card is called, such as `constructor`, as the card it changes is a new card. It got a kind that no card has, so nobody could add it | #926 |
 | K-487: A run whose end finds a full disk says once how it ended. It said that it finished, and then that it failed | #926 |
+| K-428: Ctrl+B and Ctrl+G move the cursor in a text box on a Mac again, and only Cmd opens the board and the pull requests there. Under an open window, no shortcut of the sidebar or of the desktop tabs acts, and a number key answers no question behind it, so typed text stays | #927 |
+| K-429: Escape with the model picker, the permissions menu, the list of files or the Quote button open in a card's window closes only that, and the next press closes the card. It closed the card at once before | #927 |
+| K-430: When a message with a file does not upload to the agent, the box gets it back above what was typed meanwhile, with its files, and a toast says that it was not sent. It replaced the next message before, without a word | #927 |
+| K-431: A card's Ask for changes note and a pull request's review ask before Escape or Close drops them, also with the review's box folded. Both went without a question before | #927 |
+| K-432: Sessions from your terminal offers its button again after a change of machine. It waited for ever, since the first machine was the one asked | #927 |
+| K-433: In the desktop app's launcher, the Enter that ends a word typed with an input method only takes the word. It opened the row under it too | #927 |
+| K-434: A run's card in a chat and its card on the board say No answer when the wait ends, also while nothing else on the page changes. They said Waiting for the agent until something did | #927 |
+| K-435: An urgent message shows above an open window, with its buttons in reach, and Escape leaves it up. It waited behind the window, where no click reached it. Open chat asks first when that window holds typed words | #927 |
+| K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
