@@ -317,6 +317,11 @@ finishes an item adds its row (D-237).
 | K-467: A file attached to a first question whose download failed reaches the next turn. It was dropped without a word | #936 |
 | K-468: The agent follows a default branch to its new name, and forgets a branch that is gone. It went on from the old one's last commit | #936 |
 | K-469: A chat goes on in its own copy after its owner moved the folder and connected it again | #936 |
+| K-470: Each permission request that an agent has open gets its buttons, the oldest first, and the buttons of a card's run take no press in their first moment. A second request hid the first for good (D-120) | #937 |
+| K-471: The board counts no Stop and no fix that was not sent | #937 |
+| K-472: A run that its owner cancelled stays cancelled. After half an hour it said No answer | #937 |
+| K-473: A pin, a name, a snooze, a folder's team or a skill's tick that did not send does not count, and the list of sessions offers to send it again or drop it | #937 |
+| K-474: A quoted formula is its TeX, once. It came out as its letters and its TeX | #937 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

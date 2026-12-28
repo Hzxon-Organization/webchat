@@ -294,6 +294,24 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.ok(trusted!.trust!.sentAt > 1);
   });
 
+  test('a newer choice takes the place of one that was not sent, and only of that one (K-473)', async () => {
+    const CHAT = 35;
+    await chatWithBo(CHAT);
+    let up = false;
+    globalThis.fetch = async (_url, init) => (up ? stored(CHAT, 9, JSON.parse(String(init?.body)) as Sent) : Response.json({ error: 'Try again.' }, { status: 503 }));
+    const link = (team: number, on: boolean) => sendContent(CHAT, { text: 'Folder', link: { workspace: 'w', team, on } }, false);
+    await link(5, true);
+    await link(6, true);
+    await sendContent(CHAT, { text: 'Pinned', mark: { to: 'p1', pinned: true } }, false);
+    await sendContent(CHAT, { text: 'Named', mark: { to: 'p1', title: 'Mine' } }, false);
+    const failed = () => store.get().messages[CHAT].filter((m: { clientId: string }) => store.get().pending[m.clientId] === 'failed').map((m: { link?: { team: number }; mark?: object }) => m.link?.team ?? m.mark);
+    assert.deepEqual(failed(), [5, 6, { to: 'p1', pinned: true }, { to: 'p1', title: 'Mine' }]);
+    up = true;
+    await link(5, false);
+    await sendContent(CHAT, { text: 'Unpinned', mark: { to: 'p1', pinned: false } }, false);
+    assert.deepEqual(failed(), [6, { to: 'p1', title: 'Mine' }]);
+  });
+
   test('answers to several questions name each question that has a header, and only those (R-132)', async () => {
     const CHAT = 33;
     const open = await chatWithBo(CHAT);

@@ -986,6 +986,21 @@ function dropTabLock() {
   releaseTabLock = null;
 }
 
+function noteOf({ dismissed, mark, link, use }: MessageContent) {
+  if (dismissed) return `dismissed ${dismissed.to}`;
+  if (mark) return `mark ${Object.keys(mark).sort().join()} ${mark.to}`;
+  if (link) return `link ${link.workspace} ${link.team}`;
+  return use && `use ${use.team} ${use.skill}`;
+}
+
+/** Sent later, an old choice would undo the newer one. */
+function dropReplaced(entry: StoredUnsent) {
+  const note = noteOf(entry.content);
+  const { pending } = store.get();
+  if (!note) return;
+  for (const old of unsent.values()) if (old.conversationId === entry.conversationId && old.clientId !== entry.clientId && pending[old.clientId] === 'failed' && noteOf(old.content) === note) discardMessage(old);
+}
+
 export async function sendContent(conversationId: number, content: MessageContent, urgent: boolean, clientId = newClientId(), blob?: Blob) {
   const me = store.get().me;
   if (!me) return;
@@ -993,6 +1008,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   const sending = unsentMessage(entry);
   actions.addSending(sending);
   rememberUnsent(entry);
+  dropReplaced(entry);
   const send = () => sealAndSend(conversationId, { urgent, clientId, kind: 'message' }, content);
   try {
     const message = await sendInOrder(conversationId, async () => {
@@ -1040,7 +1056,7 @@ export function sendFile(conversationId: number, { blob, file }: Attachment, urg
   return sendContent(conversationId, { text: fileText(file), file, ...(replyTo && { replyTo }) }, urgent, newClientId(), blob);
 }
 
-export function discardMessage(message: ChatMessage) {
+export function discardMessage(message: Pick<ChatMessage, 'conversationId' | 'clientId'>) {
   actions.dropSending(message.conversationId, message.clientId!);
   forgetUnsent(message.clientId!);
 }

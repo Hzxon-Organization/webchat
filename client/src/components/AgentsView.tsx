@@ -18,6 +18,7 @@ import {
   threadProject,
   threadPull,
   threadTitle,
+  unsentNotes,
   useAgentThreads,
   useWorkspaces,
   projectsOf,
@@ -56,6 +57,7 @@ import { SessionCard } from './SessionCard';
 import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
+import { Unsent } from './Unsent';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
@@ -440,6 +442,9 @@ function AgentsSidebar({
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const unsearched = useAppState((s) => chats.some((c) => !s.historyComplete[c.id]));
   const pullOf = usePullOf();
+  const messages = useAppState((s) => s.messages);
+  const sending = useAppState((s) => s.pending);
+  const notes = useMemo(() => unsentNotes({ messages, pending: sending }, chats), [messages, sending, chats]);
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim();
   const codes = useAppState(sessionCodes)?.codes;
@@ -630,6 +635,7 @@ function AgentsSidebar({
         </label>
       )}
       <div className="agents-side-list">
+        <Unsent messages={notes} one="change to your sessions" many="changes to your sessions" />
         {Object.values(users).map((u) => u.unconfirmed && !u.deleted && <ConfirmAgent key={u.id} user={u} />)}
         <button
           type="button"

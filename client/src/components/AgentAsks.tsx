@@ -191,6 +191,7 @@ export function QuestionCard<T extends string>({
   answered,
   isDisabled,
   onAnswer,
+  onSkip,
 }: {
   text?: string;
   options: ReadonlyArray<readonly [value: T, label: string, help?: string]>;
@@ -198,6 +199,7 @@ export function QuestionCard<T extends string>({
   answered?: boolean;
   isDisabled?: boolean;
   onAnswer: (value: T) => void;
+  onSkip?: () => void;
 }) {
   const [picked, setPicked] = useState<T>();
   const [skipped, setSkipped] = useState(false);
@@ -217,7 +219,7 @@ export function QuestionCard<T extends string>({
       <div className="qfoot">
         <span className="qhint">{days === undefined ? 'Or write your own below' : endsIn(days)}</span>
         <span className="qgap" />
-        <button type="button" className="btn btn-ghost" onClick={() => setSkipped(true)}>
+        <button type="button" className="btn btn-ghost" onClick={() => (onSkip ? onSkip() : setSkipped(true))}>
           Skip
         </button>
         <button type="button" className="btn btn-primary" disabled={picked === undefined || isDisabled} onClick={() => onAnswer(picked!)}>
@@ -228,9 +230,20 @@ export function QuestionCard<T extends string>({
   );
 }
 
+/** A click meant for one question must not answer the next, which takes its place. */
+export function useShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 600);
+    return () => clearTimeout(timer);
+  }, []);
+  return shown;
+}
+
 export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }: { questions: AgentQuestion[]; days: number; answered: boolean; isDisabled: boolean; onAnswer: (answers?: string[]) => void }) {
   const [given, setGiven] = useState(() => questions.map(() => ({ picked: [] as string[], own: '' })));
   const [turned, setTurned] = useState<number>();
+  const shown = useShown();
   const at = turned ?? 0;
   const list = useRef<HTMLDivElement>(null);
   const answers = questions.map((q, i) => [...q.options.map((o) => o.label).filter((label) => given[i]!.picked.includes(label)), given[i]!.own.trim()].filter(Boolean).join(', '));
@@ -302,7 +315,7 @@ export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }
             Back
           </button>
         )}
-        <button type="button" className="btn btn-ghost" disabled={isDisabled} onClick={() => onAnswer()}>
+        <button type="button" className="btn btn-ghost" disabled={isDisabled || !shown} onClick={() => onAnswer()}>
           Skip
         </button>
         <button type="submit" className="btn btn-primary" disabled={!isReady}>

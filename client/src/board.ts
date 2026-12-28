@@ -244,16 +244,16 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
   };
   for (const m of messages) {
     const run = m.run;
-    if (!run) continue;
+    const status = m.clientId ? pending[m.clientId] : undefined;
+    if (!run || status === 'failed') continue;
     if (run.kind === 'request') {
-      const status = m.clientId ? pending[m.clientId] : undefined;
-      if (m.senderId !== meId || run.docId !== docId || status === 'failed') continue;
+      if (m.senderId !== meId || run.docId !== docId) continue;
       sections.set(m.id, run.section);
       const state = status === 'sending' ? 'sending' : now - (run.sentAt ?? 0) <= RUN_PICKUP_MS ? 'waiting' : 'unanswered';
       runs.set(run.section, { request: m.id, runtime: run.runtime, repo: run.repo, harness: run.harness, state });
     } else if (run.kind === 'cancel') {
       const target = m.senderId === meId ? latest(run.request) : undefined;
-      if (target?.state === 'waiting') target.state = 'cancelled';
+      if (target?.state === 'waiting' || target?.state === 'unanswered') target.state = 'cancelled';
       else if (target) target.stopping = true;
     } else if (run.kind === 'progress') {
       const target = latest(run.request);
