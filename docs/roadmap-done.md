@@ -379,6 +379,7 @@ finishes an item adds its row (D-237).
 | K-531: A photo or a file whose upload gets no answer shows "Not sent" after a limit that grows with its size. Before, it and every later message in its chat waited until a reload (D-077) | #949 |
 | K-532: A push shows its notification at once. Before, it waited until the server answered that the message had arrived, so a server out of reach could cost the notification | #949 |
 | K-533: An agent on a slow line reads an answer or a file whole while parts of it keep coming. Before, it dropped an answer after a minute, and asked for the same messages again for good (D-077) | #949 |
+| K-521: A submodule that an agent plants in its own copy runs none of its programs when the chat is forked, published or ended (D-423). A publish holds the commit a submodule moved to, a fork keeps the submodule's folder, and new code arrives though a submodule's own server refuses | #945 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
