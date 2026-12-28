@@ -852,12 +852,12 @@ describe('the chat key under its lock (K-97)', () => {
       const sealed = (kid: string) => ({ kid }) as EnvelopeDTO;
       assert.equal(typeof (await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'before')), 'object');
       assert.equal(await db.createDoc('doc-k97', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), null);
-      assert.equal(await db.lockSection('doc-k97', 'title', ann), ann);
+      assert.equal((await db.lockSection('doc-k97', 'title', ann, 'tab'))?.held, true);
 
       await sql.query("UPDATE webchat.conversations SET key_id = 'k2' WHERE id = $1", [chat]);
       assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'after'), 'stale_key');
       assert.equal(await db.createDoc('doc-k97-2', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), 'stale_key');
-      assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, sealed('k1')), 'stale_key');
+      assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, 'tab', sealed('k1')), 'stale_key');
 
       await sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, bo]);
       await sql.query('UPDATE webchat.conversations SET needs_new_key = true WHERE id = $1', [chat]);

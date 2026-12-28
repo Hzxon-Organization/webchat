@@ -23,6 +23,16 @@ describe('Chat text styles in client/src/chatText.ts', () => {
     ]);
   });
 
+  test('a block of four backticks keeps the three inside it, and one never closed stays plain (K-462)', () => {
+    assert.deepEqual(chatSpans('see\n````md\n```ts\nx\n```\n````\nok'), [
+      { style: 'plain', text: 'see\n' },
+      { style: 'block', text: '```ts\nx\n```', lang: 'md' },
+      { style: 'plain', text: 'ok' },
+    ]);
+    assert.deepEqual(chatSpans('```a``````b```'), [{ style: 'block', text: 'a' }, { style: 'block', text: 'b' }]);
+    assert.deepEqual(chatSpans('````\nx\n```'), [{ style: 'plain', text: '````\nx\n```' }]);
+  });
+
   test('math between $$ splits out on one line or several, while single $ and \\(...\\) stay plain', () => {
     assert.deepEqual(chatSpans('sum $$x^2 + 1$$ ok'), [
       { style: 'plain', text: 'sum ' },
@@ -52,7 +62,7 @@ describe('Chat text styles in client/src/chatText.ts', () => {
       const { user, system } = process.cpuUsage(started);
       return user + system;
     };
-    const textsOf = (length: number) => ['**a'.repeat(length / 3), ' **a'.repeat(length / 4), `${'x**a'.repeat(length / 4)}a** `, '$'.repeat(length), `$$a${'x'.repeat(length)}`];
+    const textsOf = (length: number) => ['**a'.repeat(length / 3), ' **a'.repeat(length / 4), `${'x**a'.repeat(length / 4)}a** `, '$'.repeat(length), `$$a${'x'.repeat(length)}`, '`'.repeat(length)];
     const short = textsOf(1_000);
     for (const [i, text] of textsOf(32_000).entries()) {
       assert.deepEqual(chatSpans(text), [{ style: 'plain', text }]);

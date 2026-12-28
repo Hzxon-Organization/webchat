@@ -10,7 +10,7 @@ import { HighlightedCode, MathFormula, type Room } from './RichText';
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/s;
 const TASK = /^\[([ xX])\]\s+(.*)$/s;
 const RULE_CELL = /^:?-+:?$/;
-const FENCE = /^\s*(```|~~~)/;
+const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 const MATH_START = /^\s*\$\$/;
 const MATH_ONE_LINE = /^\s*\$\$(.+)\$\$\s*$/;
 const MATH_END = /\$\$\s*$/;
@@ -261,14 +261,20 @@ function listAt(lines: string[], start: number, key: number, level: number, math
       items.push({ text: LIST_ITEM.exec(line)![3]!, children: [] });
     } else if (indented(line)) {
       items.at(-1)!.children.push(line);
-    } else if (line.trim() || !(sameList(lines[i + 1] ?? '') || indented(lines[i + 1] ?? ''))) {
-      break;
+    } else {
+      let next = i;
+      while (next < lines.length && !lines[next]!.trim()) next++;
+      const after = lines[next] ?? '';
+      if (next === i || !(sameList(after) || indented(after))) break;
+      items.at(-1)!.children.push(...lines.slice(i, next));
+      i = next;
+      continue;
     }
     i++;
   }
   const rendered = items.map((item, n) => {
     const task = TASK.exec(item.text);
-    const depth = Math.min(...item.children.map((c) => c.length - c.trimStart().length));
+    const depth = item.children.reduce((least, c) => (c.trim() ? Math.min(least, c.length - c.trimStart().length) : least), Infinity);
     return (
       <li key={n} className={task ? 'task' : undefined}>
         {task ? (

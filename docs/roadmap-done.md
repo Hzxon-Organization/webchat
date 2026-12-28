@@ -306,6 +306,12 @@ finishes an item adds its row (D-237).
 | K-456: A chat works in a folder with very many changed files. The list of them could be too long for one line, which ended the agent's runner and every turn in it | #934 |
 | K-457: A bot that gets a message over 10 minutes late says that it skipped it, as a coding agent does. It said nothing | #934 |
 | K-464: An owner can pause or remove a scheduled task, and put a bot to sleep or remove it, while their computer is off. The page offered neither, so what they wanted to stop ran once it woke (D-410) | #934 |
+| K-458: A draft of a doc's section or a card that a teammate changed since says so, shows what it would change, and saves only on its person's word. It replaced the newer text by itself (D-081) | #935 |
+| K-459: The text of a new section that never reached the server comes back in the next one. It was lost (D-081) | #935 |
+| K-460: A chat stays where its reader is while a reaction or a report comes in. It jumped to the end when the last message was theirs | #935 |
+| K-461: One tab at a time edits a section of a doc, and a second tab can take it over, which starts a new version. Two tabs of one person overwrote each other (D-081) | #935 |
+| K-462: Code in four backticks shows whole, with the three inside it, and three backticks around words in one line no longer turn the rest of the text into code | #935 |
+| K-463: Code in a list keeps its empty lines | #935 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
