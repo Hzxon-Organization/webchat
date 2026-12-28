@@ -173,13 +173,12 @@ export function workBrief(pull: { repo: string; number: number }) {
   ].join('\n');
 }
 
+export function withWords(brief: string, note = '') {
+  return note ? `${brief}\n\n${fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])}` : brief;
+}
+
 export function planBrief(pull: { repo: string; number: number }, note: string) {
-  return [
-    note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.',
-    '',
-    workBrief(pull),
-    ...(note ? ['', fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])] : []),
-  ].join('\n');
+  return withWords(`${note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.'}\n\n${workBrief(pull)}`, note);
 }
 
 export function fence(title: string, texts: string[], [said, whose] = [TEAMMATES, "TEAMMATES' TEXT"]) {
