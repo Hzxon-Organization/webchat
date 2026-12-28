@@ -1957,7 +1957,7 @@ export class Plugin {
   private async meet(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult | Overlap> {
     const stacked = await this.persist('GitHub did not take the new description of my draft', () => this.stackBy(pull, holder, wait), signal);
     if (!stacked) return this.persist('WebChat did not show me the board', () => this.wait(pull, holder, wait), signal);
-    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`).catch(log);
     return stacked.on;
   }
 
