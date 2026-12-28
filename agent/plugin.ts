@@ -140,7 +140,7 @@ export class Plugin {
   private lookedOn?: string;
   private readonly bench: Bench;
   private readonly keep: Keep;
-  private readonly sent = new Map<string, string>();
+  private readonly sent = new Map<string, { ref: string; tip: string }>();
   private readonly adding = new Map<string, (card: string) => void>();
   private readonly flushes = new Map<string, () => Promise<void>>();
 
@@ -884,7 +884,7 @@ export class Plugin {
           await this.keep.baseBundle(asked.repo, file, ref);
           await this.bench.clone(dir, asked.repo, file, ref);
         });
-        this.sent.set(dir, tip);
+        this.sent.set(dir, { ref, tip });
       }
       const mark = markOf(this.options.dataDir, asked.repo);
       await fs.mkdir(path.dirname(mark), { recursive: true, mode: 0o700 });
@@ -1035,6 +1035,8 @@ export class Plugin {
     await this.bench.commit({ worktree: place.worktree, message: `chore: Claim ${request.card}`, allowEmpty: true });
     const tip = place.tip ?? (await this.keep.fetch(repo)).tip;
     const card = cardKey(request.card);
+    const client = this.client!;
+    await client.saveRunning(client.running.map((t) => (t.message === taken.message ? { ...t, claim: { repo, branch: place.branch } } : t)));
     await this.keep.claim(repo, card, place.branch, tip, (holder, since) => claimIsOver(repo, holder, since));
     let head: string;
     let pull: { repo: string; number: number };
@@ -1042,7 +1044,7 @@ export class Plugin {
       head = (await this.publish(repo, place, tip))!;
       pull = await this.openDraft(place.branch, place.base, `${request.card}: ${request.title}`, body, repo);
     } catch (error) {
-      await this.keep.release(repo, card).catch(log);
+      await this.keep.release(repo, card, place.branch).catch(log);
       throw error;
     }
     const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
@@ -1158,10 +1160,18 @@ export class Plugin {
   }
 
   private async abandon(taken: TakenRequest, why: string) {
-    const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
-    if (!pull) return;
+    const pull = this.watched.find((w) => w.taken.message === taken.message);
+    if (!pull) return taken.claim && this.dropClaim(taken.card, taken.claim).catch(log);
+    if (!pull.unfinished) return;
     await this.unwatch(pull);
     await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped: ${why.replace(/\.?$/, '.')} The branch stays.`]).catch(log);
+  }
+
+  /** A stop of the machine as the card was claimed can leave a draft that no record here names. */
+  private async dropClaim(card: string, { repo, branch }: { repo: string; branch: string }) {
+    const open = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,isCrossRepository'])) as Array<{ number: number; isCrossRepository: boolean }>;
+    for (const { number } of open.filter((p) => !p.isCrossRepository)) await gh(['pr', 'close', String(number), '--repo', repo, '--comment', 'The agent stopped. The branch stays.']);
+    await this.keep.release(repo, cardKey(card), branch);
   }
 
   private projectOf(request: RunRequest) {
@@ -1584,7 +1594,8 @@ export class Plugin {
 
   private async fetchBase(folder: Folder) {
     const base = await this.keep.fetch(folder.repo);
-    const since = this.sent.get(folder.dir);
+    const was = this.sent.get(folder.dir);
+    const since = was?.ref === base.ref ? was.tip : undefined;
     if (since !== base.tip) {
       const take = (from?: string) =>
         this.bundled(async (file) => {
@@ -1592,7 +1603,7 @@ export class Plugin {
           await this.bench.take(folder.dir, file, base.ref);
         });
       await take(since).catch((error: unknown) => (since && error instanceof PrerequisitesMissing ? take() : Promise.reject(error)));
-      this.sent.set(folder.dir, base.tip);
+      this.sent.set(folder.dir, base);
     }
     return base;
   }
@@ -1810,6 +1821,7 @@ export class Plugin {
         details.push(await this.ciLog(pull.pull.repo, failed));
       }
       if (view.mergeable === 'CONFLICTING') {
+        pull.base = await this.keep.fetch(pull.pull.repo).then(({ ref }) => ref, (error) => (log(error), pull.base));
         why.push(`it conflicts with ${pull.base}`);
         details.push(`The branch conflicts with ${pull.base}, which is fetched. Merge it into the branch and resolve the conflicts.`);
       }
@@ -1872,6 +1884,7 @@ export class Plugin {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     const base = await this.fetchBase(folder);
+    pull.base = base.ref;
     if (pull.moved) await this.takeBranch(folder, pull.branch, base.tip);
     await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
     delete pull.moved;
@@ -1973,7 +1986,7 @@ export class Plugin {
   private async goOn(pull: Watched, wait: Overlap, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    await this.fetchBase(folder);
+    pull.base = (await this.fetchBase(folder)).ref;
     const stacked = pull.stacked === wait.number ? wait.branch : undefined;
     if (stacked) pull.stackedTip = await this.takeBranch(folder, stacked);
     await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });

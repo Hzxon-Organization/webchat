@@ -84,6 +84,7 @@ export interface TakenRequest {
   conversation: number;
   card: string;
   clientId?: string;
+  claim?: { repo: string; branch: string };
 }
 
 export interface Credentials {
