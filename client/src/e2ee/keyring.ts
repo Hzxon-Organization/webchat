@@ -448,7 +448,6 @@ export const keyring = {
       const result = openedFrom(await decrypt(message, message.envelope, conversation, keysOf));
       if ((message.kind === 'reaction') !== (result.reaction !== null)) throw new Error('Reaction without its emoji.');
       if (message.id > 0) opened.set(message.id, { content: result, signed });
-      held.delete(message.id);
       return { ...message, ...result };
     } catch {
       if (message.id > 0) held.set(message.id, message);
@@ -459,7 +458,9 @@ export const keyring = {
   async reopen(conversations: Record<number, ChatConversation>, keysOf: KeyLookup): Promise<ChatMessage[]> {
     const listed = [...held.values()].filter((m) => conversations[m.conversationId]);
     const tried = await Promise.all(listed.map((m) => keyring.open(m, conversations[m.conversationId]!, keysOf)));
-    return tried.filter((m) => m.security !== 'failed');
+    const now = tried.filter((m) => m.security !== 'failed');
+    for (const m of now) held.delete(m.id);
+    return now;
   },
 };
 

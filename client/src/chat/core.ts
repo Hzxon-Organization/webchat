@@ -83,6 +83,16 @@ export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
   Promise.all((await keyring.noteMembers(list, projects, keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
+const readers = (c?: ChatConversation) => c && JSON.stringify([c.keyId, c.needsNewKey, c.members.map((m) => m.userId)]);
+
+/** A chat's new key or members can open messages that did not open before. */
+export async function reopen(chats: ChatConversation[]) {
+  if (!chats.length) return;
+  const run = generation;
+  const found = await keyring.reopen(Object.fromEntries(chats.map((c) => [c.id, c])), currentLookup());
+  if (run === generation) for (const message of found) actions.addMessage(message, false);
+}
+
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
   return Promise.all(
@@ -133,6 +143,7 @@ export async function syncNow(): Promise<void> {
       again = true;
       return;
     }
+    sendOwedReads();
     stamp = result.stamp;
     cursor = Math.max(cursor, result.cursor);
     if (result.changed && result.more && catchUpRounds < MAX_CATCH_UP_ROUNDS) {
@@ -210,6 +221,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
   for (const c of conversations) if (c.keyId && (c.needsNewKey || (keyring.hasOldKey(c) && agentOf(store.get(), c)))) replaceChatKey(c.id).catch(() => undefined);
+  await reopen(conversations.filter((c) => readers(c) !== readers(before.conversations[c.id])));
   return true;
 }
 
@@ -563,7 +575,29 @@ export function markRead(conversationId: number) {
     lastDeliveredId: Math.max(mine?.lastDeliveredId ?? 0, newest.id),
     lastReadId: newest.id,
   });
-  api.markRead(conversationId, newest.id).catch((error: unknown) => console.warn('Could not mark read', error));
+  sendRead(conversationId, newest.id);
+}
+
+const owedReads = new Map<number, number>();
+
+function sendRead(conversationId: number, upTo: number) {
+  const run = generation;
+  api.markRead(conversationId, upTo).catch((error: unknown) => {
+    console.warn('Could not mark read', error);
+    const refused = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
+    if (run === generation && !refused) owedReads.set(conversationId, Math.max(upTo, owedReads.get(conversationId) ?? 0));
+  });
+}
+
+function sendOwedReads() {
+  const owed = [...owedReads];
+  owedReads.clear();
+  for (const [id, upTo] of owed) {
+    const newest = store.get().conversations[id]?.lastMessage;
+    if (!newest) continue;
+    if (newest.id <= upTo) actions.setUnread(id, 0);
+    sendRead(id, upTo);
+  }
 }
 
 export async function openConversation(conversationId: number) {
@@ -736,6 +770,7 @@ export async function adoptConversation(dto: ConversationDTO, created?: { id: nu
   if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
   const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
+  await reopen([conversation!]);
   return dto.id;
 }
 
@@ -1072,6 +1107,7 @@ function teardown() {
   dropTabLock();
   pagedTo.clear();
   fetched.clear();
+  owedReads.clear();
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
