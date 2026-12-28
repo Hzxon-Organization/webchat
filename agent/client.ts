@@ -428,6 +428,8 @@ export class AgentClient {
       heard();
       try {
         const res = await send(`${this.api.baseUrl}/api/events`, {
+          // Node's own agent would probe this open connection every second.
+          agent: false,
           headers: { cookie: this.api.cookie, accept: 'text/event-stream' },
           signal: AbortSignal.any([signal, connection.signal]),
         });

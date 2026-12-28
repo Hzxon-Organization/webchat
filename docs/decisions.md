@@ -3488,7 +3488,7 @@ changed too. Only three plain numbers count as a version, so a pre-release would
 
 ### D-232: The agent asks servers over `node:http`, loaded without an import
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #951: `Api` reads brotli (D-425).
 
 `send` in `agent/api.ts` is the agent's one way to ask a server, over `node:http` and `node:https`,
 and no file of the agent calls `fetch`. The agent takes `node:http` from `process.getBuiltinModule`,
@@ -3499,7 +3499,7 @@ library. On Electron's Node an idle process holds 12 MB, 13 MB after a request o
 The app's agent holds 21 MB at rest, not 23 MB, and run from source on Node 26 it holds 35 MB, not
 48 MB. A test loads the agent's code and fails when undici loads or a file calls `fetch`.
 
-Cost: `send` follows no redirect and reads no compressed answer; the server sends the agent neither.
+Cost: `send` follows no redirect, and the server sends the agent none. Only `Api` unpacks an answer.
 `getBuiltinModule` needs Node 22.3.
 
 ### D-233: On macOS the page clears what it drew before the app's window hides
@@ -5226,3 +5226,19 @@ owner: a card run that waited for another draft (D-128), a reply set for later (
 of a card that a terminal session sends, which another agent there may send too.
 Instead of: a warning, which leaves the risk to an owner who never reads the terms; or taking its
 bot setup out, which D-290 checked and a word from Google may bring back.
+
+### D-425: An agent's check-ins share one connection, and its answers come in brotli
+
+Status: Accepted 2026-12-28 in #951. It changes D-232 and adds to D-201 and D-272.
+
+`Api` in `agent/api.ts` sends every check-in over one connection, which it keeps for two minutes of
+silence. Node's own agent closes one after 5 seconds, so each check-in, 15 or 60 seconds after the
+last, paid for a new TLS handshake. A kept connection can die unseen, as when a laptop sleeps or
+changes its network. So a check-in that gets no answer on one within 10 seconds, or whose connection
+drops, goes out once more on a new one. Only check-ins do, since the server may get the same one
+twice; a message still fails and is sent again under its own id (D-061). The ring stream has a
+connection of its own, without Node's probe of every idle second. The agent asks for brotli. Why, on
+a test server over HTTPS: an idle check-in takes 0.8 kB down and 0.6 kB up, not 3.2 kB and 2.3 kB,
+and a full answer with 25 people 4.5 kB, not 11.7 kB. Cost: a ring stream that dies is noticed after
+a minute of silence, not after about 10 seconds, and until then the check-ins cover it; unpacking
+holds 1 to 2 MB more. Instead of: one connection for every request, which could send a message twice.
