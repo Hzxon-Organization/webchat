@@ -143,16 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-528: A laptop that sleeps for two hours during a turn loses the turn
-
-Status: Ready.
-
-Seen: with a frozen process, and in the clocks of a Mac, where Node's counts the time asleep. The
-`watchdog` in `agent/runner.ts` gives a turn up after 2 hours of silence, so it ends the turn the moment
-the machine wakes, though the coding agent slept as well and would go on.
-
-Fix: count only the time awake.
-
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
