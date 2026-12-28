@@ -170,6 +170,30 @@ and words as the pane. In the desktop app nothing changes, since a picked folder
 
 Done when an owner makes a project from a folder they choose, without closing the window.
 
+### K-479: A message stays “Encrypted message” after its chat becomes readable
+
+Status: Ready.
+
+Why: on a device that could not take a chat's key, as when its maker has left, Make a new key lets
+the person write again, but what others wrote before stays unreadable, and its reactions are
+missing, until a reload.
+
+Scope: `reopen` in `client/src/e2ee/keyring.ts` runs only after a security code is checked, and
+`applyChanges` and `adoptConversation` in `client/src/chat/core.ts` never call it.
+
+Done when those messages open as soon as the chat has the new key.
+
+### K-480: A read mark that does not get through is never sent again
+
+Status: Ready.
+
+Why: when its one request fails, the open chat shows as unread at the next change, and the sender
+never sees it as read, until the person leaves the chat and comes back.
+
+Scope: `markRead` in `client/src/chat/core.ts`.
+
+Done when the next check-in sends it again, and the chat does not show as unread.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
