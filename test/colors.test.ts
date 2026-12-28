@@ -35,8 +35,8 @@ describe('text stands out from what is behind it by 4.5 to 1 (WCAG AA)', () => {
       for (const behind of [colors.get('--bubble-in')!, ...sent].map(rgb)) for (const name of names) for (const color of [behind, quoted(behind)]) fits(name, color, 'a bubble');
     });
 
-    test(`grey text on a selected row, and initials on their tint, ${theme}`, () => {
-      fits('--muted-0', rgb(colors.get('--sidebar-hover')!), 'a selected row');
+    test(`grey and colored text on a selected row, and initials on their tint, ${theme}`, () => {
+      for (const text of ['muted-0', 'ok', 'warn', 'danger']) fits(`--${text}`, rgb(colors.get('--sidebar-hover')!), 'a selected row');
       for (const tone of ['ok', 'warn', 'danger']) fits(`--${tone}`, rgb(colors.get(`--${tone}-soft`)!), 'its tint');
     });
   }
