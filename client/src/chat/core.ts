@@ -30,7 +30,7 @@ import {
 import { keyedQueue } from '../queue';
 import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
 import { sessionUnread } from '../bots';
-import { actions, chatTitle, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
+import { actions, chatTitle, docOf, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
 
 export { newClientId };
 
@@ -217,6 +217,8 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (open && !byId.has(open.id)) {
     actions.addToast({ conversationId: null, title: chatTitle(open, before), body: 'It was deleted, or you were removed.' });
   }
+  const read = before.docOpen === null ? undefined : docOf(before, before.docOpen);
+  if (read && !docs.some((d) => d.id === read.id)) actions.addToast({ conversationId: null, title: read.name, body: 'It was deleted, or you were removed.' });
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
   for (const c of conversations) if (c.keyId && (c.needsNewKey || (keyring.hasOldKey(c) && agentOf(store.get(), c)))) replaceChatKey(c.id).catch(() => undefined);
@@ -393,7 +395,7 @@ async function openLinked() {
     opening = openConversation(requested);
   }
   const doc = query.get('doc');
-  if (doc && store.get().docs[doc]) {
+  if (doc && docOf(store.get(), doc)) {
     history.replaceState(null, '', '/');
     actions.setDocOpen(doc);
   }
@@ -705,6 +707,12 @@ export async function loadOlder(conversationId: number, long = false) {
     settle(page);
     if (complete || page.some(isShown)) return;
   }
+}
+
+export async function loadBack(conversationId: number, to: number) {
+  await loadFirst(conversationId);
+  const more = ({ conversations, historyComplete, messages }: State) => conversations[conversationId] && !historyComplete[conversationId] && (messages[conversationId]?.[0]?.id ?? 0) > to;
+  while (more(store.get())) await loadOlder(conversationId, true);
 }
 
 const dropGoneHistory = () => void keystore.keepHistory(meId, Object.keys(store.get().conversations).map(Number)).catch(() => undefined);

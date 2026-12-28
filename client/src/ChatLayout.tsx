@@ -97,6 +97,11 @@ function ChatLayout() {
   const board = useAppState((s) => (s.boardOpen === null ? undefined : s.projects[s.boardOpen]));
   const reposFor = useAppState((s) => s.reposFor);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const target = dialog && ('target' in dialog ? dialog.target : dialog);
+  const gone = useAppState((s) => !!target && (('projectId' in target && !s.projects[target.projectId]) || ('conversationId' in target && !s.conversations[target.conversationId])));
+  useEffect(() => {
+    if (gone) setDialog(null);
+  }, [gone]);
   const addPeople = (target: MembersTarget) => setDialog({ kind: 'add-people', target });
   const showMembers = (target: MembersTarget) => setDialog({ kind: 'members', target });
   const showSettings = (section: SettingsSection) => setDialog({ kind: 'settings', section });

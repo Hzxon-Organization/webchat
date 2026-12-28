@@ -3,7 +3,7 @@ import { codeTitle, sessionCodes, THREAD_STATE, useAgentThreads } from '../agent
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
 import { desktopApp } from '../push';
-import { actions, generalOf, loudUnreadOf, store, useAppState } from '../store';
+import { actions, docOf, generalOf, loudUnreadOf, store, useAppState } from '../store';
 import { commandKey } from '../viewport';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
@@ -16,7 +16,7 @@ import styles from './Tabs.module.css';
 export function showRoute(route: Route | null) {
   const s = store.get();
   if (route?.kind === 'chat' && s.conversations[route.id]) void openConversation(route.id);
-  else if (route?.kind === 'doc' && s.docs[route.id]) actions.setDocOpen(route.id);
+  else if (route?.kind === 'doc' && docOf(s, route.id)) actions.setDocOpen(route.id);
   else if (route?.kind === 'board' && s.projects[route.id]) actions.setBoardOpen(route.id);
   else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
   else if (route?.kind === 'agents') {

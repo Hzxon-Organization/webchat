@@ -513,6 +513,8 @@ export function rememberedProject() {
   }
 }
 
+export const docOf = ({ docs }: Pick<State, 'docs'>, id: string) => (Object.hasOwn(docs, id) ? docs[id] : undefined);
+
 export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
 
 export const generalOf = (state: State, projectId: number) => channelsOf(state, projectId).find((c) => c.general);

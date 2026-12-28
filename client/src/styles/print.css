@@ -50,6 +50,15 @@
     break-after: avoid;
   }
 
+  .markdown pre {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+
+  .markdown .is-wide :is(th, td) {
+    overflow-wrap: anywhere;
+  }
+
   .markdown pre,
   .markdown tr {
     break-inside: avoid;

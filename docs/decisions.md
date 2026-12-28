@@ -1709,6 +1709,7 @@ the owner turns the session's harness off fails instead of moving on.
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
 Status: Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470).
+Status: Accepted 2026-11-13 in #204. Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
 
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10

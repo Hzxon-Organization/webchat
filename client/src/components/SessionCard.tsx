@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { CHECKED, withReviews, type Card } from '../../../shared/board';
 import { boardCards } from '../docs';
-import { useAppState } from '../store';
+import { docOf, useAppState } from '../store';
 import { Markdown } from './Markdown';
 import styles from './Agents.module.css';
 
 export function SessionCard({ docId, section, onOpen }: { docId: string; section: string; onOpen: () => void }) {
-  const doc = useAppState((s) => s.docs[docId]);
+  const doc = useAppState((s) => docOf(s, docId));
   const [card, setCard] = useState<Card | null>();
   useEffect(() => {
     let live = true;

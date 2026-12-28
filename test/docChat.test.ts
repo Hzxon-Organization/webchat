@@ -521,7 +521,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
 
   test('a new card waits while another tab of the same person adds one', async () => {
     const tab = await signedIn();
-    const { id } = await tab.createBoard(await tab.createProject('Cards', [bo.id]), 'decisions');
+    const { id } = await tab.createBoard((await newTeam(tab)).project, 'decisions');
     await tab.hears(() => tab.doc(id));
     const second = await openTab();
     await second.launch();
@@ -573,6 +573,17 @@ describe('Everyday writing in docs goes on', () => {
     const fresh = await signedIn();
     await fresh.replaceSection(fresh.doc(id), fresh.newSectionId(), { text: 'From my phone', pos: 2 });
     assert.deepEqual((await readBy(bo, id)).slice(-2), [TYPED, 'From my phone']);
+  });
+
+  test('a doc that is deleted while it is open says so (K-502)', async () => {
+    const { tab, id } = await withDoc();
+    const other = await openTab();
+    await other.launch();
+    const said = () => tab.store.get().toasts.map((t: { title: string; body: string }) => `${t.title}: ${t.body}`);
+    tab.store.set((s: object) => ({ ...s, docOpen: id }));
+    await other.deleteDoc(id);
+    await tab.hears(() => tab.store.get().docOpen === null);
+    assert.deepEqual(said(), ['Demo day: It was deleted, or you were removed.']);
   });
 
   test('a team gets a new key, a new name, a new owner and one channel fewer while the editor is open', async () => {

@@ -1,5 +1,5 @@
 import { decryptFile } from '../../shared/e2ee';
-import { fileTypeOf, isPhotoType, LIMITS, type FileDTO } from '../../shared/types';
+import { fileTypeOf, isPhotoType, LIMITS, plainName, type FileDTO } from '../../shared/types';
 import { api } from './api';
 
 export interface Attachment {
@@ -33,12 +33,13 @@ function previewOf(image: ImageBitmap): string {
 }
 
 export async function prepareFile(picked: File): Promise<Attachment> {
+  if (!picked.size) throw new Error(`${picked.name} is empty.`);
   const head = new Uint8Array(await picked.slice(0, picked.size > LIMITS.fileBytes ? 16 : picked.size).arrayBuffer());
   const type = fileTypeOf(picked.name, head);
   if (!type) throw new Error('WebChat sends photos, PDFs, Office files, text and zip files only.');
   if (!isPhotoType(type)) {
     if (picked.size > LIMITS.fileBytes) throw new Error('A file is at most 10 MB.');
-    return { blob: picked, file: { id: '', key: '', name: picked.name.slice(-LIMITS.fileNameLength), type, size: picked.size } };
+    return { blob: picked, file: { id: '', key: '', name: plainName(picked.name).slice(-LIMITS.fileNameLength), type, size: picked.size } };
   }
   const image = await createImageBitmap(picked);
   const scale = Math.min(1, LIMITS.photoPixels / Math.max(image.width, image.height));
@@ -46,7 +47,7 @@ export async function prepareFile(picked: File): Promise<Attachment> {
   const blob = await toBlob(draw(image, width, height));
   const preview = previewOf(image);
   image.close();
-  const name = `${picked.name.replace(/\.[^.]*$/, '').slice(0, LIMITS.photoNameLength - 4)}.jpg`;
+  const name = `${plainName(picked.name).replace(/\.[^.]*$/, '').slice(0, LIMITS.photoNameLength - 4)}.jpg`;
   return { blob, file: { id: '', key: '', name, type: 'image/jpeg', size: blob.size, width, height, preview } };
 }
 

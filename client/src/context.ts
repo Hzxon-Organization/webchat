@@ -6,6 +6,7 @@ import { syncNow, uploadSealed } from './chat';
 import { createMarked, newSectionId, openRevisions, replaceSection, saveSection } from './docs';
 import type { ChatDoc } from './e2ee/keyring';
 import { fileBytes } from './files';
+import { showHidden } from './hidden';
 import { store, type State } from './store';
 
 export const libraryDoc = (docs: State['docs'], conversations: State['conversations'], projectId: number) =>
@@ -65,12 +66,6 @@ async function filesOf(entry: ContextEntry) {
 }
 
 const SHOWN_BYTES = 256 * 1024;
-
-// Characters that draw nothing or turn the reading direction. An emoji needs some of them, so a whole one stays.
-const HIDDEN = /([#*\d]\uFE0F\u20E3|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?)*)|(?![\t\n]|\r\n)[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
-
-export const showHidden = (text: string) =>
-  text.replace(HIDDEN, (char, emoji?: string) => emoji ?? `[U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`);
 
 function textOf(data: Uint8Array) {
   try {

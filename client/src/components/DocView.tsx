@@ -24,6 +24,7 @@ import {
 import type { ChatDoc } from '../e2ee/keyring';
 import { keyedQueue } from '../queue';
 import { actions, senderName, store, useAppState } from '../store';
+import { isComposing } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { CodeBlock } from '../ui/CodeBlock';
 import { Field } from '../ui/Field';
@@ -51,6 +52,17 @@ export async function openSection(...asked: Parameters<typeof beginEditing>) {
     });
     const [doc, section, shown, pos, isNew, open] = asked;
     return here ? beginEditing(doc, section, shown, pos, isNew, open, true) : undefined;
+  }
+}
+
+// A4 paper, which is narrower than Letter, with margins of 2 cm.
+const PAPER_PX = (170 / 25.4) * 96;
+
+export function markWideTables() {
+  for (const table of document.querySelectorAll<HTMLElement>('.markdown table')) {
+    table.style.width = 'min-content';
+    table.classList.toggle('is-wide', table.offsetWidth > PAPER_PX);
+    table.style.width = '';
   }
 }
 
@@ -84,6 +96,11 @@ export function DocView({ doc }: { doc: ChatDoc }) {
     };
   }, [doc.id, doc.version, editing]);
 
+  useEffect(() => {
+    window.addEventListener('beforeprint', markWideTables);
+    return () => window.removeEventListener('beforeprint', markWideTables);
+  }, []);
+
   const nameOf = (id: number) => (id === meId ? 'You' : senderName(users, id));
   const lockOf = (section: string) => doc.locks.find((l) => l.section === section && l.userId !== meId);
   const list = sections ?? [];
@@ -104,7 +121,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   const edited = useRef<string>(undefined);
   useEffect(() => {
     if (!editing && edited.current && document.activeElement === document.body) {
-      const button = (of: string) => page.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(of)}"]:not(:disabled)`);
+      const button = (of: string) => page.current?.querySelector<HTMLElement>(`[data-edit=${JSON.stringify(of)}]:not(:disabled)`);
       (button(edited.current) ?? button('new'))?.focus();
     }
     edited.current = editing?.id;
@@ -357,7 +374,7 @@ export function SectionEditor({
     <div
       className="doc-section doc-editor"
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+        if (e.key !== 'Escape' || isComposing(e)) return;
         if (text === editing.saved) return void cancel();
         e.preventDefault();
         e.stopPropagation();
