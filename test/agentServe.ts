@@ -932,7 +932,7 @@ export function serveTests(w: World) {
         };
         const failed = JSON.stringify({ outcome: 'failed', note: 'Not today.' });
         assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, askWeb), ['I am on K-7: Sums are off by one', 'I could not run K-7: Not today.']);
-        assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: Not today. The branch stays.', 'a run that fails after its claim closes its draft (R-042)');
+        assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.', 'a run that fails after its claim closes its draft, and says why only to its owner (R-042, K-481)');
         const emptyRun = (await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, askWeb)).at(-1)!;
         assert.match(emptyRun, /^I paused K-7: my last answer said "done" but left no new commits\. .*\n\nMy last words:\n\nSums add up now\.$/s);
         assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'a run that left no commits waits for its owner (K-166)');
@@ -1463,7 +1463,7 @@ export function serveTests(w: World) {
           await plugin.pollPulls(Date.now() + 8 * DAY);
           await forgotten.handled;
           assert.equal((await reportsOn(forgotten.id)).at(-1), 'I could not run K-7: No answer came within 7 days.');
-          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: No answer came within 7 days. The branch stays.');
+          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.');
           assert.equal((await pullsNow()).length, draftsBefore, 'the draft it opened is the one closed');
           await waitFor('the owner is told it expired', async () => {
             heardPermits.push(...(await phone.sync()).filter((m) => m.senderId === agent.id && m.content?.permit));

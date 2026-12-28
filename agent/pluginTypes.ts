@@ -16,6 +16,7 @@ export interface AgentStatus {
 }
 
 export interface PluginOptions {
+  retryAfter?: number[];
   code: string;
   dataDir: string;
   cloneRoot: string;
@@ -52,6 +53,7 @@ export interface Watched extends Place {
   stacked?: number;
   stackedTip?: string;
   decisions?: string[];
+  cancelled?: true;
   handed?: true;
   moved?: true;
 }
@@ -80,6 +82,7 @@ export interface Planned extends Place {
   repo: string;
   body: string;
   at: number;
+  cancelled?: true;
 }
 
 export interface Answer {

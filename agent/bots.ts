@@ -4,7 +4,7 @@ import { LIMITS, type BotCardDTO, type BotDTO, type BotOrder, type BotReport } f
 import { fence } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { clip, line, parts } from './drafts.ts';
-import { readState, writeState } from './pluginFiles.ts';
+import { loadState, writeState } from './pluginFiles.ts';
 import { BOT, LINE } from './pluginSchemas.ts';
 import { isLate, messageOf } from './runs.ts';
 
@@ -101,7 +101,7 @@ export class Bots {
   }
 
   async load() {
-    this.state = await readState(this.file, this.state);
+    this.state = await loadState(this.file, this.state);
   }
 
   async recover() {
@@ -367,7 +367,7 @@ export class Bots {
   private async keep() {
     const text = JSON.stringify(this.state);
     if (text === this.kept) return;
-    this.kept = text;
     await writeState(this.file, text);
+    this.kept = text;
   }
 }

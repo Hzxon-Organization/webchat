@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { LIMITS, type ScheduleDTO, type ScheduledTaskDTO } from '../shared/types.ts';
 import { nextAt } from './bots.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
-import { readState, writeState } from './pluginFiles.ts';
+import { loadState, writeState } from './pluginFiles.ts';
 import { isLate } from './runs.ts';
 
 const LATE_MS = 5 * 60_000;
@@ -42,7 +42,7 @@ export class Schedules {
   }
 
   async load() {
-    const kept = await readState(this.file, { ...this.state, told: '' });
+    const kept = await loadState(this.file, { ...this.state, told: '' });
     if (kept.account === this.client.id) this.state = kept;
   }
 

@@ -127,6 +127,13 @@ describe('the bench', () => {
     assert.deepEqual((await git(worktree, 'show', '--name-status', '--format=', 'HEAD')).split('\n').sort(), ['A\tnew.txt', 'A\tsrc/a b.js', 'D\ttwo.txt', 'M\tREADME.md'].sort());
     assert.equal(await git(worktree, 'status', '--porcelain'), '');
 
+    // Windows allows no colon in a file name.
+    const odd = [...(process.platform === 'win32' ? [] : [':!not.txt', ':notes.txt']), '[a].txt'];
+    for (const name of odd) await fs.writeFile(path.join(worktree, name), 'x\n');
+    const named = await bench.commit({ worktree, message: 'Odd names', leftovers: true });
+    assert.deepEqual([(await git(worktree, 'show', '--name-only', '--format=', named)).split('\n'), await git(worktree, 'status', '--porcelain')], [odd, ''], 'a name that git reads as a pattern is a name (K-490)');
+    await git(worktree, 'reset', '-q', '--hard', head);
+
     const file = path.join(root, 'work-out.bundle');
     assert.equal(await bench.bundle({ worktree, branch, since: head, file }), undefined, 'nothing new since the head');
     const made = await bench.bundle({ worktree, branch, since: tip, file });
@@ -234,6 +241,21 @@ describe('the bench', () => {
       assert.deepEqual([await copies(), await git(dir, 'branch', '--list', 'agent/two*')], [before, '']);
       await fs.chmod(secret, 0o600);
       assert.equal((await fork()).branch, 'agent/two');
+    });
+
+    test('holds a folder that became a link as that link, and nothing from where it leads (K-491)', { skip: process.platform === 'win32' }, async () => {
+      const { first, fork } = await start('linked');
+      await fs.mkdir(path.join(first.worktree, 'd'));
+      await fs.writeFile(path.join(first.worktree, 'd', 'x'), 'x\n');
+      await bench.commit({ worktree: first.worktree, message: 'A folder', leftovers: true });
+      const elsewhere = path.join(root, 'linked-elsewhere');
+      await fs.mkdir(elsewhere);
+      await fs.writeFile(path.join(elsewhere, 'x'), 'private\n');
+      await fs.rm(path.join(first.worktree, 'd'), { recursive: true });
+      await fs.symlink(elsewhere, path.join(first.worktree, 'd'));
+      const { worktree } = await fork();
+      assert.equal(await fs.readlink(path.join(worktree, 'd')), elsewhere);
+      assert.equal(await git(worktree, 'status', '--porcelain'), await git(first.worktree, 'status', '--porcelain'));
     });
 
     test("starts from the first chat's branch once its folder is gone, and from the default branch once both are", async () => {

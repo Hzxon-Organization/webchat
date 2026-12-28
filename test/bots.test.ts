@@ -342,6 +342,19 @@ test('a bot that had a team goes on as a personal one: it reads and writes in no
   assert.deepEqual((await carol.sync()).filter((m) => m.senderId === alice.agent.id), [], 'the team hears nothing from it');
 });
 
+test('a bot whose save found no room on the disk is saved once there is (K-489)', async () => {
+  const file = path.join(home, 'full-bots.json');
+  const client = { id: 1, owner: 2, users: new Map(), send: async () => ({}) } as unknown as AgentClient;
+  const make = () => new Bots(client, file, async () => ({ reply: '' }), () => 3, () => true);
+  const bots = make();
+  await fs.mkdir(`${file}.tmp`);
+  const save = { clientId: 'c', content: { text: '', bot: { kind: 'save', sentAt: Date.now(), bot: bot('a', 'Mira') } } } as unknown as OpenedMessage;
+  await assert.rejects(bots.handle(save), { code: 'EISDIR' });
+  await fs.rmdir(`${file}.tmp`);
+  await bots.tick();
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')).bots.map((b: BotDTO) => b.name), ['Mira']);
+});
+
 test('bots outlive a restart and a new pairing', async () => {
   const again = botsOf(alice);
   await again.load();

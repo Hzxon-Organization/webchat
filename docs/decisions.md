@@ -1671,7 +1671,7 @@ syncs while the laptop sleeps; a session that needs a decision number waits for 
 
 ### D-118: A card run follows the repository's workflow
 
-Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166).
+Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166). Changed in #940: GitHub hears no error (K-481).
 
 The agent refuses a card that an open pull request claims, as `scripts/claim.sh` does. The first
 turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`, pushes
@@ -1681,7 +1681,8 @@ decision nobody foresaw ends a turn as `decision` with its draft: the card shows
 decision`, a reminder comes after a day, and the owner's go resumes the session; after 7 days the
 run fails. A turn that ends with no usable form is told what is missing, in the same session, at most
 twice, an ACP agent's own reminders counted. After that a check fails and a later turn pauses the run
-(D-136). A run that fails early closes its draft and keeps the branch. The answer names the
+(D-136). A run that fails early closes its draft and keeps the branch. Its error goes to the owner
+alone, since it can hold the paths of their machine. The answer names the
 Proposed decisions the work makes true. On merge the page sets the card Done or Fixed and those
 decisions Accepted; on a close without a merge the card gets its earlier status back (#159).
 
@@ -1946,7 +1947,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169). Changed in #940: a GitHub that is away pauses it too (K-482).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1955,7 +1956,8 @@ a decision or card draft when they are a rule for the team (D-104). A second sto
 and keeps the branch, as a failure does, and a pause with no words fails after 7 days (D-118).
 A run pauses by itself when its form is still wrong after the reminders: none, one that does not fit,
 `decision` with none drafted, or `done` with no new commits. The report says which, with the agent's
-last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
+last words, and no outcome is ever read out of them. It also pauses when GitHub or WebChat fails
+four tries over half a minute, and keeps the commits on the machine, where a failure would lose them. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
 After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
