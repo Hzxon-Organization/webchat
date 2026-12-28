@@ -241,6 +241,9 @@ function awayTests(w: World) {
   test('the agent waits for a record it cannot read, and sets a broken one aside (K-485)', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
     const errors = t.mock.method(console, 'error', () => {});
     const id = await runK7();
+    const { kinds, text } = await reports(id);
+    assert.deepEqual(kinds, ['claimed', 'done'], text);
+    assert.ok((await watched()).some((p) => p.taken.message === id), text);
     await fs.chmod(kept('pulls.json'), 0);
     const starting = restart(false);
     await waitFor('the agent says what it cannot read', async () => /cannot read .*pulls\.json \(EACCES\)/.test(plugin.problem));
