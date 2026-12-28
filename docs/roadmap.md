@@ -153,32 +153,6 @@ can push the branch from the folder by hand.
 Done when: a push also uploads the LFS files of its new commits, and a test with a stand-in for
 `git lfs` holds it.
 
-### K-414: New project covers the approval it waits for
-
-Status: Ready.
-
-Why: **Choose…** in New project opens a folder window on the agent's machine, and then says "Waiting
-for the folder…". The agent's request with its **Approve** button shows behind the window, where no
-click reaches it. The note that says to approve it is gone after a moment, so the window waits for
-ever. Closing it shows the request, but loses the name typed.
-
-Scope: `client/src/components/NewProject.tsx` shows the request it waits for, with the same buttons
-and words as the pane. In the desktop app nothing changes, since a picked folder needs no approval.
-
-Done when an owner makes a project from a folder they choose, without closing the window.
-### K-413: The new card form cuts off the harness picker
-
-Status: Ready.
-
-Why: in New task and New bug, **Harness and model** opens a picker wider than the pane beside the
-form, which cuts off its left side. The tabs of the harnesses are there, so the owner cannot change
-the harness in the form. It keeps the one they used last. Seen at 1100, 1440 and 1920 pixels wide.
-
-Scope: the picker (`.model-picker` in `client/src/styles/agents.css`) shows whole inside
-`.peek-run` of `client/src/components/CardPeek.tsx`.
-
-Done when an owner picks another harness in the new card form at 1100 pixels wide.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

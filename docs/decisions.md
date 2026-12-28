@@ -1716,8 +1716,7 @@ the owner turns the session's harness off fails instead of moving on.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
-Status: Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470).
-Status: Accepted 2026-11-13 in #204. Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
+Status: Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470). Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
 
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10
@@ -3984,8 +3983,7 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep.
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #922: Antigravity runs none (D-422).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep. Changed in #922: Antigravity runs none (D-422).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
@@ -5125,8 +5123,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 
 ### D-410: A signed schedule is the order for each of its runs
 
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too.
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #922: Antigravity runs none (D-422).
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
