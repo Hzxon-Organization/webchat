@@ -394,6 +394,7 @@
   width: 8px;
   margin: 0 -4px;
   cursor: col-resize;
+  touch-action: none;
 }
 
 .agents-resizer:focus-visible {

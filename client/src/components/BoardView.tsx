@@ -56,7 +56,7 @@ import {
   type Move,
 } from '../board';
 import { blockedBy, inOrder, ownAgents, ready, seatFor, short, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
-import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
+import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent, tooLong } from '../chat';
 import {
   addCard,
   addDrafts,
@@ -1352,9 +1352,9 @@ function NewCardForm({
   async function ask(text: string, choice: SessionChoice = {}) {
     const card = { kind: kind as 'R' | 'K' | 'D', title, body };
     if (!fitsPrompt(text, card)) {
-      const tooLong = 'Too long to send to your agent. Shorten the details or what you tell it.';
-      setError(tooLong);
-      throw new Error(tooLong);
+      const refused = 'Too long to send to your agent. Shorten the details or what you tell it.';
+      setError(refused);
+      throw new Error(refused);
     }
     setError('');
     if (thread) await tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
@@ -1389,6 +1389,7 @@ function NewCardForm({
     return true;
   }
 
+  const long = tooLong(body.trim(), LIMITS.docSectionLength, 'save on one card');
   const block = newCardBlock(kind, title, body, draft, !!message);
   const checking = () =>
     ask(
@@ -1473,7 +1474,6 @@ function NewCardForm({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={Math.max(6, body.split('\n').length + 1)}
-              maxLength={LIMITS.docSectionLength}
               placeholder={prompts}
             />
           </>
@@ -1493,7 +1493,7 @@ function NewCardForm({
           />
         ))}
         <div className="doc-editor-actions">
-          <span className={`doc-editor-status ${styles.muted}`}>{error}</span>
+          <span className={`doc-editor-status ${styles.muted}`}>{long ?? error}</span>
           <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
             Cancel
           </button>
@@ -1502,7 +1502,7 @@ function NewCardForm({
               Check card
             </button>
           )}
-          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block} onClick={() => void done()}>
+          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block || !!long} onClick={() => void done()}>
             Done
           </button>
         </div>

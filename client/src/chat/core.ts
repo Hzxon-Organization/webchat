@@ -359,7 +359,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     cleanups.push(startGithub(() => pushActiveHere));
 
     await opening;
-    await openLinked().catch(() => undefined);
+    await openLinked(true).catch(() => undefined);
     const chats = agentChats(store.get());
     if (run === generation) dropGoneHistory();
     await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
@@ -373,11 +373,11 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   return { status: 'ready' };
 }
 
-async function openLinked() {
+async function openLinked(synced = false) {
   const query = new URLSearchParams(location.search);
   const requested = Number(query.get('chat'));
   let opening: Promise<void> | undefined;
-  if (requested && store.get().conversations[requested]) {
+  if (requested && (synced || store.get().conversations[requested])) {
     history.replaceState(null, '', '/');
     opening = openConversation(requested);
   }
@@ -463,7 +463,7 @@ async function restoreUnsent(run: number) {
   }
 }
 
-export const tooLong = (text: string) => (text.length > LIMITS.messageLength ? `This is ${(text.length - LIMITS.messageLength).toLocaleString('en')} characters too long to send in one message.` : undefined);
+export const tooLong = (text: string, limit: number = LIMITS.messageLength, to = 'send in one message') => (text.length > limit ? `This is ${(text.length - limit).toLocaleString('en')} characters too long to ${to}.` : undefined);
 
 export async function loadDraft(name: number | string): Promise<string> {
   const draft = await keystore.getDraft(name).catch(() => undefined);

@@ -143,16 +143,6 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-### K-514: A review can approve commits its writer never saw
-
-Status: Ready.
-
-Why: a pull request that waits in the landing line is read again every 20 seconds, and Submit review
-sends the newest commit, while the page still shows the diff from before. A merge does the same.
-
-Done when a review and a merge name the commit the reader opened, and a push in between asks them to
-load it again first.
-
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
