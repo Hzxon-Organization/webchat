@@ -19,13 +19,13 @@ import { within } from './rulebook.ts';
 import { WALLED } from './wall.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
-import { Permits } from './permits.ts';
+import { Permits, Unanswered } from './permits.ts';
 import { isLate, messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, withWords, workBrief } from './briefs.ts';
+import { BEGUN, OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, withWords, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, loadState, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -234,7 +234,7 @@ export class Plugin {
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
-    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken) => this.abandon(taken), onBusy);
+    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken) => this.abandon(taken), onBusy, (taken) => this.interrupted(taken));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place), (conversation, words) => this.steer(conversation, words));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
@@ -1239,6 +1239,11 @@ export class Plugin {
     await this.runs!.fail(taken, why);
   }
 
+  private async interrupted(taken: TakenRequest) {
+    const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
+    return pull && this.pause(pull, undefined, 'I was stopped during the run, and am back.');
+  }
+
   private async abandon(taken: TakenRequest, why = '') {
     const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
     if (!pull) return;
@@ -1325,8 +1330,13 @@ export class Plugin {
   }
 
   private async work(pull: Watched, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo, reminders: { left: number }, owner?: true) {
+    const start = pull.unfinished?.start;
     delete pull.unfinished?.start;
-    const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
+    const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode }).catch((error: unknown) => {
+      if (error instanceof NoForm || error instanceof Unanswered || signal.aborted || !pull.unfinished) throw error;
+      pull.unfinished.start = start;
+      throw new Away(`My coding agent stopped: ${messageOf(error).replace(/\.?$/, '.')}`);
+    })) as Answer;
     const answer = { ...given, note: given.note.trim() };
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
@@ -1970,7 +1980,7 @@ export class Plugin {
       const resume = pull.session !== undefined;
       pull.session ??= randomUUID();
       const start = pull.unfinished?.start;
-      const brief = start ? withWords(start, why.details) : (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why);
+      const brief = start ? withWords(`${start}\n\n${BEGUN}`, why.details) : (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why);
       return this.finish(pull, brief, resume, signal, why.owner);
     });
   }

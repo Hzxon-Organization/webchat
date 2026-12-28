@@ -177,6 +177,8 @@ export function withWords(brief: string, note = '') {
   return note ? `${brief}\n\n${fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])}` : brief;
 }
 
+export const BEGUN = 'You may have begun before you were stopped: read `git log` and `git status` first, and go on from there.';
+
 export function planBrief(pull: { repo: string; number: number }, note: string) {
   return withWords(`${note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.'}\n\n${workBrief(pull)}`, note);
 }

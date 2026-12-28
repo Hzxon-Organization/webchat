@@ -126,6 +126,7 @@ function awayTests(w: World) {
   beforeEach(async () => {
     await ghWorks();
     await fs.rm(hook(), { force: true });
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
     const { stdout } = await sh('git', ['--git-dir', at('app.git'), 'for-each-ref', '--format=%(refname)', 'refs/tags/claim']);
     for (const ref of stdout.split('\n').filter(Boolean)) await sh('git', ['--git-dir', at('app.git'), 'update-ref', '-d', ref]);
   });
@@ -210,6 +211,43 @@ function awayTests(w: World) {
     assert.deepEqual((await reports(id)).kinds.slice(4), ['fixing', 'done']);
     await show({ state: 'MERGED' });
     await plugin.pollPulls();
+  });
+
+  test('a run whose coding agent fails pauses with its commits, and goes on with the whole task (K-504)', async () => {
+    await ghFails('"pr list"*"body,files"*');
+    const id = await runK7();
+    await ghWorks();
+    await withEnv({ FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, () => tell(id, 'Go on'));
+    const { kinds, text } = await reports(id);
+    assert.deepEqual(kinds.filter((kind) => kind !== 'progress'), ['claimed', 'paused', 'fixing', 'paused']);
+    assert.match(text, /^I paused K-7\. My coding agent stopped: Usage limit reached\. What I committed is on agent\/k-7-/);
+    assert.deepEqual([await pushed(), (await lastPull()).closed], [['Change sum.test.js', 'chore: Claim K-7'], undefined]);
+    await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, () => tell(id, 'Go on now'));
+    assert.match((await turns()).at(-1)!.input, /^The card holds[^]*You may have begun[^]*Go on now/);
+    assert.deepEqual((await reports(id)).kinds.slice(-2), ['fixing', 'done']);
+  });
+
+  test('a run that the machine cut off pauses at the next start (K-504)', async () => {
+    const before = (await turns()).length;
+    const { id, running } = await withEnv({ FAKE_CLAUDE_HOLD: at('cut') }, async () => {
+      const id = await ask();
+      const running = checkIn();
+      await waitFor('the work turn started', async () => (await turns()).length === before + 2);
+      return { id, running };
+    });
+    const cut = plugin;
+    const sends = cut.client!.send.bind(cut.client);
+    cut.client!.send = async (...args: Parameters<typeof sends>) => (args[1].run ? undefined! : sends(...args));
+    await restart();
+    await plugin['runs']!.recover();
+    const { kinds, text } = await reports(id);
+    assert.deepEqual(kinds, ['claimed', 'paused']);
+    assert.match(text, /^I paused K-7\. I was stopped during the run, and am back\. /);
+    assert.equal((await lastPull()).closed, undefined);
+    for (const run of cut['runs']!['current'].values()) run.stop.abort();
+    await running;
+    await tell(id, 'Go on');
+    assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'done']);
   });
 
   test('a stop keeps the work when GitHub is away (K-482)', async () => {
