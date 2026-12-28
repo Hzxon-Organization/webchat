@@ -439,7 +439,10 @@ export function AgentThread({
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
   };
   const [now, setNow] = useState(Date.now);
-  const askDays = thread.ask ? Math.max(1, Math.round((thread.ask.message.permit.expires - now) / 86_400_000)) : 0;
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const waits = thread.open?.filter((a) => !skipped.includes(a.message.id));
+  const ask = waits?.length || !thread.open?.length ? (waits?.[0] ?? thread.ask) : undefined;
+  const askDays = ask ? Math.max(1, Math.round((ask.message.permit.expires - now) / 86_400_000)) : 0;
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -846,33 +849,34 @@ export function AgentThread({
             {queueFull && (
               <Banner status="warning" title={QUEUE_FULL} />
             )}
-            {thread.ask &&
-              (thread.ask.message.permit.questions ? (
+            {ask &&
+              (ask.message.permit.questions ? (
                 <QuestionForm
-                  key={thread.ask.message.clientId}
-                  questions={thread.ask.message.permit.questions}
+                  key={ask.message.clientId}
+                  questions={ask.message.permit.questions}
                   days={askDays}
-                  answered={thread.ask.answered}
+                  answered={ask.answered}
                   isDisabled={!!blocked}
-                  onAnswer={(answers) => void answerPermit(thread.conversationId, thread.ask!.message, answers ? 'once' : 'deny', answers)}
+                  onAnswer={(answers) => void answerPermit(thread.conversationId, ask.message, answers ? 'once' : 'deny', answers)}
                 />
               ) : panel ? (
                 <RunAsk
-                  key={thread.ask.message.clientId}
-                  text={thread.ask.message.text}
+                  key={ask.message.clientId}
+                  text={ask.message.text}
                   days={askDays}
-                  isDisabled={!!blocked || thread.ask.answered}
-                  onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
+                  isDisabled={!!blocked || ask.answered}
+                  onAnswer={(decision) => void answerPermit(thread.conversationId, ask.message, decision)}
                 />
               ) : (
                 <QuestionCard
-                  key={thread.ask.message.clientId}
-                  text={thread.ask.message.text}
+                  key={ask.message.clientId}
+                  text={ask.message.text}
                   days={askDays}
-                  answered={thread.ask.answered}
+                  answered={ask.answered}
                   isDisabled={!!blocked}
                   options={DECISIONS}
-                  onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
+                  onSkip={() => setSkipped((all) => [...all, ask.message.id])}
+                  onAnswer={(decision) => void answerPermit(thread.conversationId, ask.message, decision)}
                 />
               ))}
             <Box

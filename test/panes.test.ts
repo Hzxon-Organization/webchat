@@ -104,6 +104,39 @@ test('one ask for terminal sessions shows the list of each coding agent that ans
   assert.deepEqual(shows(list(2, 'a1', 'Claude Code', 'Why are sums off?'), list(3, 'a1', 'Codex')), ['Claude Code sessions in acme/app', 'Why are sums off?', 'Your agent could not read the sessions of Codex in acme/app.']);
 });
 
+function watchNothing() {
+  const Watcher = class {
+    observe() {}
+    disconnect() {}
+  };
+  Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+}
+
+test('Skip puts one permission request aside and shows the next, also one that comes later (K-470)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  watchNothing();
+  const root = new FakeElement('main');
+  const ask = (n: number) => ({ answered: false, message: { ...message(n, AGENT, `q${n}`, {}), ask: null, text: `run step ${n}`, permit: { kind: 'question', to: 'p1', expires: now + 1000 } } });
+  const show = async (...open: object[]) => {
+    draw(React.createElement(AgentThread, { thread: { kind: 'question', root: 'p1', conversationId: 9, messages: [{ ...message(1, ME, 'p1', {}), prompt: { kind: 'prompt', sentAt: now } }], added: {}, state: 'asking', open, ask: open[0] }, agentId: AGENT }), root);
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  };
+  const cards = () => root.all().filter((el) => (el as { class?: string }).class === 'qtext').map((el) => el.firstChild?.data);
+  const skip = async (...open: object[]) => {
+    root.all().find((el) => el.localName === 'button' && el.firstChild?.data === 'Skip')!.click();
+    await show(...open);
+  };
+  await show(ask(1), ask(2));
+  assert.deepEqual(cards(), ['run step 1']);
+  await skip(ask(1), ask(2));
+  assert.deepEqual(cards(), ['run step 2']);
+  await skip(ask(1), ask(2));
+  assert.deepEqual(cards(), []);
+  await show(ask(1), ask(2), ask(3));
+  assert.deepEqual(cards(), ['run step 3']);
+  draw(null, root);
+});
+
 test('the form for an agent\'s questions shows one at a time, with Next until the last (D-268)', () => {
   const options = [{ label: 'One', description: '' }, { label: 'Two', description: '' }];
   const form = (...headers: string[]) => {
@@ -1036,11 +1069,7 @@ describe('A chat forked from the page, in client/src/components/AgentThread.tsx 
   test('from a chat that a scheduled task started works as that task does: its own copy, with its model, effort and mode (R-46)', async () => {
     disk.clear();
     disk.set('identity', { userId: 0 });
-    const Watcher = class {
-      observe() {}
-      disconnect() {}
-    };
-    Object.assign(globalThis, { getSelection: () => '', Element: FakeElement, HTMLTextAreaElement: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher, CSS: { supports: () => true } });
+    watchNothing();
     const seat = { protocol: MAX_AGENT_LEVEL - 1, online: true, lastSeen: now };
     store.set((s: { users: Record<number, object> }) => ({ ...s, users: { [AGENT]: { ...s.users[AGENT], ...seat } } }));
     const said = (id: number, senderId: number, clientId: string, prompt: object) => ({ ...message(id, senderId, clientId, {}), text: 'And the docs', security: 'encrypted', prompt: { to: 'd', ...prompt } });

@@ -438,7 +438,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const counted = [{ pinned: true, title: 'Mine' }, true, { d1: 'K-1' }, [5], ['tidy'], []];
     assert.deepEqual(seen({}), counted);
     assert.deepEqual(seen(Object.fromEntries(ids.map((id) => [id, 'sending']))), counted);
-    assert.deepEqual(seen(Object.fromEntries(ids.map((id) => [id, 'failed']))), [undefined, undefined, {}, [], [], ids]);
+    assert.deepEqual(seen(Object.fromEntries(ids.map((id) => [id, 'failed']))), [undefined, undefined, { d1: 'K-1' }, [], [], ids], 'a card that is on the board stays added, so nobody adds it twice');
   });
 
   test('conversations come newest first, and one left for a day has ended', () => {

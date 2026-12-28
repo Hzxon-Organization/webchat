@@ -10,6 +10,8 @@ import { otherMemberId, useAppState, type State } from './store';
 
 export const THREAD_TTL_MS = 24 * 60 * 60_000;
 
+type Ask = { message: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }; answered: boolean };
+
 export interface Thread {
   kind: 'question' | 'card' | 'proposal';
   root: string;
@@ -24,7 +26,9 @@ export interface Thread {
   state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking' | 'later';
   last: number;
   progress?: string;
-  ask?: { message: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }; answered: boolean };
+  ask?: Ask;
+  /** The requests that wait for an answer, the oldest first. */
+  open?: Ask[];
   added: Record<string, string>;
   steps?: Array<{ id: number; at: number; events: SessionEventDTO[] }>;
   about?: SessionAboutDTO;
@@ -218,7 +222,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   const requests = new Map<number, Thread>();
   const drafted = new Set<Thread>();
   const asked = new Map<string, Thread>();
-  const open = new Map<Thread, Map<string, NonNullable<Thread['ask']>>>();
+  const open = new Map<Thread, Map<string, Ask>>();
   const waiting = new Map<Thread, ChatMessage[]>();
   const nextQueue = new Map<Thread, string[]>();
   const tasks: Task[] = [];
@@ -258,7 +262,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
   };
   for (const message of messages) {
     const prompt = message.prompt;
-    if (message.security !== 'encrypted' || (isNote(message) && unsent(message, pending))) continue;
+    if (message.security !== 'encrypted' || (isNote(message) && !message.added && unsent(message, pending))) continue;
     const permit = message.permit;
     if (permit) {
       if (permit.kind === 'question') {
@@ -444,7 +448,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (queued?.length) t.queued = queued;
     if (t.state === 'asking') {
       const asks = [...open.get(t)!.values()];
-      t.ask = asks.find((a) => !a.answered) ?? asks[0];
+      t.open = asks.filter((a) => !a.answered);
+      t.ask = t.open[0] ?? asks[0];
     }
   }
   return [...threads.values()].map((t) => (t.kind === 'question' && t.state !== 'later' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
