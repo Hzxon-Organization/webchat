@@ -72,9 +72,9 @@ function awayTests(w: World) {
   const ghFails = async (pattern: string, { spared = 0, times = 99 } = {}) => {
     await fs.writeFile(at('calls'), '');
     const calls = `echo >> "${at('calls')}"; n=$(wc -l < "${at('calls')}"); [ "$n" -gt ${spared} ] && [ "$n" -le ${spared + times} ]`;
-    await fs.writeFile(at('bin', 'gh'), FAKE_GH.replace('#!/bin/sh\n', `#!/bin/sh\ncase "$*" in ${pattern}) ${calls} && { echo "HTTP 502: Bad Gateway" >&2; exit 1; };; esac\n`), { mode: 0o755 });
+    await fs.writeFile(at('faults'), `case "$*" in ${pattern}) ${calls} && { echo "HTTP 502: Bad Gateway" >&2; exit 1; };; esac\n`);
   };
-  const ghWorks = () => fs.writeFile(at('bin', 'gh'), FAKE_GH, { mode: 0o755 });
+  const ghWorks = () => fs.writeFile(at('faults'), '');
   const hook = () => at('app.git', 'hooks', 'pre-receive');
   const refuseWork = () => fs.writeFile(hook(), '#!/bin/sh\nwhile read old new ref; do case "$old $ref" in 0000000*) ;; *refs/heads/agent/*) echo "too large" >&2; exit 1;; esac; done\n', { mode: 0o755 });
 
@@ -88,6 +88,8 @@ function awayTests(w: World) {
     await git(at('app'), 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git');
     await fs.mkdir(at('bin'));
     await fs.mkdir(at('claude'));
+    // Linux starts no program whose file another process still has open to write, so a test changes only what it reads.
+    await fs.writeFile(at('bin', 'gh'), FAKE_GH.replace('#!/bin/sh\n', `#!/bin/sh\n. "${at('faults')}"\n`), { mode: 0o755 });
     await ghWorks();
     await fs.writeFile(at('bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
     await fs.writeFile(at('gh.json'), JSON.stringify({ origin: at('app.git'), pulls: [] }));

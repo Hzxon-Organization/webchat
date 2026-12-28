@@ -272,12 +272,9 @@ finishes an item adds its row (D-237).
 | K-422: Whoever pressed Land hears it when someone else takes the pull request out of the line, and who did. They waited for a merge that never came (D-238) | #928 |
 | K-423: In the desktop app an agent chat on the screen counts as read when a message comes over the app's own channel. The badge stayed at 1, since that way did not move the chat's last message (D-168) | #925 |
 | K-424: A reaction that did not send gives way to the last one the server has, also when two quick ones wait at once. The first stayed on the page, and none from another device replaced it before a reload | #925 |
-| K-436: A message that arrives while a chat's first page is still being opened shows. It was missing until a reload | #925 |
 | K-425: A pause, or any other end of a card's run, that the server does not hear is told once it is back, after a restart of the agent too, and the run keeps what it had. A pause reported while the server restarted counted as a failed run before, which ended the session and closed the draft (D-136) | #926 |
 | K-426: A crash while the agent saves what it knows of its chats leaves the last whole file, for `conversations.json` and for the files of Codex and the ACP agents. Half a `conversations.json` read as no sessions at all before, and half a file of Codex made every turn fail. A torn `codex-writes.json` now gives no wider access until the computer restarts | #926 |
 | K-427: A link or connect request made while the server restarts shows once it is back, and shows once. The agent deleted the request's file before it sent it, so the terminal said to approve it in WebChat and nothing showed there | #926 |
-| K-447: An agent's draft that names something no card is called, such as `constructor`, as the card it changes is a new card. It got a kind that no card has, so nobody could add it | #926 |
-| K-487: A run whose end finds a full disk says once how it ended. It said that it finished, and then that it failed | #926 |
 | K-428: Ctrl+B and Ctrl+G move the cursor in a text box on a Mac again, and only Cmd opens the board and the pull requests there. Under an open window, no shortcut of the sidebar or of the desktop tabs acts, and a number key answers no question behind it, so typed text stays | #927 |
 | K-429: Escape with the model picker, the permissions menu, the list of files or the Quote button open in a card's window closes only that, and the next press closes the card. It closed the card at once before | #927 |
 | K-430: When a message with a file does not upload to the agent, the box gets it back above what was typed meanwhile, with its files, and a toast says that it was not sent. It replaced the next message before, without a word | #927 |
@@ -286,16 +283,18 @@ finishes an item adds its row (D-237).
 | K-433: In the desktop app's launcher, the Enter that ends a word typed with an input method only takes the word. It opened the row under it too | #927 |
 | K-434: A run's card in a chat and its card on the board say No answer when the wait ends, also while nothing else on the page changes. They said Waiting for the agent until something did | #927 |
 | K-435: An urgent message shows above an open window, with its buttons in reach, and Escape leaves it up. It waited behind the window, where no click reached it. Open chat asks first when that window holds typed words | #927 |
-| K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
+| K-436: A message that arrives while a chat's first page is still being opened shows. It was missing until a reload | #925 |
 | K-437: The Mac app says so when an update does not download, and keeps running. It restarted in the old version as if the update had worked (D-183) | #929 |
 | K-438: The desktop app runs one agent when a code or a quit comes while it still looks for another one on the machine. It could start a second agent that nothing stopped | #929 |
 | K-439: Turn off on this device lasts until its person turns push on again there. The next start of the page turned it on again | #929 |
 | K-440: A GitHub poll saves and tells nothing once its owner has connected another account. It could save the first account's pull requests under the second | #930 |
 | K-441: The server keeps no stream of a page that closed while the stream opened, and a second page that opens at the same moment hides no change from the first (D-201) | #930 |
 | K-442: A request with a NUL in a name, an address or a sign-in gets a 400. It got a 500 and an entry in the server's log | #930 |
+| K-443: New team, group, channel, doc and project, a new name for a doc or a chat, and the name of a new agent ask before Escape or Close drops what was typed. It was gone without a word | #927 |
 | K-444: Every button of the board's header is on screen in a narrow window. At 768 pixels the switch between the list and the board was cut off | #931 |
 | K-445: The box for a follow-up keeps room for words in a narrow window, and its harness picker stays inside the pane. At 768 pixels the box showed one letter and the picker's tabs were cut off (K-413) | #931 |
 | K-446: A long word in a card's title wraps. It ran out of the card's window, and in the preview of a new card it pushed the form's buttons off a phone's screen | #931 |
+| K-447: An agent's draft that names something no card is called, such as `constructor`, as the card it changes is a new card. It got a kind that no card has, so nobody could add it | #926 |
 | K-448: Text right under a card's status stays the card's text. It counted as part of the status, and the card's next button wrote over it | #932 |
 | K-449: A team's skill does not load on a machine whose disk takes two of its files as one, and the agent says so. The second replaced the first, so the agent could follow other words than the review showed (D-364) | #932 |
 | K-451: Only an agent's owner learns which repositories it has a folder for, and when it was there last. The server told every account | #933 |
@@ -305,13 +304,13 @@ finishes an item adds its row (D-237).
 | K-455: A pause or a removal of a scheduled task counts however late it reaches the agent, and so do sleep, removal and the end of a talk for a bot. After 10 minutes the agent dropped it, and the task ran (D-410) | #934 |
 | K-456: A chat works in a folder with very many changed files. The list of them could be too long for one line, which ended the agent's runner and every turn in it | #934 |
 | K-457: A bot that gets a message over 10 minutes late says that it skipped it, as a coding agent does. It said nothing | #934 |
-| K-464: An owner can pause or remove a scheduled task, and put a bot to sleep or remove it, while their computer is off. The page offered neither, so what they wanted to stop ran once it woke (D-410) | #934 |
 | K-458: A draft of a doc's section or a card that a teammate changed since says so, shows what it would change, and saves only on its person's word. It replaced the newer text by itself (D-081) | #935 |
 | K-459: The text of a new section that never reached the server comes back in the next one. It was lost (D-081) | #935 |
 | K-460: A chat stays where its reader is while a reaction or a report comes in. It jumped to the end when the last message was theirs | #935 |
 | K-461: One tab at a time edits a section of a doc, and a second tab can take it over, which starts a new version. Two tabs of one person overwrote each other (D-081) | #935 |
 | K-462: Code in four backticks shows whole, with the three inside it, and three backticks around words in one line no longer turn the rest of the text into code | #935 |
 | K-463: Code in a list keeps its empty lines | #935 |
+| K-464: An owner can pause or remove a scheduled task, and put a bot to sleep or remove it, while their computer is off. The page offered neither, so what they wanted to stop ran once it woke (D-410) | #934 |
 | K-465: The agent keeps the answers of a chat until the server has them, through a restart too, and each arrives once and in its order. One that was sent while the server restarted was lost, and the chat said Working for good | #936 |
 | K-466: A card whose pull request closed can run again in any repository. The mark of its first claim stayed for good without this repository's own workflow | #936 |
 | K-467: A file attached to a first question whose download failed reaches the next turn. It was dropped without a word | #936 |
@@ -334,6 +333,7 @@ finishes an item adds its row (D-237).
 | K-484: A review or a failed check that comes while the server is away is reported and fixed at the next look. It was lost | #940 |
 | K-485: The agent waits for a record it cannot read, and says which, and it sets a broken one aside. It took both for empty and wrote over them | #940 |
 | K-486: A card whose work is pushed is finished, also when GitHub refuses the draft's new title. It read as failed | #940 |
+| K-487: A run whose end finds a full disk says once how it ended. It said that it finished, and then that it failed | #926 |
 | K-488: A go on a plan whose card runs from a later start leaves the plan open, and the agent says why it waits. The plan was gone, with no word | #940 |
 | K-489: A bot whose save found no room on the disk is saved at the next one. It was gone after a restart | #940 |
 | K-490: A file whose name Git reads as a pattern, such as `:notes.txt`, is committed like any other for a harness that cannot commit. It stopped the commit | #940 |

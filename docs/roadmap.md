@@ -143,7 +143,7 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
-<<A### K-414: New project covers the approval it waits for
+### K-414: New project covers the approval it waits for
 
 Status: Ready.
 
@@ -156,7 +156,7 @@ Scope: `client/src/components/NewProject.tsx` shows the request it waits for, wi
 and words as the pane. In the desktop app nothing changes, since a picked folder needs no approval.
 
 Done when an owner makes a project from a folder they choose, without closing the window.
-==B### K-413: The new card form cuts off the harness picker
+### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
 
@@ -168,7 +168,7 @@ Scope: the picker (`.model-picker` in `client/src/styles/agents.css`) shows whol
 `.peek-run` of `client/src/components/CardPeek.tsx`.
 
 Done when an owner picks another harness in the new card form at 1100 pixels wide.
->>C
+
 ## Open questions
 
 ### Q-2: One community per deployment?
