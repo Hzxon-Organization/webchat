@@ -351,6 +351,9 @@ finishes an item adds its row (D-237).
 | K-502: A doc that is deleted while it is open says so. It went without a word | #941 |
 | K-503: The Enter that ends a word of an input method sends no message in Safari | #941 |
 | K-504: A card's run whose coding agent fails, such as at a usage limit, or that a restart of the machine cuts off, pauses with its commits. It closed the draft, and nobody pushed the work | #940 |
+| K-508: A start after a power cut or a kill, in the moment an agent claimed a card, closes the draft it had just opened and frees the card. Every later start said that the card is claimed already | #936 |
+| K-510: A fix of a watched draft names the default branch by its new name after a rename, and fetches it. It told the agent to merge the old one, which changed nothing | #936 |
+| K-511: Two agents that claim one card in the same second for branches of one name do not both get it | #936 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

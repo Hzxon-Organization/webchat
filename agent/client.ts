@@ -85,6 +85,7 @@ export interface TakenRequest {
   card: string;
   clientId?: string;
   owed?: Owed;
+  claim?: { repo: string; branch: string };
 }
 
 export interface Credentials {

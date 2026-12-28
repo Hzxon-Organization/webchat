@@ -25,8 +25,10 @@ case "$1 $2" in
   "pr list")
     case " $* " in
       *" acme/flaky "*) echo 'HTTP 502: Server Error' >&2; exit 1 ;;
+      *" acme/orphan "*) echo '[{"number":4,"isCrossRepository":false},{"number":5,"isCrossRepository":true}]' ;;
       *) echo '[]' ;;
     esac ;;
+  "pr close") echo "$3" >> "$(dirname "$0")/closed" ;;
   "pr view")
     case " $* " in
       *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
@@ -311,6 +313,43 @@ test("a lock file left with this process's own pid is taken, and one this proces
   } finally {
     freeLock(file);
   }
+});
+
+test('a claim is written down before it is made, and a start after a power cut closes its draft and frees the card (K-508)', async () => {
+  const { inside } = await stubPlugin([], { commit: async () => 'h' });
+  const taken = { message: 7, conversation: CHAT, card: 'K-07' };
+  const client = { running: [taken] as TakenRequest[], saveRunning: async (running: TakenRequest[]) => void (client.running = running) };
+  inside.client = client;
+  const freed: unknown[] = [];
+  const cut = new Error('The power is cut.');
+  inside.keep = { claim: () => Promise.reject(cut), release: async (...args: unknown[]) => void freed.push(args) };
+  const { claim, abandon } = inside as unknown as { claim(plan: object, brief: () => string): Promise<unknown>; abandon(taken: TakenRequest, why: string): Promise<void> };
+  await assert.rejects(claim.call(inside, { ...draft(7, 'acme/orphan'), taken, repo: 'acme/orphan', branch: 'agent/k-7', worktree: home, base: 'origin/main', tip: 't' }, () => ''), cut);
+  assert.deepEqual(client.running, [{ ...taken, claim: { repo: 'acme/orphan', branch: 'agent/k-7' } }]);
+  await abandon.call(inside, client.running[0]!, 'The daemon stopped during the run.');
+  assert.equal(await fs.readFile(path.join(home, 'bin', 'closed'), 'utf8'), '4\n', 'never the draft of a fork');
+  assert.deepEqual(freed, [['acme/orphan', 'K-7', 'agent/k-7']]);
+  inside.watched = [draft(7, 'acme/orphan')];
+  await abandon.call(inside, client.running[0]!, 'The daemon stopped during the run.');
+  assert.equal(freed.length, 1, 'a finished draft is on record, so it stays');
+});
+
+test('a watched draft follows its default branch to a new name, and the folder gets that branch (K-510)', async () => {
+  const taken: string[] = [];
+  const { inside } = await stubPlugin(['acme/app'], { take: async (_dir: string, _file: string, ref: string) => void taken.push(ref), reopen: async () => undefined });
+  const ref = { now: 'origin/main' };
+  inside.keep = { fetch: async () => ({ ref: ref.now, tip: 't' }), baseBundle: async () => 't' };
+  const work = inside as unknown as { fetchBase(folder: unknown): Promise<unknown>; whatToFix(pull: object, view: object): Promise<{ details: string }>; reviewNotes: unknown };
+  work.reviewNotes = async () => [];
+  const folder = inside.folders.get('acme/app');
+  await work.fetchBase(folder);
+  await work.fetchBase(folder);
+  ref.now = 'origin/trunk';
+  const pull = { ...draft(8, 'acme/app'), base: 'origin/main' };
+  const why = await work.whatToFix(pull, { headRefOid: 'n', statusCheckRollup: [], mergeable: 'CONFLICTING' });
+  assert.match(why.details, /^The branch conflicts with origin\/trunk, which is fetched\./);
+  await work.fetchBase(folder);
+  assert.deepEqual([pull.base, taken], ['origin/trunk', ['origin/main', 'origin/trunk']]);
 });
 
 test('a run stopped while it offers to clone its repository stops waiting for the folder (AG2)', async () => {

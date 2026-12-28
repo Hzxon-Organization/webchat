@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -185,7 +185,7 @@ export class Keep {
     return this.locked(repo, async () => {
       if (!/^[RKQ]-\d+$/.test(card)) throw new Error(`${card} is no card an agent may claim.`);
       const ref = `refs/tags/claim/${card}`;
-      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`], { env: AGENT });
+      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`, '-m', randomUUID()], { env: AGENT });
       await this.git(repo, ['push', '-q', 'origin', `${mark}:${ref}`]).catch(async (error: unknown) => {
         const tag = await this.git(repo, ['fetch', '-q', 'origin', ref]).then(() => this.git(repo, ['log', '-1', '--format=%H%n%ct%n%s', 'FETCH_HEAD']), () => '');
         if (!tag) throw error;
@@ -198,7 +198,12 @@ export class Keep {
     });
   }
 
-  release(repo: string, card: string) {
-    return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `:refs/tags/claim/${card}`]));
+  release(repo: string, card: string, branch: string) {
+    return this.locked(repo, async () => {
+      const ref = `refs/tags/claim/${card}`;
+      await this.git(repo, ['fetch', '-q', 'origin', ref]);
+      const [held, first] = (await this.git(repo, ['log', '-1', '--format=%H%n%s', 'FETCH_HEAD'])).split('\n') as [string, string];
+      if (first.endsWith(` for ${branch}`)) await this.git(repo, ['push', '-q', `--force-with-lease=${ref}:${held}`, 'origin', `:${ref}`]);
+    });
   }
 }
