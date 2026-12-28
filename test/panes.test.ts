@@ -1217,6 +1217,22 @@ describe('What a chat changed, in client/src/components/ChangesDialog.tsx (R-26)
   });
 });
 
+describe('The draft that an agent watches, in client/src/components/AgentThread.tsx (K-420)', () => {
+  test('says which of its fixes wait for its owner: all of them on a coding agent that only its owner may start', () => {
+    const seat = { protocol: MAX_AGENT_LEVEL - 1, online: true, lastSeen: now };
+    const harnesses = [{ name: 'Codex', knobs: ['own', 'bot'] }, { name: 'Antigravity', knobs: ['own', 'attended'] }];
+    const setupState = { choice: { claudeMd: false, skills: [], noAttribution: false }, harnesses };
+    store.set((s: object) => ({ ...s, messages: { 9: [{ ...message(1, AGENT, 's', {}), setupState }] } }));
+    const run = { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, sentAt: now };
+    const shown = (harness?: string) => {
+      const thread = { kind: 'card', root: 'r', request: 2, conversationId: 9, repo: 'acme/app', harness, messages: [{ ...message(2, ME, 'r', {}), run }], state: 'draft', last: now, added: {}, about: { watch: 'Draft · Checks: 1 failed' } };
+      return renderToStaticMarkup(React.createElement(AgentThread, { thread, agentId: AGENT, seat }));
+    };
+    assert.match(shown('Antigravity'), /I check it every minute\. Failed checks, conflicts and reviews wait for your go\./);
+    for (const harness of ['Codex', undefined]) assert.match(shown(harness), /I check it every minute\. I fix failed checks and conflicts myself, three rounds at most\. A review waits for your go\./);
+  });
+});
+
 describe('A chat forked from the page, in client/src/components/AgentThread.tsx (R-39)', () => {
   test('from a chat that a scheduled task started works as that task does: its own copy, with its model, effort and mode (R-46)', async () => {
     disk.clear();

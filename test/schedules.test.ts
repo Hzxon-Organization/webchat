@@ -35,6 +35,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
   let onStart: (() => Promise<void>) | undefined;
   let online: boolean;
   let refused: string | undefined;
+  let starts: boolean;
   let schedules: Schedules;
   let orders = 0;
 
@@ -49,6 +50,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
       async (root, _chat, task) => {
         started.push({ root, task });
         await onStart?.();
+        return starts;
       },
       (root) => working.includes(root),
       () => working.length,
@@ -80,7 +82,7 @@ describe('the agent runs a scheduled task (R-46)', () => {
   beforeEach(async () => {
     process.env.TZ = 'Asia/Jakarta';
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-schedules-'));
-    [sent, started, working, online, refused, onStart] = [[], [], [], true, undefined, undefined];
+    [sent, started, working, online, refused, starts, onStart] = [[], [], [], true, undefined, true, undefined];
     // A Monday.
     mock.timers.enable({ apis: ['Date'], now: at('2026-12-28T08:00') });
     schedules = make();
@@ -217,6 +219,16 @@ describe('the agent runs a scheduled task (R-46)', () => {
     await clock('2026-12-28T10:01');
     assert.deepEqual(ran(), []);
     assert.equal(said()[0]!.next, at('2026-12-29T09:00'));
+  });
+
+  test('a late run that its coding agent may not start on its own has had its turn, with no word that it starts late (K-420)', async () => {
+    await save('deps');
+    starts = false;
+    await clock('2026-12-28T10:00');
+    await clock('2026-12-28T10:01');
+    assert.deepEqual([ran(), notes()], [['deps'], []]);
+    await clock('2026-12-29T09:00');
+    assert.deepEqual(ran(), ['deps'], 'the next day asks again');
   });
 
   test('a run is on disk before the next one starts, and two looks at once start it once', async () => {

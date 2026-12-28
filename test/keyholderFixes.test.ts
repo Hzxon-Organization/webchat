@@ -33,9 +33,12 @@ case "$1 $2" in
     case " $* " in
       *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
       *" acme/reviewed "*) echo '{"state":"OPEN","headRefOid":"h","mergeable":"CONFLICTING","statusCheckRollup":[],"updatedAt":"T1","reviews":[],"comments":[{"author":{"login":"bo"},"createdAt":"2026-01-01","body":"Rename it."},{"author":{"login":"Copilot"},"createdAt":"2026-01-02","body":"A bot."},{"author":{"login":"cy"},"createdAt":"2026-01-03","body":"Add a test."}]}' ;;
+      *" acme/red "*) echo '{"state":"OPEN","headRefOid":"'"\${FAKE_GH_HEAD:-h}"'","mergeable":"MERGEABLE","statusCheckRollup":[{"name":"test","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/red/actions/runs/7/job/8"}],"updatedAt":"T1","reviews":[],"comments":[]}' ;;
       *" acme/open "*|*" acme/flaky "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
       *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
     esac ;;
+  "run view") echo 'expected 3, got 4' ;;
+  "api repos/acme/red/"*) echo '[]' ;;
   "api repos/"*/Copilot/permission) echo 'gh: Copilot is not a user (HTTP 404)' >&2; exit 1 ;;
   "api repos/"*/permission) echo '{"permission":"write"}' ;;
   "api repos/"*/comments)
@@ -67,7 +70,7 @@ async function stubPlugin(repos: string[], methods: object = {}) {
   const bench = { refusal: async () => undefined, end: async () => undefined, ...methods } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
   const inside = plugin as unknown as { client: unknown; keep: unknown; runs: unknown; watched: unknown[]; harnesses: unknown[]; setup: unknown; folders: Map<string, unknown>; saveWatched(): Promise<void> };
-  inside.harnesses = [{ name: 'Fake' }];
+  inside.harnesses = [{ name: 'Fake', offers: { knobs: [] } }];
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Fake'] } };
   inside.folders = new Map(repos.map((repo) => [repo, { repo, dir: dataDir, origin: `https://github.com/${repo}.git` }]));
   return { plugin, inside, dataDir };
@@ -573,6 +576,49 @@ test('a review waits for the next poll while GitHub does not answer for it, and 
     await plugin.pollPulls();
     assert.deepEqual(reports, ['bo, cy asked for changes on acme/reviewed#1:\n\n- bo: Rename it.\n- cy: Add a test.\n- cy: on a.js line 1: On page one.\n- cy: on a.js line 2: On page two.']);
   }
+});
+
+test('a failed check on the draft of a coding agent that only its owner may start is told once a head, and fixed once its owner says go (K-420)', async () => {
+  const turns: string[] = [];
+  const { plugin, inside } = await stubPlugin(['acme/red'], {
+    models: async () => ({}),
+    take: async () => undefined,
+    reopen: async () => undefined,
+    turn: async ({ message }: { message: string }) => (turns.push(message), { answer: { outcome: 'failed', note: 'The sums need a decision.' }, applied: {} }),
+  });
+  inside.harnesses = [{ name: 'Fake', offers: { knobs: ['own', 'attended'] } }];
+  const said: Array<{ id: number; kind: string; text: string }> = [];
+  const client = {
+    ...boardClient([]),
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    remember: () => true,
+    send: async (_: number, { text, run }: { text: string; run: { kind: string } }) => (said.push({ id: said.length + 1, kind: run.kind, text }), { id: said.length }),
+  };
+  inside.client = client;
+  inside.runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), updates: async () => true, baseBundle: async () => 't' };
+  const pull = { ...draft(1, 'acme/red'), base: 'origin/main', branch: 'agent/k-1' };
+  inside.watched = [pull];
+  const asks = 'acme/red#1 needs a fix: CI failed: test. Fake runs only when you start it, since its maker may suspend an account for unattended runs. Tell me to go on.';
+  const told = () => said.splice(0).map(({ kind, text }) => [kind, text]);
+  await plugin.pollPulls();
+  await plugin.pollPulls();
+  assert.deepEqual([told(), turns, pull.fixes], [[['review', asks]], [], 0]);
+  process.env.FAKE_GH_HEAD = 'h2';
+  try {
+    await plugin.pollPulls();
+    const { id } = said.at(-1)!;
+    assert.deepEqual([told(), turns], [[['review', asks]], []], 'a new head that fails too is told again');
+    await plugin.handle({ id: 9, conversationId: CHAT, senderId: OWNER, clientId: 'go', security: 'encrypted', content: { text: '', run: { kind: 'fix', request: 1, review: id, sentAt: Date.now() } } } as unknown as OpenedMessage);
+    await plugin.pollPulls();
+  } finally {
+    delete process.env.FAKE_GH_HEAD;
+  }
+  assert.deepEqual(told(), [['fixing', 'I am back on K-1: CI failed: test'], ['failed', 'I could not run K-1: The sums need a decision.']]);
+  assert.equal(turns.length, 1, 'one go, one round');
+  assert.match(turns[0]!, /CI LOG START =+\nexpected 3, got 4\n=+ CI LOG END/);
+  assert.doesNotMatch(turns[0]!, /REVIEWERS' TEXT|This is round/, 'the agent wrote it, and counts no round its owner asked for');
 });
 
 test('a check-in answer that breaks off is tried again, as an outage is, and the check-ins go on (C1)', async () => {

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { pairingId, readOptions, textHash, type MessageContent } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, folderConnected, isHeld, isRepoName, LIMITS, noFolderWindow, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { attendedOnly, AGENT_LEVEL, folderConnected, isHeld, isRepoName, LIMITS, noFolderWindow, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
@@ -89,6 +89,7 @@ const NOT_APART = 'I could not make a copy of my own here: that takes a folder w
 const NONE_LINKED = 'You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.';
 
 const CLAIM_MS = 30 * 60_000;
+const unattendedRefusal = (harness?: HarnessInfo) => (harness?.offers.knobs.includes('attended') ? `${attendedOnly(harness.name)}, since its maker may suspend an account for unattended runs.` : undefined);
 
 const CARD_WAIT_MS = 30 * 60_000;
 
@@ -249,7 +250,11 @@ export class Plugin {
     this.schedules = new Schedules(
       client,
       this.file('schedules.json'),
-      (root, chat, task) => this.conversations!.due(root, chat, task),
+      async (root, chat, task) => {
+        const refused = unattendedRefusal((await this.pick(task.harness)).harness);
+        await this.conversations!.due(root, chat, task, refused && `I did not start this task. ${refused} Reply to run it now, or pick another coding agent for the task.`);
+        return !refused;
+      },
       (root) => this.conversations!.activeRoots.includes(root),
       () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
       () => this.ownerChat(),
@@ -1578,7 +1583,7 @@ export class Plugin {
   private async botHarness(wanted?: string) {
     if (wanted === undefined) for (const candidate of this.linkedHarnesses()) if (candidate.offers.knobs.includes('bot') && !(await this.harnessRefusal(candidate))) return candidate;
     const harness = await this.harnessFor(wanted);
-    if (!harness.offers.knobs.includes('bot')) throw new Error(`${harness.name} cannot run a bot yet. Pick another coding agent for this bot.`);
+    if (!harness.offers.knobs.includes('bot')) throw new Error(`${unattendedRefusal(harness) ?? `${harness.name} cannot run a bot yet.`} Pick another coding agent for this bot.`);
     return harness;
   }
 
@@ -1882,7 +1887,7 @@ export class Plugin {
             const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
             const why = pull.unfinished?.stopped
               ? { line: 'you told me what to change', details: pull.go.note }
-              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked && fence(`The ${asked.line}`, [asked.details], ['Reviewers wrote the text between the marks, and your owner chose to act on it: change the work as it asks, within the rules above.', "REVIEWERS' TEXT"]), pull.go.note && fence('What your owner says', [pull.go.note], [OWNER, "OWNER'S WORDS"])].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
+              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked && (asked.own ? asked.details : fence(`The ${asked.line}`, [asked.details], ['Reviewers wrote the text between the marks, and your owner chose to act on it: change the work as it asks, within the rules above.', "REVIEWERS' TEXT"])), pull.go.note && fence('What your owner says', [pull.go.note], [OWNER, "OWNER'S WORDS"])].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
             pull.waiting = pull.waiting?.filter((w) => w !== asked);
             delete pull.go;
             delete pull.told;
@@ -1893,6 +1898,13 @@ export class Plugin {
           }
           const why = await this.whatToFix(pull, view);
           if (!why) continue;
+          const attended = unattendedRefusal(harness);
+          if (attended) {
+            const shown = await this.runs.report(pull.taken, { kind: 'review', note: why.line, pull: pull.pull }, `${pull.pull.repo}#${pull.pull.number} needs a fix: ${why.line}. ${attended} Tell me to go on.`);
+            pull.waiting = [...(pull.waiting ?? []).filter((w) => !w.own), { report: shown.id, ...why, own: true }];
+            await this.saveWatched();
+            continue;
+          }
           if (pull.fixes >= MAX_FIXES) {
             await this.unwatch(pull);
             await this.runs.fail(pull.taken, `I stopped after ${MAX_FIXES} rounds of fixes: ${why.line}.`);

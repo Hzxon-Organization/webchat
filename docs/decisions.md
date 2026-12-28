@@ -3831,7 +3831,7 @@ the button always shown on a touch screen, which crowds every row.
 
 ### D-254: The watch row tells freshness from the agent's presence
 
-Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line.
+Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line. Changed in #922: with Antigravity, failed checks and conflicts wait for the go too (D-422).
 
 A card's "Watching the draft" row says the agent checks every minute while its seat is online, and
 "Not watching the draft" with the last line it sent while it is not. The row names what the agent
@@ -3985,6 +3985,7 @@ count as unread and fill the channel.
 ### D-265: A bot is a persona the owner's agent runs
 
 Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep.
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #922: Antigravity runs none (D-422).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
@@ -4337,7 +4338,7 @@ D-168 forbids for a `page`, or `prevent-display-sleep`.
 
 ### D-290: A bot runs in a sandbox, with only the tools its owner picked
 
-Status: Accepted 2026-12-25 in #785. It changes D-265.
+Status: Accepted 2026-12-25 in #785. It changes D-265. Changed in #922: Antigravity runs none (D-422).
 
 A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
 through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
@@ -5125,6 +5126,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 ### D-410: A signed schedule is the order for each of its runs
 
 Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too.
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #922: Antigravity runs none (D-422).
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
@@ -5185,3 +5187,19 @@ its commit without its files. Why: closing a chat ran what its agent had planted
 whose server refused made every fetch fail. Cost: such a copy stays on disk until its owner deletes
 it, and what is not committed inside a submodule shows nowhere. Instead of:
 `diff.ignoreSubmodules=all`, which `ignore = none` undoes and `diff-index` does not read.
+### D-422: Antigravity runs no bot, no task and no fix round without its owner
+
+Status: Accepted 2026-12-28 in #922. Fixes K-420. It changes D-254, D-265, D-290 and D-410.
+
+A harness with the knob `attended`, today Antigravity, offers no `bot` knob, so it runs no bot. A
+task that is due posts its chat with the reason and starts nothing; the owner's reply there runs it.
+A failed check or a conflict on its draft is reported as a review is and waits for the owner's go,
+once for each head and with no limit of three rounds. The page greys it out for bots and tasks. Why:
+Antigravity's terms allow another interface over ACP, but Google's forum staff wrote on 2026-12-01
+that they still act against "unattended background automation" on a personal login, and that a second
+violation after an appeal ends the access for good. Cost: it holds for a Gemini API key too, since
+the agent cannot tell which sign-in Antigravity uses. Three starts stay, each after an act of the
+owner: a card run that waited for another draft (D-128), a reply set for later (D-421), and the check
+of a card that a terminal session sends, which another agent there may send too.
+Instead of: a warning, which leaves the risk to an owner who never reads the terms; or taking its
+bot setup out, which D-290 checked and a word from Google may bring back.

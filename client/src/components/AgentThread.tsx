@@ -419,7 +419,7 @@ export function AgentThread({
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const canQueue = thread.kind === 'question' && !inForm && !!seat && queuesReplies(seat.protocol);
   const queued = thread.queued ?? [];
-  const { list: harnesses } = useHarnessPick(canQueue ? agent : undefined, true);
+  const { list: harnesses } = useHarnessPick(canQueue || request ? agent : undefined, true);
   const queueFull = working && canQueue && queued.length >= LIMITS.queuedReplies;
   const [choice, setChoice] = useState<Choice>({});
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
@@ -519,8 +519,9 @@ export function AgentThread({
   };
   const newest = steps.at(-1);
   const watch = thread.state === 'draft' || thread.state === 'waiting' ? thread.about?.watch : undefined;
+  const attended = harnesses?.find((h) => h.name === thread.harness)?.knobs?.includes('attended');
   const watchDetail = seat?.online
-    ? `${watch}\nI check it every minute.${watch === WATCH_HANDED ? '' : ' I fix failed checks and conflicts myself, three rounds at most. A review waits for your go.'}`
+    ? `${watch}\nI check it every minute.${watch === WATCH_HANDED ? '' : attended ? ' Failed checks, conflicts and reviews wait for your go.' : ' I fix failed checks and conflicts myself, three rounds at most. A review waits for your go.'}`
     : `${asleep(seat?.lastSeen ?? null)}, so nothing checks the draft.\nLast seen: ${watch}`;
 
   const blocked = blockedBy(seat);

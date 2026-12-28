@@ -478,20 +478,20 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
     },
   };
   const acp: Harness = {
-    name: 'Antigravity',
+    name: 'Fake',
     asks: true,
     refusal: async () => undefined,
     offers: () => ({ knobs: ['own', 'bot'], models: acpModels, efforts: acpEfforts }),
-    found: async () => ({ path: '/bin/agy', version: '1.6.2', signedIn: true }),
+    found: async () => ({ path: '/bin/fake', version: '1.6.2', signedIn: true }),
     apply: async () => undefined,
     turn: async (turn) => {
-      ran.push({ harness: 'Antigravity', turn, cwdExists: existsSync(turn.cwd), cwdEmpty: (await fs.readdir(turn.cwd)).length === 0 });
+      ran.push({ harness: 'Fake', turn, cwdExists: existsSync(turn.cwd), cwdEmpty: (await fs.readdir(turn.cwd)).length === 0 });
       acpModels = ['gemini-5', 'gemini-6'];
       acpEfforts = { '': ['medium'], 'gemini-5': ['low', 'medium'], 'gemini-6': ['high'] };
       return { reply: `acp:${turn.model ?? 'default'}:${turn.effort ?? 'default'}` };
     },
     end: async (session) => {
-      ended.push({ harness: 'Antigravity', session });
+      ended.push({ harness: 'Fake', session });
     },
   };
 
@@ -540,7 +540,7 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
     assert.equal(existsSync(soloRun.turn.cwd), false, 'scratch folder removed afterward');
     assert.ok(ended.some((e) => e.harness === 'Codex' && e.session === soloRun.turn.session), 'session closed afterward');
 
-    await alice.owner.send(direct, { text: 'Setup', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Antigravity'] } } });
+    await alice.owner.send(direct, { text: 'Setup', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Fake'] } } });
     await syncPlugin();
     await alice.owner.sync();
 
@@ -551,7 +551,7 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
     assert.deepEqual([ran.at(-1)!.turn.bot, ran.at(-1)!.turn.talk], [{}, undefined]);
 
     const acpSoloId = '5'.repeat(16);
-    const acpSolo: BotDTO = { id: acpSoloId, name: 'AcpSolo', face: 4, job: 'Notes', tone: 'plain', persona: '', harness: 'Antigravity', model: 'gemini-5', effort: 'low' };
+    const acpSolo: BotDTO = { id: acpSoloId, name: 'AcpSolo', face: 4, job: 'Notes', tone: 'plain', persona: '', harness: 'Fake', model: 'gemini-5', effort: 'low' };
     await sendBot({ kind: 'save', bot: acpSolo });
     const acpReplies = await sendBot({ kind: 'say', bot: acpSoloId }, 'Summarize');
     assert.ok(acpReplies.some((m) => m.content!.text === 'acp:gemini-5:low'));
@@ -560,7 +560,7 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
     assert.equal(acpRun.turn.model, 'gemini-5');
     assert.equal(acpRun.turn.effort, 'low');
     assert.equal(existsSync(acpRun.turn.cwd), false);
-    assert.ok(ended.some((e) => e.harness === 'Antigravity' && e.session === acpRun.turn.session));
+    assert.ok(ended.some((e) => e.harness === 'Fake' && e.session === acpRun.turn.session));
     let refreshed = acpReplies.find((m) => m.content?.setupState);
     if (!refreshed) {
       await waitFor('tellModels sends refreshed setupState', async () => {
@@ -568,11 +568,49 @@ test('Plugin sets AGENT_LEVEL.bots with a usable harness that offers bots, runs 
         return !!refreshed;
       });
     }
-    assert.deepEqual(refreshed!.content!.setupState!.harnesses?.find((h) => h.name === 'Antigravity')?.models, ['gemini-5', 'gemini-6']);
+    assert.deepEqual(refreshed!.content!.setupState!.harnesses?.find((h) => h.name === 'Fake')?.models, ['gemini-5', 'gemini-6']);
 
     await alice.owner.send(direct, { text: 'Unlink', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } } });
     await syncPlugin();
     assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'AGENT_LEVEL.bots clears when no harness is usable');
+  } finally {
+    await stop();
+  }
+});
+
+test('no bot starts a coding agent that only its owner may start: a named one says why, and with none named another runs (K-420)', async () => {
+  const ran: string[] = [];
+  const harness = (name: string, knob: string): Harness => ({
+    name,
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own', knob] }),
+    found: async () => ({ path: `/bin/${name}`, version: '9.0.0', signedIn: true }),
+    apply: async () => undefined,
+    turn: async () => (ran.push(name), { reply: `${name} here.` }),
+  });
+  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Antigravity', 'attended'), harness('Codex', 'bot')]);
+  const link = async (...linked: string[]) => {
+    await alice.owner.send(direct, { text: 'Link', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked } } });
+    await syncPlugin();
+    await alice.owner.sync();
+  };
+  const why = 'Antigravity runs only when you start it, since its maker may suspend an account for unattended runs. Pick another coding agent for this bot.';
+  const ask = async (extra: Partial<BotDTO>) => {
+    await sendBot({ kind: 'save', bot: bot('a', 'Mira', extra) });
+    return (await sendBot({ kind: 'say', bot: MIRA }, 'Hello')).at(-1)!.content!.text;
+  };
+  try {
+    await link('Antigravity');
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'the page offers no bots');
+    assert.equal(await ask({}), `I could not answer. ${why}`);
+    await link('Antigravity', 'Codex');
+    assert.equal(await ask({ harness: 'Antigravity', daily: '08:00' }), `I could not answer. ${why}`);
+    await (plugin as unknown as { bots: Bots }).bots.tick(nextAt('08:00'));
+    assert.equal((await alice.owner.sync()).at(-1)!.content!.text, `woke up, but could not work. ${why}`);
+    assert.deepEqual(ran, []);
+    assert.equal(await ask({}), 'Codex here.');
+    assert.deepEqual(ran, ['Codex']);
   } finally {
     await stop();
   }

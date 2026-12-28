@@ -32,7 +32,7 @@ export class Schedules {
   constructor(
     private readonly client: AgentClient,
     private readonly file: string,
-    private readonly start: (root: string, chat: number, task: Task) => Promise<void>,
+    private readonly start: (root: string, chat: number, task: Task) => Promise<boolean>,
     private readonly works: (root: string) => boolean,
     private readonly running: () => number,
     private readonly ownerChat: () => number | undefined,
@@ -95,11 +95,11 @@ export class Schedules {
     if (due === undefined || chat === undefined || (held.last && this.works(held.last)) || this.running() >= LIMITS.scheduledRuns) return;
     const root = createHash('sha256').update(`${task.id} ${due}`).digest('base64url');
     await this.client.send(chat, { text: task.text, prompt: { kind: 'due', schedule: task.id, at: due } }, { kind: 'sync', clientId: root });
-    await this.start(root, chat, task);
+    const started = await this.start(root, chat, task);
     if (held.skipped !== held.since) delete held.skipped;
     Object.assign(held, { since: due, ran: dayOf(due), last: root });
     await this.keep();
-    if (now - due >= LATE_MS) await this.client.send(chat, { text: `This task was due at ${task.at}, so it starts late.`, prompt: { kind: 'note', to: root } }, { kind: 'sync' });
+    if (started && now - due >= LATE_MS) await this.client.send(chat, { text: `This task was due at ${task.at}, so it starts late.`, prompt: { kind: 'note', to: root } }, { kind: 'sync' });
   }
 
   private list(): ScheduledTaskDTO[] {

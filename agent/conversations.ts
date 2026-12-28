@@ -313,12 +313,13 @@ export class Conversations {
     return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined, message.clientId ?? undefined, undefined, isPlainReply(prompt) ? text : undefined);
   }
 
-  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task) {
+  async due(root: string, chat: number, { text, repo, harness, model, effort, mode = 'default', asks, events }: Task, refused?: string) {
     if (this.list.some((c) => c.root === root)) return;
-    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: true, last: Date.now() };
+    const conversation: Conversation = { root, chat, repo, apart: true, scheduled: true, own: true, harness, model, effort, mode, asks, events, session: randomUUID(), answered: false, prompt: text, working: !refused, last: Date.now() };
+    if (refused) await this.say(conversation, 'failed', refused);
     this.list.push(conversation);
     await this.save();
-    void this.turn(conversation, text);
+    if (!refused) void this.turn(conversation, text);
   }
 
   tick(now = Date.now()) {
