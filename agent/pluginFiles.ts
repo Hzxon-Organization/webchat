@@ -56,7 +56,8 @@ export function readStateSync<T>(file: string, missing: T, torn = missing): T {
   let text;
   try {
     text = readFileSync(file, 'utf8');
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return missing;
   }
   try {
