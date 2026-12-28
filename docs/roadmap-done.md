@@ -322,6 +322,10 @@ finishes an item adds its row (D-237).
 | K-472: A run that its owner cancelled stays cancelled. After half an hour it said No answer | #937 |
 | K-473: A pin, a name, a snooze, a folder's team or a skill's tick that did not send does not count, and the list of sessions offers to send it again or drop it | #937 |
 | K-474: A quoted formula is its TeX, once. It came out as its letters and its TeX | #937 |
+| K-475: The names of senders in a group, the grey words and “Asking you” of a selected row, and green initials, stand out by at least 4.5 to 1 in both themes, which a test holds. Names in the dark theme had 2.6 to 3.3 | #938 |
+| K-476: A long name wraps in the dialog of security codes. It made the dialog scroll sideways on a phone | #938 |
+| K-477: Escape in a search, and closing a doc's editor, put the keyboard back on the button that opened it. It started again at the top of the page | #938 |
+| K-478: The browser's Back over a dialog with typed text asks before the text goes, as Escape does. The page changed and the text was lost | #938 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

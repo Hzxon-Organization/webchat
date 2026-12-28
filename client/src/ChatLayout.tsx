@@ -18,6 +18,7 @@ import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
 import { followRuns } from './runStatus';
+import { holdBack } from './ui/Dialog';
 
 const pane = <section className="chat chat-empty" />;
 const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
@@ -74,12 +75,13 @@ function followHash() {
   };
   if (location.hash) open();
   else write(history.replaceState);
-  window.addEventListener('popstate', open);
+  const back = () => (holdBack() ? write(history.pushState) : open());
+  window.addEventListener('popstate', back);
   const unsubscribe = store.subscribe(() => {
     if (!opening) write(history.pushState);
   });
   return () => {
-    window.removeEventListener('popstate', open);
+    window.removeEventListener('popstate', back);
     unsubscribe();
   };
 }

@@ -100,6 +100,16 @@ export function DocView({ doc }: { doc: ChatDoc }) {
     }
   }
 
+  const page = useRef<HTMLElement>(null);
+  const edited = useRef<string>(undefined);
+  useEffect(() => {
+    if (!editing && edited.current && document.activeElement === document.body) {
+      const button = (of: string) => page.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(of)}"]:not(:disabled)`);
+      (button(edited.current) ?? button('new'))?.focus();
+    }
+    edited.current = editing?.id;
+  }, [editing]);
+
   function addAfter(index: number) {
     const before = list[index]?.pos ?? 0;
     const after = list[index + 1]?.pos;
@@ -133,7 +143,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
         <IconButton variant="ghost" label="Export to PDF" onClick={() => print()} icon={<PrinterIcon />} />
       </header>
       <div className="doc-scroll">
-        <article className="doc-page">
+        <article ref={page} className="doc-page">
           <h1 className="doc-title">{doc.name}</h1>
           {error && <Banner status="error" title={error} />}
           {sections === null && !error && <p className={styles.note}>Loading…</p>}
@@ -160,6 +170,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
                     variant="ghost"
                     size="sm"
                     label="Edit section"
+                    data-edit={section.id}
                     onClick={() => void edit(section.id, section.text, section.pos)}
                     disabled={editing !== null || !!lock || section.failed}
                     icon={<PencilIcon width={18} height={18} />}
@@ -191,7 +202,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
             );
           })}
           {sections !== null && (
-            <button type="button" className="btn btn-secondary doc-add" onClick={() => addAfter(list.length - 1)} disabled={editing !== null}>
+            <button type="button" data-edit="new" className="btn btn-secondary doc-add" onClick={() => addAfter(list.length - 1)} disabled={editing !== null}>
               <PlusIcon width={18} height={18} />
               {unsaved && !editing ? 'Go on with your new section' : 'Add a section'}
             </button>

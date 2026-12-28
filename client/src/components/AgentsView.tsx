@@ -585,6 +585,7 @@ function AgentsSidebar({
         <IconButton
           variant="ghost"
           label="Search chats"
+          data-search
           aria-expanded={query !== null}
           icon={<SearchIcon width={18} height={18} />}
           onClick={() => setQuery(query === null ? '' : null)}
@@ -630,7 +631,11 @@ function AgentsSidebar({
             placeholder="Search chats"
             aria-label="Search chats"
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.currentTarget.closest('aside')!.querySelector<HTMLElement>('[data-search]')?.focus();
+              setQuery(null);
+            }}
           />
         </label>
       )}

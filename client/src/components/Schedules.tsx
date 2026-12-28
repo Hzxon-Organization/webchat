@@ -159,6 +159,7 @@ function TaskForm({ agents, rows, row, onBack, onClose }: { agents: UserDTO[]; r
       title={row ? 'Change task' : 'New task'}
       maxHeight="min(760px, 90dvh)"
       onClose={() => void leave(onClose)}
+      asks
       width={600}
       footer={
         <>

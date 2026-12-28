@@ -1416,6 +1416,7 @@ function NewCardForm({
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
+      asks
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
       run={

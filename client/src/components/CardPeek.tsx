@@ -16,6 +16,7 @@ export function CardPeek({
   onDelete,
   facts,
   onClose,
+  asks,
   run,
   isEditing,
   onEditing,
@@ -28,6 +29,7 @@ export function CardPeek({
   onDelete?: () => void;
   facts?: Array<[string, ReactNode]>;
   onClose: () => void;
+  asks?: boolean;
   run?: ReactNode;
   isEditing: boolean;
   onEditing?: (on: boolean) => void;
@@ -52,6 +54,7 @@ export function CardPeek({
         )
       }
       onClose={onClose}
+      asks={asks}
       width={1120}
       maxHeight="90dvh"
       flush
