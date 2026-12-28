@@ -1711,7 +1711,11 @@ form.qcard input {
   padding: 8px 14px;
 }
 
-.setup-knob + .setup-knob {
+.setup-knobs > p {
+  padding: 12px 14px;
+}
+
+.setup-knobs > * + .setup-knob {
   border-top: 1px solid var(--line);
 }
 

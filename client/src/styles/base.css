@@ -247,6 +247,7 @@ html {
   select,
   textarea {
     font-size: max(16px, var(--field-size, 1rem)) !important;
+    scroll-margin-block: 12px;
   }
 }
 

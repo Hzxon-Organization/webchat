@@ -102,6 +102,8 @@
 
   .scheme > * {
     grid-area: 1 / 1;
+    align-self: stretch;
+    width: 100%;
   }
 
   .scheme > * + * {

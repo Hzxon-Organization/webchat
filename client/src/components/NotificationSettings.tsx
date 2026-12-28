@@ -107,7 +107,7 @@ export function NotificationSettings() {
         <Banner
           status="warning"
           title="On iPhone and iPad, push works only from the Home Screen app."
-          description="In Safari, tap Share, then “Add to Home Screen”, and open WebChat from there. Before iOS 16.4, use Bark below instead."
+          description="In Safari, tap Share, then “Add to Home Screen”, and open WebChat from there."
         />
       )}
       {push?.permission === 'denied' && (
