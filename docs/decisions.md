@@ -1680,7 +1680,7 @@ decision nobody foresaw ends a turn as `decision` with its draft: the card shows
 decision`, a reminder comes after a day, and the owner's go resumes the session; after 7 days the
 run fails. A turn that ends with no usable form is told what is missing, in the same session, at most
 twice, an ACP agent's own reminders counted. After that a check fails and a later turn pauses the run
-(D-136). A run that fails early closes its draft and keeps the branch. Its error goes to the owner
+(D-136). A run whose agent gives up closes its draft and keeps the branch. Its error goes to the owner
 alone, since it can hold the paths of their machine. The answer names the
 Proposed decisions the work makes true. On merge the page sets the card Done or Fixed and those
 decisions Accepted; on a close without a merge the card gets its earlier status back (#159).
@@ -1956,7 +1956,8 @@ and keeps the branch, as a failure does, and a pause with no words fails after 7
 A run pauses by itself when its form is still wrong after the reminders: none, one that does not fit,
 `decision` with none drafted, or `done` with no new commits. The report says which, with the agent's
 last words, and no outcome is ever read out of them. It also pauses when GitHub or WebChat fails
-four tries over half a minute, and keeps the commits on the machine, where a failure would lose them. Once the owner says go on, work the pause
+four tries over half a minute, and keeps the commits on the machine, where a failure would lose them,
+and when the harness fails or this machine stops during the work, such as at a usage limit. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
 After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause

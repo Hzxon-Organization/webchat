@@ -34,6 +34,7 @@ export class Runs {
     private readonly refuse: (run: RunRequest) => Promise<string | undefined> = async () => undefined,
     private readonly onFail: (taken: TakenRequest, note: string) => Promise<void> = async () => undefined,
     private readonly onChange: () => void = () => undefined,
+    private readonly onRestart: (taken: TakenRequest) => Promise<RunResult | undefined> = async () => undefined,
   ) {}
 
   get running() {
@@ -46,7 +47,8 @@ export class Runs {
 
   async recover() {
     for (const left of this.client.running) {
-      await this.fail(left, 'The daemon stopped during the run.');
+      const kept = await this.onRestart(left);
+      await (kept ? this.done(left, kept) : this.fail(left, 'The daemon stopped during the run.'));
       await this.client.saveRunning(this.client.running.filter((t) => t !== left));
     }
   }

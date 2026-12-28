@@ -276,6 +276,7 @@ finishes an item adds its row (D-237).
 | K-489: A bot whose save found no room on the disk is saved at the next one. It was gone after a restart | #940 |
 | K-490: A file whose name Git reads as a pattern, such as `:notes.txt`, is committed like any other for a harness that cannot commit. It stopped the commit | #940 |
 | K-491: A forked chat's copy holds a folder that became a link as that link. It held the files from behind the link, which may lie outside the copy | #940 |
+| K-504: A card's run whose coding agent fails, such as at a usage limit, or that a restart of the machine cuts off, pauses with its commits. It closed the draft, and nobody pushed the work | #940 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
