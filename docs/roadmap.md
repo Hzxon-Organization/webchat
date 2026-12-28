@@ -143,6 +143,16 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-505: Text with an invisible line separator makes the agent hang
+
+Status: Now
+
+Why: Node's `readline` also ends a line at U+2028 and U+2029, which `JSON.stringify` leaves as they
+are. One such character in a question, an answer, a diff or a request for permission cuts the
+message in two, and both halves are dropped without a word.
+
+Done when: the agent reads lines that end at a line feed only, and a test holds it.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
