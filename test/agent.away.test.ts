@@ -58,7 +58,7 @@ function awayTests(w: World) {
   };
   const tell = (request: number, note: string) => w.alice.send(general, { text: note || 'Go', run: { kind: 'fix', request, note, sentAt: Date.now() } }).then(checkIn);
   const stop = (request: number) => w.alice.send(general, { text: 'Stop', run: { kind: 'cancel', request } }).then(checkIn);
-  const turns = () => logLines<{ session: string }>(process.env.FAKE_CLAUDE_LOG!);
+  const turns = () => logLines<{ session: string; input: string }>(process.env.FAKE_CLAUDE_LOG!);
   const state = async () => JSON.parse(await fs.readFile(at('gh.json'), 'utf8')) as { pulls: Pull[] };
   const lastPull = async () => (await state()).pulls.at(-1)!;
   const show = async (view: object) => {
@@ -155,6 +155,61 @@ function awayTests(w: World) {
     });
     assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'done']);
     assert.deepEqual(await pushed(), ['Change sum.test.js', 'chore: Claim K-7'], 'with no new commit');
+  });
+
+  test('a run that pauses before its work has the whole task once its owner says go on (K-482)', async () => {
+    await ghFails('"pr list"*"body,files"*');
+    const id = await runK7();
+    const { kinds, text } = await reports(id);
+    assert.deepEqual(kinds, ['claimed', 'paused']);
+    assert.match(text, /GitHub did not show which files the open drafts hold/);
+    await ghWorks();
+    await tell(id, 'Keep it short');
+    await plugin.pollPulls();
+    const { input } = (await turns()).at(-1)!;
+    assert.match(input, /^The card holds, and the draft pull request acme\/app#\d+ claims it\. Now do the work[^]*Keep it short/);
+    assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'done']);
+    assert.deepEqual(await pushed(), ['Change sum.test.js', 'chore: Claim K-7']);
+  });
+
+  test('a run that pauses as it stacks has the other branch and the whole task once its owner says go on (K-482)', async (t) => {
+    const drafts = async (change: object) => {
+      const { pulls } = await state();
+      await fs.writeFile(at('gh.json'), JSON.stringify({ origin: at('app.git'), pulls: pulls.map((p) => ({ ...p, gone: true })), ...change }));
+    };
+    const settled = (await state()).pulls.length;
+    t.after(() => drafts({}));
+    await drafts({ files: true, open: [{ number: 1, title: 'K-8: Other', headRefName: 'claude/k8-other', body: 'Claims K-8.\n\nTouches: sum.js', files: [] }] });
+    const id = await withEnv({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', touches: ['sum.js'], sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] } }) }, runK7);
+    assert.deepEqual((await reports(id)).kinds, ['claimed', 'note', 'paused'], (await reports(id)).text);
+    await sh('git', ['--git-dir', at('app.git'), 'branch', 'claude/k8-other', 'main']);
+    await tell(id, 'Keep it short');
+    await plugin.pollPulls();
+    const { input } = (await turns()).at(-1)!;
+    assert.match(input, /^Your card is stacked on K-8: `origin\/claude\/k8-other` is fetched\.[^]*Now do the work[^]*Keep it short/);
+    assert.deepEqual((await reports(id)).kinds.slice(3), ['fixing', 'done']);
+    const before = (await turns()).length;
+    await plugin.pollPulls();
+    assert.equal((await turns()).length, before, 'and its owner is heard once');
+    assert.equal((await state()).pulls.length, settled + 1);
+  });
+
+  test('a push that GitHub refuses fails one fix round, and the draft stays watched (K-482)', async () => {
+    const id = await runK7();
+    await refuseWork();
+    await show({ statusCheckRollup: [{ name: 'test', conclusion: 'FAILURE' }] });
+    const before = (await turns()).length;
+    for (let look = 0; look < 4; look++) await plugin.pollPulls();
+    assert.deepEqual((await reports(id)).kinds, ['claimed', 'done', 'fixing', 'failed']);
+    assert.equal((await turns()).length, before + 1);
+    assert.deepEqual([(await watched()).some((p) => p.taken.message === id), (await lastPull()).closed], [true, undefined]);
+    await fs.rm(hook());
+    await show({});
+    await tell(id, 'Try again');
+    await plugin.pollPulls();
+    assert.deepEqual((await reports(id)).kinds.slice(4), ['fixing', 'done']);
+    await show({ state: 'MERGED' });
+    await plugin.pollPulls();
   });
 
   test('a stop keeps the work when GitHub is away (K-482)', async () => {

@@ -25,7 +25,7 @@ import { Schedules } from './schedules.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, withWords, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, loadState, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -1082,7 +1082,7 @@ export class Plugin {
       await this.keep.release(repo, card).catch(log);
       throw error;
     }
-    const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
+    const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: { start: brief(pull) } };
     this.watched.push(watched);
     await this.saveWatched();
     return this.orPause(watched, async () => {
@@ -1110,10 +1110,8 @@ export class Plugin {
 
   private orPause(pull: Watched, work: () => Promise<RunResult>) {
     return work().catch((error: unknown) => {
-      if (!(error instanceof Away)) throw error;
-      if (pull.unfinished) return this.pause(pull, undefined, error.message);
-      pull.seenHead = '';
-      throw error;
+      if (!(error instanceof Away) || !pull.unfinished) throw error;
+      return this.pause(pull, undefined, error.message);
     });
   }
 
@@ -1155,7 +1153,8 @@ export class Plugin {
   private async pause(pull: Watched, slip?: NoForm, away?: string): Promise<RunResult> {
     await this.leftovers(pull);
     const unsent = await this.pushRest(pull);
-    pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }) };
+    const { start, overlap } = pull.unfinished!;
+    pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }), start, overlap };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
     return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip, note: unsent ? `${away ?? unsent} ${LOCAL}` : away };
@@ -1326,6 +1325,7 @@ export class Plugin {
   }
 
   private async work(pull: Watched, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo, reminders: { left: number }, owner?: true) {
+    delete pull.unfinished?.start;
     const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
     const answer = { ...given, note: given.note.trim() };
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
@@ -1790,7 +1790,7 @@ export class Plugin {
               continue;
             }
           }
-          if (pull.unfinished?.overlap) {
+          if (pull.unfinished?.overlap && !pull.unfinished.paused) {
             await this.overlapLook(pull, pull.unfinished.overlap, rounds);
             continue;
           }
@@ -1969,7 +1969,9 @@ export class Plugin {
       delete pull.moved;
       const resume = pull.session !== undefined;
       pull.session ??= randomUUID();
-      return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal, why.owner);
+      const start = pull.unfinished?.start;
+      const brief = start ? withWords(start, why.details) : (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why);
+      return this.finish(pull, brief, resume, signal, why.owner);
     });
   }
 
@@ -1995,8 +1997,7 @@ export class Plugin {
   private async stackBy(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>) {
     if (pull.stacked !== undefined || contracts(holder.files).length) return;
     const on = { number: holder.number, waits: holder.waits, branch: holder.branch, since: 0, start: wait.start, files: wait.files };
-    pull.unfinished = { overlap: on };
-    await this.stackOn(pull, holder.number);
+    await this.stackOn(pull, holder.number, on);
     return { on, why: `${pull.request.card} overlaps ${holder.waits} in ${holder.files.join(', ')}, so I stacked it on ${holder.waits}` };
   }
 
@@ -2019,11 +2020,12 @@ export class Plugin {
     return !!head;
   }
 
-  private async stackOn(pull: Watched, number: number) {
+  private async stackOn(pull: Watched, number: number, overlap?: Overlap) {
     const where = ['--repo', pull.pull.repo];
     const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
     if (!body.includes(stackedLine(number))) await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
     pull.stacked = number;
+    if (overlap) pull.unfinished = { overlap };
     await this.saveWatched();
   }
 
@@ -2072,8 +2074,10 @@ export class Plugin {
       if (stacked) pull.stackedTip = await this.persist(NO_COMMITS, () => this.takeBranch(folder, stacked), signal);
       await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
       pull.unfinished = {};
+      const words = pull.go?.note;
+      delete pull.go;
       await this.saveWatched();
-      return this.finish(pull, overlapBrief(pull, wait.waits, stacked, wait.start), true, signal);
+      return this.finish(pull, withWords(overlapBrief(pull, wait.waits, stacked, wait.start), words), true, signal);
     });
   }
 
