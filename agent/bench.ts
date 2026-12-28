@@ -319,14 +319,14 @@ export class LocalBench implements Bench {
       await fs.writeFile(`${worktree}.checkout`, dir);
       const there = !!like && existsSync(like.worktree);
       const start = there ? await worktreeGit(like.worktree, 'rev-parse', 'HEAD') : like && (await git('rev-parse', '-q', '--verify', `refs/heads/${like.branch}`).then((r) => r.stdout.trim(), () => undefined));
-      await git('worktree', 'add', '-q', '-b', branch, worktree, start ?? tip);
-      if (there) {
-        await copyChanges(like.worktree, worktree, start!).catch(async (error: unknown) => {
-          await git('worktree', 'remove', '--force', worktree);
-          await git('branch', '-q', '-D', branch);
-          await fs.rm(`${worktree}.checkout`);
-          throw error;
-        });
+      try {
+        await git('worktree', 'add', '-q', '-b', branch, worktree, start ?? tip);
+        if (there) await copyChanges(like.worktree, worktree, start!);
+      } catch (error) {
+        await git('worktree', 'remove', '--force', worktree).catch(() => undefined);
+        await git('update-ref', '-d', `refs/heads/${branch}`, start ?? tip).catch(() => undefined);
+        await fs.rm(`${worktree}.checkout`, { force: true });
+        throw error;
       }
       return { branch, worktree, ...(start && { alike: true as const }) };
     });

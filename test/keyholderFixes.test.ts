@@ -99,6 +99,18 @@ test('a draft GitHub does not answer for leaves the drafts after it watched (AG3
   assert.deepEqual(inside.watched, [gone], 'only the draft GitHub does not answer for is still watched');
 });
 
+test('a run that a command ends says what the command said, with no command line or home folder (K-526)', async () => {
+  const command = (...args: string[]) => promisify(execFile)(process.execPath, ['-e', ...args, path.join(os.homedir(), 'app')]);
+  const says = `console.error('fatal: ' + process.argv[1] + ' is\\nlocked'); process.exit(128)`;
+  const notes: string[] = [];
+  const client = { ...boardClient(['acme/open']), running: [] as TakenRequest[], saveRunning: async (running: TakenRequest[]) => void (client.running = running) };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  runs.fail = async (_taken, note) => (notes.push(note), undefined) as never;
+  const run = { kind: 'request', docId: 1, section: 'k-1', card: 'K-1', title: 'Sums', sentAt: Date.now() } as unknown as RunRequest;
+  for (const code of [says, 'process.exit(3)']) await runs.follow({ message: 1, conversation: CHAT, card: 'K-1' } as TakenRequest, run, 'you said go', { branch: 'agent/k-1' }, () => command(code) as never);
+  assert.deepEqual(notes, [`fatal: ~${path.sep}app is\nlocked`, 'A program on this machine failed and gave no reason.']);
+});
+
 test('a stop or a word for a run the agent no longer holds gets an ended report (K-162)', async () => {
   const { plugin, inside } = await stubPlugin(['acme/open']);
   const client = { ...boardClient(['acme/open']), running: [{ message: 3, conversation: CHAT, card: 'K-3' }], remember: () => true };

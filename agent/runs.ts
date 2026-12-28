@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
 import { textHash } from '../shared/e2ee.ts';
 import { briefText, heldDecisions, LIMITS, type CardDraftDTO, type RunReport, type RunRequest } from '../shared/types.ts';
 import type { NoForm } from './answer.ts';
@@ -25,7 +27,13 @@ export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: str
 export const REQUEST_TTL_MS = 10 * 60_000;
 export const isLate = (sentAt: number) => Math.abs(Date.now() - sentAt) > REQUEST_TTL_MS;
 
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// Node starts the message of a failed command with the whole command, local paths included.
+export const saidBy = (error: unknown) => {
+  const { message, cmd, stderr } = (error ?? {}) as { message?: string; cmd?: string; stderr?: string };
+  const said = message === undefined ? String(error) : cmd && message.startsWith(`Command failed: ${cmd}`) ? (stderr ?? message.slice(16 + cmd.length)).trim() : message;
+  return said.replaceAll(os.homedir() + path.sep, `~${path.sep}`);
+};
+export const messageOf = (error: unknown) => saidBy(error) || 'A program on this machine failed and gave no reason.';
 
 const OWED_MS = 7 * 24 * 60 * 60_000;
 const refused = (error: unknown) => error instanceof ApiError && [400, 403, 404, 413].includes(error.status);

@@ -371,6 +371,8 @@ finishes an item adds its row (D-237).
 | K-525: In Settings on an iPhone, the color scheme pictures fill their frames, the ring of the close button is whole, and no text points at a Bark section that is not there | #944 |
 | K-523: A GitHub repository with no commit gets a sentence that says so and what to do, in a chat, a card's run and a clone | #946 |
 | K-521: A submodule that an agent plants in its own copy runs none of its programs when the chat is forked, published or ended (D-422). A publish holds the commit a submodule moved to, a fork keeps the submodule's folder, and new code arrives though a submodule's own server refuses | #945 |
+| K-526: When a command fails, a chat reads what it said, not its command line and the owner's folders, and a copy that could not be made leaves no branch behind | #947 |
+| K-527: An agent whose event stream gets no answer asks again after a minute | #947 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

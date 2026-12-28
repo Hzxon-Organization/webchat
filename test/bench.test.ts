@@ -9,6 +9,7 @@ import { LocalBench, NO_OLD_VERSION, PrerequisitesMissing } from '../agent/bench
 import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
+import { messageOf } from '../agent/runs.ts';
 import { LIMITS } from '../shared/types.ts';
 import { setEnv } from './agentHelpers.ts';
 
@@ -142,6 +143,25 @@ describe('the bench', () => {
     assert.equal((await git(dir, 'bundle', 'list-heads', file)).split('\n').map((l) => l.split(' ')[1]).join(), `refs/heads/${branch}`);
     await assert.rejects(bench.bundle({ worktree, branch: 'agent/other', since: tip, file }), /not on agent\/other/);
     assert.equal(await runner.prepare({ dir, slug: 'k-7-sums', taken: ['agent/k-7-sums-2'], tip }).then((p) => p.branch), 'agent/k-7-sums-3', 'a name here or taken elsewhere is skipped');
+  });
+
+  test("leaves nothing in its owner's folder when a worktree cannot be made (K-526)", async () => {
+    const dir = path.join(root, 'unfilled');
+    await bench.clone(dir, 'acme/app', await base('unfilled'), 'origin/main');
+    await fs.writeFile(path.join(dir, '.gitattributes'), '*.bin filter=away\n');
+    await fs.writeFile(path.join(dir, 'pic.bin'), 'picture\n');
+    await git(dir, 'add', '.');
+    await git(dir, 'commit', '-q', '-m', 'Add a picture');
+    await git(dir, 'config', 'filter.away.smudge', 'echo the picture is out of reach >&2; exit 1 #');
+    await git(dir, 'config', 'filter.away.required', 'true');
+    const runner = new LocalBench([], undefined, path.join(root, 'unfilled-runner', 'data'));
+    const tip = await git(dir, 'rev-parse', 'HEAD');
+    for (let round = 0; round < 2; round++) {
+      await assert.rejects(runner.prepare({ dir, slug: 'sums', taken: [], tip }), (error: Error) => messageOf(error).startsWith('the picture is out of reach'));
+    }
+    assert.equal(await git(dir, 'branch', '--list', '--format=%(refname:short)'), 'main');
+    assert.equal((await git(dir, 'worktree', 'list')).split('\n').length, 1);
+    assert.deepEqual(await fs.readdir(path.join(root, 'unfilled-runner', 'worktrees')), []);
   });
 
   test("gives a chat a worktree beside its owner's folder, reads what changed there, and puts a deleted one back (R-28)", async () => {
