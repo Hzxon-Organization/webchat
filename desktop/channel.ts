@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import net from 'node:net';
-import readline from 'node:readline';
+import { eachLine } from '../agent/lines.ts';
 import { keyOf, proves } from '../agent/socket.ts';
 
 export class Channel {
@@ -24,25 +24,21 @@ export class Channel {
       hello = this.next;
       this.send('hello', { role: 'page', version: '', nonce }, socket);
     });
-    readline
-      .createInterface({ input: socket })
-      .on('line', (line) => {
-        try {
-          const { id, method, params, result } = JSON.parse(line) as { id?: unknown; method?: unknown; params?: unknown; result?: { proof?: unknown } };
-          if (early && id === hello) {
-            if (!proves(file, nonce, result?.proof)) return void socket.destroy();
-            this.socket = socket;
-            for (const [m, p] of early) this.options.heard(m, p);
-            early = undefined;
-          } else if (id === undefined && typeof method === 'string') {
-            if (early) early.push([method, params]);
-            else this.options.heard(method, params);
-          }
-        } catch {
+    eachLine(socket, (line) => {
+      try {
+        const { id, method, params, result } = JSON.parse(line) as { id?: unknown; method?: unknown; params?: unknown; result?: { proof?: unknown } };
+        if (early && id === hello) {
+          if (!proves(file, nonce, result?.proof)) return void socket.destroy();
+          this.socket = socket;
+          for (const [m, p] of early) this.options.heard(m, p);
+          early = undefined;
+        } else if (id === undefined && typeof method === 'string') {
+          if (early) early.push([method, params]);
+          else this.options.heard(method, params);
         }
-      })
-      // readline passes on its socket's error, such as no agent on the socket yet; the close below retries.
-      .on('error', () => undefined);
+      } catch {
+      }
+    });
     socket.on('error', () => undefined).once('close', () => {
       if (this.socket === socket) {
         this.options.heard('closed', undefined);

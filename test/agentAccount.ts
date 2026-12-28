@@ -10,7 +10,7 @@ import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
 import { chatKeyId, createIdentity, decryptMessage, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
-import type { MessageDTO, SendMessageInput, SyncResponse } from '../shared/types.ts';
+import type { BootstrapDTO, MessageDTO, SendMessageInput, SyncResponse } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, approve, newChatKey, waitFor, wrapFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -108,7 +108,7 @@ export default function accountTests(w: World) {
     const seen = (id: number, ms: number) => w.instance.sql.query('UPDATE webchat.users SET last_active_at = $2 WHERE id = $1', [id, Date.now() - ms]);
     const parts = async () => (await db.stamp(w.alice.id)).split('.');
     const onlineIds = async () => ((await parts())[9] ?? '').split(',');
-    const dto = async (id: number) => toUserDTO((await db.listUsers()).find((row) => row.id === id)!);
+    const dto = async (id: number) => toUserDTO((await db.listUsers(w.alice.id)).find((row) => row.id === id)!);
     await w.instance.sql.query(`INSERT INTO webchat.agent_repos (user_id, repo, last_seen, protocol) VALUES ($1, 'acme/window', $2, 5)`, [w.bot.id, Date.now() - 90_000]);
     try {
       await seen(w.alice.id, 90_000);
@@ -123,6 +123,27 @@ export default function accountTests(w: World) {
       assert.notEqual((await parts())[11], before, 'the page learns when a folder goes offline');
     } finally {
       await w.instance.sql.query(`DELETE FROM webchat.agent_repos WHERE repo = 'acme/window'`);
+      await w.alice.sync();
+    }
+  });
+
+  test("only an agent's owner learns which repositories it has a folder for (K-451)", async () => {
+    const repos = async (client: AgentClient) => (await client.request<BootstrapDTO>('GET', '/bootstrap')).users.find((u) => u.id === w.bot.id)!.agentRepos.map((r) => r.repo);
+    const stamps = async () => [await db.stamp(w.alice.id), await db.stamp(w.carol.id)];
+    const db = await openDb(w.instance.sql);
+    const add = (repo: string) => w.instance.sql.query(`INSERT INTO webchat.agent_repos (user_id, repo, last_seen, protocol) VALUES ($1, $2, $3, 5)`, [w.bot.id, repo, Date.now()]);
+    try {
+      await add('acme/secret');
+      assert.ok((await repos(w.alice)).includes('acme/secret'));
+      assert.deepEqual(await repos(w.carol), []);
+      const synced = await w.carol.request<SyncResponse>('POST', '/sync', { cursor: 0, stamp: '' });
+      assert.ok(!JSON.stringify(synced).includes('acme/secret'));
+      const before = await stamps();
+      await add('acme/other');
+      const now = await stamps();
+      assert.deepEqual([now[0] === before[0], now[1] === before[1]], [false, true], 'nor does the fingerprint tell anyone else that they changed');
+    } finally {
+      await w.instance.sql.query(`DELETE FROM webchat.agent_repos WHERE repo IN ('acme/secret', 'acme/other')`);
       await w.alice.sync();
     }
   });

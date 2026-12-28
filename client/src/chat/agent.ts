@@ -4,16 +4,16 @@ import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
 import { agentChats, ownAgents, sessionCodes, tickedSkills } from '../agents';
-import { actions, otherMemberId, senderName, store } from '../store';
+import { docOf, otherMemberId, senderName, store } from '../store';
 import type { Attachment } from '../files';
-import { checkKeys, currentLookup, loadChat, loadFirst, loadRest, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow, uploadAll } from './core';
+import { checkKeys, loadChat, loadFirst, loadRest, meId, newClientId, reloadAll, reopen, sendContent, startDirectChat, syncNow, uploadAll } from './core';
 import { addProjectMembers } from './members';
 
 export async function requestRun(docId: string, card: Card, runtime: UserDTO, repo: string, hash: string, harness?: string, controls: Pick<RunRequest, 'model' | 'effort' | 'mode'> = {}) {
   const conversationId = await startDirectChat(runtime.id);
   const id = `${card.kind}-${card.number}`;
   const state = store.get();
-  const code = sessionCodes(state)?.next(state.conversations[state.docs[docId]?.conversationId ?? -1]?.projectId);
+  const code = sessionCodes(state)?.next(state.conversations[docOf(state, docId)?.conversationId ?? -1]?.projectId);
   const run: RunRequest = { kind: 'request', card: id, title: card.title.slice(0, LIMITS.runNoteLength), docId, section: card.id, runtime: runtime.id, sentAt: Date.now(), repo, hash, was: card.status, asks: true, events: true, ...(harness && { harness }), ...controls, ...(code && { code }) };
   const clientId = newClientId();
   void sendContent(conversationId, { text: `Run ${id}: ${card.title}`, run }, false, clientId);
@@ -233,7 +233,7 @@ checkedCodes?.addEventListener('message', () => {
 
 async function afterCheck() {
   await checkKeys();
-  for (const message of await keyring.reopen(store.get().conversations, currentLookup())) actions.addMessage(message, false);
+  await reopen(Object.values(store.get().conversations));
   for (const { id } of agentChats(store.get())) void loadFirst(id).then(() => loadRest(id)).catch(() => undefined);
 }
 

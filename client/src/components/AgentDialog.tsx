@@ -20,7 +20,7 @@ import { Field } from '../ui/Field';
 import { CheckItem, List, ListItem } from '../ui/List';
 import { HarnessLogo } from './HarnessPicker';
 import { presenceText } from './format';
-import { confirmAction } from './ConfirmHost';
+import { closeTyped, confirmAction } from './ConfirmHost';
 import styles from './Agents.module.css';
 
 const desktop = window.webchatDesktop;
@@ -40,6 +40,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const [picks, setPicks] = useState<PairingPick[]>([]);
   const [replaces, setReplaces] = useState<UserDTO>();
   const [name, setName] = useState(() => (meName ? `${meName}’s agent` : 'My agent').slice(0, LIMITS.displayNameLength));
+  const [isNamed, setIsNamed] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -160,11 +161,12 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   }
 
   const step = done ? 2 : keys ? 1 : 0;
+  const leave = () => void closeTyped(step === 1 && isNamed, onClose);
   const starting = done !== undefined && users[done.id]?.lastSeen == null;
   return (
     <Dialog
       title="Connect agent"
-      onClose={onClose}
+      onClose={leave}
       width={640}
       maxHeight="min(780px, 90dvh)"
       className={styles.pinned}
@@ -174,7 +176,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
         step > 0 &&
         (step === 1 ? (
           <>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={leave}>
               Cancel
             </button>
             <button type="submit" form="connect-approve" className="btn btn-primary" disabled={busy || !name.trim()}>
@@ -322,7 +324,10 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               description="Your team sees this name in teams and on cards it runs."
               value={name}
               maxLength={LIMITS.displayNameLength}
-              onChange={setName}
+              onChange={(typed) => {
+                setName(typed);
+                setIsNamed(true);
+              }}
             />
             <List header="Teams it joins" isFlush>
               {sorted.map((project) => (

@@ -138,37 +138,20 @@ Why: a bot with a folder or web search runs only on a Mac, the one system where 
 to put around the harness's program (D-290).
 
 Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
-Each must keep the program's own sign-in writable, or a refresh signs the owner out. On Windows
-Antigravity runs no bot at all until somebody checks there that its hook refuses a tool.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out.
 
 ## Known issues
 
-### K-413: The new card form cuts off the harness picker
+### K-513: An agent cannot push files that Git LFS holds
 
-Status: Ready.
+Status: Idea.
 
-Why: in New task and New bug, **Harness and model** opens a picker wider than the pane beside the
-form, which cuts off its left side. The tabs of the harnesses are there, so the owner cannot change
-the harness in the form. It keeps the one they used last. Seen at 1100, 1440 and 1920 pixels wide.
+Why: the keyholder pushes from a bare clone of its own, which has only the pointers. GitHub refuses
+such a push, so the run pauses, or the chat says why, and the commits stay on the machine. The owner
+can push the branch from the folder by hand.
 
-Scope: the picker (`.model-picker` in `client/src/styles/agents.css`) shows whole inside
-`.peek-run` of `client/src/components/CardPeek.tsx`.
-
-Done when an owner picks another harness in the new card form at 1100 pixels wide.
-
-### K-414: New project covers the approval it waits for
-
-Status: Ready.
-
-Why: **Choose…** in New project opens a folder window on the agent's machine, and then says "Waiting
-for the folder…". The agent's request with its **Approve** button shows behind the window, where no
-click reaches it. The note that says to approve it is gone after a moment, so the window waits for
-ever. Closing it shows the request, but loses the name typed.
-
-Scope: `client/src/components/NewProject.tsx` shows the request it waits for, with the same buttons
-and words as the pane. In the desktop app nothing changes, since a picked folder needs no approval.
-
-Done when an owner makes a project from a folder they choose, without closing the window.
+Done when: a push also uploads the LFS files of its new commits, and a test with a stand-in for
+`git lfs` holds it.
 
 ## Open questions
 

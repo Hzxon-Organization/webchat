@@ -1,6 +1,8 @@
 @layer app {
-  .text {
+  .text,
+  .name {
     margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .missing {
@@ -20,7 +22,6 @@
   }
 
   .name {
-    margin: 0;
     font-size: 0.9375rem;
     font-weight: 600;
   }

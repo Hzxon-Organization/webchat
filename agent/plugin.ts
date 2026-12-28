@@ -7,27 +7,27 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { pairingId, readOptions, textHash, type MessageContent } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { attendedOnly, AGENT_LEVEL, folderConnected, isHeld, isRepoName, LIMITS, noFolderWindow, projectRefused, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
-import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { ASTRAY, LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, UNMERGED, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, ForkRefused, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { WALLED } from './wall.ts';
-import { Keep } from './keep.ts';
+import { Keep, NoCommits } from './keep.ts';
 import { reverts } from './reverts.ts';
-import { Permits } from './permits.ts';
-import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
+import { Permits, Unanswered } from './permits.ts';
+import { isLate, messageOf, REQUEST_TTL_MS, Runs, saidBy, type Runner, type RunResult } from './runs.ts';
 import { Schedules } from './schedules.ts';
-import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
+import { type AgentStatus, type Answer, type Asked, type Claimed, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { BEGUN, OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, describeBrief, fence, fitsInFull, fixBrief, goBrief, forkedNote, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, withWords, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
-import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
+import { folderTaken, freeLock, loadState, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -75,21 +75,38 @@ const openPulls = (repo: string, fields = 'number,title') =>
     () => undefined,
   );
 
+async function claimIsOver(repo: string, branch: string, since: number) {
+  const listed = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state,closedAt,isCrossRepository'])) as Array<{ state: string; closedAt: string | null; isCrossRepository: boolean }>;
+  const own = listed.filter((p) => !p.isCrossRepository);
+  if (own.some((p) => p.state === 'OPEN')) return false;
+  return own.some((p) => Date.parse(p.closedAt ?? '') >= since) || Date.now() - since > CLAIM_MS;
+}
+
 export const NO_REPOSITORY = 'This folder is no GitHub repository, so there is nothing to connect here. Your agent works in every folder it knows, and offers to clone the others when you ask it in WebChat.';
 
 const NOT_APART = 'I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.';
 
 const NONE_LINKED = 'You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.';
 
+const CLAIM_MS = 30 * 60_000;
+const unattendedRefusal = (harness?: HarnessInfo) => (harness?.offers.knobs.includes('attended') ? `${attendedOnly(harness.name)}, since its maker may suspend an account for unattended runs.` : undefined);
+
 const CARD_WAIT_MS = 30 * 60_000;
 
-const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
+const log = (error: unknown) => console.error(`webchat: ${error instanceof Error ? error.message : String(error)}`);
 
-const failed = (what: string) => (error: unknown) => {
-  // The message of a failed command starts with the whole command, local paths included.
-  const why = ((error as { stderr?: string }).stderr ?? messageOf(error).replace(/^Command failed:.*\n?/, '')).trim();
-  throw new Error(why ? `${what}: ${why}` : `${what}.`);
+const whyFailed = (what: string, error: unknown) => {
+  const why = saidBy(error).trim();
+  return why ? `${what}: ${why}` : `${what}.`;
 };
+const failed = (what: string) => (error: unknown) => {
+  throw new Error(whyFailed(what, error));
+};
+
+class Away extends Error {}
+const RETRY_AFTER = [1_000, 5_000, 20_000];
+const LOCAL = 'My newest commits are only on this machine until I go on.';
+const NO_COMMITS = 'I could not fetch the newest commits';
 
 const recordLost = (file: string, state: string) =>
   `Your agent stopped: its record of the keys and chats it knows is ${state}. The record is ${shown(file)}. Without it your agent cannot tell when someone's keys changed, so it sends nothing and starts nothing. The stop changed nothing in your chats or your folders.
@@ -119,6 +136,8 @@ export class Plugin {
   private merged: Merged[] = [];
   private revertLook = 0;
   private plans: Planned[] = [];
+  private claims: Claimed[] = [];
+  private readonly claiming = new Set<string>();
   private polling = false;
   private lastWork = Date.now();
   private login?: string;
@@ -131,7 +150,7 @@ export class Plugin {
   private lookedOn?: string;
   private readonly bench: Bench;
   private readonly keep: Keep;
-  private readonly sent = new Map<string, string>();
+  private readonly sent = new Map<string, { ref: string; tip: string }>();
   private readonly adding = new Map<string, (card: string) => void>();
   private readonly flushes = new Map<string, () => Promise<void>>();
 
@@ -211,13 +230,13 @@ export class Plugin {
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
+    this.setup = await this.whenReadable(this.file('setup.json'), (file) => loadState(file, this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } }));
     await this.refreshHarnesses();
     if (fresh && paired!.picked) this.setup.choice.linked = paired!.picked;
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
     const onBusy = () => this.syncBusy();
-    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
+    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken) => this.abandon(taken), onBusy, (taken) => this.interrupted(taken));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy, (place) => this.bench.retire(place), (conversation, words) => this.steer(conversation, words));
     this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
@@ -225,28 +244,34 @@ export class Plugin {
       this.file('bots.json'),
       (job) => this.talkTurn({ ...job, bot: true }),
       () => this.ownerChat(),
-      (message, sentAt) => this.fromOwner(message, sentAt),
+      (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
       onBusy,
     );
     this.schedules = new Schedules(
       client,
       this.file('schedules.json'),
-      (root, chat, task) => this.conversations!.due(root, chat, task),
+      async (root, chat, task) => {
+        const refused = unattendedRefusal((await this.pick(task.harness)).harness);
+        await this.conversations!.due(root, chat, task, refused && `I did not start this task. ${refused} Reply to run it now, or pick another coding agent for the task.`);
+        return !refused;
+      },
       (root) => this.conversations!.activeRoots.includes(root),
       () => this.conversations!.activeScheduled.filter((root) => !this.waits(`chat:${root}`)).length,
       () => this.ownerChat(),
-      (message, sentAt) => this.fromOwner(message, sentAt),
+      (message, sentAt, evenLate) => this.fromOwner(message, sentAt, evenLate),
     );
     this.recovering = true;
-    await this.conversations.load();
-    await this.bots.load();
+    await this.whenReadable(this.file('conversations.json'), () => this.conversations!.load());
+    await this.whenReadable(this.file('bots.json'), () => this.bots!.load());
     if (fresh) await this.conversations.dropWaits();
-    else await this.schedules.load();
-    this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
-    this.merged = await readState<Merged[]>(this.file('merged.json'), []);
-    this.plans = await readState<Planned[]>(this.file('plans.json'), []);
+    else await this.whenReadable(this.file('schedules.json'), () => this.schedules!.load());
+    this.watched = await this.whenReadable(this.file('pulls.json'), (file) => loadState<Watched[]>(file, []));
+    this.merged = await this.whenReadable(this.file('merged.json'), (file) => loadState<Merged[]>(file, []));
+    this.plans = await this.whenReadable(this.file('plans.json'), (file) => loadState<Planned[]>(file, []));
+    this.claims = await this.whenReadable(this.file('claims.json'), (file) => loadState<Claimed[]>(file, []));
+    for (const { cancelled, taken } of [...this.watched, ...this.plans]) if (cancelled) this.runs.cancelled.add(taken.message);
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
-    for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
+    for (const file of old) this.watched.push(...(await this.whenReadable(file, () => loadState<Watched[]>(file, []))));
     await this.saveWatched();
     for (const file of old) await fs.rm(file, { force: true });
     await this.scan();
@@ -254,17 +279,26 @@ export class Plugin {
     return true;
   }
 
-  private async account(file: string) {
+  private account(file: string) {
+    return this.whenReadable(file, () =>
+      AgentClient.load(file).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        if (!error.syscall) return null;
+        throw error;
+      }),
+    );
+  }
+
+  private async whenReadable<T>(file: string, read: (file: string) => Promise<T>) {
     const { problem } = this;
     for (;;) {
       try {
-        const client = await AgentClient.load(file);
+        const kept = await read(file);
         this.problem = problem;
-        return client;
+        return kept;
       } catch (error) {
         const { code, syscall } = error as NodeJS.ErrnoException;
-        if (code === 'ENOENT') return undefined;
-        if (!syscall) return null;
+        if (!syscall) throw error;
         const said = `Your agent cannot read ${shown(file)} (${code}). It tries again every second and goes on by itself once it can.`;
         if (this.problem !== said) console.error((this.problem = said));
         await sleep(1000, undefined, { ref: false });
@@ -445,6 +479,7 @@ export class Plugin {
     if (this.recovering) {
       this.recovering = false;
       this.unprompted.clear();
+      await this.dropClaims();
       await this.runs!.recover().catch(log);
       await this.conversations!.recover().catch(log);
       await this.bots!.recover().catch(log);
@@ -456,9 +491,12 @@ export class Plugin {
         this.drowse();
         void this.scan().catch(log);
         void this.sendAsks().catch(log);
+        void this.runs!.resend().catch(log);
         void this.bots!.tick().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
+        // A machine with no clock battery starts with an old time, so the lock would look older than this start of it.
+        void fs.utimes(path.join(this.options.dataDir, 'watch.lock'), new Date(), new Date()).catch(log);
         void this.updateLevel().then(() => this.pollPulls()).catch(log);
         void this.conversations!.sweep().catch(log);
         this.permits!.sweep(new Set([...this.watched, ...this.plans].flatMap((p) => (p.session ? [p.session] : []))));
@@ -489,7 +527,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = (own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches | AGENT_LEVEL.worktrees : 0) | (this.listing().length ? AGENT_LEVEL.terminals : 0);
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.schedules | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | AGENT_LEVEL.queues | AGENT_LEVEL.changes | AGENT_LEVEL.forks | AGENT_LEVEL.schedules | AGENT_LEVEL.stops | AGENT_LEVEL.resumes | (WALLED ? AGENT_LEVEL.botTools : 0) | asks | own | sessions | (this.linkedHarnesses().some((h) => h.offers.knobs.includes('steers')) ? AGENT_LEVEL.steers : 0) | (usable && this.linkedHarnesses().some((h) => h.offers.knobs.includes('bot')) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards | (own && AGENT_LEVEL.publishes) : 0);
   }
 
   private busy() {
@@ -550,7 +588,7 @@ export class Plugin {
   private async fileAsk(filed: Filed) {
     const dir = path.join(this.options.dataDir, 'asks');
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
+    await writeState(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ ...filed, at: Date.now() }));
   }
 
   async requestLink(name: string) {
@@ -569,28 +607,41 @@ export class Plugin {
     return `Asked your agent's owner to connect ${repo ? `${repo} in ` : ''}${shown(dir)}. They approve it in WebChat under Coding agents, within 10 minutes; nothing changes until then. The agent must be running: see \`webchat-agent status\`.`;
   }
 
-  async sendAsks() {
+  private asking: Promise<void> = Promise.resolve();
+
+  sendAsks() {
+    return (this.asking = this.asking.catch(() => undefined).then(() => this.sendFiledAsks()));
+  }
+
+  private async sendFiledAsks() {
     const dir = path.join(this.options.dataDir, 'asks');
     const chat = this.ownerChat();
-    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const names = (await fs.readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith('.json'));
     if (!names.length || chat === undefined) return;
     const asks = (this.setup.asks ??= {});
     const now = Date.now();
     for (const [id, ask] of Object.entries(asks)) if (now - ask.at > 60 * 60_000) delete asks[id];
     for (const name of names) {
       const file = path.join(dir, name);
-      const filed = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null')) as Filed | null;
-      await fs.rm(file, { force: true });
-      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) continue;
+      const filed = await readState<Filed | null>(file, null);
+      const drop = () => fs.rm(file, { force: true });
+      if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) {
+        await drop();
+        continue;
+      }
       const what = filed.kind === 'link' ? this.harnesses.find((h) => h.name === filed.harness && !this.isLinked(h))?.name : filed.kind === 'connect' ? await this.connectable(filed) : undefined;
-      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
+      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) {
+        await drop();
+        continue;
+      }
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
           ? [`Link ${what} on this machine? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
           : [`Connect ${what ? `${what} in ` : ''}${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', ...(what && { repo: what }), folder: shown(filed.dir) }];
-      const sent = await this.client!.send(chat, { text, ask });
+      const sent = await this.client!.send(chat, { text, ask }, { clientId: path.basename(name, '.json') });
       asks[sent.clientId!] = { kind: filed.kind, what, ...(filed.kind === 'connect' && { dir: filed.dir }), at: now } as Asked;
       await this.keepSetup();
+      await drop();
     }
   }
 
@@ -869,13 +920,13 @@ export class Plugin {
       } else {
         await say(`Cloning ${asked.repo} into ${shown(dir)}. This can take a while.`);
         const { ref, tip } = await this.keep.fetch(asked.repo).catch((error: unknown) => {
-          throw new Error(`I could not clone ${asked.repo}: ${messageOf(error).split('\n').find((l) => l.trim()) ?? 'git failed'}`);
+          throw new Error(`I could not clone ${asked.repo}: ${messageOf(error).split('\n').find((l) => l.trim())}`);
         });
         await this.bundled(async (file) => {
           await this.keep.baseBundle(asked.repo, file, ref);
           await this.bench.clone(dir, asked.repo, file, ref);
         });
-        this.sent.set(dir, tip);
+        this.sent.set(dir, { ref, tip });
       }
       const mark = markOf(this.options.dataDir, asked.repo);
       await fs.mkdir(path.dirname(mark), { recursive: true, mode: 0o700 });
@@ -892,8 +943,8 @@ export class Plugin {
     }
   }
 
-  private fromOwner(message: OpenedMessage, sentAt: number) {
-    return this.ownersOwn(message) && this.client!.remember(message.clientId ?? '', sentAt) && Math.abs(Date.now() - sentAt) <= REQUEST_TTL_MS;
+  private fromOwner(message: OpenedMessage, sentAt: number, evenLate = false) {
+    return this.ownersOwn(message) && this.client!.remember(message.clientId ?? '', sentAt) && (evenLate || !isLate(sentAt));
   }
 
   private ownersOwn(message: OpenedMessage) {
@@ -929,9 +980,9 @@ export class Plugin {
   private async pickOnWord(message: OpenedMessage) {
     if (!this.fromOwner(message, message.content!.pick!.sentAt)) return;
     const say = (text: string) => this.client!.send(message.conversationId, { text });
-    const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(`I could not open a folder window: ${messageOf(error)}`)));
+    const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(noFolderWindow(messageOf(error)))));
     if (!dir) return;
-    if (this.connected(dir)) return void (await say(`${shown(dir)} is connected already.`));
+    if (this.connected(dir)) return void (await say(folderConnected(shown(dir))));
     await this.fileAsk({ kind: 'connect', dir, workspace: true });
     await this.sendAsks();
   }
@@ -952,6 +1003,7 @@ export class Plugin {
 
   private async cancel(message: OpenedMessage, request: number) {
     await this.runs!.handle(message);
+    await this.keepStop(request);
     if (message.security === 'encrypted' && message.senderId === this.client!.owner) await this.endUnheld(message, request);
   }
 
@@ -973,6 +1025,10 @@ export class Plugin {
       return void (await this.runs!.report(taken, { kind: 'failed', note: text }, text));
     }
     if (plan) {
+      if (this.isRunning(plan.request)) {
+        const text = `${plan.request.card} is running already, from a later start. Answer me again once that run has ended.`;
+        return void (await this.runs!.report(taken, { kind: 'planned', note: text }, text));
+      }
       this.plans = this.plans.filter((p) => p !== plan);
       await this.savePlans();
       const note = fix.note?.trim() ?? '';
@@ -1009,7 +1065,7 @@ export class Plugin {
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     const plan = clip(check.plan, Infinity);
     if (check.outcome === 'holds') {
-      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
+      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`).catch(log);
       return this.claim(held, workBrief, signal);
     }
     const question = clip(check.note, Infinity);
@@ -1026,22 +1082,54 @@ export class Plugin {
     await this.bench.commit({ worktree: place.worktree, message: `chore: Claim ${request.card}`, allowEmpty: true });
     const tip = place.tip ?? (await this.keep.fetch(repo)).tip;
     const card = cardKey(request.card);
-    await this.keep.claim(repo, card, place.branch, tip);
-    let head: string;
+    const claim: Claimed = { id: randomUUID(), repo, card, branch: place.branch, at: Date.now() };
+    this.claiming.add(claim.id);
+    let watched: Watched;
     let pull: { repo: string; number: number };
     try {
-      head = (await this.publish(repo, place, tip))!;
+      this.claims.push(claim);
+      await this.saveClaims();
+      await this.keep.claim(repo, card, place.branch, tip, (holder, since) => claimIsOver(repo, holder, since), claim.id);
+      const head = (await this.publish(repo, place, tip))!;
       pull = await this.openDraft(place.branch, place.base, `${request.card}: ${request.title}`, body, repo);
+      watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: { start: brief(pull) } };
     } catch (error) {
-      await this.keep.release(repo, card).catch(log);
+      await this.dropClaim(claim).catch(log);
       throw error;
+    } finally {
+      this.claiming.delete(claim.id);
     }
-    const watched: Watched = { ...place, taken, request, pull, head, session, harness, fixes: 0, seenHead: '', seenNote: new Date().toISOString(), unfinished: {} };
     this.watched.push(watched);
     await this.saveWatched();
-    const holder = await this.heldBy(watched);
-    if (holder) return this.held(watched, holder, { start: brief(pull) }, signal);
-    return this.finish(watched, brief(pull), true, signal);
+    await this.forgetClaim(claim).catch(log);
+    return this.orPause(watched, async () => {
+      const holder = await this.persist('GitHub did not show which files the open drafts hold', () => this.heldBy(watched), signal);
+      const met = holder && (await this.meet(watched, holder, { start: brief(pull) }, signal));
+      if (met) return 'number' in met ? this.goOn(watched, met, signal) : met;
+      return this.finish(watched, brief(pull), true, signal);
+    });
+  }
+
+  private async persist<T>(what: string, work: () => Promise<T>, signal?: AbortSignal) {
+    for (const wait of this.options.retryAfter ?? RETRY_AFTER) {
+      if (signal?.aborted) break;
+      try {
+        return await work();
+      } catch (error) {
+        log(error);
+        await sleep(wait, undefined, { signal }).catch(() => undefined);
+      }
+    }
+    return work().catch((error: unknown) => {
+      throw new Away(whyFailed(what, error).replace(/\.?$/, '.'));
+    });
+  }
+
+  private orPause(pull: Watched, work: () => Promise<RunResult>) {
+    return work().catch((error: unknown) => {
+      if (!(error instanceof Away) || !pull.unfinished) throw error;
+      return this.pause(pull, undefined, error.message);
+    });
   }
 
   private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal, owner?: true): Promise<RunResult> {
@@ -1056,16 +1144,17 @@ export class Plugin {
     }
     const { answer, seen, drafts, decision, head } = worked;
     if (decision) {
-      pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
+      const unsent = await this.pushRest(pull, signal);
       pull.unfinished = { paused: Date.now() };
       await this.saveWatched();
-      return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: answer.note || undefined, card: decision };
+      return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: [answer.note, unsent && `${unsent} ${LOCAL}`].filter(Boolean).join(' ') || undefined, card: decision };
     }
     if (!head) return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
-    const holder = await this.heldBy(pull, files);
-    if (holder) return this.held(pull, holder, { files }, signal);
-    await this.keep.push(pull.pull.repo, pull.branch, head);
+    const holder = await this.persist('GitHub did not show which files the open drafts hold', () => this.heldBy(pull, files), signal);
+    const met = holder && (await this.meet(pull, holder, { files }, signal));
+    if (met) return 'number' in met ? this.goOn(pull, met, signal) : met;
+    await this.persist('GitHub did not take my commits', () => this.keep.push(pull.pull.repo, pull.branch, head), signal);
     pull.head = head;
     delete pull.unfinished;
     const made = (Array.isArray(answer.decisions) ? answer.decisions : []).filter((d): d is string => typeof d === 'string' && d.startsWith('D-') && d in seen);
@@ -1073,17 +1162,31 @@ export class Plugin {
     await this.saveWatched();
     const title = answer.title?.trim();
     const body = answer.body?.trim() && `${answer.body.trim()}${pull.stacked ? `\n\n${stackedLine(pull.stacked)}` : ''}`;
-    if (title || body) await gh(['pr', 'edit', String(pull.pull.number), '--repo', pull.pull.repo, ...(title ? ['--title', title] : []), ...(body ? ['--body', body] : [])]);
-    return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
+    const edit = () => gh(['pr', 'edit', String(pull.pull.number), '--repo', pull.pull.repo, ...(title ? ['--title', title] : []), ...(body ? ['--body', body] : [])]);
+    const unnamed = title || body ? await this.persist('The work is pushed, but the draft kept its old title and description', edit, signal).then(() => '', messageOf) : '';
+    return { branch: pull.branch, pull: pull.pull, note: [answer.note, unnamed].filter(Boolean).join(' ') || undefined, drafts };
   }
 
-  private async pause(pull: Watched, slip?: NoForm): Promise<RunResult> {
-    await this.leftovers(pull);
-    pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
-    pull.unfinished = { paused: Date.now(), stopped: true, ...(slip && { itself: true }) };
+  private async pause(pull: Watched, slip?: NoForm, away?: string): Promise<RunResult> {
+    await this.leftovers(pull).catch(log);
+    const unsent = await this.pushRest(pull);
+    const { start, overlap } = pull.unfinished!;
+    pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }), start, overlap };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
-    return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip };
+    return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip, note: unsent ? `${away ?? unsent} ${LOCAL}` : away };
+  }
+
+  private async pushRest(pull: Watched, signal?: AbortSignal) {
+    try {
+      const head = await this.accept(pull.pull.repo, pull, pull.head).catch(failed('I could not read my newest commits'));
+      if (!head) return '';
+      await this.persist('GitHub did not take my newest commits', () => this.keep.push(pull.pull.repo, pull.branch, head), signal);
+      pull.head = head;
+      return '';
+    } catch (error) {
+      return messageOf(error);
+    }
   }
 
   private progress(taken: TakenRequest) {
@@ -1148,11 +1251,47 @@ export class Plugin {
     };
   }
 
-  private async abandon(taken: TakenRequest, why: string) {
+  private async giveUp(taken: TakenRequest, why: string) {
+    await this.abandon(taken, why);
+    await this.runs!.fail(taken, why);
+  }
+
+  private async interrupted(taken: TakenRequest) {
     const pull = this.watched.find((w) => w.unfinished && w.taken.message === taken.message);
-    if (!pull) return;
+    return pull && this.pause(pull, undefined, 'I was stopped during the run, and am back.');
+  }
+
+  private async abandon(taken: TakenRequest, why = '') {
+    const pull = this.watched.find((w) => w.taken.message === taken.message);
+    if (!pull?.unfinished) return;
     await this.unwatch(pull);
-    await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped: ${why.replace(/\.?$/, '.')} The branch stays.`]).catch(log);
+    await gh(['pr', 'close', String(pull.pull.number), '--repo', pull.pull.repo, '--comment', `The agent stopped${why && `: ${why.replace(/\.$/, '')}`}. The branch stays.`]).catch(log);
+  }
+
+  /** A stop of the machine as a card was claimed can leave a tag and a draft that no other record here names. */
+  private async dropClaims(now = Date.now()) {
+    for (const claim of this.claims.filter((c) => !this.claiming.has(c.id))) {
+      const kept = this.watched.some((w) => w.pull.repo === claim.repo && w.branch === claim.branch);
+      await (kept ? this.forgetClaim(claim) : this.dropClaim(claim)).catch(async (error: unknown) => {
+        log(error);
+        if (now - claim.at > 7 * DAY_MS) await this.forgetClaim(claim).catch(log);
+      });
+    }
+  }
+
+  private async dropClaim(claim: Claimed) {
+    const { id, repo, card, branch } = claim;
+    if (await this.keep.ownsClaim(repo, card, id)) {
+      const open = JSON.parse(await gh(['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,isCrossRepository'])) as Array<{ number: number; isCrossRepository: boolean }>;
+      for (const { number } of open.filter((p) => !p.isCrossRepository)) await gh(['pr', 'close', String(number), '--repo', repo, '--comment', 'The agent stopped. The branch stays.']);
+      await this.keep.release(repo, card, id);
+    }
+    await this.forgetClaim(claim);
+  }
+
+  private forgetClaim(claim: Claimed) {
+    this.claims = this.claims.filter((c) => c !== claim);
+    return this.saveClaims();
   }
 
   private projectOf(request: RunRequest) {
@@ -1165,14 +1304,22 @@ export class Plugin {
     const models = await this.bench.models(harness.name);
     const from = 'taken' in who ? who.taken.conversation : who.chat;
     const owners = this.ownerChat();
+    let unanswered: Unanswered | undefined;
     const permit = who.asks
-      ? () =>
-          this.permits!.forTurn({
+      ? () => {
+          const turn = this.permits!.forTurn({
             session,
             chat: owners ?? from,
             elsewhere: from !== owners,
             thread: 'taken' in who ? { request: who.taken.message } : { to: who.to },
-          })
+          });
+          const ask: typeof turn.ask = (action) =>
+            turn.ask(action).catch((error: unknown) => {
+              if (error instanceof Unanswered) unanswered = error;
+              throw error;
+            });
+          return { ...turn, ask };
+        }
       : undefined;
     const schemas = schema === CHECK || schema === ANSWER ? [CHECK, ANSWER] : [schema];
     const talk = 'taken' in who ? undefined : who;
@@ -1194,7 +1341,9 @@ export class Plugin {
     const later = talk && this.later(talk.chat, talk.to, own, !!talk.events, talk.sent);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).catch((error: unknown) => {
+      throw unanswered ?? error;
+    }).finally(async () => {
       await steps?.end();
       if (talk) this.flushes.delete(talk.to);
       progress?.end();
@@ -1234,19 +1383,32 @@ export class Plugin {
   }
 
   private async work(pull: Watched, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo, reminders: { left: number }, owner?: true) {
-    const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
+    const start = pull.unfinished?.start;
+    delete pull.unfinished?.start;
+    const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode }).catch((error: unknown) => {
+      if (error instanceof NoForm || error instanceof Unanswered || signal.aborted || !pull.unfinished) throw error;
+      pull.unfinished.start = start;
+      throw new Away(`My coding agent stopped: ${messageOf(error).replace(/\.?$/, '.')}`);
+    })) as Answer;
     const answer = { ...given, note: given.note.trim() };
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
-    const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
+    const { seen } = await seenOf(named ? await this.persist('WebChat did not show me the board', () => this.board(this.projectOf(pull.request)), signal) : undefined);
     const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
-    await this.leftovers(pull, answer.title);
+    await this.leftovers(pull, answer.title).catch((error: unknown) => {
+      const left = messageOf(error);
+      if (!left.includes(UNMERGED)) throw error;
+      throw new NoForm(left, `said "${answer.outcome}", but ${left.replace(/\.$/, '').replace(/^T/, 't')}`, answer.note);
+    });
     if (answer.outcome === 'decision') {
       const decision = drafts.find((d) => d.kind === 'D');
       if (!decision) throw new NoForm(answer.note || 'I stopped for a decision, but drafted none.', 'said "decision" but drafted no decision', answer.note);
       return { answer, seen, drafts, decision };
     }
-    const made = await this.accept(pull.pull.repo, pull, pull.head);
+    const made = await this.accept(pull.pull.repo, pull, pull.head).catch((error: unknown) => {
+      if (!messageOf(error).startsWith(ASTRAY)) throw error;
+      throw new NoForm(messageOf(error), `said "done", but the work is not on \`${pull.branch}\`: bring your commits onto it and switch the worktree back to it`, answer.note);
+    });
     const head = made ?? (pull.unfinished && (await this.keep.changed(pull.pull.repo, pull.base, pull.head)).length ? pull.head : undefined);
     if (!head && !owner) throw new NoForm('I left no new commits.', 'said "done" but left no new commits', answer.note);
     return { answer, seen, drafts, head };
@@ -1276,11 +1438,12 @@ export class Plugin {
     const starts = !!conversation.apart && !conversation.place;
     const hosted = checkout ?? (starts && space?.repo ? (await this.bench.folders([{ repo: space.repo, dir: space.dir }]))[0] : undefined);
     const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
-    const fetching = hosted ? this.fetchBase(hosted).catch(() => undefined) : undefined;
+    const fetching = hosted ? this.fetchBase(hosted).catch((error: unknown) => (error instanceof NoCommits ? error : undefined)) : undefined;
     const board = await this.board(conversation.project);
     if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that team, so I cannot read its board. Add me to it, then ask again.');
-    const fetchedBase = await fetching;
-    if (checkout && !fetchedBase) throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
+    const got = await fetching;
+    const fetchedBase = got instanceof NoCommits ? undefined : got;
+    if (checkout && !fetchedBase) throw got ?? new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
     if (starts) {
       if (!hosted || !fetchedBase) throw new Error(NOT_APART);
       const theirs = fork && this.conversations!.placeOf(fork.from);
@@ -1420,7 +1583,7 @@ export class Plugin {
   private async botHarness(wanted?: string) {
     if (wanted === undefined) for (const candidate of this.linkedHarnesses()) if (candidate.offers.knobs.includes('bot') && !(await this.harnessRefusal(candidate))) return candidate;
     const harness = await this.harnessFor(wanted);
-    if (!harness.offers.knobs.includes('bot')) throw new Error(`${harness.name} cannot run a bot yet. Pick another coding agent for this bot.`);
+    if (!harness.offers.knobs.includes('bot')) throw new Error(`${unattendedRefusal(harness) ?? `${harness.name} cannot run a bot yet.`} Pick another coding agent for this bot.`);
     return harness;
   }
 
@@ -1517,15 +1680,23 @@ export class Plugin {
       entries.map(async (entry) => {
         const base = path.join(entry.skill ? path.join(team, 'skills') : files, entry.name);
         const single = !entry.skill && entry.files.length === 1 && entry.files[0]!.path === entry.name;
+        let made = false;
         try {
-          for (const file of await client.entryFiles(entry)) {
+          const parts = await client.entryFiles(entry);
+          await fs.mkdir(path.dirname(base), { recursive: true, mode: 0o700 });
+          // On a Mac's or a Windows disk two names that differ only in case are one file, and a skill must hold
+          // exactly what its review showed.
+          if (!single) await fs.mkdir(base, { recursive: !entry.skill, mode: 0o700 });
+          made = !!entry.skill;
+          for (const file of parts) {
             const target = single ? base : path.join(base, file.path);
             if (!within(target, root)) throw new Error('a path leaves its folder');
             await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-            await fs.writeFile(target, file.data, { mode: 0o600 });
+            await fs.writeFile(target, file.data, { mode: 0o600, flag: entry.skill ? 'wx' : 'w' });
           }
           return { entry, ok: true };
         } catch {
+          if (made) await fs.rm(base, { recursive: true, force: true });
           return { entry, ok: false };
         }
       }),
@@ -1575,7 +1746,8 @@ export class Plugin {
 
   private async fetchBase(folder: Folder) {
     const base = await this.keep.fetch(folder.repo);
-    const since = this.sent.get(folder.dir);
+    const was = this.sent.get(folder.dir);
+    const since = was?.ref === base.ref ? was.tip : undefined;
     if (since !== base.tip) {
       const take = (from?: string) =>
         this.bundled(async (file) => {
@@ -1583,7 +1755,7 @@ export class Plugin {
           await this.bench.take(folder.dir, file, base.ref);
         });
       await take(since).catch((error: unknown) => (since && error instanceof PrerequisitesMissing ? take() : Promise.reject(error)));
-      this.sent.set(folder.dir, base.tip);
+      this.sent.set(folder.dir, base);
     }
     return base;
   }
@@ -1647,6 +1819,7 @@ export class Plugin {
     this.polling = true;
     const rounds: Promise<unknown>[] = [];
     try {
+      await this.dropClaims(now);
       for (const plan of [...this.plans]) {
         const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No word came within 7 days.' : '';
         if (!why) continue;
@@ -1657,7 +1830,7 @@ export class Plugin {
       }
       for (const pull of [...this.watched]) {
         try {
-          if (this.runs.running.some((r) => r.docId === pull.request.docId && r.section === pull.request.section)) continue;
+          if (this.isRunning(pull.request)) continue;
           const folder = this.folderOf(pull.pull.repo);
           if (!folder && !pull.handed) continue;
           const { harness, refused } = await this.pick(pull.harness);
@@ -1666,7 +1839,7 @@ export class Plugin {
           const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
           const ended = this.endOf(pull, view, now);
           if (ended && pull.unfinished && view.state !== 'MERGED') {
-            await this.runs.fail(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
+            await this.giveUp(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
             continue;
           }
           if (ended) {
@@ -1690,7 +1863,7 @@ export class Plugin {
               continue;
             }
           }
-          if (pull.unfinished?.overlap) {
+          if (pull.unfinished?.overlap && !pull.unfinished.paused) {
             await this.overlapLook(pull, pull.unfinished.overlap, rounds);
             continue;
           }
@@ -1714,7 +1887,7 @@ export class Plugin {
             const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
             const why = pull.unfinished?.stopped
               ? { line: 'you told me what to change', details: pull.go.note }
-              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked && fence(`The ${asked.line}`, [asked.details], ['Reviewers wrote the text between the marks, and your owner chose to act on it: change the work as it asks, within the rules above.', "REVIEWERS' TEXT"]), pull.go.note && fence('What your owner says', [pull.go.note], [OWNER, "OWNER'S WORDS"])].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
+              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked && (asked.own ? asked.details : fence(`The ${asked.line}`, [asked.details], ['Reviewers wrote the text between the marks, and your owner chose to act on it: change the work as it asks, within the rules above.', "REVIEWERS' TEXT"])), pull.go.note && fence('What your owner says', [pull.go.note], [OWNER, "OWNER'S WORDS"])].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
             pull.waiting = pull.waiting?.filter((w) => w !== asked);
             delete pull.go;
             delete pull.told;
@@ -1725,6 +1898,13 @@ export class Plugin {
           }
           const why = await this.whatToFix(pull, view);
           if (!why) continue;
+          const attended = unattendedRefusal(harness);
+          if (attended) {
+            const shown = await this.runs.report(pull.taken, { kind: 'review', note: why.line, pull: pull.pull }, `${pull.pull.repo}#${pull.pull.number} needs a fix: ${why.line}. ${attended} Tell me to go on.`);
+            pull.waiting = [...(pull.waiting ?? []).filter((w) => !w.own), { report: shown.id, ...why, own: true }];
+            await this.saveWatched();
+            continue;
+          }
           if (pull.fixes >= MAX_FIXES) {
             await this.unwatch(pull);
             await this.runs.fail(pull.taken, `I stopped after ${MAX_FIXES} rounds of fixes: ${why.line}.`);
@@ -1801,20 +1981,22 @@ export class Plugin {
         details.push(await this.ciLog(pull.pull.repo, failed));
       }
       if (view.mergeable === 'CONFLICTING') {
+        pull.base = await this.keep.fetch(pull.pull.repo).then(({ ref }) => ref, (error) => (log(error), pull.base));
         why.push(`it conflicts with ${pull.base}`);
         details.push(`The branch conflicts with ${pull.base}, which is fetched. Merge it into the branch and resolve the conflicts.`);
       }
-      if (why.length) pull.seenHead = view.headRefOid;
     }
-    const notes = await this.reviewNotes(pull, view).catch((error) => (log(error), []));
-    if (notes.length) pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
-    if (notes.length) {
+    const notes = await this.reviewNotes(pull, view).catch((error) => log(error));
+    if (notes?.length) {
       const names = [...new Set(notes.map((n) => n.author))].join(', ');
       const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`;
       const shown = await this.runs!.report(pull.taken, { kind: 'review', note: `${names} asked for changes`, pull: pull.pull }, text);
       pull.waiting = [...(pull.waiting ?? []), { report: shown.id, line: `review from ${names}`, details: text }];
-      await this.saveWatched();
+      pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
     }
+    if (notes) pull.seenUpdate = view.updatedAt;
+    if (why.length) pull.seenHead = view.headRefOid;
+    if (notes?.length) await this.saveWatched();
     return why.length ? { line: why.join('; '), details: details.join('\n\n') } : null;
   }
 
@@ -1834,7 +2016,6 @@ export class Plugin {
     ].filter((n) => n.at > pull.seenNote);
     const notes = [];
     for (const note of all) if (await this.mayPush(pull.pull.repo, note.author)) notes.push(note);
-    pull.seenUpdate = view.updatedAt;
     return notes;
   }
 
@@ -1862,13 +2043,18 @@ export class Plugin {
   private async fix(pull: Watched, why: { line: string; details: string; owner?: true; round?: [number, number] }, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    const base = await this.fetchBase(folder);
-    if (pull.moved) await this.takeBranch(folder, pull.branch, base.tip);
-    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
-    delete pull.moved;
-    const resume = pull.session !== undefined;
-    pull.session ??= randomUUID();
-    return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal, why.owner);
+    return this.orPause(pull, async () => {
+      const base = await this.persist(NO_COMMITS, () => this.fetchBase(folder), signal);
+      pull.base = base.ref;
+      if (pull.moved) await this.persist(NO_COMMITS, () => this.takeBranch(folder, pull.branch, base.tip), signal);
+      await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
+      delete pull.moved;
+      const resume = pull.session !== undefined;
+      pull.session ??= randomUUID();
+      const start = pull.unfinished?.start;
+      const brief = start ? withWords(`${start}\n\n${BEGUN}`, why.details) : (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why);
+      return this.finish(pull, brief, resume, signal, why.owner);
+    });
   }
 
   private async heldBy(pull: Watched, files?: string[]) {
@@ -1883,18 +2069,17 @@ export class Plugin {
     return other && { number: other.number, waits: cardOfPull(other) ?? `#${other.number}`, branch: other.headRefName, files: first.files };
   }
 
-  private async held(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult> {
-    const stacked = await this.stackBy(pull, holder, wait);
-    if (!stacked) return this.wait(pull, holder, wait);
-    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
-    return this.goOn(pull, stacked.on, signal);
+  private async meet(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult | Overlap> {
+    const stacked = await this.persist('GitHub did not take the new description of my draft', () => this.stackBy(pull, holder, wait), signal);
+    if (!stacked) return this.persist('WebChat did not show me the board', () => this.wait(pull, holder, wait), signal);
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`).catch(log);
+    return stacked.on;
   }
 
   private async stackBy(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>) {
     if (pull.stacked !== undefined || contracts(holder.files).length) return;
     const on = { number: holder.number, waits: holder.waits, branch: holder.branch, since: 0, start: wait.start, files: wait.files };
-    pull.unfinished = { overlap: on };
-    await this.stackOn(pull, holder.number);
+    await this.stackOn(pull, holder.number, on);
     return { on, why: `${pull.request.card} overlaps ${holder.waits} in ${holder.files.join(', ')}, so I stacked it on ${holder.waits}` };
   }
 
@@ -1917,11 +2102,12 @@ export class Plugin {
     return !!head;
   }
 
-  private async stackOn(pull: Watched, number: number) {
+  private async stackOn(pull: Watched, number: number, overlap?: Overlap) {
     const where = ['--repo', pull.pull.repo];
     const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
-    await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
+    if (!body.includes(stackedLine(number))) await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
     pull.stacked = number;
+    if (overlap) pull.unfinished = { overlap };
     await this.saveWatched();
   }
 
@@ -1952,7 +2138,7 @@ export class Plugin {
   private async overlapLook(pull: Watched, wait: Overlap, rounds: Promise<unknown>[]) {
     const found = await this.overlapCards(pull, wait.waits);
     const choice = found && choiceOf(found.card.words ?? [], found.owners, wait.waits, wait.since);
-    if (choice === 'fold') return this.runs!.fail(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
+    if (choice === 'fold') return this.giveUp(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
     if (choice === 'stack' && pull.stacked !== wait.number) await this.stackOn(pull, wait.number);
     const holder = await this.heldBy(pull, wait.files);
     const stacked = holder && (await this.stackBy(pull, holder, wait));
@@ -1964,13 +2150,17 @@ export class Plugin {
   private async goOn(pull: Watched, wait: Overlap, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    await this.fetchBase(folder);
-    const stacked = pull.stacked === wait.number ? wait.branch : undefined;
-    if (stacked) pull.stackedTip = await this.takeBranch(folder, stacked);
-    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
-    pull.unfinished = {};
-    await this.saveWatched();
-    return this.finish(pull, overlapBrief(pull, wait.waits, stacked, wait.start), true, signal);
+    return this.orPause(pull, async () => {
+      pull.base = (await this.persist(NO_COMMITS, () => this.fetchBase(folder), signal)).ref;
+      const stacked = pull.stacked === wait.number ? wait.branch : undefined;
+      if (stacked) pull.stackedTip = await this.persist(NO_COMMITS, () => this.takeBranch(folder, stacked), signal);
+      await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
+      const start = withWords(overlapBrief(pull, wait.waits, stacked, wait.start), pull.go?.note);
+      pull.unfinished = { start };
+      delete pull.go;
+      await this.saveWatched();
+      return this.finish(pull, start, true, signal);
+    });
   }
 
   private endSession(session?: string) {
@@ -1988,12 +2178,28 @@ export class Plugin {
     await this.saveWatched();
   }
 
+  private isRunning(request: RunRequest) {
+    return this.runs!.running.some((r) => r.docId === request.docId && r.section === request.section);
+  }
+
+  private async keepStop(request: number) {
+    if (!this.runs!.cancelled.has(request) || this.runs!.active.includes(request)) return;
+    const of = (held: Watched | Planned) => held.taken.message === request;
+    for (const held of [...this.watched, ...this.plans].filter(of)) held.cancelled = true;
+    if (this.watched.some(of)) await this.saveWatched();
+    if (this.plans.some(of)) await this.savePlans();
+  }
+
   private saveWatched() {
     return writeState(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
   }
 
   private saveMerged() {
     return writeState(this.file('merged.json'), JSON.stringify(this.merged, null, 2));
+  }
+
+  private saveClaims() {
+    return writeState(this.file('claims.json'), JSON.stringify(this.claims, null, 2));
   }
 
   private savePlans() {

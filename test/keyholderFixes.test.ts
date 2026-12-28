@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import { ApiError } from '../agent/api.ts';
 import { LocalBench, type Bench } from '../agent/bench.ts';
 import { AgentClient, type OpenedMessage, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
@@ -24,15 +25,20 @@ case "$1 $2" in
   "pr list")
     case " $* " in
       *" acme/flaky "*) echo 'HTTP 502: Server Error' >&2; exit 1 ;;
+      *" acme/orphan "*) echo '[{"number":4,"isCrossRepository":false},{"number":5,"isCrossRepository":true}]' ;;
       *) echo '[]' ;;
     esac ;;
+  "pr close") echo "$3" >> "$(dirname "$0")/closed" ;;
   "pr view")
     case " $* " in
       *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
       *" acme/reviewed "*) echo '{"state":"OPEN","headRefOid":"h","mergeable":"CONFLICTING","statusCheckRollup":[],"updatedAt":"T1","reviews":[],"comments":[{"author":{"login":"bo"},"createdAt":"2026-01-01","body":"Rename it."},{"author":{"login":"Copilot"},"createdAt":"2026-01-02","body":"A bot."},{"author":{"login":"cy"},"createdAt":"2026-01-03","body":"Add a test."}]}' ;;
+      *" acme/red "*) echo '{"state":"OPEN","headRefOid":"'"\${FAKE_GH_HEAD:-h}"'","mergeable":"MERGEABLE","statusCheckRollup":[{"name":"test","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/red/actions/runs/7/job/8"}],"updatedAt":"T1","reviews":[],"comments":[]}' ;;
       *" acme/open "*|*" acme/flaky "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
       *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
     esac ;;
+  "run view") echo 'expected 3, got 4' ;;
+  "api repos/acme/red/"*) echo '[]' ;;
   "api repos/"*/Copilot/permission) echo 'gh: Copilot is not a user (HTTP 404)' >&2; exit 1 ;;
   "api repos/"*/permission) echo '{"permission":"write"}' ;;
   "api repos/"*/comments)
@@ -64,7 +70,7 @@ async function stubPlugin(repos: string[], methods: object = {}) {
   const bench = { refusal: async () => undefined, end: async () => undefined, ...methods } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
   const inside = plugin as unknown as { client: unknown; keep: unknown; runs: unknown; watched: unknown[]; harnesses: unknown[]; setup: unknown; folders: Map<string, unknown>; saveWatched(): Promise<void> };
-  inside.harnesses = [{ name: 'Fake' }];
+  inside.harnesses = [{ name: 'Fake', offers: { knobs: [] } }];
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Fake'] } };
   inside.folders = new Map(repos.map((repo) => [repo, { repo, dir: dataDir, origin: `https://github.com/${repo}.git` }]));
   return { plugin, inside, dataDir };
@@ -96,6 +102,18 @@ test('a draft GitHub does not answer for leaves the drafts after it watched (AG3
   assert.deepEqual(inside.watched, [gone], 'only the draft GitHub does not answer for is still watched');
 });
 
+test('a run that a command ends says what the command said, with no command line or home folder (K-526)', async () => {
+  const command = (...args: string[]) => promisify(execFile)(process.execPath, ['-e', ...args, path.join(os.homedir(), 'app')]);
+  const says = `console.error('fatal: ' + process.argv[1] + ' is\\nlocked'); process.exit(128)`;
+  const notes: string[] = [];
+  const client = { ...boardClient(['acme/open']), running: [] as TakenRequest[], saveRunning: async (running: TakenRequest[]) => void (client.running = running) };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  runs.fail = async (_taken, note) => (notes.push(note), undefined) as never;
+  const run = { kind: 'request', docId: 1, section: 'k-1', card: 'K-1', title: 'Sums', sentAt: Date.now() } as unknown as RunRequest;
+  for (const code of [says, 'process.exit(3)']) await runs.follow({ message: 1, conversation: CHAT, card: 'K-1' } as TakenRequest, run, 'you said go', { branch: 'agent/k-1' }, () => command(code) as never);
+  assert.deepEqual(notes, [`fatal: ~${path.sep}app is\nlocked`, 'A program on this machine failed and gave no reason.']);
+});
+
 test('a stop or a word for a run the agent no longer holds gets an ended report (K-162)', async () => {
   const { plugin, inside } = await stubPlugin(['acme/open']);
   const client = { ...boardClient(['acme/open']), running: [{ message: 3, conversation: CHAT, card: 'K-3' }], remember: () => true };
@@ -118,6 +136,152 @@ test('a stop or a word for a run the agent no longer holds gets an ended report 
   await say('cancel', 1);
   await say('fix', 1);
   assert.deepEqual(reports, [[1, 'ended'], [1, 'ended']]);
+});
+
+test('a pause the server never hears keeps its draft, and is told after a restart (K-425)', async () => {
+  const pause = { kind: 'paused' as const, branch: 'agent/k-1', pull: { repo: 'acme/app', number: 1 } };
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  let down = false;
+  const said: string[] = [];
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string } }) => {
+      if (down) throw new Error('Cannot reach the server.');
+      said.push(run.kind);
+    },
+  };
+  const failed: string[] = [];
+  const agent = () => new Runs(client as unknown as AgentClient, async () => pause, undefined, async (_, note) => void failed.push(note));
+  down = true;
+  await agent().follow(taken, { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT }, 'you answered', pause, async () => pause);
+  const restarted = agent();
+  await restarted.recover();
+  await restarted.resend();
+  assert.deepEqual([failed, said], [[], []], 'an unheard report is no failed run');
+  down = false;
+  await restarted.resend();
+  await restarted.resend();
+  assert.deepEqual([failed, said, client.running], [[], ['paused'], []]);
+});
+
+test('a report cut off halfway repeats no part, and one the server refuses is not sent again (K-425)', async () => {
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const card = { kind: 'D' as const, title: 'Pick one', body: 'Which?' };
+  const heard = new Map<string, string>();
+  let tries = 0;
+  let fails: Error | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = JSON.parse(JSON.stringify(running))),
+    send: async (_chat: number, { run }: { run: { kind: string } }, { clientId }: { clientId: string }) => {
+      assert.match(clientId, /^[\w-]{1,64}$/);
+      if (++tries >= 2 && fails) throw fails;
+      heard.set(clientId, run.kind);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }), undefined, async () => undefined);
+  const decision = { kind: 'decision' as const, branch: '', card, drafts: [card, card] };
+  fails = new Error('Cannot reach the server.');
+  await runs.done(taken, decision);
+  assert.deepEqual([[...heard.values()], client.running.length], [['decision'], 1]);
+  fails = undefined;
+  await runs.resend();
+  assert.deepEqual([[...heard.values()], client.running], [['decision', 'draft', 'draft'], []]);
+
+  fails = new ApiError(404, 'Chat not found.');
+  await runs.done(taken, decision);
+  assert.deepEqual(client.running, []);
+});
+
+test('a report the server has not heard outlives the next round of its run, and no older one replaces a newer (K-425)', async () => {
+  const card = { kind: 'K' as const, title: 'Sums are wrong', body: 'Why.' };
+  const { request } = draft(1, 'acme/app');
+  const run: RunRequest = { ...request, kind: 'request', title: 'Add', runtime: BOT };
+  const said: string[] = [];
+  let down = true;
+  let hold: Promise<void> | undefined;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { kind: string; request: number } }) => {
+      const wasDown = down;
+      if (run.request === 1) await hold;
+      if (wasDown) throw new Error('Cannot reach the server.');
+      said.push(`${run.request} ${run.kind}`);
+    },
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  const taken = (message: number) => ({ message, conversation: CHAT, card: `K-${message}` });
+
+  await runs.done(taken(1), { branch: 'b', drafts: [card] });
+  await runs.follow(taken(1), run, 'CI failed', { branch: 'b' }, async () => {
+    assert.deepEqual(client.running.map((t) => Boolean(t.owed)), [true, false], 'the first report waits beside the new round');
+    down = false;
+    return { branch: 'b' };
+  });
+  assert.deepEqual([said.splice(0), client.running], [['1 done', '1 draft', '1 done'], []], 'oldest first');
+
+  down = true;
+  await runs.done(taken(1), { branch: 'b' });
+  await runs.done(taken(2), { kind: 'planned', branch: 'c', note: 'Which one?' });
+  down = false;
+  let release = () => {};
+  hold = new Promise((resolve) => (release = resolve));
+  const resending = runs.resend();
+  await new Promise(setImmediate);
+  down = true;
+  await runs.fail(taken(2), 'No word came within 7 days.');
+  const newer = runs.fail(taken(1), 'Its pull request was closed.');
+  down = false;
+  release();
+  await Promise.all([resending, newer]);
+  assert.deepEqual([said, client.running], [['1 done', '1 failed', '2 planned', '2 failed'], []]);
+});
+
+test('a run whose end finds a full disk tells how it ended, once, and drops no draft (K-487)', async () => {
+  const said: string[] = [];
+  const failed: string[] = [];
+  let full = false;
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => {
+      client.running = running;
+      if (full) throw new Error('ENOSPC: no space left on device');
+    },
+    send: async (_chat: number, { run }: { run: { kind: string } }) => void said.push(run.kind),
+  };
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: 'b' }), undefined, async (_, note) => void failed.push(note));
+  const taken = { message: 1, conversation: CHAT, card: 'K-1' };
+  const run: RunRequest = { ...draft(1, 'acme/app').request, kind: 'request', title: 'Add', runtime: BOT };
+  await runs.follow(taken, run, 'CI failed', { branch: 'b' }, async () => ((full = true), { branch: 'b' })).catch(() => undefined);
+  full = false;
+  await runs.resend();
+  assert.deepEqual([said, failed, client.running], [['fixing', 'done'], [], []]);
+});
+
+test('a link request stays filed while the server does not answer, and is sent once (K-427)', async () => {
+  const { plugin, inside, dataDir } = await stubPlugin([]);
+  inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } };
+  let down = true;
+  const sent: string[] = [];
+  const client = boardClient([]);
+  inside.client = {
+    ...client,
+    send: async (_chat: number, _content: object, options?: { clientId: string }) => {
+      sent.push(options?.clientId ?? '');
+      if (down) throw new Error('Cannot reach the server.');
+      return { clientId: options?.clientId };
+    },
+  };
+  await plugin.requestLink('Fake');
+  const asks = path.join(dataDir, 'asks');
+  await assert.rejects(plugin.sendAsks(), /Cannot reach/);
+  assert.equal((await fs.readdir(asks)).length, 1);
+  down = false;
+  await Promise.all([plugin.sendAsks(), plugin.sendAsks()]);
+  assert.deepEqual([sent.length, new Set(sent).size], [2, 1], 'the server can tell the second try from a new request');
+  assert.deepEqual(await fs.readdir(asks), []);
 });
 
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
@@ -161,6 +325,87 @@ test("a lock file left with this process's own pid is taken, and one this proces
   try {
     assert.equal(await takeLock(file), true, 'the lock left behind is taken');
     assert.equal(await takeLock(file), false, 'a lock this process holds is not taken again');
+  } finally {
+    freeLock(file);
+  }
+});
+
+test('a claim is on record before it is made, and what a power cut leaves of it goes once GitHub answers (K-508)', async () => {
+  const { inside, dataDir } = await stubPlugin([], { commit: async () => 'h' });
+  const keyholder = inside as unknown as { claims: Array<{ id: string }>; claiming: Set<string>; dropClaims(): Promise<void>; claim(plan: object, brief: () => string): Promise<unknown> };
+  const kept = async () => JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'claims.json'), 'utf8')) as Array<{ id: string; branch: string }>;
+  const closed = () => fs.readFile(path.join(home, 'bin', 'closed'), 'utf8').catch(() => '');
+  const freed: unknown[] = [];
+  let [tag, away] = ['', false];
+  let atPush: Awaited<ReturnType<typeof kept>> = [];
+  inside.keep = {
+    claim: async (...args: unknown[]) => ((atPush = await kept()), (tag = String(args[5])), (away = true), Promise.reject(new Error('The power is cut.'))),
+    ownsClaim: async (_repo: string, _card: string, id: string) => (away ? Promise.reject(new Error('GitHub is away.')) : id === tag),
+    release: async (...args: unknown[]) => void freed.push(args),
+  };
+  const plan = { ...draft(7, 'acme/orphan'), repo: 'acme/orphan', branch: 'agent/k-7', worktree: home, base: 'origin/main', tip: 't' };
+  await assert.rejects(keyholder.claim(plan, () => ''), /The power is cut/);
+  assert.deepEqual(atPush.map((c) => [c.id, c.branch]), [[tag, 'agent/k-7']]);
+  await keyholder.dropClaims();
+  assert.deepEqual([await closed(), (await kept()).length], ['', 1], 'it waits while GitHub is away');
+  away = false;
+  await keyholder.dropClaims();
+  assert.equal(await closed(), '4\n', 'never the draft of a fork');
+  assert.deepEqual([freed, await kept()], [[['acme/orphan', 'K-7', tag]], []]);
+
+  const left = () => ({ id: 'x', repo: 'acme/orphan', card: 'K-7', branch: 'agent/k-7', at: Date.now() });
+  keyholder.claims = [left()];
+  await keyholder.dropClaims();
+  assert.equal(freed.length, 1, 'the card went to another agent, whose branch has the same name');
+  tag = 'x';
+  inside.watched = [{ ...draft(7, 'acme/orphan'), branch: 'agent/k-7' }];
+  keyholder.claims = [left()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [1, []], 'a draft on record stays');
+  inside.watched = [];
+  keyholder.claims = [left()];
+  keyholder.claiming.add('x');
+  await keyholder.dropClaims();
+  assert.equal(freed.length, 1, 'a claim under way stays');
+
+  keyholder.claiming.clear();
+  const old = () => ({ ...left(), at: Date.now() - 8 * 86_400_000 });
+  away = true;
+  keyholder.claims = [old()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [1, []], 'GitHub refused for over 7 days');
+  away = false;
+  keyholder.claims = [old()];
+  await keyholder.dropClaims();
+  assert.deepEqual([freed.length, await kept()], [2, []], 'a machine that was off for over 7 days lets go of it too');
+});
+
+test('a watched draft follows its default branch to a new name, and the folder gets that branch (K-510)', async () => {
+  const taken: string[] = [];
+  const { inside } = await stubPlugin(['acme/app'], { take: async (_dir: string, _file: string, ref: string) => void taken.push(ref), reopen: async () => undefined });
+  const ref = { now: 'origin/main' };
+  inside.keep = { fetch: async () => ({ ref: ref.now, tip: 't' }), baseBundle: async () => 't' };
+  const work = inside as unknown as { fetchBase(folder: unknown): Promise<unknown>; whatToFix(pull: object, view: object): Promise<{ details: string }>; reviewNotes: unknown };
+  work.reviewNotes = async () => [];
+  const folder = inside.folders.get('acme/app');
+  await work.fetchBase(folder);
+  await work.fetchBase(folder);
+  ref.now = 'origin/trunk';
+  const pull = { ...draft(8, 'acme/app'), base: 'origin/main' };
+  const why = await work.whatToFix(pull, { headRefOid: 'n', statusCheckRollup: [], mergeable: 'CONFLICTING' });
+  assert.match(why.details, /^The branch conflicts with origin\/trunk, which is fetched\./);
+  await work.fetchBase(folder);
+  assert.deepEqual([pull.base, taken], ['origin/trunk', ['origin/main', 'origin/trunk']]);
+});
+
+test('a lock from before this machine started is taken, though its number names another program now (K-509)', async () => {
+  const file = path.join(home, 'watch.lock');
+  await fs.writeFile(file, String(process.ppid));
+  assert.equal(await takeLock(file), false, 'the program with this number may be the agent');
+  const before = new Date(Date.now() - os.uptime() * 1000 - 60_000);
+  await fs.utimes(file, before, before);
+  try {
+    assert.equal(await takeLock(file), true);
   } finally {
     freeLock(file);
   }
@@ -331,6 +576,49 @@ test('a review waits for the next poll while GitHub does not answer for it, and 
     await plugin.pollPulls();
     assert.deepEqual(reports, ['bo, cy asked for changes on acme/reviewed#1:\n\n- bo: Rename it.\n- cy: Add a test.\n- cy: on a.js line 1: On page one.\n- cy: on a.js line 2: On page two.']);
   }
+});
+
+test('a failed check on the draft of a coding agent that only its owner may start is told once a head, and fixed once its owner says go (K-420)', async () => {
+  const turns: string[] = [];
+  const { plugin, inside } = await stubPlugin(['acme/red'], {
+    models: async () => ({}),
+    take: async () => undefined,
+    reopen: async () => undefined,
+    turn: async ({ message }: { message: string }) => (turns.push(message), { answer: { outcome: 'failed', note: 'The sums need a decision.' }, applied: {} }),
+  });
+  inside.harnesses = [{ name: 'Fake', offers: { knobs: ['own', 'attended'] } }];
+  const said: Array<{ id: number; kind: string; text: string }> = [];
+  const client = {
+    ...boardClient([]),
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    remember: () => true,
+    send: async (_: number, { text, run }: { text: string; run: { kind: string } }) => (said.push({ id: said.length + 1, kind: run.kind, text }), { id: said.length }),
+  };
+  inside.client = client;
+  inside.runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), updates: async () => true, baseBundle: async () => 't' };
+  const pull = { ...draft(1, 'acme/red'), base: 'origin/main', branch: 'agent/k-1' };
+  inside.watched = [pull];
+  const asks = 'acme/red#1 needs a fix: CI failed: test. Fake runs only when you start it, since its maker may suspend an account for unattended runs. Tell me to go on.';
+  const told = () => said.splice(0).map(({ kind, text }) => [kind, text]);
+  await plugin.pollPulls();
+  await plugin.pollPulls();
+  assert.deepEqual([told(), turns, pull.fixes], [[['review', asks]], [], 0]);
+  process.env.FAKE_GH_HEAD = 'h2';
+  try {
+    await plugin.pollPulls();
+    const { id } = said.at(-1)!;
+    assert.deepEqual([told(), turns], [[['review', asks]], []], 'a new head that fails too is told again');
+    await plugin.handle({ id: 9, conversationId: CHAT, senderId: OWNER, clientId: 'go', security: 'encrypted', content: { text: '', run: { kind: 'fix', request: 1, review: id, sentAt: Date.now() } } } as unknown as OpenedMessage);
+    await plugin.pollPulls();
+  } finally {
+    delete process.env.FAKE_GH_HEAD;
+  }
+  assert.deepEqual(told(), [['fixing', 'I am back on K-1: CI failed: test'], ['failed', 'I could not run K-1: The sums need a decision.']]);
+  assert.equal(turns.length, 1, 'one go, one round');
+  assert.match(turns[0]!, /CI LOG START =+\nexpected 3, got 4\n=+ CI LOG END/);
+  assert.doesNotMatch(turns[0]!, /REVIEWERS' TEXT|This is round/, 'the agent wrote it, and counts no round its owner asked for');
 });
 
 test('a check-in answer that breaks off is tried again, as an outage is, and the check-ins go on (C1)', async () => {

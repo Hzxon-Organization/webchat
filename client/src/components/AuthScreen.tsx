@@ -26,6 +26,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
       setError('Use a password of at least 8 characters.');
       return;
     }
+    const pressed = document.activeElement as HTMLElement | null;
     setBusy(true);
     try {
       const { register, signIn } = await loadChatCode();
@@ -36,6 +37,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      setTimeout(() => document.activeElement === document.body && pressed?.focus());
     }
   }
 

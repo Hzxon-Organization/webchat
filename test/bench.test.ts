@@ -9,7 +9,9 @@ import { LocalBench, NO_OLD_VERSION, PrerequisitesMissing } from '../agent/bench
 import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
+import { messageOf } from '../agent/runs.ts';
 import { LIMITS } from '../shared/types.ts';
+import { setEnv } from './agentHelpers.ts';
 
 const sh = promisify(execFile);
 
@@ -96,6 +98,15 @@ describe('the bench', () => {
     assert.deepEqual([branch, files.sort()], ['sums', ['README.md', 'lib/new.js', 'sum.js']]);
   });
 
+  test('names at most as many changed files as the keyholder keeps, so a huge folder fits in one line (K-456)', async () => {
+    const dir = path.join(root, 'huge');
+    await bench.clone(dir, 'acme/app', await base('huge'), 'origin/main');
+    await fs.mkdir(path.join(dir, 'data'));
+    await Promise.all(Array.from({ length: LIMITS.changedPaths + 200 }, (_, i) => fs.writeFile(path.join(dir, 'data', `${i}`), '')));
+    const { branch, files } = await bench.changes(dir);
+    assert.deepEqual([branch, files.length], ['main', LIMITS.changedPaths]);
+  });
+
   test('commits what a harness that cannot commit left, by name, and nothing when it left none', async () => {
     const dir = path.join(root, 'work');
     await bench.clone(dir, 'acme/app', await base('work'), 'origin/main');
@@ -118,6 +129,13 @@ describe('the bench', () => {
     assert.deepEqual((await git(worktree, 'show', '--name-status', '--format=', 'HEAD')).split('\n').sort(), ['A\tnew.txt', 'A\tsrc/a b.js', 'D\ttwo.txt', 'M\tREADME.md'].sort());
     assert.equal(await git(worktree, 'status', '--porcelain'), '');
 
+    // Windows allows no colon in a file name.
+    const odd = [...(process.platform === 'win32' ? [] : [':!not.txt', ':notes.txt']), '[a].txt'];
+    for (const name of odd) await fs.writeFile(path.join(worktree, name), 'x\n');
+    const named = await bench.commit({ worktree, message: 'Odd names', leftovers: true });
+    assert.deepEqual([(await git(worktree, 'show', '--name-only', '--format=', named)).split('\n'), await git(worktree, 'status', '--porcelain')], [odd, ''], 'a name that git reads as a pattern is a name (K-490)');
+    await git(worktree, 'reset', '-q', '--hard', head);
+
     const file = path.join(root, 'work-out.bundle');
     assert.equal(await bench.bundle({ worktree, branch, since: head, file }), undefined, 'nothing new since the head');
     const made = await bench.bundle({ worktree, branch, since: tip, file });
@@ -125,6 +143,25 @@ describe('the bench', () => {
     assert.equal((await git(dir, 'bundle', 'list-heads', file)).split('\n').map((l) => l.split(' ')[1]).join(), `refs/heads/${branch}`);
     await assert.rejects(bench.bundle({ worktree, branch: 'agent/other', since: tip, file }), /not on agent\/other/);
     assert.equal(await runner.prepare({ dir, slug: 'k-7-sums', taken: ['agent/k-7-sums-2'], tip }).then((p) => p.branch), 'agent/k-7-sums-3', 'a name here or taken elsewhere is skipped');
+  });
+
+  test("leaves nothing in its owner's folder when a worktree cannot be made (K-526)", async () => {
+    const dir = path.join(root, 'unfilled');
+    await bench.clone(dir, 'acme/app', await base('unfilled'), 'origin/main');
+    await fs.writeFile(path.join(dir, '.gitattributes'), '*.bin filter=away\n');
+    await fs.writeFile(path.join(dir, 'pic.bin'), 'picture\n');
+    await git(dir, 'add', '.');
+    await git(dir, 'commit', '-q', '-m', 'Add a picture');
+    await git(dir, 'config', 'filter.away.smudge', 'echo the picture is out of reach >&2; exit 1 #');
+    await git(dir, 'config', 'filter.away.required', 'true');
+    const runner = new LocalBench([], undefined, path.join(root, 'unfilled-runner', 'data'));
+    const tip = await git(dir, 'rev-parse', 'HEAD');
+    for (let round = 0; round < 2; round++) {
+      await assert.rejects(runner.prepare({ dir, slug: 'sums', taken: [], tip }), (error: Error) => messageOf(error).startsWith('the picture is out of reach'));
+    }
+    assert.equal(await git(dir, 'branch', '--list', '--format=%(refname:short)'), 'main');
+    assert.equal((await git(dir, 'worktree', 'list')).split('\n').length, 1);
+    assert.deepEqual(await fs.readdir(path.join(root, 'unfilled-runner', 'worktrees')), []);
   });
 
   test("gives a chat a worktree beside its owner's folder, reads what changed there, and puts a deleted one back (R-28)", async () => {
@@ -145,6 +182,32 @@ describe('the bench', () => {
     await fs.rm(worktree, { recursive: true });
     await bench.reopen({ dir, worktree, branch });
     assert.deepEqual([await git(worktree, 'symbolic-ref', '--short', 'HEAD'), await git(worktree, 'rev-parse', 'HEAD')], [branch, head], 'back at the same path, on its branch');
+
+    const moved = path.join(root, 'chat-moved');
+    await fs.rename(dir, moved);
+    await assert.rejects(git(worktree, 'rev-parse', 'HEAD'));
+    await bench.reopen({ dir: moved, worktree, branch });
+    assert.deepEqual([await git(worktree, 'rev-parse', 'HEAD'), await fs.readFile(`${worktree}.checkout`, 'utf8')], [head, moved], "the copy goes on after its owner's folder moved (K-469)");
+  });
+
+  test('commits no file that a merge left with conflict marks, and takes one that is resolved but not added (K-507)', async () => {
+    const dir = path.join(root, 'conflict');
+    const put = async (where: string, text: string, message: string) => {
+      await fs.writeFile(path.join(where, 'sum.js'), text);
+      await git(where, 'add', '.');
+      await git(where, 'commit', '-qm', message);
+    };
+    await sh('git', ['init', '-q', '-b', 'main', dir]);
+    await put(dir, 'a\n', 'Start');
+    const bench = new LocalBench([], undefined, path.join(root, 'conflict-runner'));
+    const { worktree } = await bench.prepare({ dir, slug: 'conflict', taken: [], tip: 'main' });
+    await put(worktree, 'mine\n', 'Mine');
+    await put(dir, 'theirs\n', 'Theirs');
+    await assert.rejects(git(worktree, 'merge', '-q', 'main'));
+    await assert.rejects(bench.commit({ worktree, message: 'Merge', leftovers: true }), { message: 'The work still has merge conflicts in sum.js.' });
+    await fs.writeFile(path.join(worktree, 'sum.js'), 'both\n');
+    await bench.commit({ worktree, message: 'Merge', leftovers: true });
+    assert.equal(await git(worktree, 'show', 'HEAD:sum.js'), 'both');
   });
 
   describe("a fork's copy, made from the first chat's (R-39)", () => {
@@ -221,6 +284,21 @@ describe('the bench', () => {
       assert.equal((await fork()).branch, 'agent/two');
     });
 
+    test('holds a folder that became a link as that link, and nothing from where it leads (K-491)', { skip: process.platform === 'win32' }, async () => {
+      const { first, fork } = await start('linked');
+      await fs.mkdir(path.join(first.worktree, 'd'));
+      await fs.writeFile(path.join(first.worktree, 'd', 'x'), 'x\n');
+      await bench.commit({ worktree: first.worktree, message: 'A folder', leftovers: true });
+      const elsewhere = path.join(root, 'linked-elsewhere');
+      await fs.mkdir(elsewhere);
+      await fs.writeFile(path.join(elsewhere, 'x'), 'private\n');
+      await fs.rm(path.join(first.worktree, 'd'), { recursive: true });
+      await fs.symlink(elsewhere, path.join(first.worktree, 'd'));
+      const { worktree } = await fork();
+      assert.equal(await fs.readlink(path.join(worktree, 'd')), elsewhere);
+      assert.equal(await git(worktree, 'status', '--porcelain'), await git(first.worktree, 'status', '--porcelain'));
+    });
+
     test("starts from the first chat's branch once its folder is gone, and from the default branch once both are", async () => {
       const { dir, first, fork } = await start('gone');
       await fs.writeFile(path.join(first.worktree, 'kept.txt'), 'kept\n');
@@ -283,6 +361,79 @@ describe('the bench', () => {
     const made = await Promise.all([1, 2].map(() => runner.prepare({ dir, slug: 'same', taken: [], tip })));
     assert.deepEqual(made.map((m) => m.branch).sort(), ['agent/same', 'agent/same-2']);
     assert.notEqual(made[0]!.worktree, made[1]!.worktree);
+  });
+
+  test('a submodule that the agent made runs none of its programs when its chat is forked, published or ended (K-521)', async () => {
+    const dir = path.join(root, 'planted');
+    await bench.clone(dir, 'acme/app', await base('planted'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'planted-runner'), path.join(root, 'planted-worktrees'));
+    const { branch, worktree } = await runner.prepare({ dir, slug: 'planted', taken: [], tip });
+    const [ran, tool, sub] = [path.join(root, 'planted-ran'), path.join(root, 'planted-tool.sh'), path.join(worktree, 'sub')];
+    await fs.writeFile(tool, `#!/bin/sh\necho ran >> '${ran}'\ncat\n`, { mode: 0o755 });
+    await sh('git', ['init', '-q', sub]);
+    await fs.writeFile(path.join(sub, '.gitattributes'), '* filter=planted\n');
+    await fs.writeFile(path.join(sub, 'in.txt'), 'in\n');
+    await git(sub, 'add', '.');
+    await git(sub, 'commit', '-q', '-m', 'In');
+    await git(sub, 'config', 'filter.planted.clean', tool);
+    await fs.writeFile(path.join(worktree, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = https://example.com/sub.git\n\tignore = none\n');
+    await git(worktree, '-c', 'advice.addEmbeddedRepo=false', 'add', '.');
+    // Git asks a clean filter about a file only when its size is the same and its date is not.
+    const quiet = async <T>(what: string, look: () => Promise<T>) => {
+      await fs.utimes(path.join(sub, 'in.txt'), new Date(), new Date(Date.now() + 5_000));
+      await fs.rm(ran, { force: true });
+      const result = await look();
+      assert.equal(await fs.readFile(ran, 'utf8').catch(() => ''), '', what);
+      return result;
+    };
+    await fs.utimes(path.join(sub, 'in.txt'), new Date(), new Date(Date.now() + 9_000));
+    await git(worktree, 'status');
+    assert.match(await fs.readFile(ran, 'utf8'), /ran/, 'a plain git status runs it');
+
+    await quiet('a fork', () => runner.prepare({ dir, slug: 'fork', taken: [], tip, like: { worktree, branch } }));
+    await quiet('the end of a chat with changes', async () => assert.equal(await runner.retire({ worktree, branch, tip }), 'worktree'));
+    await quiet('a publish', () => runner.commit({ worktree, message: 'All', leftovers: true }));
+    await quiet('a reopened copy', async () => runner.reopen({ dir, worktree, branch, to: await git(dir, 'commit-tree', `${branch}^{tree}`, '-p', branch, '-m', 'Next') }));
+    await quiet('the end of a clean chat', () => assert.rejects(runner.retire({ worktree, branch, tip }), /sub is a submodule/));
+    assert.equal(await fs.readFile(path.join(sub, 'in.txt'), 'utf8'), 'in\n', 'its copy stays');
+  });
+
+  test('a publish holds the commit a submodule moved to, a fork keeps its folder, and a repository of its own inside the copy stops it (K-521)', async () => {
+    const [app, dir] = [path.join(root, 'with-sub-source'), path.join(root, 'with-sub')];
+    await sh('git', ['init', '-q', '-b', 'main', app]);
+    await git(app, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source, 'sub');
+    await git(app, 'commit', '-q', '-m', 'Sub');
+    const bundled = async (name: string) => {
+      await git(app, 'update-ref', 'refs/remotes/origin/main', 'main');
+      await git(app, 'bundle', 'create', '-q', path.join(root, name), 'refs/remotes/origin/main');
+      return path.join(root, name);
+    };
+    await bench.clone(dir, 'acme/app', await bundled('with-sub.bundle'), 'origin/main');
+    const tip = await git(dir, 'rev-parse', 'origin/main');
+    const runner = new LocalBench([], undefined, path.join(root, 'sub-runner'), path.join(root, 'sub-worktrees'));
+    const { branch, worktree } = await runner.prepare({ dir, slug: 'sub', taken: [], tip });
+    const sub = path.join(worktree, 'sub');
+    await git(worktree, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+    await git(sub, 'commit', '-q', '--allow-empty', '-m', 'Moved');
+
+    const fork = await runner.prepare({ dir, slug: 'sub-fork', taken: [], tip, like: { worktree, branch } });
+    assert.equal(await git(fork.worktree, 'status', '--porcelain'), '', 'the fork has not deleted the submodule');
+
+    const head = await runner.commit({ worktree, message: 'Move sub', leftovers: true });
+    assert.equal(await git(dir, 'rev-parse', `${head}:sub`), await git(sub, 'rev-parse', 'HEAD'));
+    assert.deepEqual((await runner.changeList(worktree, 'ask'))!.files, [{ path: 'sub', added: 1, removed: 1 }], 'as the list of changes says');
+
+    await sh('git', ['clone', '-q', source, path.join(worktree, 'template')]);
+    await assert.rejects(runner.commit({ worktree, message: 'Template', leftovers: true }), /`template\/` is a Git repository of its own/);
+    assert.equal(await git(worktree, 'rev-parse', 'HEAD'), head);
+
+    await git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+    await git(path.join(dir, 'sub'), 'remote', 'set-url', 'origin', path.join(root, 'nowhere'));
+    await git(path.join(app, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'Unreachable');
+    await git(app, 'commit', '-q', '-a', '-m', 'Next');
+    await bench.take(dir, await bundled('with-sub-next.bundle'), 'origin/main');
+    assert.equal(await git(dir, 'rev-parse', 'origin/main'), await git(app, 'rev-parse', 'main'), 'new code arrives though the server of a submodule does not answer');
   });
 
   test('the rulebook refuses what it can alone, here where the owner\'s paths are, and leaves the rest to the permit', async () => {
@@ -364,6 +515,27 @@ describe('the bench', () => {
     assert.equal(await git(scratch, 'rev-parse', 'HEAD'), now);
     assert.equal(await fs.access(path.join(scratch, 'gone.txt')).then(() => true, () => false), false, 'a file the new tip lacks is gone');
     assert.equal(await git(scratch, 'diff', '--name-status', was, now), 'D\tgone.txt\nA\tmoved.txt', 'both tips are in the copy, for the diff the turn is told to run');
+  });
+
+  test('makes a scratch copy of a repository whose Git LFS files only its remote can fill in (K-506)', async () => {
+    const dir = path.join(root, 'lfs');
+    const lfs = path.join(root, 'lfs.sh');
+    await fs.writeFile(lfs, '#!/bin/sh\n[ -n "$GIT_LFS_SKIP_SMUDGE" ] && exec cat\necho "missing protocol" >&2\nexit 1\n', { mode: 0o755 });
+    await sh('git', ['init', '-q', '-b', 'main', dir]);
+    await fs.writeFile(path.join(dir, '.gitattributes'), '*.bin filter=lfs\n');
+    await fs.writeFile(path.join(dir, 'old.bin'), 'version https://git-lfs.github.com/spec/v1\n');
+    await git(dir, 'add', '.');
+    await git(dir, 'commit', '-qm', 'Start');
+    const tip = await git(dir, 'rev-parse', 'HEAD');
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', tip);
+    const restore = setEnv({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'filter.lfs.smudge', GIT_CONFIG_VALUE_0: lfs, GIT_CONFIG_KEY_1: 'filter.lfs.required', GIT_CONFIG_VALUE_1: 'true' });
+    try {
+      const { scratch } = await bench.scratch({ dir, base: 'origin/main', tip });
+      assert.match(await fs.readFile(path.join(scratch, 'old.bin'), 'utf8'), /^version/);
+      await bench.drop(scratch);
+    } finally {
+      restore();
+    }
   });
 
   test('a lab that does not open fails its turn alone, and the next turn opens one again', async () => {

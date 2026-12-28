@@ -184,6 +184,10 @@ export const WORKSPACE_ID = /^[0-9a-f]{16}$/;
 
 export const projectRefused = (name: string) => `I could not make the project ${name}: one of its folders is not connected on this machine, or is in another project already.`;
 
+export const folderConnected = (folder: string) => `${folder} is connected already.`;
+
+export const noFolderWindow = (why: string) => `I could not open a folder window: ${why}`;
+
 export interface WorkspaceDTO {
   id: string;
   folder: string;

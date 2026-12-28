@@ -132,12 +132,13 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
         (await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [GITHUB_SCHEDULED_AT])))
           ?.value ?? 0,
       ),
-    saveGithubPulls: async (userId: number, login: string, pulls: string) => {
-      await sql.query(
-        'UPDATE webchat.github_accounts SET login = $2, pulls = $3, fetched_at = $4, error = NULL WHERE user_id = $1',
-        [userId, login, pulls, Date.now()],
-      );
-    },
+    saveGithubPulls: async ({ user_id, token }: GithubAccountRow, login: string, pulls: string) =>
+      (
+        await sql.query(
+          'UPDATE webchat.github_accounts SET login = $3, pulls = $4, fetched_at = $5, error = NULL WHERE user_id = $1 AND token = $2 RETURNING user_id',
+          [user_id, token, login, pulls, Date.now()],
+        )
+      ).length > 0,
     setGithubError: async ({ user_id, token }: GithubAccountRow, error: string, revoked: boolean) => {
       await sql.query('UPDATE webchat.github_accounts SET error = $3, revoked = $4 WHERE user_id = $1 AND token = $2', [
         user_id,
@@ -178,9 +179,7 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
           [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, row.head, Date.now()],
         );
       }),
-    leaveLand: async (pullId: string) => {
-      await sql.query('DELETE FROM webchat.land_line WHERE pull_id = $1', [pullId]);
-    },
+    leaveLand: (pullId: string) => one(sql.query<LandRow>('DELETE FROM webchat.land_line WHERE pull_id = $1 RETURNING *', [pullId])),
     saveLand: async (row: Pick<LandRow, 'pull_id' | 'head' | 'head_at' | 'updated_at'>) => {
       await sql.query('UPDATE webchat.land_line SET head = $2, head_at = $3, updated_at = $4 WHERE pull_id = $1', [row.pull_id, row.head, row.head_at, row.updated_at]);
     },

@@ -3,7 +3,8 @@ import { codeTitle, sessionCodes, THREAD_STATE, useAgentThreads } from '../agent
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
 import { desktopApp } from '../push';
-import { actions, generalOf, loudUnreadOf, store, useAppState } from '../store';
+import { actions, docOf, generalOf, loudUnreadOf, store, useAppState } from '../store';
+import { commandKey } from '../viewport';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
@@ -15,7 +16,7 @@ import styles from './Tabs.module.css';
 export function showRoute(route: Route | null) {
   const s = store.get();
   if (route?.kind === 'chat' && s.conversations[route.id]) void openConversation(route.id);
-  else if (route?.kind === 'doc' && s.docs[route.id]) actions.setDocOpen(route.id);
+  else if (route?.kind === 'doc' && docOf(s, route.id)) actions.setDocOpen(route.id);
   else if (route?.kind === 'board' && s.projects[route.id]) actions.setBoardOpen(route.id);
   else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
   else if (route?.kind === 'agents') {
@@ -178,17 +179,18 @@ export function TabStrip() {
       if (event.defaultPrevented || event.altKey) return;
       const at = openIndex();
       const key = event.key.toLowerCase();
-      const command = (event.metaKey || event.ctrlKey) && !event.shiftKey;
+      const command = commandKey(event) && !event.shiftKey;
       const by = event.shiftKey ? -1 : 1;
-      let to: Tab | undefined;
-      if (event.ctrlKey && key === 'tab') to = tabs.at(at < 0 ? Math.min(by, 0) : (at + by) % tabs.length);
-      else if (command && /^[1-9]$/.test(key)) to = key === '9' ? tabs.at(-1) : tabs[Number(key) - 1];
-      else if (command && key === 't') setLaunching(true);
-      else if ((event.metaKey || event.ctrlKey) && event.shiftKey && key === 't') reopen();
-      else if (command && key === 'w' && at >= 0) close(at);
+      const go = (to: Tab | undefined) => to && showRoute(to.route);
+      let act: () => unknown;
+      if (event.ctrlKey && key === 'tab') act = () => go(tabs.at(at < 0 ? Math.min(by, 0) : (at + by) % tabs.length));
+      else if (command && /^[1-9]$/.test(key)) act = () => go(key === '9' ? tabs.at(-1) : tabs[Number(key) - 1]);
+      else if (command && key === 't') act = () => setLaunching(true);
+      else if (commandKey(event) && event.shiftKey && key === 't') act = reopen;
+      else if (command && key === 'w' && at >= 0) act = () => close(at);
       else return;
-      if (to) showRoute(to.route);
       event.preventDefault();
+      if (!document.querySelector('dialog[open]')) act();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

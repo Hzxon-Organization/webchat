@@ -159,6 +159,9 @@ export function createHelpers(sql: Sql) {
     return memberIds.filter((id) => theirs.some((user) => user.id === id));
   }
 
+  const ownersStay = async (q: Querier, userIds: number[], memberIds: number[]) =>
+    (await q.query('SELECT 1 FROM webchat.users WHERE id = ANY($1) AND agent_owner <> ALL($2)', [userIds, [...memberIds, ...userIds]])).length === 0;
+
   const projectChannels = (q: Querier, projectId: number) =>
     q.query<{ id: number; key_id: string | null }>('SELECT id, key_id FROM webchat.conversations WHERE project_id = $1', [
       projectId,
@@ -295,7 +298,7 @@ export function createHelpers(sql: Sql) {
     ]);
   }
 
-  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, chatMembers, projectChannels, withTheirAgents, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
+  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, chatMembers, projectChannels, withTheirAgents, ownersStay, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
 }
 
 export type Helpers = ReturnType<typeof createHelpers>;

@@ -1,6 +1,6 @@
 import type { IncomingMessage, OutgoingHttpHeaders } from 'node:http';
 import https from 'node:https';
-import { json } from 'node:stream/consumers';
+import { SILENT_MS } from '../shared/types.ts';
 
 export const http = process.getBuiltinModule('node:http');
 
@@ -26,7 +26,31 @@ export class ApiError extends Error {
   }
 }
 
-const ANSWER_TIMEOUT_MS = 60_000;
+export async function sendWhole(url: string | URL, options: Omit<NonNullable<Parameters<typeof send>[1]>, 'signal'> = {}, firstWait = SILENT_MS) {
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = (wait = SILENT_MS) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(), wait);
+  };
+  heard(firstWait);
+  try {
+    const answer = await send(url, { ...options, signal: abort.signal });
+    const { status, ok, headers } = answer;
+    const parts: Buffer[] = [];
+    try {
+      for await (const part of answer) {
+        heard();
+        parts.push(part as Buffer);
+      }
+    } catch {
+      return { status, ok, headers };
+    }
+    return { status, ok, headers, bytes: new Uint8Array(Buffer.concat(parts)) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export class Api {
   constructor(
@@ -41,11 +65,10 @@ export class Api {
   }
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await send(`${this.baseUrl}/api${path}`, {
+    const res = await sendWhole(`${this.baseUrl}/api${path}`, {
       method,
       headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), cookie: this.cookie },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
     }).catch(() => {
       throw new ApiError(0, 'Cannot reach the server.');
     });
@@ -54,13 +77,10 @@ export class Api {
       const name = pair.slice(0, pair.indexOf('=') + 1);
       this.cookie = [...this.cookie.split('; ').filter((c) => c && !c.startsWith(name)), pair].join('; ');
     }
-    if (res.status === 204) {
-      res.resume();
-      return undefined as T;
-    }
+    if (res.status === 204) return undefined as T;
     let data: { error?: string; code?: string };
     try {
-      data = (await json(res)) as { error?: string; code?: string };
+      data = JSON.parse(new TextDecoder().decode(res.bytes)) as { error?: string; code?: string };
     } catch {
       if (res.ok) throw new ApiError(res.status, 'The server answer broke off.');
       data = {};

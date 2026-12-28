@@ -46,6 +46,9 @@ export const FILE_TYPE_LIST = [...new Set(Object.values(FILE_TYPES).map((t) => t
 export const FILE_EXTENSIONS = Object.keys(FILE_TYPES).map((e) => `.${e}`);
 export const isPhotoType = (type: string) => type.startsWith('image/');
 
+/** A name without the marks that turn the letters after them around, with which `fdp.txt` reads as `txt.pdf`. */
+export const plainName = (name: string) => name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
 export function fileTypeOf(name: string, bytes: Uint8Array): string | null {
   const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
   const entry = Object.hasOwn(FILE_TYPES, extension) ? FILE_TYPES[extension] : undefined;
@@ -54,7 +57,7 @@ export function fileTypeOf(name: string, bytes: Uint8Array): string | null {
   if (entry.type === 'image/webp' && String.fromCharCode(...bytes.subarray(8, 12)) !== 'WEBP') return null;
   if (entry.type === 'text/plain') {
     try {
-      if (new TextDecoder('utf-8', { fatal: true }).decode(bytes).includes('\0')) return null;
+      if (new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }).includes('\0')) return null;
     } catch {
       return null;
     }

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LibraryItem } from '../../../shared/context';
 import { TamperedMessageError } from '../../../shared/e2ee';
-import { approve, filesToReview, reject, showHidden, type ReviewFile } from '../context';
+import { approve, filesToReview, reject, type ReviewFile } from '../context';
+import { showHidden } from '../hidden';
 import { lineDiff } from '../docs';
 import type { ChatDoc } from '../e2ee/keyring';
 import { formatSize } from '../files';

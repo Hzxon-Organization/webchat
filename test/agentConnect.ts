@@ -274,7 +274,7 @@ export default function connectTests(w: World) {
       const rows = [...(requests > 1 ? await page(`before=${newest[0]!.id}&long=1`) : []), ...newest];
       const messages = await Promise.all(rows.map(async (m) => ({ ...m, ...(await w.alice.open(m)).content })));
       const { users, id, conversations } = w.alice;
-      return workspacesOf({ users: Object.fromEntries(users), me: { id }, conversations: Object.fromEntries(conversations), messages: { [direct]: messages } }, [agent]).map((s: { folder: string }) => s.folder);
+      return workspacesOf({ users: Object.fromEntries(users), me: { id }, conversations: Object.fromEntries(conversations), messages: { [direct]: messages }, pending: {} }, [agent]).map((s: { folder: string }) => s.folder);
     };
 
     await look();

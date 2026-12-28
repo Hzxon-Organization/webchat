@@ -149,9 +149,9 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
                WHERE last_active_at > CASE WHEN agent_owner IS NULL THEN $2::bigint ELSE $4::bigint END) AS online,
              -- Agents with their owners, so the board offers each owner theirs (K-45), and what their laptops can do (R-036).
              (SELECT md5(string_agg(id || ':' || agent_owner || ':' || protocol, ',' ORDER BY id)) FROM webchat.users WHERE agent_owner IS NOT NULL) AS agents,
-             -- Each agent's sessions by repository: which exist, which are online, and what they can do (D-094, D-103).
+             -- The sessions of the user's own agents by repository: which exist, which are online, and what they can do (D-094, D-103).
              (SELECT md5(string_agg(user_id || ':' || repo || ':' || protocol || ':' || (last_seen > $4), ',' ORDER BY user_id, repo))
-               FROM webchat.agent_repos) AS repos,
+               FROM webchat.agent_repos WHERE user_id IN (SELECT id FROM webchat.users WHERE agent_owner = $1)) AS repos,
              -- Every save grows a doc's version, and a doc deleted leaves the list.
              (SELECT md5(COALESCE(string_agg(id || ':' || version, ',' ORDER BY id), '')) FROM webchat.docs
                WHERE conversation_id IN (SELECT conversation_id FROM mine)) AS docs,

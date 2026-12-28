@@ -22,6 +22,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const project = useAppState((s) => s.projects[projectId]);
   const conversations = useAppState((s) => s.conversations);
   const messages = useAppState((s) => s.messages);
+  const pending = useAppState((s) => s.pending);
   const doc = useAppState((s) => libraryDoc(s.docs, s.conversations, projectId));
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [reviewed, setReviewed] = useState<LibraryItem | null>(null);
@@ -30,7 +31,7 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const agents = ownAgents(users, me?.id);
-  const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages }, projectId, project?.ownerId ?? 0), [users, me, conversations, messages, projectId, project?.ownerId]);
+  const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages, pending }, projectId, project?.ownerId ?? 0), [users, me, conversations, messages, pending, projectId, project?.ownerId]);
 
   useEffect(() => setItems(null), [project?.ownerId]);
   useEffect(() => {

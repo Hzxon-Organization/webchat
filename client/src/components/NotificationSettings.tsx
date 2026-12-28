@@ -3,7 +3,7 @@ import type { BarkDTO } from '../../../shared/types';
 import { sound } from '../alerts';
 import { api } from '../api';
 import { refreshPushState } from '../chat';
-import { desktopApp, disablePushHere, enableNotifications } from '../push';
+import { desktopApp, enableNotifications, turnOffPushHere } from '../push';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { CodeBlock } from '../ui/CodeBlock';
@@ -107,7 +107,7 @@ export function NotificationSettings() {
         <Banner
           status="warning"
           title="On iPhone and iPad, push works only from the Home Screen app."
-          description="In Safari, tap Share, then “Add to Home Screen”, and open WebChat from there. Before iOS 16.4, use Bark below instead."
+          description="In Safari, tap Share, then “Add to Home Screen”, and open WebChat from there."
         />
       )}
       {push?.permission === 'denied' && (
@@ -144,7 +144,7 @@ export function NotificationSettings() {
           </button>
         )}
         {push?.subscribed && (
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void act(disablePushHere)}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void act(turnOffPushHere)}>
             Turn off on this device
           </button>
         )}

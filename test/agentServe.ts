@@ -10,6 +10,7 @@ import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeHarness } from '../agent/claude.ts
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { SANDBOX } from '../agent/harness.ts';
+import type { Bench } from '../agent/bench.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
@@ -359,8 +360,8 @@ export function serveTests(w: World) {
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
         const tools = WALLED ? AGENT_LEVEL.botTools : 0;
-        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.publishes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools;
-        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, forks a chat, takes schedules and, on a Mac, gives them tools');
+        const level = 57343 + AGENT_LEVEL.queues + AGENT_LEVEL.worktrees + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.publishes + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools;
+        assert.equal(plugin.client!.protocol, level, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots, reads boards for them, queues replies, gives a chat a worktree, opens its pull request, shows a chat\'s changes, forks a chat, takes schedules, obeys a late stop and, on a Mac, gives them tools');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
@@ -371,7 +372,7 @@ export function serveTests(w: World) {
         assert.equal(plugin.client!.protocol, level + AGENT_LEVEL.steers, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + tools, 'with none linked the agent still answers settings, and its owner can pause its tasks');
+        assert.equal(plugin.client!.protocol, 40293 + AGENT_LEVEL.queues + AGENT_LEVEL.changes + AGENT_LEVEL.forks + AGENT_LEVEL.schedules + AGENT_LEVEL.resumes + AGENT_LEVEL.stops + tools, 'with none linked the agent still answers settings, and its owner can pause its tasks');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -932,7 +933,7 @@ export function serveTests(w: World) {
         };
         const failed = JSON.stringify({ outcome: 'failed', note: 'Not today.' });
         assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, askWeb), ['I am on K-7: Sums are off by one', 'I could not run K-7: Not today.']);
-        assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: Not today. The branch stays.', 'a run that fails after its claim closes its draft (R-042)');
+        assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.', 'a run that fails after its claim closes its draft, and says why only to its owner (R-042, K-481)');
         const emptyRun = (await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, askWeb)).at(-1)!;
         assert.match(emptyRun, /^I paused K-7: my last answer said "done" but left no new commits\. .*\n\nMy last words:\n\nSums add up now\.$/s);
         assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'a run that left no commits waits for its owner (K-166)');
@@ -1457,13 +1458,18 @@ export function serveTests(w: World) {
           assert.match((await reportsOn(denied.id)).at(-1)!, /^I paused K-7: my last answer said "done" but left no new commits\./);
 
           await unthrottle();
+          // Between the runner and the keyholder an error keeps only its message.
+          const { bench } = plugin as unknown as { bench: Bench };
+          const turn = bench.turn.bind(bench);
+          bench.turn = (...args) => turn(...args).catch((error: unknown) => Promise.reject(new Error((error as Error).message)));
           const forgotten = await startAsking();
           await nextQuestion(2);
           const draftsBefore = (await pullsNow()).length;
           await plugin.pollPulls(Date.now() + 8 * DAY);
           await forgotten.handled;
+          bench.turn = turn;
           assert.equal((await reportsOn(forgotten.id)).at(-1), 'I could not run K-7: No answer came within 7 days.');
-          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: No answer came within 7 days. The branch stays.');
+          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.');
           assert.equal((await pullsNow()).length, draftsBefore, 'the draft it opened is the one closed');
           await waitFor('the owner is told it expired', async () => {
             heardPermits.push(...(await phone.sync()).filter((m) => m.senderId === agent.id && m.content?.permit));
@@ -1597,6 +1603,19 @@ export function serveTests(w: World) {
         await setGh({ landed: { 2: 'MERGED', 3: 'CLOSED' } });
         await plugin.pollPulls();
         assert.equal((await reports(chained.id)).at(-1)!.text, '#3 was closed without merging, so the draft of K-7 still carries its work. I left it as it is.');
+
+        const runAgain = async () => {
+          const { id } = await w.alice.send(general, { text: 'Run K-7 with Claude Code', run: { kind: 'request', card: 'K-7', title: 'Sums are off by one', docId: board.id, section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: await briefNow() } });
+          await (await checkIn()).handled;
+          return (await reports(id)).at(-1)!;
+        };
+        const holder = (await originGit('log', '-1', '--format=%s', 'refs/tags/claim/K-7')).split(' for ')[1]!;
+        const { pulls, landed } = JSON.parse(await fs.readFile(ghState, 'utf8')) as { pulls: Array<{ head: string }>; landed: Record<string, string> };
+        await setGh({ landed: { ...landed, [pulls.findIndex((p) => p.head === holder) + 1]: 'OPEN' } });
+        assert.match((await runAgain()).text, new RegExp(`K-7 is already claimed: Claim K-7 for ${holder}\\.`));
+        await setGh({ landed: { ...landed, [pulls.findIndex((p) => p.head === holder) + 1]: 'CLOSED' } });
+        assert.doesNotMatch((await runAgain()).text, /already claimed/, 'a claim whose pull request closed holds no card, in a repository without the workflow too (K-466)');
+        assert.notEqual((await originGit('log', '-1', '--format=%s', 'refs/tags/claim/K-7')).split(' for ')[1], holder);
 
         await endSessions();
         assert.deepEqual(await fs.readdir(path.join(dataDir, 'laptop', 'approve')), []);

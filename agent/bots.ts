@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { LIMITS, type BotCardDTO, type BotDTO, type BotOrder, type BotReport } from '../shared/types.ts';
 import { fence } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { clip, line, parts } from './drafts.ts';
-import { readState, writeState } from './pluginFiles.ts';
+import { loadState, writeState } from './pluginFiles.ts';
 import { BOT, LINE } from './pluginSchemas.ts';
-import { messageOf } from './runs.ts';
+import { isLate, messageOf } from './runs.ts';
 
 const LOG = 40;
 const REPEAT_WITHIN = 100;
@@ -21,6 +22,9 @@ interface Talk {
 interface State {
   account: number;
   bots: BotDTO[];
+  saved?: Record<string, number>;
+  before?: Record<string, BotDTO>;
+  heard?: Record<string, number>;
   next: Record<string, number>;
   log: Record<string, string[]>;
   used: Record<string, { day: string; turns: number }>;
@@ -83,7 +87,7 @@ export class Bots {
     private readonly file: string,
     private readonly turn: BotTurn,
     private readonly ownerChat: () => number | undefined,
-    private readonly fromOwner: (message: OpenedMessage, sentAt: number) => boolean,
+    private readonly fromOwner: (message: OpenedMessage, sentAt: number, evenLate: boolean) => boolean,
     private readonly onChange: () => void = () => undefined,
   ) {
     this.state = this.empty();
@@ -98,7 +102,7 @@ export class Bots {
   }
 
   async load() {
-    this.state = await readState(this.file, this.state);
+    this.state = await loadState(this.file, this.state);
   }
 
   async recover() {
@@ -118,14 +122,24 @@ export class Bots {
 
   async handle(message: OpenedMessage) {
     const note = message.content!.bot!;
-    if ('sentAt' in note && this.fromOwner(message, note.sentAt)) await this.obey(note, message.content!.text, message.clientId!);
+    if ('sentAt' in note && this.fromOwner(message, note.sentAt, this.countsLate(note))) await this.obey(note, message.content!.text, message.clientId!);
     await this.keep();
   }
 
+  private countsLate(order: BotOrder) {
+    if (order.kind === 'say') return order.sentAt > (this.state.heard?.[order.bot] ?? 0);
+    if (order.sentAt > Date.now()) return false;
+    if (order.kind !== 'save') return order.kind === 'remove' || order.kind === 'end';
+    const { saved, before } = this.state;
+    const { bot } = order;
+    return order.sentAt > (saved?.[bot.id] ?? Infinity) && (!!bot.asleep || (!!before?.[bot.id] && isDeepStrictEqual({ ...bot, asleep: undefined }, { ...before[bot.id], asleep: undefined })));
+  }
+
   private async obey(order: BotOrder, text: string, clientId: string) {
-    if (order.kind === 'save') return this.save(order.bot);
+    if (order.kind === 'save') return this.save(order.bot, order.sentAt);
     if (order.kind === 'remove') return this.remove(order.bot);
-    if (order.kind === 'say') return this.hear(order.bot, text, clientId);
+    if (order.kind === 'say') this.state.heard = { ...this.state.heard, [order.bot]: Math.min(Math.max(order.sentAt, this.state.heard?.[order.bot] ?? 0), Date.now()) };
+    if (order.kind === 'say') return isLate(order.sentAt) ? this.skip(order.bot, clientId) : this.hear(order.bot, text, clientId);
     const talk = this.state.talks.find((t) => t.id === order.talk);
     if (!talk) return;
     if (order.kind === 'end') return this.end(talk, 'You ended this talk.');
@@ -140,9 +154,12 @@ export class Bots {
     return this.client.users.get(this.client.owner!)?.displayName ?? 'Your owner';
   }
 
-  private async save(bot: BotDTO) {
+  private async save(bot: BotDTO, sentAt: number) {
     const { bots, next } = this.state;
+    this.state.saved = { ...this.state.saved, [bot.id]: sentAt };
     const at = bots.findIndex((b) => b.id === bot.id);
+    const { [bot.id]: awake = at < 0 || bots[at]!.asleep ? undefined : bots[at], ...before } = this.state.before ?? {};
+    this.state.before = { ...before, ...(bot.asleep && awake && isLate(sentAt) && { [bot.id]: awake }) };
     bots.splice(at < 0 ? bots.length : at, 1, bot);
     delete next[bot.id];
     if (bot.daily) next[bot.id] = nextAt(bot.daily);
@@ -154,7 +171,7 @@ export class Bots {
     const bot = this.bot(id);
     if (!bot) return;
     this.state.bots = this.state.bots.filter((b) => b !== bot);
-    for (const kept of [this.state.next, this.state.log, this.state.used]) delete kept[id];
+    for (const kept of [this.state.next, this.state.log, this.state.used, this.state.saved ?? {}, this.state.before ?? {}, this.state.heard ?? {}]) delete kept[id];
     await this.leave(bot);
     await this.tell({ kind: 'removed', bot: id }, `Removed ${bot.name}.`);
   }
@@ -179,6 +196,11 @@ export class Bots {
       });
     this.chains.set(id, chain);
     return chain;
+  }
+
+  private async skip(id: string, to: string) {
+    const bot = this.bot(id);
+    if (bot) await this.tell({ kind: 'said', bot: id, name: bot.name, to, failed: true }, 'I got this more than 10 minutes after you sent it, so I skipped it. Send it again.');
   }
 
   private async hear(id: string, text: string, to: string) {
@@ -347,7 +369,7 @@ export class Bots {
   private async keep() {
     const text = JSON.stringify(this.state);
     if (text === this.kept) return;
-    this.kept = text;
     await writeState(this.file, text);
+    this.kept = text;
   }
 }

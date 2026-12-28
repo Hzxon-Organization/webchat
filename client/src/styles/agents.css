@@ -394,6 +394,7 @@
   width: 8px;
   margin: 0 -4px;
   cursor: col-resize;
+  touch-action: none;
 }
 
 .agents-resizer:focus-visible {
@@ -740,9 +741,28 @@
   border-color: var(--accent);
 }
 
+.composer-row.agents-pill .model-button {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.composer-row.agents-pill .model-button > button {
+  max-width: 100%;
+}
+
+.composer-row.agents-pill .model-button > button > :not(.model-button-mode) {
+  flex: none;
+}
+
+.composer-row.agents-pill .model-button-mode {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .composer-row.agents-pill textarea,
 .composer-row.agents-pill textarea:focus {
-  min-width: 0;
+  min-width: 110px;
   min-height: 32px;
   padding: 5px 0;
   border: 0;
@@ -920,6 +940,21 @@
 .model-button.is-up .model-picker {
   top: auto;
   bottom: calc(100% + 16px);
+}
+
+@media (min-width: 761px) {
+  .agents-pill {
+    position: relative;
+  }
+
+  .agents-pill .model-button {
+    position: static;
+  }
+
+  .agents-pill .model-picker {
+    right: 0;
+    max-width: 100%;
+  }
 }
 
 .agents-repo .model-picker {
@@ -1160,7 +1195,8 @@ form.qcard .qhead {
 
 /* 16px keeps Safari on iPhone from zooming the page on focus. */
 form.qcard input {
-  font-size: var(--agent-rem, 1rem);
+  --field-size: var(--agent-rem, 1rem);
+  font-size: var(--field-size);
 }
 
 .qlist {
@@ -1710,7 +1746,11 @@ form.qcard input {
   padding: 8px 14px;
 }
 
-.setup-knob + .setup-knob {
+.setup-knobs > p {
+  padding: 12px 14px;
+}
+
+.setup-knobs > * + .setup-knob {
   border-top: 1px solid var(--line);
 }
 

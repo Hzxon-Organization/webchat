@@ -15,6 +15,7 @@ const notifications: (Shown & { closed: boolean; close(): void })[] = [];
 
 const saved = new Map<string, Map<string, string>>();
 let offline = false;
+let silent = false;
 let served = 'new';
 const pathOf = (request: string | { url: string }) => new URL(typeof request === 'string' ? request : request.url, 'https://chat.test').pathname;
 Object.assign(globalThis, {
@@ -67,6 +68,7 @@ Object.assign(globalThis, {
       if (offline) throw new TypeError('Failed to fetch');
       return new Response(`network ${pathOf(url)}`);
     }
+    if (silent) return new Promise<Response>(() => undefined);
     if (init?.method === 'POST') posts.push({ url, body: JSON.parse(init.body as string) });
     return new Response(url === '/api/config' ? JSON.stringify({ vapidPublicKey: 'AQAB' }) : null);
   },
@@ -116,10 +118,21 @@ describe('The service worker in client/src/sw.ts', () => {
     url: null,
   };
   const receive = async (payload: PushPayload) => {
-    let done: Promise<unknown> = Promise.resolve();
-    listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => (done = p) });
-    await done;
+    const waits: Promise<unknown>[] = [];
+    listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await waits[0];
   };
+
+  test('a message shows its notification while the server gives no answer (K-532)', async () => {
+    silent = true;
+    try {
+      await Promise.race([receive({ ...urgentPush, urgent: false, tag: 'no-answer' }), new Promise((resolve) => setTimeout(resolve, 200))]);
+      assert.equal(notifications.filter((n) => n.tag === 'no-answer').length, 1);
+    } finally {
+      silent = false;
+      notifications.length = 0;
+    }
+  });
 
   test('closes the last ring of an urgent message before it shows the next, so every browser sounds (D-079)', async (t) => {
     const alice = await createIdentity();

@@ -8,6 +8,8 @@ export const repoTs = (repo: string) => [path.join(repo, 'node_modules', '.bin',
 export class AppAgent {
   private child?: ChildProcess;
   private stopped = false;
+  private stops = 0;
+  private leaving = Promise.resolve();
   private timer?: NodeJS.Timeout;
 
   constructor(private readonly options: { argv: string[]; socket: () => string; account: string; env?: NodeJS.ProcessEnv; cwd?: string; restartMs?: number }) {}
@@ -15,7 +17,9 @@ export class AppAgent {
   async start(code = ''): Promise<boolean> {
     if (this.child) return true;
     if (!code && !existsSync(this.options.account)) return false;
-    if (await answers(this.options.socket())) return false;
+    const { stops } = this;
+    if ((await answers(this.options.socket())) || stops !== this.stops) return false;
+    if (this.child) return true;
     const [command, ...args] = this.options.argv;
     const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, ...this.options.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
     this.child = child;
@@ -36,7 +40,10 @@ export class AppAgent {
   }
 
   async pair(code: string) {
-    await this.stop();
+    const stopping = this.stop();
+    const { stops } = this;
+    await stopping;
+    if (stops !== this.stops) return false;
     this.stopped = false;
     return this.start(code);
   }
@@ -53,13 +60,15 @@ export class AppAgent {
 
   stop() {
     this.stopped = true;
+    this.stops++;
     clearTimeout(this.timer);
     const child = this.child;
     this.child = undefined;
-    if (!child) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      child.once('exit', () => resolve());
-      child.kill();
-    });
+    if (child)
+      this.leaving = new Promise((resolve) => {
+        child.once('exit', () => resolve());
+        child.kill();
+      });
+    return this.leaving;
   }
 }

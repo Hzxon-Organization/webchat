@@ -71,13 +71,16 @@ Object.assign(globalThis, {
   },
 });
 
+let toPage: (method: string, params: unknown) => void;
+Object.assign(globalThis, { webchatDesktop: { onAgent: (listener: typeof toPage) => (toPage = listener) } });
 const [clientCore, clientMembers, clientAgent, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/chat/members.ts', '../client/src/chat/agent.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, openConversation, retryMessage, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
+const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, openConversation, react, retryMessage, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
 const { addGroupMembers, addProjectMembers, createChannel, createProject, removeGroupMember, removeProjectMember } = await import(clientMembers);
 const { trustKeys, verifyKeys } = await import(clientAgent);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
 const { actions, generalOf, store } = await import(clientStore);
+delete (globalThis as { webchatDesktop?: object }).webchatDesktop;
 
 const [ME, AGENT, BO, MALLORY, CHAT, PEOPLE] = [1, 2, 3, 4, 30, 31];
 const mySecrets = await createIdentity();
@@ -416,6 +419,89 @@ describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)
   });
 });
 
+describe('Messages and reactions while the page waits, in client/src/chat/core.ts', () => {
+  beforeEach(async () => {
+    await reset();
+    server = written.slice(0, 100);
+    changes = { conversations: [chat(CHAT, AGENT, { keyId: DIRECT, myKey, lastMessage: written[99] }), chat(PEOPLE, BO)], cursor: 100 };
+  });
+  afterEach(() => sessionExpired());
+  const arrives = (next: MessageDTO, read = 0) => {
+    server = [...server.filter((m) => m !== next), next];
+    arriving = [next];
+    const members = [ME, AGENT].map((userId) => ({ userId, lastReadId: read, lastDeliveredId: next.id }));
+    changes = { conversations: [chat(CHAT, AGENT, { keyId: DIRECT, myKey, lastMessage: next, unread: read < next.id ? 1 : 0, members }), chat(PEOPLE, BO)], cursor: next.id };
+  };
+
+  test("a message that the desktop app's agent hands over is read while its chat is in view (K-423)", async (t) => {
+    await openTab();
+    actions.setAgentsOpen(true);
+    await loadChat(CHAT);
+    const reads: string[] = [];
+    const answer = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+      if (String(input).endsWith('/read')) arrives(written[100]!, reads.push(String(init?.body)) && 101);
+      return answer(input, init);
+    });
+    arrives(written[100]!, 100);
+    toPage('message', { message: written[100]! });
+    await until(() => shown().some((m) => m.id === 101));
+    await settled();
+    await settled();
+    assert.deepEqual({ unread: store.get().conversations[CHAT].unread, reads }, { unread: 0, reads: ['{"messageId":101}'] });
+  });
+
+  test('a message that arrives while the first page of its chat is opened shows (K-436)', async (t) => {
+    await openTab();
+    store.set((s: { messages: object; historyComplete: object }) => ({ ...s, messages: {}, historyComplete: {} }));
+    const { opened, open } = gate();
+    const openMessage = keyring.open.bind(keyring);
+    const page = t.mock.method(keyring, 'open', async (row: MessageDTO, ...rest: unknown[]) => {
+      if (row.id <= 100) await opened;
+      return openMessage(row, ...rest);
+    });
+    const loading = loadChat(CHAT);
+    await until(() => page.mock.callCount() >= 50);
+    arrives(written[100]!);
+    await settled();
+    open();
+    await loading;
+    assert.deepEqual(shown().slice(-2), texts(written.slice(99, 101)));
+  });
+
+  test('a reaction that did not send gives way to the last one the server has, however many wait at once (K-424)', async (t) => {
+    await openTab();
+    await loadChat(CHAT);
+    const target = store.get().messages[CHAT].at(-1);
+    const answer = globalThis.fetch;
+    const waiting: Array<(id?: number) => void> = [];
+    t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+      if (init?.method !== 'POST' || !String(input).endsWith(`/conversations/${CHAT}/messages`)) return answer(input, init);
+      const id = await new Promise<number | undefined>((resolve) => waiting.push(resolve));
+      if (!id) throw new TypeError('Failed to fetch');
+      return Response.json({ ...written[0]!, id }, { status: 201 });
+    });
+    const mine = () => store.get().reactions[CHAT]?.[target.id]?.[ME]?.emoji ?? '';
+    const both = async (emojis: string[], ...ids: Array<number | undefined>) => {
+      const sending = [];
+      for (const emoji of emojis) {
+        sending.push(react(target, emoji));
+        await until(() => waiting.length === sending.length);
+        assert.equal(mine(), emoji, 'the page shows it at once');
+      }
+      for (const [i, id] of ids.entries()) {
+        waiting[i]!(id);
+        await sending[i];
+      }
+      waiting.length = 0;
+      return mine();
+    };
+    assert.equal(await both(['👍', '❤️'], undefined, undefined), '');
+    assert.equal(await both(['👍', '❤️'], 201, undefined), '👍');
+    assert.equal(await both(['🎉', '❤️'], undefined, 202), '❤️');
+  });
+});
+
 describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)", () => {
   const listed = () => Object.keys(store.get().conversations).map(Number);
   const withNew = (id: number, fields = {}) => ({ conversations: [chat(CHAT, AGENT, { keyId: DIRECT, myKey, lastMessage: written[id - 1], unread: 1, ...fields }), chat(PEOPLE, BO), chat(32, BO)], cursor: id });
@@ -602,6 +688,23 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
     open();
     await opening;
     assert.deepEqual(shownIds(), ids(54, 103));
+  });
+
+  test('a notification of a chat that is gone says so when it starts the app, once the server answered (K-518)', async (t) => {
+    const page = globalThis as unknown as { location: { search: string }; history?: { replaceState: (state: null, title: string, url: string) => void } };
+    const { location, history } = page;
+    t.after(() => Object.assign(page, { location, history }));
+    page.location = { ...location, search: '?chat=999' };
+    page.history = { replaceState: (_state, _title, url) => void Object.assign(page.location, { search: url.slice(1) }) };
+    const { opened, open } = gate();
+    answerStart = async () => (await opened, answered());
+    await startChat(noop);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([store.get().toasts, page.location.search], [[], '?chat=999'], 'what this device kept may be old');
+    open();
+    await until(() => store.get().toasts.length);
+    assert.deepEqual([store.get().toasts.map((toast: { title: string }) => toast.title), page.location.search], [['Chat not available'], '']);
+    store.set((state: object) => ({ ...state, toasts: [] }));
   });
 
   test('after more than a page of new messages only the page of the server stays, so no gap shows', async () => {

@@ -1,7 +1,7 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, uploadMs, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
-import { announceAccountChange, api, ApiError, dropTabUser, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabUserGone } from '../api';
+import { announceAccountChange, api, ApiError, dropTabUser, newClientId, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabId, tabUserGone } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
@@ -18,6 +18,7 @@ import {
 } from '../e2ee/keyring';
 import { keystore, type StoredStart, type StoredUnsent } from '../e2ee/keystore';
 import { refreshGithub, startGithub } from '../github';
+import { fetchWhole } from '../fetch';
 import { followRings } from '../rings';
 import {
   disablePushHere,
@@ -30,12 +31,10 @@ import {
 import { keyedQueue } from '../queue';
 import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
 import { sessionUnread } from '../bots';
-import { actions, chatTitle, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
+import { actions, chatTitle, docOf, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
 
-export const newClientId = () =>
-  typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export { newClientId };
 
-const tabId = newClientId();
 const TAB_LOCK = 'webchat-tab:';
 let releaseTabLock: (() => void) | null = null;
 let running = false;
@@ -82,6 +81,16 @@ export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
 const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
   Promise.all((await keyring.noteMembers(list, projects, keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
+
+const readers = (c?: ChatConversation) => c && JSON.stringify([c.keyId, c.needsNewKey, c.members.map((m) => m.userId)]);
+
+/** A chat's new key or members can open messages that did not open before. */
+export async function reopen(chats: ChatConversation[]) {
+  if (!chats.length) return;
+  const run = generation;
+  const found = await keyring.reopen(Object.fromEntries(chats.map((c) => [c.id, c])), currentLookup());
+  if (run === generation) for (const message of found) actions.addMessage(message, false);
+}
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -133,6 +142,7 @@ export async function syncNow(): Promise<void> {
       again = true;
       return;
     }
+    sendOwedReads();
     stamp = result.stamp;
     cursor = Math.max(cursor, result.cursor);
     if (result.changed && result.more && catchUpRounds < MAX_CATCH_UP_ROUNDS) {
@@ -190,6 +200,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 
   const before = store.get();
   if (!actions.applySync(users, result.projects, conversations, messages, docs, since, marks)) return false;
+  messages.forEach(keepArrived);
   settle(messages);
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
@@ -207,9 +218,12 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (open && !byId.has(open.id)) {
     actions.addToast({ conversationId: null, title: chatTitle(open, before), body: 'It was deleted, or you were removed.' });
   }
+  const read = before.docOpen === null ? undefined : docOf(before, before.docOpen);
+  if (read && !docs.some((d) => d.id === read.id)) actions.addToast({ conversationId: null, title: read.name, body: 'It was deleted, or you were removed.' });
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
   for (const c of conversations) if (c.keyId && (c.needsNewKey || (keyring.hasOldKey(c) && agentOf(store.get(), c)))) replaceChatKey(c.id).catch(() => undefined);
+  await reopen(conversations.filter((c) => readers(c) !== readers(before.conversations[c.id])));
   return true;
 }
 
@@ -315,7 +329,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   running = true;
 
   const onAway = () => {
-    sendAwayBeacon(tabId);
+    sendAwayBeacon();
     if (left || !begin) window.webchatDesktop?.keep?.(handOver(meId, cursor, seen));
   };
   window.addEventListener('pagehide', onAway);
@@ -359,7 +373,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     cleanups.push(startGithub(() => pushActiveHere));
 
     await opening;
-    await openLinked().catch(() => undefined);
+    await openLinked(true).catch(() => undefined);
     const chats = agentChats(store.get());
     if (run === generation) dropGoneHistory();
     await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
@@ -373,16 +387,16 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   return { status: 'ready' };
 }
 
-async function openLinked() {
+async function openLinked(synced = false) {
   const query = new URLSearchParams(location.search);
   const requested = Number(query.get('chat'));
   let opening: Promise<void> | undefined;
-  if (requested && store.get().conversations[requested]) {
+  if (requested && (synced || store.get().conversations[requested])) {
     history.replaceState(null, '', '/');
     opening = openConversation(requested);
   }
   const doc = query.get('doc');
-  if (doc && store.get().docs[doc]) {
+  if (doc && docOf(store.get(), doc)) {
     history.replaceState(null, '', '/');
     actions.setDocOpen(doc);
   }
@@ -463,15 +477,16 @@ async function restoreUnsent(run: number) {
   }
 }
 
-export const tooLong = (text: string) => (text.length > LIMITS.messageLength ? `This is ${(text.length - LIMITS.messageLength).toLocaleString('en')} characters too long to send in one message.` : undefined);
+export const tooLong = (text: string, limit: number = LIMITS.messageLength, to = 'send in one message') => (text.length > limit ? `This is ${(text.length - limit).toLocaleString('en')} characters too long to ${to}.` : undefined);
 
-export async function loadDraft(name: number | string): Promise<string> {
+export async function keptDraft(name: number | string) {
   const draft = await keystore.getDraft(name).catch(() => undefined);
-  return draft?.userId === meId ? draft.text : '';
+  return draft?.userId === meId ? draft : undefined;
 }
+export const loadDraft = async (name: number | string) => (await keptDraft(name))?.text ?? '';
 
-export function saveDraft(name: number | string, text: string) {
-  const write = text.trim() ? keystore.setDraft(name, { userId: meId, text }) : keystore.deleteDraft(name);
+export function saveDraft(name: number | string, text: string, base?: string) {
+  const write = text.trim() ? keystore.setDraft(name, { userId: meId, text, ...(base !== undefined && { base }) }) : keystore.deleteDraft(name);
   write.catch(() => undefined);
 }
 
@@ -563,7 +578,29 @@ export function markRead(conversationId: number) {
     lastDeliveredId: Math.max(mine?.lastDeliveredId ?? 0, newest.id),
     lastReadId: newest.id,
   });
-  api.markRead(conversationId, newest.id).catch((error: unknown) => console.warn('Could not mark read', error));
+  sendRead(conversationId, newest.id);
+}
+
+const owedReads = new Map<number, number>();
+
+function sendRead(conversationId: number, upTo: number) {
+  const run = generation;
+  api.markRead(conversationId, upTo).catch((error: unknown) => {
+    console.warn('Could not mark read', error);
+    const refused = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
+    if (run === generation && !refused) owedReads.set(conversationId, Math.max(upTo, owedReads.get(conversationId) ?? 0));
+  });
+}
+
+function sendOwedReads() {
+  const owed = [...owedReads];
+  owedReads.clear();
+  for (const [id, upTo] of owed) {
+    const newest = store.get().conversations[id]?.lastMessage;
+    if (!newest) continue;
+    if (newest.id <= upTo) actions.setUnread(id, 0);
+    sendRead(id, upTo);
+  }
 }
 
 export async function openConversation(conversationId: number) {
@@ -639,19 +676,24 @@ async function openAll(rows: MessageDTO[], conversation: ChatConversation): Prom
   return open();
 }
 
+const arrivedMeanwhile = new Map<number, ChatMessage[]>();
+
+const keepArrived = (message: ChatMessage) => void arrivedMeanwhile.get(message.conversationId)?.push(message);
+
 export async function loadOlder(conversationId: number, long = false) {
   const conversation = store.get().conversations[conversationId];
   if (!conversation || store.get().historyComplete[conversationId]) return;
   if (!store.get().messages[conversationId]) {
     pagedTo.delete(conversationId);
     fetched.delete(conversationId);
-  }
+    arrivedMeanwhile.set(conversationId, []);
+  } else arrivedMeanwhile.delete(conversationId);
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
     const before = pagedTo.get(conversationId);
     let raw: MessageDTO[] = await api.messages(conversationId, before, { long });
     await begun;
-    const arrived = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
-    if (before === undefined && arrived > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
+    const newest = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
+    if (before === undefined && newest > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
     if (agentOf(store.get(), conversation)) {
       const newer = fetched.get(conversationId) ?? [];
@@ -660,9 +702,18 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    const arrived = arrivedMeanwhile.get(conversationId)?.filter((m) => !raw.some((r) => r.id === m.id));
+    arrivedMeanwhile.delete(conversationId);
+    if (arrived?.length) actions.addMessages(conversationId, arrived);
     settle(page);
     if (complete || page.some(isShown)) return;
   }
+}
+
+export async function loadBack(conversationId: number, to: number) {
+  await loadFirst(conversationId);
+  const more = ({ conversations, historyComplete, messages }: State) => conversations[conversationId] && !historyComplete[conversationId] && (messages[conversationId]?.[0]?.id ?? 0) > to;
+  while (more(store.get())) await loadOlder(conversationId, true);
 }
 
 const dropGoneHistory = () => void keystore.keepHistory(meId, Object.keys(store.get().conversations).map(Number)).catch(() => undefined);
@@ -736,6 +787,7 @@ export async function adoptConversation(dto: ConversationDTO, created?: { id: nu
   if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
   const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
+  await reopen([conversation!]);
   return dto.id;
 }
 
@@ -895,7 +947,9 @@ async function fromAgent(method: string, params: unknown) {
   if (!conversation) return;
   const message = await keyring.open(raw, conversation, currentLookup());
   if (!running) return;
-  if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
+  keepArrived(message);
+  if (message.kind === 'message') actions.addMessage(message, false);
+  else if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
   const { prompt } = message;
   if (prompt?.kind === 'answer' || prompt?.kind === 'failed') actions.live({ chat: message.conversationId, to: prompt.to }, true);
   if (seen.has(message.id)) return;
@@ -976,6 +1030,21 @@ function dropTabLock() {
   releaseTabLock = null;
 }
 
+function noteOf({ dismissed, mark, link, use }: MessageContent) {
+  if (dismissed) return `dismissed ${dismissed.to}`;
+  if (mark) return `mark ${Object.keys(mark).sort().join()} ${mark.to}`;
+  if (link) return `link ${link.workspace} ${link.team}`;
+  return use && `use ${use.team} ${use.skill}`;
+}
+
+/** Sent later, an old choice would undo the newer one. */
+function dropReplaced(entry: StoredUnsent) {
+  const note = noteOf(entry.content);
+  const { pending } = store.get();
+  if (!note) return;
+  for (const old of unsent.values()) if (old.conversationId === entry.conversationId && old.clientId !== entry.clientId && pending[old.clientId] === 'failed' && noteOf(old.content) === note) discardMessage(old);
+}
+
 export async function sendContent(conversationId: number, content: MessageContent, urgent: boolean, clientId = newClientId(), blob?: Blob) {
   const me = store.get().me;
   if (!me) return;
@@ -983,6 +1052,7 @@ export async function sendContent(conversationId: number, content: MessageConten
   const sending = unsentMessage(entry);
   actions.addSending(sending);
   rememberUnsent(entry);
+  dropReplaced(entry);
   const send = () => sealAndSend(conversationId, { urgent, clientId, kind: 'message' }, content);
   try {
     const message = await sendInOrder(conversationId, async () => {
@@ -1018,7 +1088,7 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
 export async function uploadSealed(conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
   const sealed = await encryptFile(plain);
   const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
-  const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
+  const res = await fetchWhole(url, { method: 'PUT', body: sealed.data }, uploadMs(sealed.data.length)).then((answer) => answer.res, () => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   return { id, key: sealed.key, hash: sealed.hash };
 }
@@ -1030,7 +1100,7 @@ export function sendFile(conversationId: number, { blob, file }: Attachment, urg
   return sendContent(conversationId, { text: fileText(file), file, ...(replyTo && { replyTo }) }, urgent, newClientId(), blob);
 }
 
-export function discardMessage(message: ChatMessage) {
+export function discardMessage(message: Pick<ChatMessage, 'conversationId' | 'clientId'>) {
   actions.dropSending(message.conversationId, message.clientId!);
   forgetUnsent(message.clientId!);
 }
@@ -1042,23 +1112,30 @@ export function retryMessage(message: ChatMessage) {
   void sendContent(message.conversationId, Object.fromEntries(fresh) as MessageContent, message.urgent, message.clientId!, blob);
 }
 
+const reacting = new Map<string, number>();
+
 export async function react(message: ChatMessage, emoji: string) {
   const state = store.get();
   const me = state.me;
   if (!me || message.id <= 0) return;
   const { conversationId } = message;
-  const previous = state.reactions[conversationId]?.[message.id]?.[me.id] ?? { eventId: 0, emoji: '' };
-  const mark = { emoji: previous.emoji === emoji ? '' : emoji, senderId: message.senderId ?? 0, ...(message.clientId && { clientId: message.clientId }) };
-  actions.setMyReaction(conversationId, message.id, me.id, { eventId: Number.MAX_SAFE_INTEGER, ...mark });
+  const shown = state.reactions[conversationId]?.[message.id]?.[me.id]?.emoji;
+  const mark = { emoji: shown === emoji ? '' : emoji, senderId: message.senderId ?? 0, ...(message.clientId && { clientId: message.clientId }) };
+  const key = `${conversationId}:${message.id}`;
+  reacting.set(key, (reacting.get(key) ?? 0) + 1);
+  actions.sendingReaction(conversationId, message.id, me.id, mark);
   try {
     const content = { text: '', reaction: { messageId: message.id, ...mark } };
     const event = await sealAndSend(conversationId, { urgent: false, clientId: newClientId(), kind: 'reaction' }, content);
     seen.add(event.id);
-    actions.setMyReaction(conversationId, message.id, me.id, { eventId: event.id, ...mark });
+    actions.sentReaction(conversationId, message.id, me.id, { eventId: event.id, ...mark });
   } catch (error) {
-    actions.setMyReaction(conversationId, message.id, me.id, previous);
     actions.addToast({ conversationId, title: 'Reaction not sent', body: (error as Error).message });
   }
+  const left = reacting.get(key)! - 1;
+  if (left) return void reacting.set(key, left);
+  reacting.delete(key);
+  actions.settleReaction(conversationId, message.id, me.id);
 }
 
 function teardown() {
@@ -1069,9 +1146,11 @@ function teardown() {
   for (const cleanup of cleanups.splice(0)) cleanup();
   seen.clear();
   unsent.clear();
+  owedReads.clear();
   dropTabLock();
   pagedTo.clear();
   fetched.clear();
+  arrivedMeanwhile.clear();
   restLoading.clear();
   firstPages.clear();
   stepsPagedTo.clear();
@@ -1128,7 +1207,7 @@ export async function finishSignOut() {
 }
 
 export async function signOut() {
-  sendAwayBeacon(tabId);
+  sendAwayBeacon();
   oweSignOut();
   await endSession();
   announceAccountChange();

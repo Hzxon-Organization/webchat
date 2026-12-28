@@ -66,7 +66,7 @@ async function chat(name: string) {
     users: new Map(),
     projects: [],
     conversations: new Map([[CHAT, { id: CHAT, type: 'direct', members: [{ userId: OWNER }, { userId: BOT }] }]]),
-    send: async (_: number, message: Sent) => (sent.push(message), row(BOT, `a-${sent.length}`, message)),
+    send: async (_: number, message: Sent, { clientId = `a-${sent.length + 1}` } = {}) => (sent.push(message), row(BOT, clientId, message)),
     request: async () => rows,
     open: async (m: OpenedMessage) => m,
     remember: (id: string) => !handled.has(id) && !!handled.add(id),
@@ -116,6 +116,7 @@ async function chat(name: string) {
       assert.deepEqual(more, []);
       return said!;
     },
+    last: () => rows.at(-1)!.clientId,
     get copy() {
       return turns[0]!.cwd;
     },
@@ -348,7 +349,7 @@ test("a press in a fork opens a pull request from the fork's own branch, and nev
   await c.press();
   const pushed = await c.at(c.origin, 'rev-parse', BRANCH);
   c.does.work = write('two.js', 'feat: Two');
-  const answers = await c.say({ kind: 'prompt', own: true, worktree: true, ...FIRST, fork: { from: 'p-1', at: 'a-2' } }, 'Fix the sums');
+  const answers = await c.say({ kind: 'prompt', own: true, worktree: true, ...FIRST, fork: { from: 'p-1', at: c.last() } }, 'Fix the sums');
   c.does.work = async () => undefined;
   assert.deepEqual(answers.map((a) => a.text), ['Done.']);
   assert.deepEqual(c.turns.at(-1)!.fork, { session: c.turns[0]!.session, at: 'turn 2' }, 'the answer that names the pull request has a point too');

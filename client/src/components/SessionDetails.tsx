@@ -61,7 +61,7 @@ function Publish({ thread, agent, repo, branch, onView }: { thread: Thread; agen
         </>
       )}
       {title !== undefined && (
-        <Dialog title={name} onClose={() => void close()}>
+        <Dialog title={name} onClose={() => void close()} asks>
           <form
             className={styles.rename}
             onSubmit={(e) => {
