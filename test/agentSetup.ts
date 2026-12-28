@@ -81,7 +81,10 @@ export default function setupTests(w: World) {
       const gone = { layout, root: room.root, read: room.read };
       await assert.rejects(uninstall(agentHome, async () => false, gone), /Nothing was removed/);
       assert.equal(existsSync(unitFile), true);
+      const worktrees = path.join(agentHome, 'worktrees');
+      await fs.mkdir(worktrees);
       await uninstall(agentHome, async () => true, gone);
+      assert.ok(existsSync(worktrees) && said.some((line) => line.includes('worked in stay too') && line.includes('worktrees')), 'it says which work it leaves (K-512)');
       assert.deepEqual([unitFile, updaterFile, installed, path.join(agentHome, 'laptop'), path.join(laptopHome, '.local', 'bin', 'webchat-agent')].map((file) => existsSync(file)), [false, false, false, false, false]);
       assert.deepEqual([room.log.length, (await commands()).filter((line) => line.startsWith('sudo'))], [0, []]);
     } finally {
