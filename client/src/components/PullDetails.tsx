@@ -96,7 +96,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   }
 
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} asks width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (

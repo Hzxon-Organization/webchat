@@ -698,12 +698,13 @@ describe("A session's details in client/src/components/SessionDetails.tsx (R-28)
   });
 });
 
-test("the browser's Back closes a dialog that holds typed text the way Escape does, and changes the page over any other (K-478)", async () => {
+test("the browser's Back over a dialog that asks about typed text asks too, and changes the page over any other (K-478)", async () => {
   const dialogModule = '../client/src/ui/Dialog.tsx';
   const { Dialog, holdBack } = await import(dialogModule);
   const root = new FakeElement('main');
   const closed: string[] = [];
-  const dialog = (name: string) => React.createElement(Dialog, { key: name, title: name, onClose: () => closed.push(name) });
+  const dialog = (name: string) => React.createElement(Dialog, { key: name, title: name, asks: name === 'card', onClose: () => closed.push(name) });
+  const type = (n: number) => root.all().filter((el) => el.localName === 'dialog')[n]!.dispatchEvent(new Event('input'));
   const show = async (...names: string[]) => {
     draw(React.createElement('div', null, names.map(dialog)), root);
     for (let i = 0; i < 20; i++) await new Promise(setImmediate);
@@ -711,11 +712,15 @@ test("the browser's Back closes a dialog that holds typed text the way Escape do
   assert.equal(holdBack(), false, 'no dialog');
   await show('card');
   assert.equal(holdBack(), false, 'nothing typed');
-  root.all().find((el) => el.localName === 'dialog')!.dispatchEvent(new Event('input'));
+  type(0);
   assert.equal(holdBack(), true);
   assert.deepEqual(closed, ['card'], 'its own onClose asks about the text');
   await show('card', 'question');
   assert.equal(holdBack(), true, 'text under the question counts too');
+  assert.deepEqual(closed, ['card', 'question']);
+  await show('name');
+  type(0);
+  assert.equal(holdBack(), false, 'a dialog that never asks stays open over the next page');
   assert.deepEqual(closed, ['card', 'question']);
   await show();
   assert.equal(holdBack(), false);

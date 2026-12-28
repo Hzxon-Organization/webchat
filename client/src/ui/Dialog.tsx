@@ -5,6 +5,8 @@ import styles from './Dialog.module.css';
 type Props = {
   title: ReactNode;
   onClose: () => void;
+  /** Its onClose asks before typed text goes, so the browser's Back may call it. */
+  asks?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   headerEnd?: ReactNode;
@@ -16,12 +18,13 @@ type Props = {
   className?: string;
 };
 
-const open: Array<{ typed: () => boolean; close: () => void }> = [];
+const open: Array<{ asks?: boolean; typed: () => boolean; close: () => void }> = [];
 
-/** Back over a dialog with typed text closes the top dialog as Escape does, which asks first. */
+/** Whether typed text that would go with the page keeps it open. The top dialog then asks, as on Escape. */
 export function holdBack() {
-  if (!open.some((dialog) => dialog.typed())) return false;
-  open.at(-1)!.close();
+  if (!open.some((dialog) => dialog.asks && dialog.typed())) return false;
+  const top = open.at(-1)!;
+  if (top.asks || !top.typed()) top.close();
   return true;
 }
 
@@ -52,7 +55,7 @@ export function Dialog(props: Props) {
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const entry = { typed: () => typed.current, close: () => latest.current() };
+    const entry = { asks: props.asks, typed: () => typed.current, close: () => latest.current() };
     open.push(entry);
     return () => void open.splice(open.indexOf(entry), 1);
   }, []);
