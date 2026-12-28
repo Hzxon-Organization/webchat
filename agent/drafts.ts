@@ -36,10 +36,14 @@ export function parts(text: string, max: number = LIMITS.messageLength) {
   return [...out, rest];
 }
 
+export const MAX_DRAFTS = 20;
+
 export const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 export const codePaths = (raw: unknown) =>
-  (Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []).flatMap((d) => (Array.isArray(d?.related) ? d.related : []).map((r) => line(r?.id, 120)).filter(isCodePath)).slice(0, 20);
+  (Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [])
+    .flatMap((d) => (Array.isArray(d?.related) ? d.related : []).map((r) => line(r?.id, 120)).filter(isCodePath))
+    .slice(0, MAX_DRAFTS * LIMITS.relatedPerDraft);
 
 export const formDrafts = (drafts: CardDraftDTO[], kind: CardDraftDTO['kind']) => drafts.filter((d) => !d.replaces && d.kind === kind).slice(0, 1);
 

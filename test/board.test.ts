@@ -386,6 +386,50 @@ describe('A check may name a file of the code (D-208)', async () => {
     assert.equal(against('docs/decisions.md'), 'conflict');
     assert.equal(against('D-219'), undefined);
   });
+
+  test('an answer carries up to 20 drafts, keeps formDrafts at 1, and preserves codePaths across all of them', async () => {
+    const { draftsOf, formDrafts, MAX_DRAFTS } = await import('../agent/drafts.ts');
+    const { REPLY } = await import('../agent/pluginSchemas.ts');
+    const { LIMITS } = await import('../shared/types.ts');
+    assert.equal(MAX_DRAFTS, 20);
+    assert.match(REPLY.properties.drafts.description, /20/);
+
+    const makeRaw = (i: number) => ({
+      kind: i % 3 === 0 ? 'decision' : i % 2 === 0 ? 'issue' : 'idea',
+      title: `Draft ${i + 1}`,
+      body: `Details for draft ${i + 1}.`,
+      sources: { files: [`src/f${i}.ts`], decisions: [], cards: [], pulls: [] },
+      verdict: 'clear',
+    });
+    const many = draftsOf(Array.from({ length: 25 }, (_, i) => makeRaw(i)), {}, new Set());
+    assert.equal(many.length, 25);
+    const capped = many.slice(0, MAX_DRAFTS);
+    assert.equal(capped.length, 20);
+    assert.equal(capped[0]!.title, 'Draft 1');
+    assert.equal(capped[19]!.title, 'Draft 20');
+
+    const seen = { 'R-1': { doc: 'd1', section: 's1', hash: 'h1' } };
+    const replaced = draftsOf([{ kind: 'idea', title: 'Edit R-1', body: 'Updated.', replaces: 'R-1', verdict: 'clear' }, makeRaw(1), makeRaw(3)], seen, new Set(['R-1']));
+    assert.deepEqual(
+      formDrafts(replaced, 'R').map((d) => d.title),
+      ['Draft 2'],
+      'formDrafts skips replaces and keeps at most one draft of the requested kind',
+    );
+
+    const perDraft = 2;
+    const withPaths = Array.from({ length: MAX_DRAFTS }, (_, i) => ({
+      related: Array.from({ length: perDraft }, (_, j) => ({ id: `src/d${i}/f${j}.ts`, kind: 'duplicate', why: 'Already there.' })),
+    }));
+    const paths = codePaths(withPaths);
+    assert.equal(paths.length, MAX_DRAFTS * perDraft, 'does not cut off at 20 paths across 20 drafts');
+    assert.equal(paths[0], 'src/d0/f0.ts');
+    assert.equal(paths.at(-1), `src/d${MAX_DRAFTS - 1}/f${perDraft - 1}.ts`);
+
+    const overflow = Array.from({ length: MAX_DRAFTS + 5 }, (_, i) => ({
+      related: Array.from({ length: LIMITS.relatedPerDraft }, (_, j) => ({ id: `src/o${i}/f${j}.ts` })),
+    }));
+    assert.equal(codePaths(overflow).length, MAX_DRAFTS * LIMITS.relatedPerDraft);
+  });
 });
 
 describe('A card waits for the cards its After line names (R-048)', () => {
