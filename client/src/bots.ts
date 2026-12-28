@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { readsBoards, runsBots, type BotCardDTO, type BotDTO, type UserDTO } from '../../shared/types';
-import { agentOf, agentTeams, ownAgents, useAgentChats } from './agents';
+import { agentOf, agentTeams, awaySince, ownAgents, useAgentChats } from './agents';
 import type { HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { useAppState, type State } from './store';
@@ -55,19 +55,22 @@ export interface Fold {
   unsent: ChatMessage[];
 }
 
-export function foldBots(messages: ChatMessage[], meId: number, agent: number, pending: State['pending'] = {}, now = Date.now()): Fold {
+export function foldBots(messages: ChatMessage[], meId: number, agent: number, pending: State['pending'] = {}, now = Date.now(), away?: number): Fold {
   const bots = new Map<string, Omit<Bot, 'messages' | 'unread'>>();
   const chats = new Map<string, ChatMessage[]>();
   const talks = new Map<string, Talk>();
   const asked = new Map<string, { bot: string; at: number }>();
   const fold: Fold = { bots: [], talks: [], work: [], deeds: [], unsent: [] };
+  const waiting = new Set<string>();
   let order: string[] = [];
   const put = (bot: string, m: ChatMessage) => void (chats.get(bot)?.push(m) ?? chats.set(bot, [m]));
   for (const m of messages) {
     const note = m.bot;
     if (!note || m.security !== 'encrypted' || m.senderId !== ('sentAt' in note ? meId : agent)) continue;
     const failed = pending[m.clientId ?? ''] === 'failed';
-    const fresh = !failed && now - m.createdAt < ORDER_MS;
+    const waits = away !== undefined && m.createdAt > away && (note.kind === 'remove' || (note.kind === 'save' && (!!note.bot.asleep || waiting.has(note.bot.id))));
+    if (waits && note.kind === 'save') waiting.add(note.bot.id);
+    const fresh = !failed && (waits || now - m.createdAt < ORDER_MS);
     if (failed) fold.unsent.push(m);
     if ('from' in note && note.from) fold.work.push({ bot: note.kind === 'line' ? note.by! : note.bot, from: note.from, to: m.createdAt });
     if (note.kind === 'save') {
@@ -119,7 +122,7 @@ const unreadBots = (messages: ChatMessage[], meId: number, since: number) => mes
 export const sessionUnread = (s: Pick<State, 'me' | 'messages'>, chat: ChatConversation) =>
   chat.unread && chat.unread - unreadBots(s.messages[chat.id] ?? [], s.me!.id, chat.members.find((m) => m.userId === s.me!.id)?.lastReadId ?? 0);
 
-const folds = new WeakMap<ChatMessage[], { pending: State['pending']; now: number; fold: Fold }>();
+const folds = new WeakMap<ChatMessage[], { pending: State['pending']; now: number; away?: number; fold: Fold }>();
 
 export function useBots(now = 0) {
   const chats = useAgentChats();
@@ -133,9 +136,11 @@ export function useBots(now = 0) {
     const all = chats.map((chat) => {
       const list = messages[chat.id] ?? [];
       const known = folds.get(list);
-      const stale = known?.pending !== pending || known.now < now;
-      const fold = stale ? foldBots(list, me!.id, agentOf({ users, me }, chat)!.id, pending) : known.fold;
-      if (stale) folds.set(list, { pending, now: Date.now(), fold });
+      const agent = agentOf({ users, me }, chat)!.id;
+      const away = awaySince(users[agent]);
+      const stale = known?.pending !== pending || known.now < now || known.away !== away;
+      const fold = stale ? foldBots(list, me!.id, agent, pending, Date.now(), away) : known.fold;
+      if (stale) folds.set(list, { pending, now: Date.now(), away, fold });
       return { ...fold, bots: fold.bots.map((bot) => ({ ...bot, unread: unreadBots(bot.messages, me!.id, seen[bot.id] ?? 0) })) };
     });
     const join = <K extends keyof Fold>(key: K) => all.flatMap((fold) => fold[key] as unknown[]) as Fold[K];

@@ -67,13 +67,14 @@ async function side(name: string): Promise<Side> {
   return made;
 }
 
+const { fromOwner } = Plugin.prototype as unknown as { fromOwner(this: object, message: OpenedMessage, sentAt: number, evenLate: boolean): boolean };
 const botsOf = (s: Side) =>
   new Bots(
     s.agent,
     path.join(home, `${s.agent.id}-bots.json`),
     async (job) => (s.turns.push(job), s.say(job)),
     () => s.chat,
-    (m, sentAt) => m.senderId === s.owner.id && m.conversationId === s.chat && s.agent.remember(m.clientId ?? '', sentAt) && Math.abs(Date.now() - sentAt) <= 10 * 60_000,
+    (m, sentAt, evenLate) => fromOwner.call({ client: s.agent, ownersOwn: (it: OpenedMessage) => it.senderId === s.owner.id && it.conversationId === s.chat }, m, sentAt, evenLate),
   );
 
 async function pump(s: Side) {
@@ -213,10 +214,12 @@ test('a bot answers its owner in character, and only its owner', async () => {
   assert.match(alice.turns.at(-1)!.input, /YOUR CHAT START =+\nYour owner: How is login\?\nYou: Login is at risk\./, 'it remembers the chat');
 
   const before = alice.turns.length;
-  await order(alice, { kind: 'say', bot: MIRA }, 'Late', Date.now() - 11 * 60_000);
+  const late = await order(alice, { kind: 'say', bot: MIRA }, 'Late', Date.now() - 11 * 60_000);
   await carol.send(general, { text: 'Do it', bot: { kind: 'say', bot: MIRA, sentAt: Date.now() } });
   await pump(alice);
   assert.equal(alice.turns.length, before, 'neither an old order nor a teammate’s counts');
+  const skipped = (await told(alice)).at(-1)!.content!;
+  assert.deepEqual([skipped.text, skipped.bot], ['I got this more than 10 minutes after you sent it, so I skipped it. Send it again.', { kind: 'said', bot: MIRA, name: 'Mira', to: late, failed: true }], 'and it says so (K-457)');
 
   alice.say = () => {
     throw new Error('Usage limit reached.');
@@ -287,6 +290,39 @@ test('a bot wakes at its time each day, and at most its limit of turns a day', a
   state.used[MIRA]!.turns = 0;
 });
 
+test('a bot goes to sleep or away, and a talk ends, however late the order comes, but an older one undoes nothing (K-455)', async () => {
+  const LATE = 'e'.repeat(16);
+  const state = () => (alice.bots as unknown as { state: { bots: BotDTO[]; next: Record<string, number>; talks: Array<{ id: string }> } }).state;
+  const late = () => state().bots.find((b) => b.id === LATE);
+  const now = Date.now();
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { daily: '08:00' }) }, 'x', now - 9 * 60_000);
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true }) }, 'x', now - 20 * 60_000);
+  assert.deepEqual([late()!.asleep, late()!.daily], [undefined, '08:00'], 'signed before the last one');
+  await order(alice, { kind: 'save', bot: bot('f', 'New', { asleep: true }) }, 'x', now - 20 * 60_000);
+  assert.ok(!state().bots.some((b) => b.name === 'New'));
+
+  // The agent took a save an hour ago, and what follows waited while its computer slept.
+  (alice.bots as unknown as { state: { saved: Record<string, number> } }).state.saved[LATE] = now - 60 * 60_000;
+  await order(alice, { kind: 'save', bot: bot('e', 'Woken', { daily: '07:00' }) }, 'x', now - 20 * 60_000);
+  assert.deepEqual([late()!.name, late()!.daily], ['Late', '08:00']);
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now - 20 * 60_000);
+  assert.equal(late()!.asleep, true);
+  await order(alice, { kind: 'save', bot: bot('e', 'Woken', { daily: '08:00' }) }, 'x', now - 19 * 60_000);
+  assert.equal(late()!.asleep, true, 'a late order wakes no changed bot');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { daily: '08:00' }) }, 'x', now - 18 * 60_000);
+  assert.deepEqual([late()!.name, late()!.asleep], ['Late', undefined], 'and undoes a late sleep');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now + 24 * 60 * 60_000);
+  assert.equal(late()!.asleep, undefined, 'from a clock that is a day ahead');
+  await order(alice, { kind: 'save', bot: bot('e', 'Late', { asleep: true, daily: '08:00' }) }, 'x', now - 17 * 60_000);
+  assert.equal(late()!.asleep, true);
+  state().talks.push({ id: 'd'.repeat(16), title: 'Slow', pair: [bot('a', 'Mira'), bot('e', 'Late')], lines: [], said: 1 } as never);
+  await order(alice, { kind: 'end', talk: 'd'.repeat(16) }, 'x', now - 20 * 60_000);
+  assert.deepEqual(state().talks, []);
+  await order(alice, { kind: 'remove', bot: LATE }, 'x', now - 20 * 60_000);
+  assert.equal(late(), undefined);
+  assert.equal((await told(alice)).at(-1)!.content!.bot!.kind, 'removed');
+});
+
 test('a bot that had a team goes on as a personal one: it reads and writes in no channel, and its talk with a teammate’s bot ends', async () => {
   await carol.send(general, { text: '@Mira the code word is marmalade' });
   const file = path.join(home, `${alice.agent.id}-bots.json`);
@@ -300,7 +336,7 @@ test('a bot that had a team goes on as a personal one: it reads and writes in no
   assert.deepEqual((await told(alice)).at(-1)!.content!.text, 'The agent closed on your machine during this talk.');
   alice.say = () => ({ reply: 'Hello.', posts: [{ channel: 'general', text: 'Hello team.' }], ask: { bot: 'Sage', title: 'Survey?', text: 'Is it fair?' } });
   await order(alice, { kind: 'say', bot: MIRA }, 'Say hello to the team');
-  assert.deepEqual((await told(alice)).map((m) => m.content!.text), ['Hello.']);
+  assert.deepEqual((await told(alice)).filter((m) => m.content!.bot?.kind === 'said').map((m) => m.content!.text), ['Hello.']);
   const { input } = alice.turns.at(-1)!;
   assert.ok(!input.includes('marmalade') && !input.includes('#general') && !input.includes('Sage') && !input.includes('Survey'), 'it knows no channel and no teammate’s bot');
   assert.deepEqual((await carol.sync()).filter((m) => m.senderId === alice.agent.id), [], 'the team hears nothing from it');

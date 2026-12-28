@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, isPlainReply, LIMITS, mentions, queuesReplies, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, takesSetup, type AgentRepoDTO, type ForkDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, forksChats, isPlainReply, LIMITS, mentions, queuesReplies, RESUME_WITHIN_MS, SESSION_CODE, steersTurns, stopsLate, takesSetup, type AgentRepoDTO, type ForkDTO, type PermitDTO, type RunDTO, type ScheduledTaskDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince, formatUntil } from './components/format';
 import type { Tone } from './components/PullTags';
 import { receiptState } from './components/receipts';
@@ -149,6 +149,9 @@ export function blockedBy(seat: { protocol: number; online: boolean; lastSeen: n
   if (!seat.online) return `${asleep(seat.lastSeen)}. ${WAKE}`;
   return '';
 }
+
+export const awaySince = (seat: { protocol: number; online: boolean; lastSeen: number | null } | undefined) =>
+  seat && !seat.online && stopsLate(seat.protocol) ? (seat.lastSeen ?? 0) : undefined;
 
 export const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
 

@@ -35,6 +35,16 @@ test('a change shows as waiting, and one that got lost leaves the task the agent
   assert.deepEqual(shown([...kept, order({ text: 'Older.' }, { ago: 90 * MINUTE })]), [[deps.text, undefined, undefined, 5]], 'the newest is the one signed last, in whatever order they come');
 });
 
+test('a pause and a removal wait for an agent that has been away since before them, however long (K-464)', () => {
+  const sent = (message: object, ago: number) => ({ ...message, createdAt: now - ago * MINUTE });
+  const away = (messages: object[], since: number) => (foldSchedules(messages, ME, AGENT, {}, now, now - since * MINUTE) as Row[]).map((r) => [r.task.paused, r.state, r.next]);
+  const kept = saved(60 * MINUTE);
+  const [pause, remove, edit] = [sent(order({ paused: true }, { ago: 30 * MINUTE }), 30), sent(removal(30 * MINUTE), 30), sent(order({ text: 'Newer.' }, { ago: 30 * MINUTE }), 30)];
+  assert.deepEqual([away([...kept, pause], 31), away([...kept, remove], 31)], [[[true, 'saving', undefined]], [[undefined, 'removing', 5]]]);
+  assert.deepEqual([away([...kept, pause], 29), away([...kept, remove], 29)], [[[undefined, 'stale', 5]], [[undefined, 'stale', 5]]], 'an agent that was there since did not take them');
+  assert.deepEqual(away([...kept, edit], 31), [[undefined, 'stale', 5]], 'a change that starts something does not wait');
+});
+
 test('a removed task is gone once the agent dropped it, and stays when the removal got lost', () => {
   const kept = saved(60 * MINUTE);
   assert.deepEqual(shown([...kept, removal(MINUTE)]), [[deps.text, undefined, 'removing', 5]]);

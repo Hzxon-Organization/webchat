@@ -23,6 +23,7 @@ export type Owed = (RunResult | { kind: 'failed'; note: string }) & { id: string
 export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string[]; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
 
 export const REQUEST_TTL_MS = 10 * 60_000;
+export const isLate = (sentAt: number) => Math.abs(Date.now() - sentAt) > REQUEST_TTL_MS;
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

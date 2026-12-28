@@ -553,8 +553,8 @@ export class SocketBench implements Bench {
 
   async changes(dir: string) {
     const { branch, files } = record(await this.call('changes', { dir }));
-    if (typeof branch !== 'string' || !Array.isArray(files) || !files.every((f) => typeof f === 'string' && f.length <= 1000)) throw mismatch();
-    return { branch: branch.slice(0, 250), files: (files as string[]).slice(0, 1000) };
+    if (typeof branch !== 'string' || !Array.isArray(files) || !files.every((f) => typeof f === 'string' && f.length <= LIMITS.changedPathLength)) throw mismatch();
+    return { branch: branch.slice(0, 250), files: (files as string[]).slice(0, LIMITS.changedPaths) };
   }
 
   async files(dir: string) {

@@ -522,7 +522,7 @@ export class LocalBench implements Bench {
 
   async changes(dir: string) {
     const found = await this.changed(dir).catch(() => undefined);
-    return { branch: found?.branch ?? '', files: found?.files ?? [] };
+    return { branch: found?.branch ?? '', files: (found?.files ?? []).filter((file) => file.length <= LIMITS.changedPathLength).slice(0, LIMITS.changedPaths) };
   }
 
   async changeList(dir: string, to: string) {

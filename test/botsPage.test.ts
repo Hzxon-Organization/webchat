@@ -43,6 +43,14 @@ test('a bot is waiting until the agent has it, lost when the agent did not take 
   assert.deepEqual(states([saved(), note({ kind: 'removed', bot: mira.id })]), []);
 });
 
+test('a sleep and a removal wait for an agent that has been away since before them, however long (K-464)', () => {
+  const away = (since: number, ...orders: object[]) => foldBots([saved(), ...orders], ME, AGENT, {}, now, now - since * MINUTE).bots.map((b: { asleep?: true; state?: string }) => [b.asleep, b.state]);
+  const at = (ago: number, bot: object) => order(bot, { ago: ago * MINUTE });
+  const [sleep, wake, remove] = [at(30, { kind: 'save', bot: { ...mira, asleep: true } }), at(29, { kind: 'save', bot: mira }), at(30, { kind: 'remove', bot: mira.id })];
+  assert.deepEqual([away(31, sleep), away(31, sleep, wake), away(31, remove)], [[[true, 'saving']], [[undefined, 'saving']], []]);
+  assert.deepEqual([away(28, sleep), away(28, remove), away(31, wake)], [[[undefined, undefined]], [[undefined, undefined]], [[undefined, undefined]]]);
+});
+
 test('a note counts only from the one who may write it, and only when it was encrypted', () => {
   assert.deepEqual(fold([note({ kind: 'saved', bot: mira }, { senderId: ME }), note({ kind: 'saved', bot: mira }, { security: 'plain' }), order({ kind: 'save', bot: mira }, { senderId: AGENT })]).bots, []);
 });
@@ -83,7 +91,7 @@ async function agentWith(t: TestContext, onSend: (bot: BotNoteDTO) => unknown = 
   };
   const client = { id: AGENT, owner: ME, users: new Map(), send } as unknown as AgentClient;
   const bots = new Bots(client, path.join(home, 'bots.json'), async () => ({ reply: 'Done.' }), () => (onTell(), 9), () => true);
-  const tell = async (command: BotCommand) => {
+  const tell = async (command: BotCommand & { sentAt?: number }) => {
     const sent = order(command, { text: 'Hi' });
     chat.push(sent);
     await bots.handle({ ...sent, content: { text: sent.text, bot: sent.bot } } as unknown as OpenedMessage);
@@ -115,7 +123,7 @@ test('an answer goes out once, also when the note that repeats a bot is refused 
   for (const bot of crew) await tell({ kind: 'save', bot });
   refused = 0;
   const before = chat.length;
-  for (let i = 0; i < 20; i++) await tell({ kind: 'say', bot: crew[0]!.id });
+  for (let i = 0; i < 20; i++) await tell({ kind: 'say', bot: crew[0]!.id, sentAt: Date.now() });
   assert.ok(refused > 0);
   assert.deepEqual(chat.slice(before).map((m) => m.text), Array.from({ length: 20 }, () => ['Hi', 'Done.']).flat());
 });

@@ -12,6 +12,8 @@ export const LIMITS = {
   fileListBytes: 20_000,
   patchBytes: 28_000,
   pathLength: 512,
+  changedPaths: 1000,
+  changedPathLength: 1000,
   groupTitleLength: 60,
   projectNameLength: 60,
   channelNameLength: 40,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LIMITS, PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
-import { agentOf, blockedBy, short, THREAD_STATE, useAgentChats, type Thread } from '../agents';
+import { agentOf, awaySince, blockedBy, short, THREAD_STATE, useAgentChats, type Thread } from '../agents';
 import { botPick } from '../bots';
 import { holdReloadWhile } from '../build';
 import { newClientId, tellSchedule, tooLong } from '../chat';
@@ -25,8 +25,10 @@ const STATE_WORDS: Record<NonNullable<Scheduled['state']>, string> = {
   saving: 'Waiting for your agent to save it',
   removing: 'Waiting for your agent to remove it',
   lost: 'Not saved: your agent did not confirm it in time',
-  stale: 'Your last change was not saved',
+  stale: 'Your agent has not confirmed your last change',
 };
+
+const stops = (agent: UserDTO | undefined) => awaySince(agent) !== undefined;
 
 function send({ agent, task }: Pick<Scheduled, 'agent' | 'task'>, change: Partial<Task> | 'remove') {
   const sentAt = Math.max(Date.now(), task.sentAt + 1);
@@ -50,7 +52,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   }, []);
   const rows = chats.flatMap((chat) => {
     const agent = agents.find((a) => a.id === agentOf({ users, me }, chat)?.id);
-    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending) : [];
+    return agent ? foldSchedules(messages[chat.id] ?? [], me!.id, agent.id, pending, Date.now(), awaySince(agent)) : [];
   });
   if (edited) return <TaskForm agents={agents} rows={rows} row={edited === 'new' ? undefined : edited} onBack={() => setEdited(undefined)} onClose={onClose} />;
 
@@ -66,6 +68,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
       }
     >
       {[...new Set(agents.map((a) => blockedBy(a)))].map((why) => why && <Banner key={why} status="warning" title={why} />)}
+      {rows.some((row) => stops(users[row.agent])) && <Banner status="info" title="You can still pause or remove a task. It counts before your agent starts one." />}
       {rows.length === 0 && <p className={styles.note}>{loading ? 'Loading your tasks…' : 'No tasks yet. At the times you choose, your agent starts a chat and works in its own copy of a repository.'}</p>}
       {rows.length > 0 && (
         <List hasDividers isFlush>
@@ -75,6 +78,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
               row={row}
               machine={agents.length > 1 ? users[row.agent]?.displayName : undefined}
               blocked={!!blockedBy(users[row.agent])}
+              stops={row.state !== 'lost' && stops(users[row.agent])}
               last={threads.filter((t) => t.task?.id === row.task.id).sort((a, b) => b.messages[0]!.id - a.messages[0]!.id)[0]}
               onEdit={() => setEdited(row)}
               onOpen={(root) => {
@@ -89,7 +93,7 @@ export function Schedules({ agents, threads, onClose }: { agents: UserDTO[]; thr
   );
 }
 
-function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; last?: Thread; onEdit: () => void; onOpen: (root: string) => void }) {
+function TaskRow({ row, machine, blocked, stops, last, onEdit, onOpen }: { row: Scheduled; machine?: string; blocked: boolean; stops: boolean; last?: Thread; onEdit: () => void; onOpen: (root: string) => void }) {
   const { task, state, next, skipped } = row;
   const due = last?.messages[0]!.prompt;
   const ran = due?.kind === 'due' && `Last run: ${formatListTime(due.at)}${last!.state === 'ended' ? '' : ` (${THREAD_STATE[last!.state].label})`}`;
@@ -109,13 +113,13 @@ function TaskRow({ row, machine, blocked, last, onEdit, onOpen }: { row: Schedul
         </>
       }
       endContent={
-        (last || !blocked) && (
+        (last || !blocked || stops) && (
           <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label={`More for ${task.text.slice(0, 80)}`} icon={<MoreIcon width={16} height={16} />} />}>
             {last && <MenuItem label="Open the last run" onClick={() => onOpen(last.root)} />}
-            {!blocked && (
+            {(!blocked || stops) && (
               <>
-                <MenuItem label="Change" onClick={onEdit} />
-                <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />
+                {!blocked && <MenuItem label="Change" onClick={onEdit} />}
+                {(!blocked || !task.paused || state === 'saving') && <MenuItem label={task.paused ? 'Resume' : 'Pause'} onClick={() => send(row, { paused: task.paused ? undefined : true })} />}
                 <MenuItem
                   label="Remove"
                   destructive
