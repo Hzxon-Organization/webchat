@@ -108,6 +108,21 @@ describe('claiming an item that another claim takes at the same time', () => {
     await claim('b');
   });
 
+  test('an agent takes a card over from a claim whose pull request closed, and never from one that is open or cannot be checked (K-466)', async () => {
+    const tip = await sh('git', ['--git-dir', origin, 'rev-parse', 'main']).then((r) => r.stdout.trim());
+    const keep = new Keep({ dataDir: path.join(root, 'data-over') });
+    await keep.fetch('acme/app');
+    const holder = () => sh('git', ['--git-dir', origin, 'log', '-1', '--format=%s', 'refs/tags/claim/K-8']).then((r) => r.stdout.trim());
+    await keep.claim('acme/app', 'K-8', 'agent/k-8-first', tip);
+    const asked: string[] = [];
+    await assert.rejects(keep.claim('acme/app', 'K-8', 'agent/k-8-second', tip, async (branch) => (asked.push(branch), false)), /K-8 is already claimed: Claim K-8 for agent\/k-8-first/);
+    await assert.rejects(keep.claim('acme/app', 'K-8', 'agent/k-8-second', tip, () => Promise.reject(new Error('GitHub is away.'))), /K-8 is already claimed/);
+    assert.deepEqual([asked, await holder()], [['agent/k-8-first'], 'Claim K-8 for agent/k-8-first']);
+    const both = await Promise.allSettled(['second', 'third'].map((name) => new Keep({ dataDir: path.join(root, `data-over-${name}`) }).fetch('acme/app').then(() => new Keep({ dataDir: path.join(root, `data-over-${name}`) }).claim('acme/app', 'K-8', `agent/k-8-${name}`, tip, async (branch) => branch === 'agent/k-8-first'))));
+    assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected'], 'one of two takes it over');
+    assert.equal(await holder(), `Claim K-8 for agent/k-8-${both[0]!.status === 'fulfilled' ? 'second' : 'third'}`);
+  });
+
   test('an older open pull request that names the item refuses the claim, past the 30 that gh lists by default', async () => {
     const dir = path.join(root, 'late');
     await sh('git', ['clone', '-q', origin, dir]);

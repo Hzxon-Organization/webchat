@@ -22,7 +22,7 @@ const writes = new Map<string, Promise<void>>();
 // Windows refuses to replace a file while another program, such as a virus scanner, has it open.
 const heldOpen = (error: unknown) => ['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!);
 
-export function writeState(file: string, text: string) {
+export function writeState(file: string, text: string | Uint8Array) {
   const write = (writes.get(file) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {

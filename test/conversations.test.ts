@@ -4,8 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ApiError } from '../agent/api.ts';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import { Conversations, type Answerer, type Conversation } from '../agent/conversations.ts';
+import { GROUPS } from '../shared/types.ts';
 import { waitFor } from './agentHelpers.ts';
 
 const [OWNER, CHAT] = [1, 7];
@@ -106,6 +108,153 @@ test('a reply after a failed first turn still names the files its prompt came wi
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test('a file whose download failed reaches the next turn with the first question (K-467)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'shot.png', type: 'image/png', size: 4 };
+  let down = true;
+  const attached = {
+    ...client,
+    downloadFile: async () => {
+      if (down) throw new ApiError(0, 'Cannot reach the server.');
+      return new Uint8Array([1, 2, 3, 4]);
+    },
+  } as unknown as AgentClient;
+  const inputs: string[] = [];
+  const file = path.join(dir, 'conversations.json');
+  const answer: Answerer = async ({ input }) => (inputs.push(input), { reply: 'A chart.' });
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  try {
+    await new Conversations(attached, file, answer).handle(say(1, 'What is this?', { kind: 'prompt', files: [png] }));
+    assert.equal(inputs.length, 0);
+    down = false;
+    const restarted = new Conversations(attached, file, answer);
+    await restarted.load();
+    await restarted.handle(say(2, 'Try again', { kind: 'reply', to: 'p-1' }));
+    await restarted.handle(say(3, 'And now?', { kind: 'reply', to: 'p-1' }));
+    assert.match(inputs[0]!, /^What is this\?\n\nTry again\n\nYour owner attached these files, saved for you to read:\n- .*shot\.png$/);
+    assert.deepEqual(await fs.readFile(inputs[0]!.split('\n- ')[1]!), Buffer.from([1, 2, 3, 4]));
+    assert.equal(inputs[1], 'And now?', 'once');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file that was cut off as the agent saved it comes whole with the next turn (K-467)', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const attached = { ...client, downloadFile: async () => Buffer.from('the whole file') } as unknown as AgentClient;
+  const inputs: string[] = [];
+  const conversations = new Conversations(attached, path.join(dir, 'conversations.json'), async ({ input }) => (inputs.push(input), { reply: 'Read.' }));
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  const { writeFile } = fs;
+  const full = t.mock.method(fs, 'writeFile', async (...[file, data, options]: Parameters<typeof writeFile>) => {
+    await writeFile(file, String(file).includes('attachments') ? '' : data, options);
+    if (String(file).includes('attachments')) throw new Error('ENOSPC: no space left on device');
+  });
+  await conversations.handle(say(1, 'Read this', { kind: 'prompt', files: [{ id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'notes.txt', type: 'text/plain', size: 14 }] }));
+  assert.equal(inputs.length, 0);
+  full.mock.restore();
+  await conversations.handle(say(2, 'Try again', { kind: 'reply', to: 'p-1' }));
+  assert.equal(await fs.readFile(inputs[0]!.split('\n- ')[1]!, 'utf8'), 'the whole file');
+});
+
+describe('an answer that the server could not take (K-465)', () => {
+  const start = async (t: TestContext, answer: Answerer = async () => ({ reply: `${'a'.repeat(3000)}\n${'b'.repeat(3000)}`, drafts: [{ kind: 'K', title: 'Bug', body: 'Details' }] })) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'conversations.json');
+    const server = { fails: undefined as unknown, tries: [] as string[], took: new Map<string, string>() };
+    const told = {
+      ...client,
+      conversations: new Map([[CHAT, { type: 'direct', members: [] }], [CHAT + 1, { type: 'group', projectId: null, members: [{ userId: OWNER }, { userId: 2 }] }]]),
+      users: new Map(),
+      request: async () => [],
+      send: async (_: number, { text, prompt }: { text: string; prompt?: { kind: string } }, { clientId }: { clientId?: string } = {}) => {
+        server.tries.push(clientId!);
+        if (server.fails) throw server.fails;
+        server.took.set(clientId!, `${prompt?.kind} ${text.slice(0, 26)}`);
+        return { clientId };
+      },
+    } as unknown as AgentClient;
+    const open = async () => {
+      const conversations = new Conversations(told, file, answer, undefined, undefined, async () => true);
+      await conversations.load();
+      await conversations.recover();
+      return conversations;
+    };
+    const saved = async () => JSON.parse(await fs.readFile(file, 'utf8').catch(() => '[]')) as Conversation[];
+    const tell = (conversations: Conversations, id: number, prompt: object, chat = CHAT, senderId = OWNER) => conversations.handle({ id, conversationId: chat, senderId, clientId: `p-${id}`, security: 'encrypted', content: { text: 'Go on', prompt: { sentAt: Date.now(), ...prompt } } } as unknown as OpenedMessage);
+    return { server, open, saved, tell, all: [`answer ${'a'.repeat(26)}`, `answer ${'b'.repeat(26)}`, 'answer Card draft: Bug'] };
+  };
+  const away = () => new ApiError(0, 'Cannot reach the server.');
+
+  test('comes whole, once and in its order at the next check-in, and under the ids of the first try', async (t) => {
+    const { server, open, saved, tell, all } = await start(t);
+    const conversations = await open();
+    server.fails = away();
+    await tell(conversations, 1, { kind: 'prompt' });
+    assert.equal(server.took.size, 0);
+    server.fails = undefined;
+    conversations.tick();
+    conversations.tick();
+    await waitFor('the answer', () => server.took.size === 3);
+    assert.deepEqual([...server.took.values()], all);
+    assert.equal(server.tries[0], [...server.took.keys()][0], 'a send whose answer broke off is no second message');
+    await waitFor('nothing is owed', async () => !(await saved())[0]!.owed);
+    const tries = server.tries.length;
+    conversations.tick();
+    assert.equal(server.tries.length, tries);
+  });
+
+  test('comes after a restart of the agent, which does not say that the turn stopped', async (t) => {
+    const { server, open, saved, tell, all } = await start(t);
+    server.fails = away();
+    await tell(await open(), 1, { kind: 'prompt' });
+    assert.equal((await saved())[0]!.owed?.length, 3);
+    const restarted = await open();
+    server.fails = undefined;
+    restarted.tick();
+    await waitFor('the answer', () => server.took.size === 3);
+    assert.deepEqual([...server.took.values()], all);
+  });
+
+  test('comes before what a later turn says, and a restart during that turn still says that it stopped', async (t) => {
+    let turns = 0;
+    const { server, open, tell } = await start(t, () => (++turns === 1 ? Promise.resolve({ reply: 'First.' }) : new Promise(() => undefined)));
+    const conversations = await open();
+    server.fails = away();
+    await tell(conversations, 1, { kind: 'prompt' });
+    void tell(conversations, 2, { kind: 'reply', to: 'p-1' });
+    await waitFor('the second turn', () => turns === 2);
+    const restarted = await open();
+    server.fails = undefined;
+    restarted.tick();
+    await waitFor('both', () => server.took.size === 2);
+    assert.deepEqual([...server.took.values()], ['answer First.', 'failed I stopped, because the cod']);
+  });
+
+  test('comes to the group that asked, though the agent keeps no chat with it', async (t) => {
+    GROUPS.on = true;
+    t.after(() => (GROUPS.on = false));
+    const { server, open, tell } = await start(t, async () => ({ reply: 'Yes.' }));
+    server.fails = away();
+    await tell(await open(), 1, { kind: 'prompt', agent: client.id }, CHAT + 1, 2);
+    const restarted = await open();
+    server.fails = undefined;
+    restarted.tick();
+    await waitFor('the answer', () => server.took.size === 1);
+    assert.match([...server.took.values()][0]!, /^answer \*A talk-only answer/);
+  });
+
+  test('is not sent again when the server refuses it, and the chat says that it failed', async (t) => {
+    const { server, open, saved, tell } = await start(t, async () => ({ reply: 'Yes.' }));
+    const conversations = await open();
+    server.fails = new ApiError(413, 'Too large.');
+    await tell(conversations, 1, { kind: 'prompt' });
+    assert.deepEqual([server.tries.length, (await saved())[0]!.owed], [2, undefined], 'the answer, then the word that it failed');
+  });
 });
 
 test('Stop says that a background task goes on, and how to end it (D-248)', async () => {

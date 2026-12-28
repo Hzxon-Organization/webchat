@@ -206,4 +206,17 @@ describe("the keyholder's clone", () => {
     assert.equal(await updates(head, plain), false, 'a commit of its own');
     assert.equal(await updates(news, clean), false, 'a merge onto another head');
   });
+
+  test('follows the default branch to its new name, also for a pull request from before, and forgets a branch that is gone (K-468)', async () => {
+    const head = await commit('agent/k-2-named', 'named.txt', base.tip);
+    await git(work, 'push', '-q', 'origin', 'agent/k-2-named', `${base.tip}:refs/heads/fix`);
+    await keep.fetch(REPO);
+    await sh('git', ['--git-dir', origin, 'branch', '-m', 'main', 'trunk']);
+    await sh('git', ['--git-dir', origin, 'symbolic-ref', 'HEAD', 'refs/heads/trunk']);
+    await sh('git', ['--git-dir', origin, 'branch', '-D', 'fix']);
+    await git(work, 'push', '-q', 'origin', `${base.tip}:refs/heads/fix/sums`);
+    const now = await keep.fetch(REPO);
+    assert.deepEqual([now.ref, now.tip], ['origin/trunk', (await sh('git', ['--git-dir', origin, 'rev-parse', 'trunk'])).stdout.trim()]);
+    assert.deepEqual(await keep.changed(REPO, 'origin/main', head), ['named.txt']);
+  });
 });
