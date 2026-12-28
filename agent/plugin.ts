@@ -12,7 +12,7 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Bots, type BotTurn } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
-import { LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { ASTRAY, LocalBench, NO_OLD_VERSION, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
 import { CANCELLED, ForkRefused, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
@@ -1128,7 +1128,7 @@ export class Plugin {
   }
 
   private async pause(pull: Watched, slip?: NoForm, away?: string): Promise<RunResult> {
-    await this.leftovers(pull);
+    await this.leftovers(pull).catch(log);
     const unsent = await this.pushRest(pull);
     const { start, overlap } = pull.unfinished!;
     pull.unfinished = { paused: Date.now(), stopped: true, ...((slip || away) && { itself: true }), start, overlap };
@@ -1138,9 +1138,9 @@ export class Plugin {
   }
 
   private async pushRest(pull: Watched, signal?: AbortSignal) {
-    const head = await this.accept(pull.pull.repo, pull, pull.head);
-    if (!head) return '';
     try {
+      const head = await this.accept(pull.pull.repo, pull, pull.head).catch(failed('I could not read my newest commits'));
+      if (!head) return '';
       await this.persist('GitHub did not take my newest commits', () => this.keep.push(pull.pull.repo, pull.branch, head), signal);
       pull.head = head;
       return '';
@@ -1238,14 +1238,22 @@ export class Plugin {
     const models = await this.bench.models(harness.name);
     const from = 'taken' in who ? who.taken.conversation : who.chat;
     const owners = this.ownerChat();
+    let unanswered: Unanswered | undefined;
     const permit = who.asks
-      ? () =>
-          this.permits!.forTurn({
+      ? () => {
+          const turn = this.permits!.forTurn({
             session,
             chat: owners ?? from,
             elsewhere: from !== owners,
             thread: 'taken' in who ? { request: who.taken.message } : { to: who.to },
-          })
+          });
+          const ask: typeof turn.ask = (action) =>
+            turn.ask(action).catch((error: unknown) => {
+              if (error instanceof Unanswered) unanswered = error;
+              throw error;
+            });
+          return { ...turn, ask };
+        }
       : undefined;
     const schemas = schema === CHECK || schema === ANSWER ? [CHECK, ANSWER] : [schema];
     const talk = 'taken' in who ? undefined : who;
@@ -1267,7 +1275,9 @@ export class Plugin {
     const later = talk && this.later(talk.chat, talk.to, own, !!talk.events, talk.sent);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, ...(talk?.fork && { fork: talk.fork }), message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, point: talk?.point, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).catch((error: unknown) => {
+      throw unanswered ?? error;
+    }).finally(async () => {
       await steps?.end();
       if (talk) this.flushes.delete(talk.to);
       progress?.end();
@@ -1325,7 +1335,10 @@ export class Plugin {
       if (!decision) throw new NoForm(answer.note || 'I stopped for a decision, but drafted none.', 'said "decision" but drafted no decision', answer.note);
       return { answer, seen, drafts, decision };
     }
-    const made = await this.accept(pull.pull.repo, pull, pull.head);
+    const made = await this.accept(pull.pull.repo, pull, pull.head).catch((error: unknown) => {
+      if (!messageOf(error).startsWith(ASTRAY)) throw error;
+      throw new NoForm(messageOf(error), `said "done", but the work is not on \`${pull.branch}\`: bring your commits onto it and switch the worktree back to it`, answer.note);
+    });
     const head = made ?? (pull.unfinished && (await this.keep.changed(pull.pull.repo, pull.base, pull.head)).length ? pull.head : undefined);
     if (!head && !owner) throw new NoForm('I left no new commits.', 'said "done" but left no new commits', answer.note);
     return { answer, seen, drafts, head };
@@ -2052,11 +2065,11 @@ export class Plugin {
       const stacked = pull.stacked === wait.number ? wait.branch : undefined;
       if (stacked) pull.stackedTip = await this.persist(NO_COMMITS, () => this.takeBranch(folder, stacked), signal);
       await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
-      pull.unfinished = {};
-      const words = pull.go?.note;
+      const start = withWords(overlapBrief(pull, wait.waits, stacked, wait.start), pull.go?.note);
+      pull.unfinished = { start };
       delete pull.go;
       await this.saveWatched();
-      return this.finish(pull, withWords(overlapBrief(pull, wait.waits, stacked, wait.start), words), true, signal);
+      return this.finish(pull, start, true, signal);
     });
   }
 

@@ -52,6 +52,8 @@ export interface Permit {
   done: () => void;
 }
 
+export const ASTRAY = 'The work is not on';
+
 export const NO_OLD_VERSION = 'The old version of this file is not on this machine, so I cannot show what changed in it.';
 
 export const NO_RUNNER = 'Your machine has not started the part of this agent that works in your folders, so the agent shows offline. It comes back when you log in.';
@@ -359,7 +361,7 @@ export class LocalBench implements Bench {
 
   async bundle({ worktree, branch, since, file }: { worktree: string; branch: string; since: string; file: string }) {
     const git = (...args: string[]) => worktreeGit(worktree, ...args);
-    if ((await git('symbolic-ref', '--short', 'HEAD').catch(() => '')) !== branch) throw new Error(`The work is not on ${branch}, the branch the worktree started on.`);
+    if ((await git('symbolic-ref', '--short', 'HEAD').catch(() => '')) !== branch) throw new Error(`${ASTRAY} ${branch}, the branch the worktree started on.`);
     if (!(await git('log', '--oneline', `${since}..HEAD`))) return;
     await git('bundle', 'create', '-q', file, `refs/heads/${branch}`, `^${since}`);
     return { head: await git('rev-parse', 'HEAD'), bytes: (await fs.stat(file)).size, sha256: await sha256(file) };

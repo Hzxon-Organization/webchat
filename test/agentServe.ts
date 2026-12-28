@@ -10,6 +10,7 @@ import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeHarness } from '../agent/claude.ts
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { SANDBOX } from '../agent/harness.ts';
+import type { Bench } from '../agent/bench.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
@@ -1457,11 +1458,16 @@ export function serveTests(w: World) {
           assert.match((await reportsOn(denied.id)).at(-1)!, /^I paused K-7: my last answer said "done" but left no new commits\./);
 
           await unthrottle();
+          // Between the runner and the keyholder an error keeps only its message.
+          const { bench } = plugin as unknown as { bench: Bench };
+          const turn = bench.turn.bind(bench);
+          bench.turn = (...args) => turn(...args).catch((error: unknown) => Promise.reject(new Error((error as Error).message)));
           const forgotten = await startAsking();
           await nextQuestion(2);
           const draftsBefore = (await pullsNow()).length;
           await plugin.pollPulls(Date.now() + 8 * DAY);
           await forgotten.handled;
+          bench.turn = turn;
           assert.equal((await reportsOn(forgotten.id)).at(-1), 'I could not run K-7: No answer came within 7 days.');
           assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.');
           assert.equal((await pullsNow()).length, draftsBefore, 'the draft it opened is the one closed');

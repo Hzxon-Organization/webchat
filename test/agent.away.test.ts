@@ -14,7 +14,7 @@ import { approve, connect, FAKE_GH, git, K7, newChatKey, serveGh, setEnv, sh, wa
 import { FAKE_CLAUDE, logLines } from './fakes.ts';
 
 type Pull = { head: string; title: string; closed?: string; edited?: { title?: string }; view?: object };
-type Kept = Array<{ taken: { message: number }; cancelled?: true }>;
+type Kept = Array<{ taken: { message: number }; worktree: string; branch: string; cancelled?: true }>;
 
 function awayTests(w: World) {
   let plugin: Plugin;
@@ -184,11 +184,17 @@ function awayTests(w: World) {
     const id = await withEnv({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', touches: ['sum.js'], sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] } }) }, runK7);
     assert.deepEqual((await reports(id)).kinds, ['claimed', 'note', 'paused'], (await reports(id)).text);
     await sh('git', ['--git-dir', at('app.git'), 'branch', 'claude/k8-other', 'main']);
-    await tell(id, 'Keep it short');
+    await withEnv({ FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, async () => {
+      await tell(id, 'Keep it short');
+      await plugin.pollPulls();
+    });
+    const steps = async () => (await reports(id)).kinds.slice(3).filter((kind) => kind !== 'progress');
+    assert.deepEqual(await steps(), ['fixing', 'paused']);
+    await tell(id, 'Go on now');
     await plugin.pollPulls();
     const { input } = (await turns()).at(-1)!;
-    assert.match(input, /^Your card is stacked on K-8: `origin\/claude\/k8-other` is fetched\.[^]*Now do the work[^]*Keep it short/);
-    assert.deepEqual((await reports(id)).kinds.slice(3), ['fixing', 'done']);
+    assert.match(input, /^Your card is stacked on K-8: `origin\/claude\/k8-other` is fetched\.[^]*Now do the work[^]*Keep it short[^]*You may have begun[^]*Go on now/);
+    assert.deepEqual(await steps(), ['fixing', 'paused', 'fixing', 'done']);
     const before = (await turns()).length;
     await plugin.pollPulls();
     assert.equal((await turns()).length, before, 'and its owner is heard once');
@@ -238,16 +244,24 @@ function awayTests(w: World) {
     const cut = plugin;
     const sends = cut.client!.send.bind(cut.client);
     cut.client!.send = async (...args: Parameters<typeof sends>) => (args[1].run ? undefined! : sends(...args));
+    cut['keep'].push = async () => {};
     await restart();
+    const { worktree, branch } = (await watched()).at(-1)!;
+    await sh('git', ['-C', worktree, 'checkout', '-q', '-b', 'aside']);
     await plugin['runs']!.recover();
     const { kinds, text } = await reports(id);
     assert.deepEqual(kinds, ['claimed', 'paused']);
-    assert.match(text, /^I paused K-7\. I was stopped during the run, and am back\. /);
+    assert.match(text, /^I paused K-7\. I was stopped during the run, and am back\. My newest commits are only on this machine until I go on\./);
+    assert.deepEqual(plugin.client!.running, []);
     assert.equal((await lastPull()).closed, undefined);
     for (const run of cut['runs']!['current'].values()) run.stop.abort();
     await running;
     await tell(id, 'Go on');
-    assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'done']);
+    assert.deepEqual((await reports(id)).kinds.slice(2), ['fixing', 'paused']);
+    assert.match((await turns()).at(-1)!.input, /^Your last answer said "done", but the work is not on `agent\/k-7-[^`]+`: bring your commits onto it and switch the worktree back to it, so it does not count yet\./);
+    await sh('git', ['-C', worktree, 'checkout', '-q', '-B', branch]);
+    await tell(id, 'Go on now');
+    assert.deepEqual((await reports(id)).kinds.slice(4), ['fixing', 'done']);
   });
 
   test('a stop keeps the work when GitHub is away (K-482)', async () => {
