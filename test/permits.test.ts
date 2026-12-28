@@ -6,7 +6,7 @@ import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Reply } from '../agent/harness.ts';
 import { ApiError } from '../agent/api.ts';
 import { IMAGE_WAIT_MS, Permits, SHOT } from '../agent/permits.ts';
-import { Quiet, watchdog } from '../agent/runner.ts';
+import { IDLE_MS, Quiet, watchdog } from '../agent/runner.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 
 type Question = Extract<PermitDTO, { kind: 'question' }>;
@@ -356,6 +356,22 @@ describe('questions to the owner', () => {
     assert.equal((await late).allow, false);
     assert.equal(questions().length, 1);
     assert.deepEqual(settled(), ['stopped']);
+  });
+
+  test('a turn outlives a laptop that slept longer than a turn may stay silent (K-528)', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let stalled = 0;
+    const dog = watchdog(IDLE_MS, new Quiet(), () => stalled++);
+    const awake = (minutes: number) => {
+      for (let i = 0; i < minutes; i++) t.mock.timers.tick(60_000);
+    };
+    awake(60);
+    t.mock.timers.tick(9 * 60 * 60_000);
+    awake(58);
+    assert.equal(stalled, 0, 'nine hours asleep count as one minute');
+    awake(1);
+    assert.equal(stalled, 1, 'two hours awake and silent end it');
+    dog.stop();
   });
 
   test('holds the turn\'s silence timer while a question waits, and starts it whole again after', async () => {
