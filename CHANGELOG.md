@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.35.23](https://github.com/Hzxon-Organization/webchat/compare/v0.35.22...v0.35.23) (2026-12-28)
+
+
+### Features
+
+* **agent:** Allow up to 20 drafts per answer ([#914](https://github.com/Hzxon-Organization/webchat/issues/914)) ([dfebc2b](https://github.com/Hzxon-Organization/webchat/commit/dfebc2b68863e3f63904a2b189db84d3e7099c3c))
+* **agents:** Show plan limits and usage history ([#919](https://github.com/Hzxon-Organization/webchat/issues/919)) ([39f1d6d](https://github.com/Hzxon-Organization/webchat/commit/39f1d6d0789428904367f5cd604e6070a020c8ec))
+
+
+### Bug Fixes
+
+* **agent:** Change a card's status from a chat ([#918](https://github.com/Hzxon-Organization/webchat/issues/918)) ([fcc32a6](https://github.com/Hzxon-Organization/webchat/commit/fcc32a64c1157b52a635b655b7f9a47d7501f582))
+* **agent:** Keep characters of an approved edit ([#916](https://github.com/Hzxon-Organization/webchat/issues/916)) ([a0902aa](https://github.com/Hzxon-Organization/webchat/commit/a0902aa860e55a278e8f91b92c56e6bc4efc70a0))
+* **agent:** Keep messages of a cut-off check-in ([#915](https://github.com/Hzxon-Organization/webchat/issues/915)) ([515079e](https://github.com/Hzxon-Organization/webchat/commit/515079edc2907c7b60962371663b82245cb2b1a8))
+* **agent:** Land the 28 open bug fixes together ([#950](https://github.com/Hzxon-Organization/webchat/issues/950)) ([bbb3c99](https://github.com/Hzxon-Organization/webchat/commit/bbb3c99f6cfc533dcd72061f048b874af8896f48))
+* **build:** Reload a tab on Bots or a grid ([#917](https://github.com/Hzxon-Organization/webchat/issues/917)) ([0cb75e1](https://github.com/Hzxon-Organization/webchat/commit/0cb75e1a302c05daa9a913f4c5648e173faeb0d1))
+
 ## [0.35.22](https://github.com/Hzxon-Organization/webchat/compare/v0.35.21...v0.35.22) (2026-12-27)
 
 
