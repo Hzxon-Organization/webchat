@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { publishFolder } from './approve.ts';
 import { CANCELLED, cutStep, doingOf, ForkRefused, inputLines, lost, partialReply, planLine, questionText, shownPath, strayed, type Ask, type Harness, type Turn, type UsageNote } from './harness.ts';
 import { fitsCard } from './permits.ts';
+import { readStateSync, writeStateSync } from './pluginFiles.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { real, shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
@@ -474,12 +475,19 @@ interface Live {
   spent: TokenCounts;
 }
 
+const ANYWHERE = '*';
+
 export function codexHarness(program: string, dataDir: string, startMs = 60_000, steerMs = 10_000, limitsMs = 5_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
   const grants = path.join(dataDir, 'codex-writes.json');
   // A program that got write access may outlive its Codex and this agent, but not the restart of the computer.
-  const writes = (): { dir: string; at: number }[] => (existsSync(grants) ? (JSON.parse(readFileSync(grants, 'utf8')) as { dir: string; at: number }[]) : []).filter((w) => w.at > Date.now() - os.uptime() * 1000);
+  // What a torn file held is unknown, so it counts as the whole disk until the computer restarts.
+  const writes = (): { dir: string; at: number }[] => {
+    let held = readStateSync<{ dir: string; at: number }[] | null>(grants, [], null);
+    if (!held) writeStateSync(grants, JSON.stringify((held = [{ dir: ANYWHERE, at: Date.now() }])));
+    return held.filter((w) => w.at > Date.now() - os.uptime() * 1000);
+  };
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
   const opening = new Map<AbortController, string>();
@@ -558,7 +566,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
     const handshake = async () => {
       await live.peer.request('initialize', { clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version } });
       live.peer.notify('initialized');
-      threads ??= existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {};
+      threads ??= readStateSync<Record<string, string>>(file, {});
       const settings = {
         cwd: t.cwd,
         ...(t.model && { model: t.model }),
@@ -592,7 +600,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
       t.about?.({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...lists });
       if (!t.bot && threads[t.session] !== live.thread) {
         threads[t.session] = live.thread;
-        writeFileSync(file, JSON.stringify(threads));
+        writeStateSync(file, JSON.stringify(threads));
       }
     };
     try {
@@ -655,13 +663,13 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000,
     // Codex 0.180.0 looks each path up again for every command, so a program that may write the folder it is in could put a link there after the yes.
     const fixed = () =>
       [...read, ...write].every(isPlain) &&
-      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => inside(file, dir))) &&
+      ![...SCRATCH, ...writes().map((w) => w.dir)].some((dir) => [...read, ...write.map((file) => path.dirname(file))].some((file) => dir === ANYWHERE || inside(file, dir))) &&
       !write.some((dir) => [...read, ...write, ...turn.given].some((file) => inside(path.dirname(file), dir)));
     // With a folder it may write, Codex 0.180.0 takes more from a yes than the request names. A subagent has a turn of its own, which can outlast this one.
     const whole = known && live.readOnly && lines.length > 0 && threadId === live.thread && environmentId === 'local' && Object.keys(params).every((key) => ACCESS_FIELDS.includes(key)) && fitsCard({ detail }) && fixed();
     const reply = await askOwner(live, turn, { tool: 'request_permissions', kind: 'other', paths: [], detail, ...(whole ? { once: true } : { unshown: true }) });
     if (!whole || !reply.allow || !fixed()) return none;
-    if (write.length) writeFileSync(grants, JSON.stringify([...writes(), ...write.map((dir) => ({ dir, at: Date.now() }))]));
+    if (write.length) writeStateSync(grants, JSON.stringify([...writes(), ...write.map((dir) => ({ dir, at: Date.now() }))]));
     turn.given.push(...read, ...write);
     return { permissions, scope: 'turn' };
   }

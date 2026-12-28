@@ -1,7 +1,8 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { MODEL_NAME } from '../shared/e2ee.ts';
 import { LIMITS, type ModelSpend, type TokenCounts } from '../shared/types.ts';
 import type { UsageNote } from './harness.ts';
+import { writeStateSync } from './pluginFiles.ts';
 import type { Quiet } from './runner.ts';
 
 export const NONE: TokenCounts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -41,8 +42,7 @@ export class SessionTotals<T> {
     const at = Date.now();
     const kept = [...this.read()].filter(([, entry]) => entry.at > at - LIMITS.usageDays * 24 * 60 * 60_000);
     try {
-      writeFileSync(`${this.file}.tmp`, JSON.stringify(Object.fromEntries([...kept, ...[...totals].map(([session, total]) => [session, { at, total }])])), { mode: 0o600 });
-      renameSync(`${this.file}.tmp`, this.file);
+      writeStateSync(this.file, JSON.stringify(Object.fromEntries([...kept, ...[...totals].map(([session, total]) => [session, { at, total }])])));
     } catch (error) {
       console.error(`webchat: I could not keep the token totals: ${(error as Error).message}`);
     }

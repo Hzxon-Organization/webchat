@@ -38,6 +38,12 @@
   padding: 10px 12px 10px 16px;
 }
 
+@media (min-width: 761px) {
+  .board-head {
+    flex-wrap: wrap;
+  }
+}
+
 .board-title {
   margin: 0;
   font-size: 0.9375rem;
@@ -663,6 +669,7 @@
 
 .peek-title {
   margin: 0 0 18px;
+  overflow-wrap: anywhere;
   font-size: 1.375rem;
   line-height: 1.25;
 }
@@ -798,6 +805,23 @@
   gap: 12px;
   padding: 0 16px 16px;
   background: none;
+}
+
+@media (min-width: 761px) {
+  .peek-run .model-button {
+    position: static;
+  }
+
+  .peek-run .model-picker {
+    right: 0;
+    left: 0;
+    width: auto;
+    max-height: calc(90dvh - 200px);
+  }
+
+  .peek-run .model-picker-side {
+    flex-basis: 128px;
+  }
 }
 
 .run-ask {

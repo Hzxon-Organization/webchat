@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 import { FOLDER_TOOLS } from './folder.ts';
 import type { Turn } from './harness.ts';
+import { eachLine } from './lines.ts';
 import { IMAGE_TOOL, sendImage } from './permits.ts';
 import { mcpInit, Peer, RpcError } from './rpc.ts';
 
@@ -103,7 +103,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }, bot
   const server = net.createServer((socket) => {
     connections.add(socket.on('close', () => connections.delete(socket)).on('error', () => undefined));
     if (!held) socket.unref();
-    readline.createInterface({ input: socket }).on('line', (line) => {
+    eachLine(socket, (line) => {
       let call: { token?: string; id: number; op?: string; arguments?: unknown };
       try {
         call = JSON.parse(line) ?? {};
@@ -133,9 +133,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }, bot
       turn.reject(wrongForm("the agent's answers", problem, value));
       turn = undefined;
       reply({ error: `${problem}.` });
-    })
-      // readline passes a failed read on, and on Linux an answer server that exits with a reply unread resets the socket.
-      .on('error', () => undefined);
+    });
   });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -189,23 +187,20 @@ export function runAnswerServer() {
   const waiting = new Map<number, (message: Reply) => void>();
   const quit = () => process.exit(0);
   socket.on('error', quit).on('close', quit);
-  readline
-    .createInterface({ input: socket })
-    .on('line', (line) => {
-      let message: Reply & { id?: number; changed?: true };
-      try {
-        message = JSON.parse(line) ?? {};
-      } catch {
-        return;
-      }
-      if (message.changed) peer.notify('notifications/tools/list_changed');
-      else if (message.id !== undefined) {
-        const done = waiting.get(message.id);
-        waiting.delete(message.id);
-        done?.(message);
-      }
-    })
-    .on('error', quit);
+  eachLine(socket, (line) => {
+    let message: Reply & { id?: number; changed?: true };
+    try {
+      message = JSON.parse(line) ?? {};
+    } catch {
+      return;
+    }
+    if (message.changed) peer.notify('notifications/tools/list_changed');
+    else if (message.id !== undefined) {
+      const done = waiting.get(message.id);
+      waiting.delete(message.id);
+      done?.(message);
+    }
+  });
   const call = (op: string, args?: unknown) =>
     new Promise<Reply>((resolve) => {
       waiting.set(next, resolve);

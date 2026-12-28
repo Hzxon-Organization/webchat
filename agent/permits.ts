@@ -80,6 +80,8 @@ interface Pending {
   settle: (answer: Answer | Error) => void;
 }
 
+export class Unanswered extends Error {}
+
 export class Permits {
   private readonly pending = new Map<string, Pending>();
   private readonly grants = new Map<string, Set<string>>();
@@ -221,7 +223,7 @@ export class Permits {
       if (now - pending.at <= ASK_WAIT_MS) continue;
       this.pending.delete(cid);
       this.onChange();
-      pending.settle(new Error('No answer came within 7 days.'));
+      pending.settle(new Unanswered('No answer came within 7 days.'));
       await this.say(pending.chat, cid, 'expired');
     }
   }

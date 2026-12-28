@@ -173,6 +173,15 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(chip(found('clear', [])), undefined, 'a clear check shows nothing');
   });
 
+  test('a line right under the status is text of the card, which its buttons keep (K-448)', () => {
+    const text = '### R-1: Export\n\nStatus: Idea.\nAdd a button.\nAfter: R-9';
+    const me = { id: 1, username: 'ann', displayName: 'Ann' };
+    const card = cardOf({ ...section('a', text), openedBy: 1, words: [{ id: 1, authorId: 1, text }] }, [1], { 1: 'ann' });
+    assert.deepEqual([card.status, card.body, card.after], ['Idea', 'Add a button.\nAfter: R-9', ['R-9']]);
+    assert.equal(moved(card, 'ready', me), '### R-1: Export\n\nStatus: Ready.\n\nAdd a button.\nAfter: R-9');
+    assert.equal(parseCard(section('a', withStatus(text, 'Running: Ann'))).status, 'Running: Ann');
+  });
+
   test('a card without the heading is titled by its first line and has no number', () => {
     const card = parseCard(section('a', '\n## Just a note\n\nStatus: Open.\nBody'));
     assert.deepEqual([card.kind, card.number, card.title, card.status], [null, null, 'Just a note', '']);
@@ -219,6 +228,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual(state([ask(1, 'a'), report(1, 'done', 2)]), ['waiting', true], 'only the named agent reports');
     const cancel = { id: 2, senderId: 1, run: { kind: 'cancel', request: 1 } };
     assert.deepEqual(state([ask(1, 'a'), cancel]), ['cancelled', false]);
+    assert.deepEqual(state([ask(1, 'a', { sentAt: now - 31 * 60_000 }), cancel]), ['cancelled', false], 'and stays so after half an hour (K-472)');
+    const failedCancel = { ...cancel, clientId: 'x1' };
+    assert.deepEqual(state([ask(1, 'a'), failedCancel], { x1: 'failed' }), ['waiting', true], 'a cancel that was not sent stops nothing (K-471)');
+    assert.equal(runs([ask(1, 'a'), report(1, 'claimed'), failedCancel], { x1: 'failed' }).get('a')?.stopping, false);
+    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), { id: 500, senderId: 1, clientId: 'x2', run: { kind: 'fix', request: 1, sentAt: now } }], { x2: 'failed' }), ['done', false], 'nor does a fix start');
     const taken = [ask(1, 'a'), report(1, 'claimed'), cancel];
     assert.equal(runs(taken).get('a')?.stopping, true, 'a run the agent took is stopping until it reports (K-64)');
     assert.deepEqual(state(taken), ['claimed', true]);
@@ -771,6 +785,7 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
     while (fitsPrompt('問'.repeat(length + 1), details)) length++;
     assert.ok(length > 0 && (await sealed('問'.repeat(length), details)) <= LIMITS.ciphertextLength);
     assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
+    assert.equal(fitsPrompt('Check this card.', card('a'.repeat(LIMITS.docSectionLength + 1))), false, 'the agent would read no card at all (K-515)');
   });
 });
 

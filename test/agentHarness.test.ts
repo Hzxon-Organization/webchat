@@ -18,6 +18,7 @@ import { LIMITS, type ModelSpend, type PlanLimits, type SessionAboutDTO, type Se
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
+import { readStateSync } from '../agent/pluginFiles.ts';
 import { OUTSIDE } from '../agent/rulebook.ts';
 import { Quiet } from '../agent/runner.ts';
 import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
@@ -62,6 +63,12 @@ test('cuts a long plan after its last whole line and marks the cut, and leaves a
   assert.ok(cut.length <= 1000 && cut.endsWith('again…'), cut.slice(-20));
   assert.ok(steps.startsWith(cut.slice(0, -1) + '\n'), 'only whole lines stay');
   assert.equal(clip(`${'word '.repeat(300)}`, 1000), `${'word '.repeat(199)}word…`, 'with no line break it cuts at a space');
+});
+
+test('a draft that replaces a name no card has, such as constructor, is a new card (K-447)', () => {
+  const draft = (replaces: string) => draftOf({ kind: 'issue', title: 'Sums', body: 'Why.', replaces }, { 'K-7': { doc: 'd5', section: 'k7', hash: 'h' } }, new Set())!;
+  assert.deepEqual(draft('K-7').replaces, { card: 'K-7', doc: 'd5', section: 'k7', seen: 'h' });
+  for (const name of ['constructor', 'toString', '__proto__', 'K-8']) assert.deepEqual([draft(name).kind, draft(name).replaces], ['K', undefined], name);
 });
 
 test('marks a draft body longer than a card may be, and leaves one that fits as it is (K-133)', () => {
@@ -964,6 +971,26 @@ async function askingCodex(sandbox = '') {
   };
   return { dir, cwd, harness, run, heard, asking, end: () => harness.end?.(), close };
 }
+
+test('a torn file of Codex threads or grants fails no turn and gives no wider access, and a save never writes into the old one (K-426)', async () => {
+  const { dir, cwd, run, close } = await askingCodex('readOnly');
+  try {
+    const notes = path.join(dir, 'notes');
+    await fs.mkdir(notes);
+    const [threads, grants] = [path.join(dir, 'codex-threads.json'), path.join(dir, 'codex-writes.json')];
+    for (const file of [threads, grants]) await fs.writeFile(file, '{"torn');
+    await fs.link(threads, `${threads}.was`);
+    const permissions = { network: null, fileSystem: { read: [notes], write: null, entries: [{ path: { type: 'path', path: notes }, access: 'read' }] } };
+    const request = { method: 'item/permissions/requestApproval', params: { itemId: 'p1', environmentId: 'local', startedAtMs: 1, cwd, reason: null, permissions } };
+    assert.deepEqual(await run([request], async () => ({ allow: true })), [{ permissions: {}, scope: 'turn' }]);
+    assert.ok(JSON.parse(await fs.readFile(threads, 'utf8'))['s-1']);
+    assert.equal(await fs.readFile(`${threads}.was`, 'utf8'), '{"torn');
+    assert.deepEqual((JSON.parse(await fs.readFile(grants, 'utf8')) as { dir: string }[]).map((w) => w.dir), ['*'], 'every drive, on Windows too');
+    assert.throws(() => readStateSync(notes, []), /EISDIR|EPERM/, 'one that cannot be read never counts as no grants');
+  } finally {
+    await close();
+  }
+});
 
 test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
   const { run, asking, close } = await askingCodex();

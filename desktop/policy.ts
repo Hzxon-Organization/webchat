@@ -70,6 +70,9 @@ export const feedVersion = (feed: string) => /^version: (\d+\.\d+\.\d+)$/m.exec(
 
 export const laterVersion = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 
+/** Of `curl … | sh` a shell reports only the end of `sh`, which runs nothing and succeeds after a failed download. */
+export const INSTALL = 'script=$(curl -fsSL "$1") && sh -c "$script"';
+
 export const offlinePage = (origin: string) =>
   `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>WebChat is offline</title>
 <style>

@@ -18,6 +18,7 @@ import {
   threadProject,
   threadPull,
   threadTitle,
+  unsentNotes,
   useAgentThreads,
   useWorkspaces,
   projectsOf,
@@ -30,6 +31,7 @@ import {
   type Thread,
 } from '../agents';
 import { askAgent, loadChat, loadRest, noteLink, notePinned, noteRenamed, noteSettled, noteSnoozed, saveDraft } from '../chat';
+import { dragSideways } from '../drag';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
@@ -40,6 +42,7 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import { ConfirmAgent } from './ConfirmAgent';
+import { closeTyped } from './ConfirmHost';
 import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, ClockIcon, MoreIcon, NewChatIcon, PanelRightIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon, UsageIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
@@ -55,6 +58,7 @@ import { SessionCard } from './SessionCard';
 import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
+import { Unsent } from './Unsent';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
@@ -103,18 +107,7 @@ export function AgentsView() {
   const [width, setWidth] = useState(300);
   const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} found={found?.root === t.root ? found : undefined} onRename={setRenaming} />;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = width;
-    const move = (ev: PointerEvent) => resize(w0 + ev.clientX - x0);
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
+  const drag = (e: React.PointerEvent) => dragSideways(e, (by) => resize(width + by));
 
   return (
     <section className={`chat agents-window${shown ? ' is-main' : ''}`} style={{ '--agents-side': `${width}px` } as React.CSSProperties}>
@@ -207,11 +200,11 @@ export function AgentsView() {
   );
 }
 
-function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }) {
+export function RenameChat({ thread, onClose }: { thread: Thread; onClose: () => void }) {
   const title = threadTitle(thread).replace(/\s+/g, ' ').slice(0, LIMITS.docTitleLength);
   const [name, setName] = useState(title);
   return (
-    <Dialog title="Rename chat" onClose={onClose}>
+    <Dialog title="Rename chat" onClose={() => void closeTyped(name !== title, onClose)}>
       <form
         className={styles.rename}
         onSubmit={(e) => {
@@ -442,6 +435,9 @@ function AgentsSidebar({
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const unsearched = useAppState((s) => chats.some((c) => !s.historyComplete[c.id]));
   const pullOf = usePullOf();
+  const messages = useAppState((s) => s.messages);
+  const sending = useAppState((s) => s.pending);
+  const notes = useMemo(() => unsentNotes({ messages, pending: sending }, chats), [messages, sending, chats]);
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim();
   const codes = useAppState(sessionCodes)?.codes;
@@ -582,6 +578,7 @@ function AgentsSidebar({
         <IconButton
           variant="ghost"
           label="Search chats"
+          data-search
           aria-expanded={query !== null}
           icon={<SearchIcon width={18} height={18} />}
           onClick={() => setQuery(query === null ? '' : null)}
@@ -633,11 +630,16 @@ function AgentsSidebar({
             placeholder="Search chats"
             aria-label="Search chats"
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.currentTarget.closest('aside')!.querySelector<HTMLElement>('[data-search]')?.focus();
+              setQuery(null);
+            }}
           />
         </label>
       )}
       <div className="agents-side-list">
+        <Unsent messages={notes} one="change to your sessions" many="changes to your sessions" />
         {Object.values(users).map((u) => u.unconfirmed && !u.deleted && <ConfirmAgent key={u.id} user={u} />)}
         <button
           type="button"
@@ -825,7 +827,7 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
         <div className="agents-new-form">
           {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
             <div className="agents-new-sessions">
-              <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
+              <TerminalSessions key={`${agent.id}:${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
             </div>
           )}
           {blocked && <Banner status={blocked === STARTING ? 'info' : 'warning'} title={blocked} />}

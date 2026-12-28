@@ -1,7 +1,5 @@
 import type { ProjectDTO } from '../../../shared/types';
 
-const COLORS = ['#b4532a', '#3d6e8c', '#5d7a45', '#a0662a', '#2f7a6b', '#9b4848', '#5a6474', '#86702f', '#8a5468'];
-
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : (words[0]?.[0] ?? '?');
@@ -28,7 +26,7 @@ export function Avatar({ name, seed, size = 44, online, square }: AvatarProps) {
   );
 }
 
-export const nameColor = (seed: number) => COLORS[seed % COLORS.length];
+export const nameColor = (seed: number) => `var(--name-${seed % 9})`;
 
 export const ProjectTile = ({ project, size }: { project: ProjectDTO; size: number }) => (
   <Avatar name={project.name} seed={project.id + 5} size={size} square />

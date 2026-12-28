@@ -4,8 +4,8 @@ import type { Config } from './config.js';
 import type { Db, GithubRepoGrant } from './db.js';
 import { GithubError, REST_API_VERSION } from './github.js';
 
-const MAX_INSTALLATIONS = 20;
-const REPOS_PER_INSTALLATION = 100;
+const PER_PAGE = 100;
+const MAX_PAGES = 100;
 
 interface Webhook {
   action?: string;
@@ -44,18 +44,21 @@ export function createGithubApp(db: Db, config: Config) {
     return (await res.json()) as T;
   }
 
+  async function everyPage<T>(token: string, path: string, name: string) {
+    const all: T[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const items = (await rest<Record<string, T[]>>(token, `${path}?per_page=${PER_PAGE}&page=${page}`))[name]!;
+      all.push(...items);
+      if (items.length < PER_PAGE) break;
+    }
+    return all;
+  }
+
   async function linkableRepos(token: string): Promise<{ grants: GithubRepoGrant[]; leftOut: boolean }> {
-    const { installations } = await rest<{ installations: Array<{ id: number }> }>(
-      token,
-      `/user/installations?per_page=${MAX_INSTALLATIONS}`,
-    );
     const grants: GithubRepoGrant[] = [];
     let leftOut = false;
-    for (const installation of installations.slice(0, MAX_INSTALLATIONS)) {
-      const { repositories } = await rest<{ repositories: Array<{ id: number; full_name: string; permissions?: { admin?: boolean; maintain?: boolean } }> }>(
-        token,
-        `/user/installations/${installation.id}/repositories?per_page=${REPOS_PER_INSTALLATION}`,
-      );
+    for (const installation of await everyPage<{ id: number }>(token, '/user/installations', 'installations')) {
+      const repositories = await everyPage<{ id: number; full_name: string; permissions?: { admin?: boolean; maintain?: boolean } }>(token, `/user/installations/${installation.id}/repositories`, 'repositories');
       for (const { id, full_name, permissions } of repositories) {
         if (permissions?.admin || permissions?.maintain) grants.push({ repoId: id, repo: full_name, installationId: installation.id });
         else leftOut = true;

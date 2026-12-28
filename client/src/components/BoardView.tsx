@@ -43,6 +43,7 @@ import {
   needsYou,
   newCardBlock,
   NEW_STATUS,
+  nextNoAnswer,
   openChange,
   runnerOf,
   takeable,
@@ -56,11 +57,10 @@ import {
   type Move,
 } from '../board';
 import { blockedBy, inOrder, ownAgents, ready, seatFor, short, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
-import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
+import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent, tooLong } from '../chat';
 import {
   addCard,
   addDrafts,
-  beginEditing,
   createBoard,
   loadCards,
   loadSections,
@@ -75,6 +75,7 @@ import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
 import { actions, senderName, store, useAppState } from '../store';
+import { useDrawAt } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
@@ -112,7 +113,7 @@ import {
 } from './BoardParts';
 import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
-import { SectionEditor, SectionHistory } from './DocView';
+import { openSection, SectionEditor, SectionHistory } from './DocView';
 import { BackIcon, HistoryIcon, PlusIcon } from './icons';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
@@ -395,6 +396,7 @@ function BoardColumnView({
   const sessionThread = session ? threads.find((t) => t.root === session) : undefined;
   const agentMessages = useMemo(() => inOrder(chats.flatMap((c) => messages[c.id] ?? [])), [chats, messages]);
   const runs = doc && meId && column === 'roadmap' ? cardRuns(agentMessages, meId, doc.id, pending, Date.now()) : null;
+  useDrawAt(nextNoAnswer(agentMessages, Date.now()));
   const needs = runs ? needsYou(cards, meId!, runs, threads) : [];
   const canRun = column === 'roadmap' && !!doc && choices.length > 0;
 
@@ -470,6 +472,10 @@ function BoardColumnView({
   const avatarOf = (id: number, size: number) => <Face person={personOf(id)} size={size} />;
   const titleOf = (card: Card) => (card.failed ? 'This card could not be decrypted.' : card.title || 'Untitled');
 
+  async function closeCard() {
+    if (changes?.trim() && !(await confirmAction({ title: 'Discard your note?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))) return;
+    openCard(null);
+  }
   function openCard(id: string | null) {
     if (editing) {
       setEditing(null);
@@ -491,7 +497,7 @@ function BoardColumnView({
   async function edit(target: ChatDoc, id: string, saved: string, pos: number) {
     onEditing(true);
     try {
-      const begun = await beginEditing(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
+      const begun = await openSection(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
       if (!begun) return onEditing(false);
       const { card, ...section } = begun;
       const lines = card?.reviews.map((r) => r.line) ?? [];
@@ -1237,7 +1243,7 @@ function BoardColumnView({
           tools={page && [{ label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) }]}
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
-          onClose={() => openCard(null)}
+          onClose={() => void closeCard()}
           isEditing={editsPeek}
           editOff={editOff}
           onEditing={(on) => {
@@ -1349,12 +1355,13 @@ function NewCardForm({
   const start = useStartPick(asker?.seat.agent, true);
   const controls = !!asker && takesControls(asker.seat.protocol);
   const modes = !!asker && switchesSetup(asker.seat.protocol);
+  const long = tooLong(body.trim(), LIMITS.docSectionLength, 'save on one card');
   async function ask(text: string, choice: SessionChoice = {}) {
-    const card = { kind: kind as 'R' | 'K' | 'D', title, body };
+    const card = { kind: kind as 'R' | 'K' | 'D', title, body: body.trim() };
     if (!fitsPrompt(text, card)) {
-      const tooLong = 'Too long to send to your agent. Shorten the details or what you tell it.';
-      setError(tooLong);
-      throw new Error(tooLong);
+      const refused = long ?? 'Too long to send to your agent. Shorten the details or what you tell it.';
+      setError(refused);
+      throw new Error(refused);
     }
     setError('');
     if (thread) await tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
@@ -1410,6 +1417,7 @@ function NewCardForm({
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
+      asks
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
       run={
@@ -1473,7 +1481,6 @@ function NewCardForm({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={Math.max(6, body.split('\n').length + 1)}
-              maxLength={LIMITS.docSectionLength}
               placeholder={prompts}
             />
           </>
@@ -1493,16 +1500,16 @@ function NewCardForm({
           />
         ))}
         <div className="doc-editor-actions">
-          <span className={`doc-editor-status ${styles.muted}`}>{error}</span>
+          <span className={`doc-editor-status ${styles.muted}`}>{long ?? error}</span>
           <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
             Cancel
           </button>
           {block && asker && (
-            <button type="button" className="btn btn-primary" disabled={!title.trim() || working || asked === fields(title, body)} onClick={() => void checking()}>
+            <button type="button" className="btn btn-primary" disabled={!title.trim() || !!long || working || asked === fields(title, body)} onClick={() => void checking()}>
               Check card
             </button>
           )}
-          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block} onClick={() => void done()}>
+          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block || !!long} onClick={() => void done()}>
             Done
           </button>
         </div>

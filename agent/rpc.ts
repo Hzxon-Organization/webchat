@@ -1,5 +1,5 @@
 import type { Readable, Writable } from 'node:stream';
-import readline from 'node:readline';
+import { eachLine } from './lines.ts';
 import { messageOf } from './runs.ts';
 
 export class RpcError extends Error {
@@ -27,7 +27,7 @@ export class Peer {
 
   constructor({ input, output, handle, notified, closed }: PeerOptions) {
     this.output = output;
-    readline.createInterface({ input }).on('line', (line) => {
+    const heard = (line: string) => {
       let message: Message;
       try {
         message = (JSON.parse(line) ?? {}) as Message;
@@ -55,11 +55,8 @@ export class Peer {
         if (message.error) call?.reject(new RpcError(message.error.code, message.error.message));
         else call?.resolve(message.result);
       }
-    })
-      .on('close', () => closed?.())
-      // On Linux a child's pipes are socket pairs, so one that exits with output unread resets them,
-      // and readline passes the failed read on; the exit says why.
-      .on('error', () => undefined);
+    };
+    eachLine(input, heard, closed);
     this.output.on('error', () => undefined);
   }
 

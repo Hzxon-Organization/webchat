@@ -63,9 +63,14 @@ export const hold = (child: ChildProcess, on: boolean) => ([child, child.stdin, 
 
 export function watchdog(ms: number, quiet: Quiet, stalled: () => void) {
   let timer: NodeJS.Timeout | undefined;
+  // On a Mac, Node's clock counts the time the machine sleeps, when no program can print.
+  const wait = (left: number) => {
+    const step = Math.min(left, 60_000);
+    timer = setTimeout(() => (left > step ? wait(left - step) : quiet.held || stalled()), step);
+  };
   const arm = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => quiet.held || stalled(), ms);
+    wait(ms);
   };
   quiet.release = arm;
   arm();

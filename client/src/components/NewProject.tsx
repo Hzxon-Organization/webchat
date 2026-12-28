@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { LIMITS, projectRefused, type UserDTO } from '../../../shared/types';
+import { folderConnected, LIMITS, noFolderWindow, projectRefused, type UserDTO } from '../../../shared/types';
 import { appAgentId, folderName, projectsOf, useAgentChats, type Workspace } from '../agents';
 import { makeProject, pickFolder } from '../chat';
-import { actions, useAppState } from '../store';
+import { useAppState } from '../store';
 import { Badge } from '../ui/Badge';
 import { Banner } from '../ui/Banner';
 import { Dialog } from '../ui/Dialog';
@@ -10,7 +10,9 @@ import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Select } from '../ui/Select';
+import { AgentAsks } from './AgentAsks';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
+import { closeTyped } from './ConfirmHost';
 import styles from './NewProject.module.css';
 
 export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onPick: (ids: string[]) => void; onClose: () => void }) {
@@ -19,25 +21,36 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
   const [name, setName] = useState('');
   const [agentId, setAgentId] = useState(() => (agents.find(isApp) ?? agents.find((a) => a.online) ?? agents[0])?.id);
   const [picked, setPicked] = useState<string[]>([]);
-  const [before, setBefore] = useState<Set<string> | null>(null);
+  const [before, setBefore] = useState<{ ids: Set<string>; after: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ workspace: string; name: string; after: number } | null>(null);
   const [error, setError] = useState('');
   const chat = useAgentChats().find((c) => c.members.some((m) => m.userId === agentId));
   const said = useAppState((s) => (chat ? s.messages[chat.id] : undefined));
+  const newest = () => Math.max(0, ...(said ?? []).map((m) => m.id));
   const agent = agents.find((a) => a.id === agentId);
   const here = spaces.filter((w) => w.agent.id === agentId);
   const grouped = new Set(projectsOf(here).flatMap((p) => (p.name ? [p.id, ...(p.also ?? [])] : [])));
   const free = here.filter((w) => !grouped.has(w.id) && !picked.includes(w.id));
 
+  const take = ({ id, folder }: Workspace) => (grouped.has(id) ? setError(`${folderName(folder)} is in another project already.`) : setPicked((p) => (p.includes(id) ? p : [...p, id])));
+
   useEffect(() => onPick(picked), [picked, onPick]);
 
   useEffect(() => {
-    const fresh = before && spaces.find((w) => w.agent.id === agentId && !before.has(w.id));
-    if (!fresh) return;
+    if (!before) return;
+    const fresh = spaces.find((w) => w.agent.id === agentId && !before.ids.has(w.id));
+    const since = said?.filter((m) => m.id > before.after) ?? [];
+    const failed = since.find(
+      (m) => m.senderId === agentId && ((m.ask?.kind === 'connect' && m.ask.step === 'failed') || m.text.endsWith(folderConnected('')) || m.text.startsWith(noFolderWindow(''))),
+    );
+    if (!fresh && !failed && !since.some((m) => m.ask?.kind === 'connect' && m.ask.step === 'decline')) return;
     setBefore(null);
-    setPicked((p) => [...p, fresh.id]);
-  }, [spaces, agentId, before]);
+    const known = failed && here.find((w) => failed.text === folderConnected(w.folder));
+    if (fresh) setPicked((p) => [...p, fresh.id]);
+    else if (known) take(known);
+    else if (failed) setError(failed.text);
+  }, [spaces, said, agentId, before]);
 
   useEffect(() => {
     if (!sent) return;
@@ -51,19 +64,15 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
   async function choose() {
     if (!agent) return;
     setError('');
-    setBefore(new Set(here.map((w) => w.id)));
+    setBefore({ ids: new Set(here.map((w) => w.id)), after: newest() });
     try {
       if (isApp(agent)) {
         const picked = await appPick!();
         const known = picked.ok && here.find((w) => w.folder === picked.folder);
         if (!picked.ok || known) setBefore(null);
         if (!picked.ok) setError(picked.text);
-        else if (known && grouped.has(known.id)) setError(`${folderName(known.folder)} is in another project already.`);
-        else if (known) setPicked((p) => (p.includes(known.id) ? p : [...p, known.id]));
-      } else {
-        await pickFolder(agent.id);
-        actions.addToast({ conversationId: null, title: 'Look at that machine', body: 'A folder window opens there. Pick a folder, then approve it here.' });
-      }
+        else if (known) take(known);
+      } else await pickFolder(agent.id);
     } catch (err) {
       setBefore(null);
       setError((err as Error).message);
@@ -75,7 +84,7 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
     setError('');
     try {
       await makeProject(agentId!, { workspace: picked[0]!, name: name.trim(), also: picked.slice(1) });
-      setSent({ workspace: picked[0]!, name: name.trim(), after: Math.max(0, ...(said ?? []).map((m) => m.id)) });
+      setSent({ workspace: picked[0]!, name: name.trim(), after: newest() });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -87,7 +96,7 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
   return (
     <Dialog
       title="New project"
-      onClose={onClose}
+      onClose={() => void closeTyped(!!name.trim() && !sent, onClose)}
       busy={busy}
       footer={
         <button type="button" className="btn btn-primary" disabled={busy || !!sent || !name.trim() || !picked.length} onClick={() => void create()}>
@@ -150,7 +159,8 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
           ))}
         </ul>
       )}
-      {before && <p className={styles.empty}>Waiting for the folder…</p>}
+      {before && <p className={styles.empty}>{agent && isApp(agent) ? 'Waiting for the folder…' : 'A folder window opens on that machine. Pick a folder there, then approve it here.'}</p>}
+      {before && agent && <AgentAsks folder={{ agentId: agent.id, after: before.after }} />}
       {picked.length > 1 && <p className={styles.empty}>Chats start in the main folder, and can read and change the others too.</p>}
       {sent && <p className={styles.empty}>{agent?.online ? 'Your agent is making the project…' : 'Your agent is asleep. It makes the project when it wakes, within 10 minutes.'}</p>}
       {error && <Banner status="error" title={error} />}

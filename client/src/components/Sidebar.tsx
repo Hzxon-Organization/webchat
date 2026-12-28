@@ -6,6 +6,7 @@ import { boardDocs } from '../board';
 import { sessionUnread, useBots } from '../bots';
 import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
+import { dragSideways } from '../drag';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import type { ChatConversation, ChatDoc } from '../e2ee/keyring';
 import {
@@ -56,6 +57,7 @@ import {
 } from './icons';
 import { receiptState } from './receipts';
 import styles from './Sidebar.module.css';
+import { commandKey, onMac } from '../viewport';
 import { confirmAction } from './ConfirmHost';
 import type { SettingsSection } from './SettingsDialog';
 
@@ -82,8 +84,6 @@ const updatedSince = (d: ChatDoc, meId: number | undefined, docsSeen: State['doc
 
 const urgentIn = (urgent: State['urgent'], meId: number | undefined, c: ChatConversation) =>
   urgent.some((m) => m.conversationId === c.id) || (c.unread > 0 && !!c.lastMessage?.urgent && c.lastMessage.senderId !== meId);
-
-const COMMAND = /Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
 
 const GearIcon = () => (
   <svg
@@ -219,8 +219,9 @@ export function Sidebar(props: SidebarProps) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'k' || !commandKey(event) || event.altKey || event.shiftKey) return;
       event.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
       setSearching(true);
       searchRef.current?.focus();
     };
@@ -251,7 +252,11 @@ export function Sidebar(props: SidebarProps) {
         aria-label={tab === 'projects' ? 'Search channels and docs' : 'Search chats'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && toggleSearch()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.currentTarget.closest('aside')!.querySelector<HTMLElement>('[data-search]')?.focus();
+          toggleSearch();
+        }}
       />
     </label>
   );
@@ -281,7 +286,7 @@ interface SideProps extends SidebarProps {
 }
 
 const SearchButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button type="button" className="btn btn-icon" aria-label={label} title={label} onClick={onClick}>
+  <button type="button" data-search className="btn btn-icon" aria-label={label} title={label} onClick={onClick}>
     <SearchIcon width={18} height={18} />
   </button>
 );
@@ -501,12 +506,12 @@ function ProjectList(props: {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (!commandKey(event) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key === 'b') showRoute({ kind: 'board', id: project.id });
-      else if (key === 'g' && configured) showRoute({ kind: 'github', id: project.id });
-      else return;
+      const kind = key === 'b' ? 'board' : key === 'g' && configured ? 'github' : undefined;
+      if (!kind) return;
       event.preventDefault();
+      if (!document.querySelector('dialog[open]')) showRoute({ kind, id: project.id });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -534,8 +539,8 @@ function ProjectList(props: {
             type="button"
             className={`side-row ${boardOpen ? 'is-active' : ''}`}
             aria-current={boardOpen || undefined}
-            aria-keyshortcuts="Meta+B Control+B"
-            title={`Board (${COMMAND}B)`}
+            aria-keyshortcuts={onMac() ? 'Meta+B' : 'Control+B'}
+            title={`Board (${onMac() ? '⌘' : 'Ctrl+'}B)`}
             onClick={() => actions.setBoardOpen(project.id)}
           >
             <BoardIcon width={18} height={18} />
@@ -547,8 +552,8 @@ function ProjectList(props: {
               type="button"
               className={`side-row ${githubOpen ? 'is-active' : ''}`}
               aria-current={githubOpen || undefined}
-              aria-keyshortcuts="Meta+G Control+G"
-              title={`Pull requests (${COMMAND}G)`}
+              aria-keyshortcuts={onMac() ? 'Meta+G' : 'Control+G'}
+              title={`Pull requests (${onMac() ? '⌘' : 'Ctrl+'}G)`}
               onClick={() => actions.setGithubOpen(project.id)}
             >
               <PullRequestIcon width={18} height={18} />
@@ -765,17 +770,7 @@ export function SidebarResizer({ width, onChange }: { width: number; onChange: (
       aria-valuenow={width}
       tabIndex={0}
       className="resizer"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        const x0 = e.clientX;
-        const move = (ev: PointerEvent) => onChange(clampSide(width + ev.clientX - x0));
-        const up = () => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', up);
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up);
-      }}
+      onPointerDown={(e) => dragSideways(e, (by) => onChange(clampSide(width + by)))}
       onKeyDown={(e) => {
         const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
         if (!step) return;

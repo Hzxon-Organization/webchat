@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO } from '../../../shared/types';
-import { blockedBy, ownAgents, useAgentChats } from '../agents';
+import { awaySince, blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
 import { botBoards, botPick, DAY_MS, forBots, useBots, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
-import { discardMessage, loadChat, retryMessage, tellBots } from '../chat';
+import { loadChat, tellBots } from '../chat';
 import { markSeen } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState, type State } from '../store';
@@ -25,6 +25,7 @@ import { dayLabel, formatListTime, formatTime, presenceText, startOfDay } from '
 import { effortWord, HarnessLogo, ModelButton, modelName, offered, useHarnessPick } from './HarnessPicker';
 import { BackIcon, ClockIcon, PanelRightIcon, PlusIcon } from './icons';
 import { Markdown } from './Markdown';
+import { Unsent } from './Unsent';
 
 const COLORS = ['--accent-soft --accent-strong', '--read-soft --read', '--warn-soft --warn', '--ok-soft --ok', '--bubble-in --text', '--accent --on-accent'];
 const EYES = [
@@ -75,7 +76,7 @@ const Pair = ({ pair }: { pair: Talk['pair'] }) => (
 
 const isLive = (talk: Talk, users: State['users']) => talk.over === undefined && !!users[talk.agent]?.online;
 
-const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link Claude Code, Codex or Antigravity in the agent’s settings.');
+const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link Claude Code or Codex in the agent’s settings.');
 
 const NO_BOARDS = 'Your agent is too old to read a board. Update WebChat on that computer.';
 
@@ -110,7 +111,7 @@ export function BotsView() {
         {!canAdd && bots.bots.length === 0 ? (
           <>
             <Head title="Bots" />
-            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code, Codex or Antigravity linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
+            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code or Codex linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
               {!owned && <button type="button" className="btn btn-primary" onClick={() => setConnecting(true)}>Connect your agent</button>}
             </Empty>
           </>
@@ -224,22 +225,6 @@ const Lines = ({ title, aside, note, unread = 0 }: { title: string; aside?: Reac
   </span>
 );
 
-function Unsent({ messages }: { messages: ChatMessage[] }) {
-  if (!messages.length) return null;
-  return (
-    <Banner
-      status="error"
-      title={messages.length === 1 ? 'One message to your bots was not sent.' : `${messages.length} messages to your bots were not sent.`}
-      endContent={
-        <>
-          <button type="button" className="btn btn-secondary sm" onClick={() => messages.forEach(retryMessage)}>Try again</button>
-          <button type="button" className="btn btn-ghost" onClick={() => messages.forEach(discardMessage)}>Discard</button>
-        </>
-      }
-    />
-  );
-}
-
 function Day({ bots, now }: { bots: Bots; now: number }) {
   const awake = bots.bots.filter((b) => !b.asleep).length;
   const since = now - DAY_MS;
@@ -260,7 +245,7 @@ function Day({ bots, now }: { bots: Bots; now: number }) {
       ) : (
         <div className={styles.scroll}>
           <div className={styles.home}>
-            <Unsent messages={bots.unsent} />
+            <Unsent messages={bots.unsent} one="message to your bots" many="messages to your bots" />
             {blocked && <Banner status="warning" title="Your bots are not running" description={blocked} />}
             <Lanes bots={bots} byId={byId} now={now} />
             <section>
@@ -427,7 +412,7 @@ function BotChat({ bot, bots }: { bot: Bot; bots: Bots }) {
             {!!bot.busySince && <Typing bot={bot} />}
           </Thread>
           <div className="composer">
-            <Unsent messages={bots.unsent} />
+            <Unsent messages={bots.unsent} one="message to your bots" many="messages to your bots" />
             {bot.state === 'lost' && (
               <Banner status="warning" title={`${bot.name} did not reach your agent`} endContent={<button type="button" className="btn btn-secondary sm" onClick={() => save(bot.agent, dtoOf(bot))}>Save again</button>} />
             )}
@@ -460,6 +445,7 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
   const meId = useAppState((s) => s.me!.id);
   const { teams, team } = botBoards(users[bot.agent]!, projects, meId, bot.board);
   const peers = bot.bots ? bots.bots.filter((b) => b.agent === bot.agent && b.bots && b.id !== bot.id) : [];
+  const stops = awaySince(users[bot.agent]) !== undefined;
   const modelLine = [bot.harness, bot.model && modelName(bot.model), bot.effort && effortWord(bot.effort)].filter(Boolean).join(' · ');
   const remove = async () => {
     if (!(await confirmAction({ title: `Remove ${bot.name}?`, body: 'It stops at once, and this chat goes with it.', confirmLabel: 'Remove' }))) return;
@@ -514,10 +500,11 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
         <p>{users[bot.agent]?.displayName}. {presenceText(users[bot.agent])}.</p>
       </Section>
       <div className={styles.controls}>
-        <Switch label="Awake" description="Asleep, it still answers you, but skips its set time and your other bots" value={!bot.asleep} disabled={!!blocked} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
+        <Switch label="Awake" description="Asleep, it still answers you, but skips its set time and your other bots" value={!bot.asleep} disabled={!!blocked && !(stops && (!bot.asleep || bot.state === 'saving'))} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
+        {stops && <p className={styles.note}>Your computer is off or asleep. Sleep and Remove count once it is back.</p>}
         <div className={styles.actions}>
           <button type="button" className="btn btn-secondary" disabled={!!blocked} onClick={() => actions.openBots(`edit-${bot.id}`)}>Edit</button>
-          <button type="button" className="btn btn-danger-quiet" disabled={!!blocked} onClick={() => void remove()}>Remove</button>
+          <button type="button" className="btn btn-danger-quiet" disabled={!!blocked && !stops} onClick={() => void remove()}>Remove</button>
         </div>
       </div>
     </aside>

@@ -880,6 +880,10 @@ describe('the ACP adapter', () => {
     assert.ok(agy.isolation?.args.includes('--sandbox'));
   });
 
+  test('an agent that needs its owner there offers that and no bots, though its bots are set up (K-420)', () => {
+    assert.deepEqual([BOT, { ...BOT, attended: true as const }].map((agent) => adapter({}, agent).offers().knobs), [['own', 'bot'], ['own', 'attended']]);
+  });
+
   test('two bots at once start apart, each with settings, a working folder and a folder to read of its own, and their home serves the next bot (R-133)', async () => {
     process.env.FAKE_ACP_TOOLS = JSON.stringify([{ name: 'read_file', arguments: { path: 'notes.md' } }, { name: 'read_file', arguments: { path: '../secret.md' } }]);
     await fs.writeFile(path.join(root, 'secret.md'), 'KIWI');
@@ -1283,6 +1287,21 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter({ stop: 150 }).turn(turn({ session: 's-no-id' })), /Fake returned no session id\./);
     await assert.rejects(adapter({ stop: 150 }).turn(turn({ session: 's1', resume: false })), /Fake returned no session id\./);
     assert.ok(await gone());
+  });
+
+  test('a save of the session or options file replaces it and never writes into it (K-426)', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    const files = ['acp-fake.json', 'acp-fake-options.json'].map((name) => path.join(data, name));
+    for (const file of files) {
+      await fs.writeFile(file, '{"torn');
+      await fs.rm(`${file}.was`, { force: true });
+      await fs.link(file, `${file}.was`);
+    }
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
+    for (const file of files) {
+      assert.ok(JSON.parse(await fs.readFile(file, 'utf8')));
+      assert.equal(await fs.readFile(`${file}.was`, 'utf8'), '{"torn');
+    }
   });
 
   test('failed turn omits denial when owner approved, and reports owner denial reason when denied', async () => {

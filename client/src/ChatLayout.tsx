@@ -18,6 +18,7 @@ import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
 import { followRuns } from './runStatus';
+import { holdBack } from './ui/Dialog';
 
 const pane = <section className="chat chat-empty" />;
 const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
@@ -74,12 +75,13 @@ function followHash() {
   };
   if (location.hash) open();
   else write(history.replaceState);
-  window.addEventListener('popstate', open);
+  const back = () => (holdBack() ? write(history.pushState) : open());
+  window.addEventListener('popstate', back);
   const unsubscribe = store.subscribe(() => {
     if (!opening) write(history.pushState);
   });
   return () => {
-    window.removeEventListener('popstate', open);
+    window.removeEventListener('popstate', back);
     unsubscribe();
   };
 }
@@ -95,6 +97,11 @@ function ChatLayout() {
   const board = useAppState((s) => (s.boardOpen === null ? undefined : s.projects[s.boardOpen]));
   const reposFor = useAppState((s) => s.reposFor);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const target = dialog && ('target' in dialog ? dialog.target : dialog);
+  const gone = useAppState((s) => !!target && (('projectId' in target && !s.projects[target.projectId]) || ('conversationId' in target && !s.conversations[target.conversationId])));
+  useEffect(() => {
+    if (gone) setDialog(null);
+  }, [gone]);
   const addPeople = (target: MembersTarget) => setDialog({ kind: 'add-people', target });
   const showMembers = (target: MembersTarget) => setDialog({ kind: 'members', target });
   const showSettings = (section: SettingsSection) => setDialog({ kind: 'settings', section });

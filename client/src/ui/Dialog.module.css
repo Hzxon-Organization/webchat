@@ -35,6 +35,8 @@
   }
 
   .head {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex: none;
     align-items: center;

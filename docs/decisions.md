@@ -708,10 +708,11 @@ chat's first page, until its page loads or a retry brings back the stored copy (
 
 ### D-052: The build supports iOS 15.4 and later
 
-Status: Accepted 2026-11-01 in #20. The popover polyfill for Astryx is gone with Astryx (D-181).
+Status: Accepted 2026-11-01 in #20. The popover polyfill for Astryx is gone with Astryx (D-181). Changed 2026-12-28 in #943: Firefox starts at 125, not 114.
 
 `browserTargets` in `vite.config.ts` names the browsers the page and the service worker must run
-in: Chrome and Edge 111, Firefox 114, and Safari and iOS 15.4. Vite's default starts at Safari 16.4.
+in: Chrome and Edge 111, Firefox 125, and Safari and iOS 15.4. Firefox gained `:has()` in 121 and
+`Intl.Segmenter` in 125, which the page uses. Vite's default starts at Safari 16.4.
 With it, Lightning CSS wrote `max-width` media queries as `width<=` ranges. Safari before 16.4 drops
 a query it cannot parse, so iPhones on older iOS got the desktop layout. iOS 15.4 is the floor
 because the page needs `<dialog>` and `Array.prototype.at`. Safari gained the Popover API only in
@@ -723,24 +724,30 @@ line moves with it.
 
 ### D-053: The chat fits the part of a touch screen still visible
 
-Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open. Changed 2026-12-23 in #676: a touch screen no longer zooms the page.
+Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open. Changed 2026-12-23 in #676: a touch screen no longer zooms the page. Changed 2026-12-28 in #944: nor does a tap into a field.
 
 Safari on iPhone keeps the page at full height when the on-screen keyboard opens, and scrolls the
 page up until the focused field shows, pushing the chat's header off the top. `viewport.ts` sets
 `--visible-height` from the visual viewport, the layout takes that height, and the page stays at the
 top. Dialogs centre in the same area and scroll inside. While the keyboard is open, a phone hides
-the bottom bar of places, so the message box keeps that room. This runs only while the chat layout
-shows. A zoomed page no longer fits the screen, so `touch-action` on `html` stops a pinch or a double
-tap from zooming; a trackpad still can, and the fit leaves that page alone. Resetting Safari's
-animated scroll midway makes the page drop (K-25). So on a touch screen with the keyboard closed, a
-field taking the focus moves far above the screen, and Safari finds nothing to scroll to. It comes
-back when the visual viewport resizes, or after 400ms. Opening a chat does not focus the message
-box. Every hover style sits behind `@media (hover: hover)`, since a touch screen keeps `:hover` on
-the last thing tapped.
+the bottom bar of places, so the message box keeps that room. A shorter page counts as a keyboard
+only while a field has the focus, since a banner of Safari's makes it shorter too. This runs only
+while the chat layout shows. A zoomed page no longer fits the screen, so `touch-action` on `html`
+stops a pinch or a double tap from zooming; a trackpad still can, and the fit leaves that page
+alone. Resetting Safari's animated scroll midway makes the page drop (K-25). So on a touch screen
+with the keyboard closed, a field taking the focus moves far above the screen, and Safari finds
+nothing to scroll to. It comes back when the visual viewport resizes, or after 400ms. Then the page
+scrolls to it, since Safari no longer does. A time field stays, since Safari opens its picker where
+the field is, and opens none for a field off the screen. Opening a chat does not focus the message
+box. Safari also zooms into a field whose letters are smaller than 16px, so `base.css` gives every
+field on a touch screen 16px or more, whatever text size its owner picked (D-249). A field with
+larger letters names them in `--field-size`. Every hover style sits behind `@media (hover: hover)`,
+since a touch screen keeps `:hover` on the last thing tapped.
 
 Cost: the field disappears for a moment as the keyboard opens. Whether Safari skips its scroll
 depends on when it reads the field's position. Nobody can pinch into small text or a picture; the
-interface text size (D-249) helps with text only. Checked in Chromium, not yet on an iPhone.
+interface text size (D-249) helps with text only. Checked in Chromium and in Safari on a simulated
+iPhone with iOS 27.3.
 
 ### D-054: iPhones without Web Push get alerts through the Bark app
 
@@ -1033,21 +1040,22 @@ texts. The id check fails when that leaves two `Status:` lines; a clash in the t
 only when someone reads it. GitHub's own merges, and so its queue, ignore the driver: it resolves
 only an author's merge of main.
 
-### D-077: A request gives up when its answer has not started after a minute
+### D-077: A request gives up after a minute with no new byte of its answer
 
-Status: Accepted 2026-11-03 in #61.
+Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530, K-531, K-533): the timer runs on until the answer is whole, and covers files and the agent.
 
-`request` in `client/src/api.ts` aborts a request whose answer has not started 60 seconds after it
-went out. It uses an `AbortController` and a timer, because `AbortSignal.timeout` needs Safari 16
-and the build supports iOS 15.4 (D-052). A request that times out fails like one whose connection
-dropped: a send shows "Not sent", and the next one in its chat goes out (D-075). "Tap to retry"
-keeps the client id, so a message the server stored after all is not stored twice (D-061). The
-timer stops once the answer starts, so reading the body is not timed. Timing only the start keeps a large
-check-in answer from being cut off on a slow connection (K-32).
+`fetchWhole` in `client/src/fetch.ts` aborts a request 60 seconds after it went out or after the
+last part of its answer came, and so does `sendWhole` in `agent/api.ts`. Photos and files load
+through them too. A page uses an `AbortController` and a timer, because `AbortSignal.timeout` needs
+Safari 16 and the build supports iOS 15.4 (D-052). A request that times out fails like one whose
+connection dropped: a send shows "Not sent", and the next one in its chat goes out (D-075). "Tap to
+retry" keeps the client id, so a message the server stored after all is not stored twice (D-061).
+Each part starts the minute again, so a slow connection never cuts off a large check-in answer
+(K-32). An upload gets a minute and the time its size takes at 64 kbit/s (`uploadMs`), since a
+browser does not say how far it is.
 
-Cost: a send on a dead connection shows "Not sent" only after a minute. An answer that stops
-partway through its body still hangs. A request still uploading after a minute fails, although the
-server might have taken it.
+Cost: a send on a dead connection shows "Not sent" only after a minute, and a photo after longer.
+Any other request still uploading after a minute fails, although the server might have taken it.
 
 ### D-078: A page that opens alerts for the urgent messages it missed
 
@@ -1108,18 +1116,19 @@ days. Testing two accounts needs two hosts, such as `alice.localhost` and `bob.l
 
 ### D-081: Docs live in a project, keyed by #general, with one editor per section
 
-Status: Accepted 2026-11-04 in #73.
+Status: Accepted 2026-11-04 in #73. Changed in #935 (K-458, K-461).
 
-A project's shared docs (R-020) belong to its #general (D-024), whose key encrypts every doc, so
-D-026 and D-044 cover docs. Only a channel takes a doc. A doc is a title and sections stored as
-revisions sealed under the header `webchat/doc/v1`, which binds chat, key id, author, doc and
-section, so a revision never passes as a message and cannot move. A section's place is a number
-inside its content; a deleted section is a revision marked removed. One person edits a section at a
-time under a lock in `doc_locks`, kept by the editing tab's check-ins and gone 2 minutes after the
-last. A save needs the lock; one editing session replaces one revision. Doc versions and held locks
-join the sync fingerprint (D-021). Why: no merge code, dependency or open connection (D-004).
+A project's docs (R-020) belong to its #general (D-024), whose key encrypts them (D-026, D-044). A
+doc is a title and sections, as revisions sealed under the header `webchat/doc/v1`, which binds
+chat, key id, author, doc and section, so a revision never passes as a message and cannot move. Its
+content holds a section's place; a deleted section is a revision marked removed. One tab edits a
+section at a time under a lock in `doc_locks`, kept by its check-ins and gone when it closes or 2
+minutes after the last. A save needs the lock; one editing session replaces one revision. Another
+tab of its person may take it over. A draft whose section changed since waits for its person. Doc
+versions and held locks join the sync fingerprint (D-021). Why: no merge code or open connection
+(D-004).
 
-Cost: no two editors in a section; a closed tab holds its lock up to 2 minutes; each save reloads
+Cost: no two editors in a section; a tab that dies holds its lock up to 2 minutes; each save reloads
 open copies. The server sees who edits which section and when, and could show an older revision as
 newest (D-020). Docs are Markdown only, exported only as PDF through print.
 
@@ -1142,11 +1151,11 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-249): other accents on the device. Changed to drop `theme-color`, so the device's own status bar shows.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-249): other accents on the device. Changed to drop `theme-color`, so the device's own status bar shows. Changed in #938 (K-475): the light theme's grey, green and amber are darker, and each theme has its own colors for names, so each reaches 4.5 to 1.
 
 One accent, orange unless Settings picks another (D-249), `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`: a true green at the accent's
-lightness, `#1d7d3e` light and `#5bbd74` dark, since a teal sat cold on the yellow neutrals. The sidebar sets `--panel`,
+lightness, `#1a7339` light and `#5bbd74` dark, since a teal sat cold on the yellow neutrals. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
 reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
 sidebars are a shade darker than the pane, and in dark mode the frame is a step lighter than the
@@ -1300,7 +1309,7 @@ the agent: its last release only runs `webchat-agent`.
 
 ### D-093: An agent pairs through a one-time code, and runs only in the repository its owner signed
 
-Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094). Changed in #575: a pairing may name the account it replaces.
+Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094). Changed in #575: a pairing may name the account it replaces. Changed in #936: a claim holds its card only while its pull request is open, whoever's workflow runs (K-466).
 
 The owner's page shows 128 random bits as a code, after its own address as `<address>#<code>`, so
 the agent needs no address setting and a browser never sends the code. The agent sends new keys and
@@ -1417,7 +1426,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420). Changed in #936: `conversations.json` keeps an answer until the server has it (K-465).
 
 The owner talks with their agent in the direct chat, or by a mention elsewhere, where only prompts
 count (D-169). A prompt's sealed `prompt` names the project and one of its repositories, if it links
@@ -1670,7 +1679,7 @@ syncs while the laptop sleeps; a session that needs a decision number waits for 
 
 ### D-118: A card run follows the repository's workflow
 
-Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166).
+Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166). Changed in #940: GitHub hears no error (K-481).
 
 The agent refuses a card that an open pull request claims, as `scripts/claim.sh` does. The first
 turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`, pushes
@@ -1680,7 +1689,8 @@ decision nobody foresaw ends a turn as `decision` with its draft: the card shows
 decision`, a reminder comes after a day, and the owner's go resumes the session; after 7 days the
 run fails. A turn that ends with no usable form is told what is missing, in the same session, at most
 twice, an ACP agent's own reminders counted. After that a check fails and a later turn pauses the run
-(D-136). A run that fails early closes its draft and keeps the branch. The answer names the
+(D-136). A run whose agent gives up closes its draft and keeps the branch. Its error goes to the owner
+alone, since it can hold the paths of their machine. The answer names the
 Proposed decisions the work makes true. On merge the page sets the card Done or Fixed and those
 decisions Accepted; on a close without a merge the card gets its earlier status back (#159).
 
@@ -1706,7 +1716,7 @@ the owner turns the session's harness off fails instead of moving on.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
-Status: Accepted 2026-11-13 in #204.
+Status: Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470). Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
 
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10
@@ -1756,15 +1766,15 @@ package.json and the lockfile's integrity. No shipped agent has the package (D-1
 
 ### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171). Changed in #818 (K-202): old upload counts go.
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171). Changed in #818 (K-202): old upload counts go. Changed in #933 (K-452): the server also sweeps every 10 minutes.
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
-A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count. `webchat.meta` holds both counts of a month, in UTC. The first sign-in after the month deletes them, and a deleted account takes its own along.
+A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts every 10 minutes, and when it gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count. `webchat.meta` holds both counts of a month, in UTC. The first sign-in after the month deletes them, and a deleted account takes its own along.
 
 Why: the limits come from the Vercel Blob store this began on, and they still keep one looping client, such as an agent sending screenshots, from filling the server's disk in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
 
-Cost: a file older than 7 days is gone for everyone, new members included (D-026). The checks catch a wrong type, not malware inside an allowed one; the device's own protection is the only scanner. The server sees who uploaded a file, to which chat, when, how large and which message names it (D-020). The policy of D-009 gains `blob:` images. Expired ciphertext stays on disk until the next upload.
+Cost: a file older than 7 days is gone for everyone, new members included (D-026). The checks catch a wrong type, not malware inside an allowed one; the device's own protection is the only scanner. The server sees who uploaded a file, to which chat, when, how large and which message names it (D-020). The policy of D-009 gains `blob:` images. Expired ciphertext stays on disk for up to 10 minutes. The first sweep is 10 minutes after a start, so a server started on the wrong database can be stopped before it deletes the files that database does not name.
 
 ### D-124: A card draft is a message sized for a full card
 
@@ -1945,7 +1955,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169).
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169). Changed in #940: a GitHub that is away pauses it too (K-482).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1954,7 +1964,9 @@ a decision or card draft when they are a rule for the team (D-104). A second sto
 and keeps the branch, as a failure does, and a pause with no words fails after 7 days (D-118).
 A run pauses by itself when its form is still wrong after the reminders: none, one that does not fit,
 `decision` with none drafted, or `done` with no new commits. The report says which, with the agent's
-last words, and no outcome is ever read out of them. Once the owner says go on, work the pause
+last words, and no outcome is ever read out of them. It also pauses when GitHub or WebChat fails
+four tries over half a minute, and keeps the commits on the machine, where a failure would lose them,
+and when the harness fails or this machine stops during the work, such as at a usage limit. Once the owner says go on, work the pause
 pushed counts, so `done` needs no newer commit. A fix round of a finished draft fails instead,
 and pushes nothing, since no overlap check ran (D-128).
 After a day with no words, one reminder says whether the run paused by itself or was stopped. A pause
@@ -2834,7 +2846,7 @@ results; keeping them all on the server, which each check of the page would then
 
 ### D-190: The box shows how much of the plan's limits is used
 
-Status: Accepted 2026-12-03 in #400. Changed in #919: Codex reports its limits too, and the agent keeps the last ones (D-422).
+Status: Accepted 2026-12-03 in #400. Changed in #919: Codex reports its limits too, and the agent keeps the last ones (D-424).
 
 Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
@@ -3335,7 +3347,7 @@ not expect.
 
 ### D-223: Words between an agent and its owner are never cut
 
-Status: Accepted 2026-12-09 in #554.
+Status: Accepted 2026-12-09 in #554. Changed 2026-12-28 in #943: a doc's section and a new card keep a long text too (K-515).
 
 What a harness writes for its owner, and what the owner writes for it, arrives whole or not at
 all. A run's report sends its text in messages as long as an agent's may be (D-124); what one
@@ -3577,7 +3589,8 @@ base, with the commit the page showed. Every 20 seconds the server looks at the 
 with the presser's token: when the base moved, it merges the base into the branch and keeps that
 merge as the commit; then it waits for its checks and merges exactly it. Anyone else's push, failed
 checks, a conflict, a missing approval or GitHub's refusal take it out of the line, and an event
-says why. So does a fork's branch that is behind, since GitHub names no commit for its update. A
+says why. So does a fork's branch that is behind, since GitHub names no commit for its update.
+Anyone who can open the pull request can take it out too, and the event then names them. A
 base with GitHub's merge queue gets no Land. Why: a personal account's repository has no merge queue
 (D-204), so two pull requests that pass apart could break the base together, and code pushed after
 the press would merge unread. Cost: each land waits for a full CI run after the one ahead, a head
@@ -3817,7 +3830,7 @@ the button always shown on a touch screen, which crowds every row.
 
 ### D-254: The watch row tells freshness from the agent's presence
 
-Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line.
+Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line. Changed in #922: with Antigravity, failed checks and conflicts wait for the go too (D-422).
 
 A card's "Watching the draft" row says the agent checks every minute while its seat is online, and
 "Not watching the draft" with the last line it sent while it is not. The row names what the agent
@@ -3970,7 +3983,7 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep. Changed in #922: Antigravity runs none (D-422).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
@@ -4323,7 +4336,7 @@ D-168 forbids for a `page`, or `prevent-display-sleep`.
 
 ### D-290: A bot runs in a sandbox, with only the tools its owner picked
 
-Status: Accepted 2026-12-25 in #785. It changes D-265.
+Status: Accepted 2026-12-25 in #785. It changes D-265. Changed in #922: Antigravity runs none (D-422).
 
 A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
 through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
@@ -5029,13 +5042,13 @@ Status: Accepted 2026-12-27. It adds to D-210 and D-395.
 
 A person tries the new version in the app and compares it with what the code expects:
 - Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
-  (D-118, D-269), `unifiedWindows` (D-190), a `modelUsage` that runs over the session (D-422), the
+  (D-118, D-269), `unifiedWindows` (D-190), a `modelUsage` that runs over the session (D-424), the
   origin `task-notification` (D-248), the fields of its Bash tool, that a `cd` holds for one command
   (D-392), and `entrypoint` `cli` of a terminal (D-213).
 - Codex, with `codex app-server generate-ts --experimental`: the fields of a command (D-389), a patch
   and `hook/completed` before its request (D-391), `_meta.tool_params` (D-283), its questions (D-385),
   `turn/steer`: its fields, a refusal once the turn has ended (D-408), source kind `cli` (D-213), and
-  the fields of `account/rateLimits/read`, its `updated` and `thread/tokenUsage/updated` (D-422).
+  the fields of `account/rateLimits/read`, its `updated` and `thread/tokenUsage/updated` (D-424).
 - A fork (D-420): `--resume-session-at` with an `assistant` `uuid`, `thread/fork` with `lastTurnId`.
 - Hermes and Antigravity: what `session/request_permission` (D-376) and `elicitation/create` (D-268) hold.
 - Claude Code and Codex: a bot's wall lets them keep their sign-in (`keeps`), or it signs the owner out.
@@ -5052,7 +5065,7 @@ that loads by itself just after a click can leave the reader above the end. Inst
 
 ### D-401: A chat can work in a worktree of its own
 
-Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420).
+Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420). Changed in #945: a copy with a submodule stays (D-423).
 
 A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
 branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
@@ -5083,7 +5096,7 @@ Instead of: a path as the page sends it, which reads any file; `--no-index`, whi
 
 ### D-409: A chat publishes its branch on its owner's press
 
-Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167.
+Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167. Changed in #945: submodules (D-423).
 
 The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
 (D-401), take the branch into its keep, have one turn of the session write the description, push,
@@ -5112,7 +5125,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 
 ### D-410: A signed schedule is the order for each of its runs
 
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405.
+Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
@@ -5126,7 +5139,7 @@ file shows as saved. The tasks end with the agent's account (D-236). Why: nobody
 when a task is due. Cost: the server sees when such a chat starts, and a task runs until its owner
 stops it. Instead of: a timer, which could start a task before its pause came.
 
-### D-422: The agent keeps what each turn spent and how full each plan is
+### D-424: The agent keeps what each turn spent and how full each plan is
 
 Status: Accepted 2026-12-28 in #919, for R-55. It changes D-190 and adds to D-421.
 
@@ -5152,7 +5165,7 @@ the owner's sign-in, which is not ours to use; a `/usage` turn (D-190).
 
 ### D-421: A chat goes on when its usage limit resets, if its owner says so
 
-Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410. Changed in #919: Codex reports limits too (D-422).
+Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410. Changed in #919: Codex reports limits too (D-424).
 
 After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
 when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
@@ -5181,3 +5194,35 @@ again. A chat in its own worktree forks into another, which starts as the first 
 files too, or from the branch an ended one left, or else, saying so, from the default branch. The
 page asks `forkAt`: an older agent would start a chat that knows nothing. Why: one wrong turn colors
 all that follows, and text alone loses what the agent read and ran. Cost: files stay as they are.
+
+### D-423: The agent's own Git calls never look inside a submodule
+
+Status: Accepted 2026-12-28 in #945, for K-521. It adds to D-400, D-401 and D-409.
+
+An agent can make a submodule in the folder it writes, with a configuration that names programs. Git
+starts them outside that agent's sandbox and permissions when `status`, `add`, `diff-index` or
+`worktree remove` looks for changes inside. So every call that can look passes
+`--ignore-submodules=dirty`, which no `.gitmodules` file overrides. A moved submodule goes into a
+publish with `update-index`, which reads only its commit, and no fetch or checkout enters one. A copy
+in which a submodule is checked out stays when its chat ends. A fork gets each submodule at its
+branch's commit. A repository of its own that is no submodule stops a publish, since Git would push
+its commit without its files. Why: closing a chat ran what its agent had planted, and a submodule
+whose server refused made every fetch fail. Cost: such a copy stays on disk until its owner deletes
+it, and what is not committed inside a submodule shows nowhere. Instead of:
+`diff.ignoreSubmodules=all`, which `ignore = none` undoes and `diff-index` does not read.
+### D-422: Antigravity runs no bot, no task and no fix round without its owner
+
+Status: Accepted 2026-12-28 in #922. Fixes K-420. It changes D-254, D-265, D-290 and D-410.
+
+A harness with the knob `attended`, today Antigravity, offers no `bot` knob, so it runs no bot. A
+task that is due posts its chat with the reason and starts nothing; the owner's reply there runs it.
+A failed check or a conflict on its draft is reported as a review is and waits for the owner's go,
+once for each head and with no limit of three rounds. The page greys it out for bots and tasks. Why:
+Antigravity's terms allow another interface over ACP, but Google's forum staff wrote on 2026-12-01
+that they still act against "unattended background automation" on a personal login, and that a second
+violation after an appeal ends the access for good. Cost: it holds for a Gemini API key too, since
+the agent cannot tell which sign-in Antigravity uses. Three starts stay, each after an act of the
+owner: a card run that waited for another draft (D-128), a reply set for later (D-421), and the check
+of a card that a terminal session sends, which another agent there may send too.
+Instead of: a warning, which leaves the risk to an owner who never reads the terms; or taking its
+bot setup out, which D-290 checked and a word from Google may bring back.

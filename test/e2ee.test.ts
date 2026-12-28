@@ -390,6 +390,7 @@ describe('end-to-end encryption', () => {
     assert.equal(fileTypeOf('code.zip', bytes(0x50, 0x4b, 0x03, 0x04)), 'application/zip');
     assert.equal(fileTypeOf('old.doc', bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)), 'application/msword');
     assert.equal(fileTypeOf('notes.txt', text('Meet at 7 ✓')), 'text/plain');
+    assert.equal(fileTypeOf('big.txt', text('Meet at 7 ✓').slice(0, -1)), 'text/plain', 'the first bytes of a large file may end inside a character (K-494)');
 
     assert.equal(fileTypeOf('report.pdf', bytes(0x50, 0x4b, 0x03, 0x04)), null, 'a zip named as a PDF');
     assert.equal(fileTypeOf('photo.jpg', text('<svg onload=alert(1)>')), null);

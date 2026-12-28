@@ -20,20 +20,21 @@ export function daysWords(days: number[]) {
   return names === 'Mon, Tue, Wed, Thu, Fri' ? 'Weekdays' : names;
 }
 
-export function foldSchedules(messages: ChatMessage[], meId: number, agent: number, pending: State['pending'] = {}, now = Date.now()): Scheduled[] {
-  const orders = new Map<string, Array<{ order: ScheduleDTO; failed: boolean }>>();
+export function foldSchedules(messages: ChatMessage[], meId: number, agent: number, pending: State['pending'] = {}, now = Date.now(), away?: number): Scheduled[] {
+  const orders = new Map<string, Array<{ order: ScheduleDTO; at: number; failed: boolean }>>();
   let list: ScheduledTaskDTO[] = [];
-  for (const { security, senderId, clientId, schedule: order, scheduleState } of messages) {
+  for (const { security, senderId, clientId, createdAt: at, schedule: order, scheduleState } of messages) {
     if (security !== 'encrypted') continue;
-    if (order && senderId === meId) orders.set(order.id, [...(orders.get(order.id) ?? []), { order, failed: pending[clientId ?? ''] === 'failed' }]);
+    if (order && senderId === meId) orders.set(order.id, [...(orders.get(order.id) ?? []), { order, at, failed: pending[clientId ?? ''] === 'failed' }]);
     if (scheduleState && senderId === agent) list = scheduleState;
   }
   return [...orders].flatMap(([id, sent]): Scheduled[] => {
-    const { order, failed } = sent.reduce((a, b) => (b.order.sentAt > a.order.sentAt ? b : a));
+    const { order, at, failed } = sent.reduce((a, b) => (b.order.sentAt > a.order.sentAt ? b : a));
     const { sentAt, next, skipped } = list.find((t) => t.id === id) ?? {};
     const held = sent.map((s) => s.order).find((o): o is Task => o.sentAt === sentAt && 'at' in o);
     if (held === order) return [{ task: held, agent, next, skipped }];
-    const fresh = !failed && now - order.sentAt < ORDER_MS;
+    const waits = away !== undefined && at > away && ('remove' in order || !!order.paused);
+    const fresh = !failed && (waits || now - order.sentAt < ORDER_MS);
     if (fresh && 'at' in order) return [{ task: order, agent, state: 'saving' }];
     if (held) return [{ task: held, agent, next, skipped, state: fresh ? 'removing' : 'stale' }];
     return 'at' in order ? [{ task: order, agent, state: 'lost' }] : [];

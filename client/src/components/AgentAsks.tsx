@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { HARNESS_WARNING, type AgentQuestion, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
 import { holdReloadWhile } from '../build';
@@ -15,7 +15,7 @@ type Shown =
   | { key: string; chat: number; note: string }
   | { key: string; chat: number; to: string; request: Extract<AskDTO, { step: 'request' }>; agent: string };
 
-export function AgentAsks() {
+export function AgentAsks({ folder }: { folder?: { agentId: number; after: number } }) {
   const chats = useAgentChats();
   const meId = useAppState((s) => s.me?.id);
   const users = useAppState((s) => s.users);
@@ -27,8 +27,10 @@ export function AgentAsks() {
     const list = messages[chat.id] ?? [];
     const answered = new Set(list.flatMap((m) => (m.senderId === meId && m.ask && 'to' in m.ask && pending[m.clientId ?? ''] !== 'failed' ? [m.ask.to] : [])));
     const agent = users[chat.members.find((member) => member.userId !== meId)?.userId ?? 0];
+    if (folder && agent?.id !== folder.agentId) return [];
     return list.flatMap((m): Shown[] => {
       if (m.senderId === meId || !m.ask || now - m.createdAt > FRESH_MS) return [];
+      if (folder && (m.ask.kind !== 'connect' || m.id <= folder.after)) return [];
       if (m.ask.step === 'failed') return [{ key: `${m.id}`, chat: chat.id, note: m.text }];
       return m.ask.step === 'request' && m.clientId && !answered.has(m.clientId)
         ? [
@@ -126,13 +128,16 @@ export const DECISIONS = [
   ['deny', 'Deny it', 'It goes on without it, or stops if it cannot.'],
 ] as const;
 
-function useNumberKeys<T>(options: ReadonlyArray<T> | false | undefined, onPick: (option: T) => void) {
+function useNumberKeys<T>(card: RefObject<Element | null>, options: ReadonlyArray<T> | false | undefined, onPick: (option: T) => void) {
   const focused = useContext(PaneFocus);
   useEffect(() => {
     if (!options || !focused) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('textarea, input') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const at = target.closest('dialog');
+      const home = card.current?.closest('dialog');
+      if (at ? at !== home : !home && document.querySelector('dialog[open]')) return;
       const option = options[Number(e.key) - 1];
       if (option) onPick(option);
     };
@@ -186,6 +191,7 @@ export function QuestionCard<T extends string>({
   answered,
   isDisabled,
   onAnswer,
+  onSkip,
 }: {
   text?: string;
   options: ReadonlyArray<readonly [value: T, label: string, help?: string]>;
@@ -193,14 +199,16 @@ export function QuestionCard<T extends string>({
   answered?: boolean;
   isDisabled?: boolean;
   onAnswer: (value: T) => void;
+  onSkip?: () => void;
 }) {
   const [picked, setPicked] = useState<T>();
   const [skipped, setSkipped] = useState(false);
-  useNumberKeys(!answered && !skipped && !isDisabled && options, (o) => setPicked(o[0]));
+  const card = useRef<HTMLDivElement>(null);
+  useNumberKeys(card, !answered && !skipped && !isDisabled && options, (o) => setPicked(o[0]));
   if (skipped) return null;
   if (answered) return <Answered text={options.find((o) => o[0] === picked)?.[1]} />;
   return (
-    <div className="qcard" role="group" aria-label="Your agent asks">
+    <div ref={card} className="qcard" role="group" aria-label="Your agent asks">
       <QuestionHead keys={options.length} />
       {text && <p className="qtext">{text}</p>}
       <div className="qopts" role="radiogroup" aria-label="Your answer">
@@ -211,7 +219,7 @@ export function QuestionCard<T extends string>({
       <div className="qfoot">
         <span className="qhint">{days === undefined ? 'Or write your own below' : endsIn(days)}</span>
         <span className="qgap" />
-        <button type="button" className="btn btn-ghost" onClick={() => setSkipped(true)}>
+        <button type="button" className="btn btn-ghost" onClick={() => (onSkip ? onSkip() : setSkipped(true))}>
           Skip
         </button>
         <button type="button" className="btn btn-primary" disabled={picked === undefined || isDisabled} onClick={() => onAnswer(picked!)}>
@@ -222,9 +230,20 @@ export function QuestionCard<T extends string>({
   );
 }
 
+/** A click meant for one question must not answer the next, which takes its place. */
+export function useShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 600);
+    return () => clearTimeout(timer);
+  }, []);
+  return shown;
+}
+
 export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }: { questions: AgentQuestion[]; days: number; answered: boolean; isDisabled: boolean; onAnswer: (answers?: string[]) => void }) {
   const [given, setGiven] = useState(() => questions.map(() => ({ picked: [] as string[], own: '' })));
   const [turned, setTurned] = useState<number>();
+  const shown = useShown();
   const at = turned ?? 0;
   const list = useRef<HTMLDivElement>(null);
   const answers = questions.map((q, i) => [...q.options.map((o) => o.label).filter((label) => given[i]!.picked.includes(label)), given[i]!.own.trim()].filter(Boolean).join(', '));
@@ -235,7 +254,7 @@ export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }
   const { picked, own } = given[at]!;
   const set = (next: { picked?: string[]; own?: string }) => setGiven((all) => all.map((g, i) => (i === at ? { ...g, ...next } : g)));
   const pick = (label: string) => set(multi ? { picked: picked.includes(label) ? picked.filter((l) => l !== label) : [...picked, label] } : { picked: [label], own: '' });
-  useNumberKeys(!answered && !isDisabled && options, (o) => {
+  useNumberKeys(list, !answered && !isDisabled && options, (o) => {
     pick(o.label);
     list.current?.querySelectorAll('button')[options.indexOf(o)]?.focus();
   });
@@ -296,7 +315,7 @@ export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }
             Back
           </button>
         )}
-        <button type="button" className="btn btn-ghost" disabled={isDisabled} onClick={() => onAnswer()}>
+        <button type="button" className="btn btn-ghost" disabled={isDisabled || !shown} onClick={() => onAnswer()}>
           Skip
         </button>
         <button type="submit" className="btn btn-primary" disabled={!isReady}>

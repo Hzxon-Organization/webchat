@@ -4,7 +4,6 @@ import { constants, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { LIMITS, type ModelSpend, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO, type TokenCounts } from '../shared/types.ts';
@@ -13,6 +12,7 @@ import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, publishFolder, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { FOLDER_TOOLS } from './folder.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, ForkRefused, inputLines, isCredential, lost, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn, type UsageNote } from './harness.ts';
+import { eachLine } from './lines.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { readState, writeState } from './pluginFiles.ts';
@@ -521,7 +521,6 @@ const CLAUDE_PROBE_ARGS = ['-p', '--input-format', 'stream-json', '--output-form
 
 async function listClaudeModels(program: string) {
   const child = spawn(program, CLAUDE_PROBE_ARGS, { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...CLIENT_APP } });
-  const lines = readline.createInterface({ input: child.stdout });
   const requestId = 'webchat-models';
   return new Promise<ClaudeModels | undefined>((resolve) => {
     let settled = false;
@@ -529,14 +528,14 @@ async function listClaudeModels(program: string) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      lines.close();
       child.kill();
       resolve(result);
     };
     const timer = setTimeout(() => finish(), 10_000).unref();
     child.on('error', () => finish()).on('close', () => finish());
     child.stdin.on('error', () => finish());
-    lines.on('error', () => finish()).on('line', (text) => {
+    child.stdout.on('error', () => finish());
+    eachLine(child.stdout, (text) => {
       if (!text.includes('"control_response"')) return;
       try {
         const msg = JSON.parse(text) as { type?: string; response?: { subtype?: string; request_id?: string; response?: { models?: unknown } } };
@@ -686,7 +685,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     const child = (live.child = spawn(command, given, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }), ...(t.bot && { TMPDIR: t.cwd, CLAUDE_CODE_TMPDIR: t.cwd, MCP_CONNECTION_NONBLOCKING: '0' }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
-    readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
+    eachLine(child.stdout, (output) => heard(live, output));
     child.on('error', (error) => live.turn?.fail(error));
     child.on('close', (code) => {
       live.turn?.fail(live.forking ? new ForkRefused() : new Error(`the agent exited with code ${code} and no result.`));

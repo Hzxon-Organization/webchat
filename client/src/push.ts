@@ -43,6 +43,8 @@ export const oldIos = (iosVersion(navigator.userAgent) ?? Infinity) < 16.4;
 /** Electron has no Web Push service. */
 export const desktopApp = window.webchatDesktop !== undefined;
 
+const OFF_KEY = 'webchat.pushOff';
+
 let registration: Promise<ServiceWorkerRegistration | null> | undefined;
 
 export function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -76,7 +78,10 @@ export async function getPushState(): Promise<PushState> {
 export async function enableNotifications(): Promise<PushState> {
   if (!('Notification' in window)) return getPushState();
   const permission = await Notification.requestPermission();
-  if (permission === 'granted') await subscribeThisDevice();
+  if (permission === 'granted') {
+    localStorage.removeItem(OFF_KEY);
+    await subscribeThisDevice();
+  }
   return getPushState();
 }
 
@@ -99,6 +104,7 @@ async function subscribeThisDevice() {
 
 export async function syncPushSubscription(): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (localStorage.getItem(OFF_KEY)) return;
   try {
     await subscribeThisDevice();
   } catch (error) {
@@ -119,6 +125,11 @@ export async function disablePushHere(): Promise<PushState> {
     await subscription.unsubscribe();
   }
   return getPushState();
+}
+
+export async function turnOffPushHere(): Promise<PushState> {
+  localStorage.setItem(OFF_KEY, 'yes');
+  return disablePushHere();
 }
 
 export type NotificationTarget = { conversationId: number } | { url: string };

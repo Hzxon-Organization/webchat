@@ -27,13 +27,13 @@ export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth
 
 export const newStatus = (status: string) => OLD_WORDS.reduce((s, [word, now]) => s.replace(word, now), status);
 
-function parts(text: string) {
+function parts(text: string, wraps = false) {
   const lines = text.split(/\r?\n/);
   const first = lines.findIndex((l) => l.trim());
   if (first < 0) return null;
   let rest = lines.slice(first + 1);
   const next = rest.findIndex((l) => l.trim());
-  let end = rest.findIndex((l, i) => i > next && !l.trim());
+  let end = wraps ? rest.findIndex((l, i) => i > next && !l.trim()) : next + 1;
   if (end < 0) end = rest.length;
   const status = STATUS.exec(next < 0 ? '' : rest.slice(next, end).map((l) => l.trim()).join(' '));
   if (status) rest = rest.slice(end);
@@ -454,7 +454,7 @@ export function copyOf(column: Column, texts: string[]): string {
 }
 
 export function proposalOf(path: string, markdown: string): { kind: CardKind; id?: string; title: string; status?: string; body: string } | null {
-  const card = /(^|\/)README\.md$/i.test(path) ? null : parts(markdown);
+  const card = /(^|\/)README\.md$/i.test(path) ? null : parts(markdown, true);
   const heading = card && /^###\s+(?:([DRKQ])(?:-(\d+))?:\s*)?(.*?)\s*$/.exec(card.heading);
   if (!card || !heading) return null;
   const [, kind, digits, title] = heading;

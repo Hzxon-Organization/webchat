@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { readTurnSpend } from '../shared/e2ee.ts';
 import { LIMITS, USAGE_SPANS, type HarnessSpend, type ModelSpend, type PlanLimits, type TurnSpend, type UsageDTO } from '../shared/types.ts';
 import type { UsageNote } from './harness.ts';
-import { writeState } from './pluginFiles.ts';
+import { loadState, writeState } from './pluginFiles.ts';
 import { messageOf } from './runs.ts';
 import { NONE, plus, sizeOf } from './spend.ts';
 
@@ -76,15 +76,6 @@ const textOf = (file: string) =>
     return '';
   });
 
-function readKept(text: string): { account?: string; plans: Plan[] } {
-  try {
-    const { account, plans } = JSON.parse(text) as { account: string; plans: Plan[] };
-    return Array.isArray(plans) ? { account, plans } : { plans: [] };
-  } catch {
-    return { plans: [] };
-  }
-}
-
 const linesOf = (entries: UsageEntry[]) => entries.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 export class Usage {
@@ -103,9 +94,10 @@ export class Usage {
   }
 
   static async open(dir: string, account: string, now = Date.now()) {
-    const kept = readKept(await textOf(path.join(dir, 'usage.json')));
-    const usage = new Usage(dir, account, kept.account === account ? kept.plans : []);
-    if (kept.account !== account) {
+    const kept = await loadState<{ account?: string; plans?: Plan[] } | null>(path.join(dir, 'usage.json'), null);
+    const ours = kept?.account === account && Array.isArray(kept.plans) ? kept.plans : undefined;
+    const usage = new Usage(dir, account, ours ?? []);
+    if (!ours) {
       await fs.rm(usage.log, { force: true });
       await usage.savePlans();
     }

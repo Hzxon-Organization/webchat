@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { MergeMethod, PullCheckDTO, PullDetailsDTO, PullFileDTO, PullFilesDTO, ReviewEvent } from '../../../shared/types';
 import { api, ApiError } from '../api';
 import { isAt, written } from '../comments';
@@ -52,18 +52,39 @@ export function PullText({ text, url, room }: { text: string; url: string; room:
   );
 }
 
+function Moved({ onReload }: { onReload: () => void }) {
+  return (
+    <div className={styles.actions}>
+      <p className={styles.error}>Someone pushed to it since you opened it. Load it again to see the new commits.</p>
+      <button type="button" className="btn btn-secondary sm" onClick={onReload}>
+        Load again
+      </button>
+    </div>
+  );
+}
+
 export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: () => void; peek?: () => void }) {
   const viewer = useAppState((s) => s.github?.account?.login ?? null);
   const [details, setDetails] = useState<PullDetailsDTO | null>(null);
   const [error, setError] = useState('');
   const [loads, setLoads] = useState(0);
+  const [opened, setOpened] = useState('');
+  const opening = useRef(true);
   const [reviewing, setReviewing] = useState(false);
   const [reviewBody, setReviewBody] = useState('');
+  useEffect(() => {
+    opening.current = true;
+  }, [pull.repo, pull.number]);
   useEffect(() => {
     let live = true;
     setError('');
     api.githubPull(pull.repo, pull.number).then(
-      (found) => live && setDetails(found),
+      (found) => {
+        if (!live) return;
+        setDetails(found);
+        if (opening.current) setOpened(found.head);
+        opening.current = false;
+      },
       (e: Error) => live && setError(e.message),
     );
     return () => {
@@ -76,13 +97,17 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     return () => clearTimeout(timer);
   }, [details]);
 
+  function reload() {
+    opening.current = true;
+    setLoads((n) => n + 1);
+  }
+
   const texts = [details?.body, ...(details?.comments.list ?? []).map((comment) => comment.body)].join('\0');
   const room = useMemo(() => ({ left: PAGE_ROOM }), [texts]);
   const ownPull = Boolean(viewer && details?.author && viewer.toLowerCase() === details.author.toLowerCase());
 
   async function handleClose() {
     if (
-      reviewing &&
       reviewBody.trim() &&
       !(await confirmAction({
         title: 'Discard this review?',
@@ -96,7 +121,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   }
 
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} asks width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (
@@ -131,6 +156,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
           {details.state === 'open' && reviewing && (
             <ReviewBox
               details={details}
+              opened={opened}
               own={ownPull}
               body={reviewBody}
               onBodyChange={setReviewBody}
@@ -138,7 +164,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
                 setReviewing(false);
                 setReviewBody('');
               }}
-              onReload={() => setLoads((n) => n + 1)}
+              onReload={reload}
               onDone={() => {
                 setReviewing(false);
                 setReviewBody('');
@@ -151,6 +177,8 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
           {details.state === 'open' && (
             <MergeBox
               details={details}
+              opened={opened}
+              onReload={reload}
               onDone={() => {
                 setLoads((n) => n + 1);
                 void refreshGithub(true);
@@ -206,7 +234,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
             )}
           </section>
 
-          <Files details={details} onReload={() => setLoads((n) => n + 1)} />
+          <Files key={opened} details={details} onReload={reload} />
         </>
       )}
     </Dialog>
@@ -338,24 +366,23 @@ export function Files({ details, onReload }: { details: PullDetailsDTO; onReload
     }
   }
 
-  const problem = (moved || error) && !busy && (
-    <div className={styles.actions}>
-      <p className={styles.error}>{moved ? 'Someone pushed to it since you opened it. Load it again to see the new commits.' : error}</p>
-      {moved && (
-        <button
-          type="button"
-          className="btn btn-secondary sm"
-          onClick={() => {
-            setDiff(null);
-            setNewest('');
-            onReload();
-          }}
-        >
-          Load again
-        </button>
-      )}
-    </div>
-  );
+  const problem =
+    !busy &&
+    (moved ? (
+      <Moved
+        onReload={() => {
+          setDiff(null);
+          setNewest('');
+          onReload();
+        }}
+      />
+    ) : (
+      error && (
+        <div className={styles.actions}>
+          <p className={styles.error}>{error}</p>
+        </div>
+      )
+    ));
 
   return (
     <section className={styles.section}>
@@ -427,7 +454,8 @@ const METHODS: Record<MergeMethod, string> = {
   rebase: 'Rebase and merge',
 };
 
-export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
+export function MergeBox({ details, opened = details.head, onReload, onDone }: { details: PullDetailsDTO; opened?: string; onReload: () => void; onDone: () => void }) {
+  const moved = details.head !== opened;
   const [method, setMethod] = useState(details.methods[0] ?? 'merge');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -494,13 +522,14 @@ export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone:
               onChange={(m) => setMethod(m as MergeMethod)}
             />
           )}
+          {moved && <Moved onReload={onReload} />}
           <div className={styles.actions}>
             {waits && (
-              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act(() => api.mergePull(details.id, { action: 'auto', method, head: details.head }))}>
+              <button type="button" className="btn btn-primary sm" disabled={busy || moved} onClick={() => void act(() => api.mergePull(details.id, { action: 'auto', method, head: opened }))}>
                 Merge when ready
               </button>
             )}
-            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act(() => api.mergePull(details.id, { action: 'merge', method, head: details.head }))}>
+            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || moved || details.conflicts} onClick={() => void act(() => api.mergePull(details.id, { action: 'merge', method, head: opened }))}>
               {many ? 'Merge' : METHODS[method]}
             </button>
             {/* A base with GitHub's merge queue tests each merge on it already. */}
@@ -508,9 +537,9 @@ export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone:
               <button
                 type="button"
                 className="btn btn-secondary sm"
-                disabled={busy || details.conflicts}
+                disabled={busy || moved || details.conflicts}
                 title={`Merges it once its checks pass on the newest ${details.base}, one pull request at a time`}
-                onClick={() => void act(() => api.landPull(details.repo, details.number, method, details.head))}
+                onClick={() => void act(() => api.landPull(details.repo, details.number, method, opened))}
               >
                 Land
               </button>
@@ -525,6 +554,7 @@ export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone:
 
 export function ReviewBox({
   details,
+  opened = details.head,
   own,
   body,
   onBodyChange,
@@ -533,6 +563,7 @@ export function ReviewBox({
   onDone,
 }: {
   details: PullDetailsDTO;
+  opened?: string;
   own: boolean;
   body: string;
   onBodyChange: (value: string) => void;
@@ -555,15 +586,16 @@ export function ReviewBox({
   }, [details.head]);
 
   const needsText = event !== 'approve';
+  const moved = details.head !== opened;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || (needsText && !body.trim())) return;
+    if (busy || moved || (needsText && !body.trim())) return;
     setBusy(true);
     setError('');
     setStale(false);
     try {
-      await api.reviewPull(details.repo, details.number, { event, body, head: details.head });
+      await api.reviewPull(details.repo, details.number, { event, body, head: opened });
       onDone();
     } catch (err) {
       setError((err as Error).message);
@@ -594,14 +626,15 @@ export function ReviewBox({
         data-autofocus
       />
       <div className={styles.actions}>
-        <button type="submit" className="btn btn-primary sm" disabled={busy || (needsText && !body.trim())}>
+        <button type="submit" className="btn btn-primary sm" disabled={busy || moved || (needsText && !body.trim())}>
           {busy ? 'Sending…' : own ? 'Comment' : 'Submit review'}
         </button>
         <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>
-      {error && (
+      {moved && <Moved onReload={onReload} />}
+      {error && !moved && (
         <div className={styles.actions}>
           <p className={styles.error}>{error}</p>
           {stale && (

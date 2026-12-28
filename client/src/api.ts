@@ -43,6 +43,7 @@ import type {
 } from '../../shared/types';
 import type { WrappedKey } from '../../shared/e2ee';
 import { noteBuild } from './build';
+import { fetchWhole } from './fetch';
 
 export class ApiError extends Error {
   status: number;
@@ -85,19 +86,18 @@ function reloadForAccount() {
 }
 accountChannel?.addEventListener('message', reloadForAccount);
 
-const ANSWER_TIMEOUT_MS = 60_000;
+export const newClientId = () =>
+  typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export const tabId = newClientId();
 
 async function request<T>(method: string, path: string, body?: unknown, userId = tabUserId): Promise<T> {
   const asker = tabUserId;
-  let res: Response;
+  let answer: Awaited<ReturnType<typeof fetchWhole>>;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (userId !== null) headers['x-webchat-user'] = String(userId);
-  // A timer and not AbortSignal.timeout, which iOS 15.4 lacks (D-052).
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
   try {
-    res = await fetch(`/api${path}`, {
+    answer = await fetchWhole(`/api${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -105,18 +105,16 @@ async function request<T>(method: string, path: string, body?: unknown, userId =
       // A browser answers a tab it restores or goes back to from its cache, however old the answer is.
       // Unlike 'no-store', 'reload' also drops what the cache holds for this address.
       cache: 'reload',
-      signal: abort.signal,
       keepalive: path === '/auth/logout',
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your connection.');
-  } finally {
-    clearTimeout(timer);
   }
+  const { res } = answer;
   noteBuild(res);
   let data: { error?: string; code?: string } | undefined;
   try {
-    if (res.status !== 204) data = await res.json();
+    if (res.status !== 204) data = JSON.parse(new TextDecoder().decode(await answer.bytes));
   } catch {
     if (res.ok) throw new ApiError(res.status, 'The server answer broke off. Try again.');
     data = {};
@@ -203,10 +201,10 @@ export const api = {
   docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${encodeURIComponent(docId)}/words`)).map((r) => ({ ...r, docId })),
   sectionHistory: async (docId: string, section: string) =>
     (await request<DocRevisionDTO[]>('GET', sectionPath(docId, section))).map((r) => ({ ...r, docId, section })),
-  lockSection: (docId: string, section: string) => request<void>('POST', `${sectionPath(docId, section)}/lock`),
-  unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`),
+  lockSection: (docId: string, section: string, take = false) => request<void>('POST', `${sectionPath(docId, section)}/lock`, { tabId, ...(take && { take }) }),
+  unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`, { tabId }),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
-    request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope }),
+    request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope, tabId }),
   messages: (conversationId: number, before?: number, { events = false, long = false } = {}) =>
     request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }), ...(long && { long: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
@@ -240,6 +238,6 @@ export const api = {
   removeAgent: (id: number) => request<void>('DELETE', `/agents/${id}`),
 };
 
-export function sendAwayBeacon(tabId: string) {
+export function sendAwayBeacon() {
   navigator.sendBeacon('/api/away', new Blob([JSON.stringify({ tabId })], { type: 'application/json' }));
 }

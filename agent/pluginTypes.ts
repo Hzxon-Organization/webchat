@@ -16,6 +16,7 @@ export interface AgentStatus {
 }
 
 export interface PluginOptions {
+  retryAfter?: number[];
   code: string;
   dataDir: string;
   cloneRoot: string;
@@ -46,12 +47,13 @@ export interface Watched extends Place {
   told?: string;
   session?: string;
   harness?: string;
-  waiting?: Array<{ report: number; line: string; details: string }>;
+  waiting?: Array<{ report: number; line: string; details: string; own?: true }>;
   go?: { review?: number; note: string };
-  unfinished?: { paused?: number; reminded?: boolean; stopped?: true; itself?: true; overlap?: Overlap };
+  unfinished?: { paused?: number; reminded?: boolean; stopped?: true; itself?: true; overlap?: Overlap; start?: string };
   stacked?: number;
   stackedTip?: string;
   decisions?: string[];
+  cancelled?: true;
   handed?: true;
   moved?: true;
 }
@@ -72,6 +74,14 @@ export interface Overlap {
   start?: string;
 }
 
+export interface Claimed {
+  id: string;
+  repo: string;
+  card: string;
+  branch: string;
+  at: number;
+}
+
 export interface Planned extends Place {
   taken: TakenRequest;
   request: RunRequest;
@@ -80,6 +90,7 @@ export interface Planned extends Place {
   repo: string;
   body: string;
   at: number;
+  cancelled?: true;
 }
 
 export interface Answer {

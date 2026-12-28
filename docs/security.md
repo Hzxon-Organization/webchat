@@ -96,11 +96,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   chat still runs. The list shows that pause as not saved, and the chat says "Stopping…" until it
   starts.
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
-  has, who edited which section and when, who edits one now, and each section's padded size. It
-  never sees a title or text. It could hide the newest edits, as it could hold back messages. On the
-  board it could hold back a member's edit or a card's first revision, so the card looks unowned,
-  but it cannot forge a member's move. Right after a card is saved, it can guess that a direct
-  message is a request about that card.
+  has, who edited which section and when, who edits one now and in which tab, and each section's
+  padded size. It never sees a title or text. It could hide the newest edits, as it could hold back
+  messages. On the board it could hold back a member's edit or a card's first revision, so the card
+  looks unowned, but it cannot forge a member's move. Right after a card is saved, it can guess that
+  a direct message is a request about that card.
 - **The order and times of messages and doc edits.** The server numbers and timestamps them, and
   neither is signed. It could show messages in another order, change the time a message shows, or
   serve a member's older edit as their newest, which can make a review verdict look current. Holding
@@ -176,7 +176,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   as the agent in WebChat, add a task to those you scheduled and replace its program. The agent
   works with your own GitHub login, so it reaches what you reach, and its pull requests are yours.
   The server knows which accounts are agents and whose, the names of the repositories the laptop has
-  a folder for (never where), when the agent is online, and what the laptop can do. It sees a run as
+  a folder for (never where; it tells them to the owner only), when the agent is online, and what the
+  laptop can do. It sees a run as
   messages like any other. Pairing shows it public keys and proofs, never the code. It also shows
   whether the agent names an account it replaces. The server learns which one when you approve,
   because your page then removes that agent. The name is sealed under the code, so the server cannot
@@ -239,9 +240,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on
-  the server holds the ciphertext. Files are deleted after 7 days. The server also counts how many
-  files each account sent this month. That count goes with the account, or at the first sign-in
-  after the month ends.
+  the server holds the ciphertext. Files are deleted within 10 minutes after their 7 days. The
+  server also counts how many files each account sent this month. That count goes with the account,
+  or at the first sign-in after the month ends.
 - **A team's context: who added each upload, to which team, when, and how large.** The server sees
   how many entries a team keeps and each one's size, never a name, a path or the contents. These
   uploads stay until a member deletes them, even after their uploader's account is gone. A team

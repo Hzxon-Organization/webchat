@@ -72,8 +72,9 @@ test("the team's context reaches an own-setup Claude Code turn: its files to rea
   assert.ok(!talk.includes('/c/team') && !talk.includes('/c/files'), "a teammate's talk-only turn loads none of it");
 });
 
-test('every harness offers bots, each behind the wall (R-133)', () => {
-  assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('bot')).map((h) => h.name), ['Claude Code', 'Codex', 'Hermes', 'Antigravity']);
+test('every harness offers bots, each behind the wall, but Antigravity, whose maker lets it run only with its owner there (R-133, K-420)', () => {
+  const offering = (knob: string) => harnesses().filter((h) => h.offers().knobs.includes(knob)).map((h) => h.name);
+  assert.deepEqual([offering('bot'), offering('attended')], [['Claude Code', 'Codex', 'Hermes'], ['Antigravity']]);
 });
 
 test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {

@@ -15,7 +15,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     const me = currentUser(res);
     const stamp = await db.stamp(me.id);
     const [users, projects, conversations, cursor, urgent, docs] = await Promise.all([
-      db.listUsers(),
+      db.listUsers(me.id),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.latestMessageId(me.id),
@@ -47,7 +47,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     await Promise.all([
       db.checkIn(me.id, input.attentive === true, tabId, endpoint, checkedInRepos(input), Number.isInteger(input.protocol) && input.protocol! > 0 && input.protocol! < MAX_AGENT_LEVEL ? input.protocol : 0, Array.isArray(input.repos)),
       typeof editing?.docId === 'string' && typeof editing.section === 'string'
-        ? db.renewSectionLock(me.id, editing.docId.slice(0, 64), editing.section.slice(0, 64))
+        ? db.renewSectionLock(me.id, editing.docId.slice(0, 64), editing.section.slice(0, 64), tabId)
         : undefined,
     ]);
     const stamp = await db.stamp(me.id);
@@ -62,7 +62,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     await markDeliveredFrom(me.id, messages);
     const newStamp = await db.stamp(me.id);
     const [users, projects, conversations, docs] = await Promise.all([
-      db.listUsers(),
+      db.listUsers(me.id),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.docsFor(me.id),
@@ -88,7 +88,8 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
 
   router.post('/away', requireAuth, async (req, res) => {
     const tabId = typeof req.body?.tabId === 'string' ? req.body.tabId.slice(0, 64) : '';
-    await db.checkIn(currentUser(res).id, false, tabId, null);
+    const me = currentUser(res).id;
+    await Promise.all([db.checkIn(me, false, tabId, null), db.unlockTab(me, tabId)]);
     res.status(204).end();
   });
 }
