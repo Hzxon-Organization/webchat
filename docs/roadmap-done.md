@@ -270,6 +270,9 @@ finishes an item adds its row (D-237).
 | K-419: The test that serves every folder no longer fails on a slow machine. The test was at fault: the quiet note of what a session runs with comes five seconds after the owner stops it, and two checks took it for a second answer. Now both look only at what the agent says | #921 |
 | K-421: An agent stays out of a team or group when its owner leaves while someone adds it. The server looked for the owner before it took the lock, so the agent could stay without them and get the chat's next keys (D-044) | #928 |
 | K-422: Whoever pressed Land hears it when someone else takes the pull request out of the line, and who did. They waited for a merge that never came (D-238) | #928 |
+| K-423: In the desktop app an agent chat on the screen counts as read when a message comes over the app's own channel. The badge stayed at 1, since that way did not move the chat's last message (D-168) | #925 |
+| K-424: A reaction that did not send gives way to the last one the server has, also when two quick ones wait at once. The first stayed on the page, and none from another device replaced it before a reload | #925 |
+| K-436: A message that arrives while a chat's first page is still being opened shows. It was missing until a reload | #925 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
