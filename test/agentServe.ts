@@ -1463,7 +1463,7 @@ export function serveTests(w: World) {
           await plugin.pollPulls(Date.now() + 8 * DAY);
           await forgotten.handled;
           assert.equal((await reportsOn(forgotten.id)).at(-1), 'I could not run K-7: No answer came within 7 days.');
-          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: No answer came within 7 days. The branch stays.');
+          assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped. The branch stays.');
           assert.equal((await pullsNow()).length, draftsBefore, 'the draft it opened is the one closed');
           await waitFor('the owner is told it expired', async () => {
             heardPermits.push(...(await phone.sync()).filter((m) => m.senderId === agent.id && m.content?.permit));

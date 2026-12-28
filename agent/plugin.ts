@@ -219,7 +219,7 @@ export class Plugin {
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    this.setup = await this.whenReadable(() => loadState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } }));
+    this.setup = await this.whenReadable(this.file('setup.json'), (file) => loadState(file, this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } }));
     await this.refreshHarnesses();
     if (fresh && paired!.picked) this.setup.choice.linked = paired!.picked;
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
@@ -246,16 +246,16 @@ export class Plugin {
       (message, sentAt) => this.fromOwner(message, sentAt),
     );
     this.recovering = true;
-    await this.whenReadable(() => this.conversations!.load());
-    await this.whenReadable(() => this.bots!.load());
+    await this.whenReadable(this.file('conversations.json'), () => this.conversations!.load());
+    await this.whenReadable(this.file('bots.json'), () => this.bots!.load());
     if (fresh) await this.conversations.dropWaits();
-    else await this.whenReadable(() => this.schedules!.load());
-    this.watched = await this.whenReadable(() => loadState<Watched[]>(this.file('pulls.json'), []));
-    this.merged = await this.whenReadable(() => loadState<Merged[]>(this.file('merged.json'), []));
-    this.plans = await this.whenReadable(() => loadState<Planned[]>(this.file('plans.json'), []));
+    else await this.whenReadable(this.file('schedules.json'), () => this.schedules!.load());
+    this.watched = await this.whenReadable(this.file('pulls.json'), (file) => loadState<Watched[]>(file, []));
+    this.merged = await this.whenReadable(this.file('merged.json'), (file) => loadState<Merged[]>(file, []));
+    this.plans = await this.whenReadable(this.file('plans.json'), (file) => loadState<Planned[]>(file, []));
     for (const { cancelled, taken } of [...this.watched, ...this.plans]) if (cancelled) this.runs.cancelled.add(taken.message);
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
-    for (const file of old) this.watched.push(...(await this.whenReadable(() => loadState<Watched[]>(file, []))));
+    for (const file of old) this.watched.push(...(await this.whenReadable(file, () => loadState<Watched[]>(file, []))));
     await this.saveWatched();
     for (const file of old) await fs.rm(file, { force: true });
     await this.scan();
@@ -264,7 +264,7 @@ export class Plugin {
   }
 
   private account(file: string) {
-    return this.whenReadable(() =>
+    return this.whenReadable(file, () =>
       AgentClient.load(file).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;
         if (!error.syscall) return null;
@@ -273,16 +273,16 @@ export class Plugin {
     );
   }
 
-  private async whenReadable<T>(read: () => Promise<T>) {
+  private async whenReadable<T>(file: string, read: (file: string) => Promise<T>) {
     const { problem } = this;
     for (;;) {
       try {
-        const kept = await read();
+        const kept = await read(file);
         this.problem = problem;
         return kept;
       } catch (error) {
-        const { code, path: file } = error as NodeJS.ErrnoException;
-        if (!file) throw error;
+        const { code, syscall } = error as NodeJS.ErrnoException;
+        if (!syscall) throw error;
         const said = `Your agent cannot read ${shown(file)} (${code}). It tries again every second and goes on by itself once it can.`;
         if (this.problem !== said) console.error((this.problem = said));
         await sleep(1000, undefined, { ref: false });
