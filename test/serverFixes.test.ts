@@ -262,9 +262,9 @@ describe('the list of people (server/db/accounts.ts)', () => {
     try {
       const db = await openDb(sql);
       await sql.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Sam', '', 0), ('bo', 'Sam', '', 0)");
-      const before = (await db.listUsers()).map((u) => u.username);
+      const before = (await db.listUsers(0)).map((u) => u.username);
       await sql.query("UPDATE webchat.users SET last_active_at = 1 WHERE username = 'ann'");
-      assert.deepEqual((await db.listUsers()).map((u) => u.username), before);
+      assert.deepEqual((await db.listUsers(0)).map((u) => u.username), before);
     } finally {
       await sql.close();
     }

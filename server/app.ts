@@ -43,6 +43,7 @@ export interface WebChatApp {
   githubConfigured: boolean;
   landPulls(now?: number): Promise<void>;
   ringUrgent(): Promise<number>;
+  sweepFiles(): Promise<void>;
   endStreams(): void;
   close(): Promise<void>;
 }
@@ -123,11 +124,8 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   // description alone can be 65,536 characters. The JSON parser below leaves a parsed body alone.
   app.use('/api/github/webhook', express.raw({ type: () => true, limit: '1mb' }));
   if (files?.router) app.use('/api', files.router);
-  app.use(
-    '/api',
-    express.json({ limit: '256kb' }),
-    createApiRouter({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }),
-  );
+  const { router, sweepFiles } = createApiRouter({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt });
+  app.use('/api', express.json({ limit: '256kb' }), router);
   app.use('/api', (error: { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
     const status = error.status ?? 500;
     if (status >= 500) config.logger.error('API error', error);
@@ -184,6 +182,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     githubConfigured: github.configured,
     landPulls: land.step,
     ringUrgent: () => ringUrgent(db, push),
+    sweepFiles,
     endStreams: rings.close,
     close: () => (rings.close(), db.close()),
   };

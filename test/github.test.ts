@@ -92,6 +92,7 @@ async function startFakeGithub() {
     revoked: [] as Array<{ authorization: string | undefined; body: unknown }>,
     opened: [] as unknown[],
     mutations: [] as Array<{ field: string; variables: unknown }>,
+    trouble: undefined as { status: number; headers?: Record<string, string>; body: object } | undefined,
     refuseMerge: '',
     refuseReview: '',
     pull21Head: 'c'.repeat(40),
@@ -150,6 +151,8 @@ async function startFakeGithub() {
       const json = (status: number, data: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
       const authorized = req.headers.authorization === `Bearer ${state.validToken}`;
       const path = new URL(req.url ?? '/', 'http://github.test').pathname;
+      const { trouble } = state;
+      if (trouble) return res.writeHead(trouble.status, { 'content-type': 'application/json', ...trouble.headers }).end(JSON.stringify(trouble.body));
 
       if (req.method === 'POST' && req.url === '/login/oauth/access_token' && body.client_id === APP_CLIENT_ID) {
         const verifierOk = crypto.createHash('sha256').update(String(body.code_verifier)).digest('base64url') === state.appChallenge;
@@ -160,9 +163,12 @@ async function startFakeGithub() {
       if (req.method === 'GET' && path.startsWith('/user/installations')) {
         if (req.headers.authorization !== `Bearer ${APP_TOKEN}`) return json(401, { message: 'Bad credentials' });
         const repos = /^\/user\/installations\/(\d+)\/repositories$/.exec(path);
-        if (!repos) return json(200, { total_count: state.installations.length, installations: state.installations.map(({ id }) => ({ id })) });
+        const asked = new URL(req.url!, 'http://github.test').searchParams;
+        const [size, at] = [Math.min(Number(asked.get('per_page') ?? 30), 100), Number(asked.get('page') ?? 1) - 1];
+        const page = <T>(all: T[]) => all.slice(at * size, (at + 1) * size);
+        if (!repos) return json(200, { total_count: state.installations.length, installations: page(state.installations).map(({ id }) => ({ id })) });
         const installation = state.installations.find((i) => i.id === Number(repos[1]));
-        return installation ? json(200, { total_count: installation.repos.length, repositories: installation.repos }) : json(404, {});
+        return installation ? json(200, { total_count: installation.repos.length, repositories: page(installation.repos) }) : json(404, {});
       }
       if (req.method === 'DELETE' && req.url === `/applications/${APP_CLIENT_ID}/token`) {
         const basic = `Basic ${Buffer.from(`${APP_CLIENT_ID}:${APP_CLIENT_SECRET}`).toString('base64')}`;
@@ -1000,6 +1006,22 @@ describe('GitHub connector', () => {
     assert.deepEqual(await back([...repos, readOnly]), [to('repos-left-out'), [9001, 9002]], 'the ones they manage are still offered');
   });
 
+  test('every repository they manage is offered, past the first 100 and the first 20 installations (K-454)', async () => {
+    const { installations } = github.state;
+    const { permissions } = installations[0]!.repos[0]!;
+    const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: from + i, full_name: `acme/repo-${from + i}`, permissions }));
+    github.state.installations = Array.from({ length: 25 }, (_, i) => ({ id: 100 + i, repos: many(10_000 + i * 1000, i === 0 ? 230 : 1) }));
+    try {
+      await signInToApp();
+    } finally {
+      github.state.installations = installations;
+    }
+    const { choices } = (await request<ProjectReposDTO>('GET', reposPath())).data;
+    assert.equal(choices.length, 254);
+    assert.ok([10_229, 34_000].every((id) => choices.some((c) => c.repoId === id)));
+    await instance.sql.query('DELETE FROM webchat.github_app_grants');
+  });
+
   test('the scheduler endpoint needs the CRON_SECRET', async () => {
     assert.equal((await request('GET', '/github/poll', { headers: { cookie: '' } })).status, 401);
     assert.equal((await request('GET', '/github/poll', { headers: { cookie: '', authorization: 'Bearer wrong' } })).status, 401);
@@ -1345,6 +1367,33 @@ describe('GitHub connector', () => {
     await instance.landPulls();
     assert.equal(await why(44), 'It comes from a fork and is behind main. Update its branch, then press Land again.');
     assert.deepEqual(site.main, merged);
+  });
+
+  test('a pull request keeps its place in the line through a passing trouble at GitHub (K-453)', async () => {
+    const { state } = github;
+    const changes = [...state.site.main, 'k'];
+    state.site.pulls.set(45, { id: 'PR_45', changes, checks: 'pending', state: 'OPEN' });
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'github-merge:%'");
+    assert.equal((await request('POST', '/github/pulls/acme/site/45/land', { body: { method: 'squash', head: oidOf(changes) } })).res.status, 204);
+    const waits = async (trouble: typeof state.trouble) => {
+      state.trouble = trouble;
+      await instance.landPulls().finally(() => (state.trouble = undefined));
+      return (await request<PullDetailsDTO>('GET', '/github/pulls/acme/site/45')).data.line === 0;
+    };
+    assert.ok(await waits({ status: 200, body: { errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded for user ID 4242.' }] } }));
+    assert.ok(await waits({ status: 200, body: { data: null, errors: [{ message: 'Something went wrong while executing your query. This may be the result of a timeout.' }] } }));
+    state.site.main.push('l');
+    const limited = { message: 'You have exceeded a secondary rate limit.' };
+    const { fetch } = globalThis;
+    const merges = async (status: number, headers?: Record<string, string>) => {
+      globalThis.fetch = async (url, init) => (String(url).endsWith('/merges') ? new Response(JSON.stringify(limited), { status, headers }) : fetch(url, init));
+      return waits(undefined).finally(() => (globalThis.fetch = fetch));
+    };
+    assert.ok(await merges(403, { 'retry-after': '60' }));
+    assert.ok(await merges(403, { 'x-ratelimit-remaining': '0' }));
+    assert.ok(await merges(429));
+    assert.ok(!(await merges(403)), 'a refusal still takes it out');
+    state.site.main.pop();
   });
 
   describe('Land decides from every check of the commit (K-293)', () => {

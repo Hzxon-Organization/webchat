@@ -15,7 +15,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     const me = currentUser(res);
     const stamp = await db.stamp(me.id);
     const [users, projects, conversations, cursor, urgent, docs] = await Promise.all([
-      db.listUsers(),
+      db.listUsers(me.id),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.latestMessageId(me.id),
@@ -62,7 +62,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     await markDeliveredFrom(me.id, messages);
     const newStamp = await db.stamp(me.id);
     const [users, projects, conversations, docs] = await Promise.all([
-      db.listUsers(),
+      db.listUsers(me.id),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.docsFor(me.id),

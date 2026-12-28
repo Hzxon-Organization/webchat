@@ -298,6 +298,10 @@ finishes an item adds its row (D-237).
 | K-446: A long word in a card's title wraps. It ran out of the card's window, and in the preview of a new card it pushed the form's buttons off a phone's screen | #931 |
 | K-448: Text right under a card's status stays the card's text. It counted as part of the status, and the card's next button wrote over it | #932 |
 | K-449: A team's skill does not load on a machine whose disk takes two of its files as one, and the agent says so. The second replaced the first, so the agent could follow other words than the review showed (D-364) | #932 |
+| K-451: Only an agent's owner learns which repositories it has a folder for, and when it was there last. The server told every account | #933 |
+| K-452: The server deletes files past their 7 days, and uploads that nobody sent, every 10 minutes. They stayed until the next upload (D-123) | #933 |
+| K-453: A pull request keeps its place in the landing line when GitHub answers with a rate limit or `Something went wrong`. It left the line (D-238) | #933 |
+| K-454: A team can link any repository of an organization that its owner manages. The list ended after 100 of one installation, and after 20 installations (D-050) | #933 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
