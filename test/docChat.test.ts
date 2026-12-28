@@ -988,4 +988,24 @@ describe("A team's skill loads only as approved by the owner it was ticked under
     delete team.ownerId;
     assert.deepEqual([await loaded(bo.id), await loaded()], [false, false]);
   });
+
+  test('not when its disk takes two of its files as one (K-449)', async (t) => {
+    const { client, teamContext } = plugin as unknown as { client: AgentClient; teamContext(conversation: object, loads: true): Promise<{ dirs: { team?: string }; note: string }> };
+    client.projects.find((p) => p.id === reportTeam)!.ownerId = bo.id;
+    const skill = { path: 'SKILL.md', data: Buffer.from('Read this.') };
+    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
+    const held = t.mock.method(client, 'entryFiles', async () => [skill, { ...skill, data: Buffer.from('Run that.') }]);
+    const session = crypto.randomUUID();
+    const load = () => teamContext.call(plugin, { project: reportTeam, skills: [section], approver: bo.id, session }, true);
+    const refused = await load();
+    assert.equal(refused.dirs.team, undefined);
+    assert.match(refused.note, /did not load: report\./);
+    await assert.rejects(fs.stat(path.join(home, 'agent', 'context', session, 'team', 'skills', 'report')), { code: 'ENOENT' }, 'no half of it stays');
+    const folder = { bundle: { id: 'notes' }, name: 'notes', files: [{ path: 'README.md' }, { path: 'readme.md' }] };
+    t.mock.method(client, 'library', async () => [{ id: 'notes', newest: folder }]);
+    assert.doesNotMatch((await load()).note, /did not load/, 'a folder that is no skill still loads');
+    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
+    held.mock.mockImplementation(async () => [skill]);
+    assert.equal(await fs.readFile(path.join((await load()).dirs.team!, 'skills', 'report', 'SKILL.md'), 'utf8'), 'Read this.');
+  });
 });
