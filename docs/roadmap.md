@@ -143,6 +143,19 @@ Antigravity runs no bot at all until somebody checks there that its hook refuses
 
 ## Known issues
 
+### K-521: A planted submodule runs programs outside the agent's sandbox
+
+Status: Ready.
+
+Seen: in a test of `LocalBench` on main. An agent that may write only in its own copy makes a submodule
+there whose configuration names a clean filter. A fork, a publish and the end of the chat each run it.
+
+Cause: `git status` and `git add` look inside a submodule, and `ignore` in a `.gitmodules` file beats
+the setting that should stop them. `git diff-index` never reads that setting.
+
+Also: a publish leaves out the commit a submodule moved to, a fork loses the submodule's folder, and a
+fetch fails, as if the machine were offline, when a submodule's own server refuses.
+
 ### K-413: The new card form cuts off the harness picker
 
 Status: Ready.
