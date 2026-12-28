@@ -66,6 +66,19 @@ describe("the keyholder's clone", () => {
     assert.equal((await fs.readdir(path.join(repoHome(data, REPO), 'git'))).includes('hooks'), false);
   });
 
+  test('says that a repository has no commit, and fetches it once it has one (K-523)', async () => {
+    const [bare, first] = [path.join(root, 'fresh.git'), path.join(root, 'fresh')];
+    await sh('git', ['init', '-q', '--bare', '-b', 'main', bare]);
+    await stand('acme/fresh', bare);
+    await assert.rejects(keep.fetch('acme/fresh'), { message: 'acme/fresh has no commit on its default branch on GitHub yet. Push a first one, then ask again.' });
+    await sh('git', ['clone', '-q', bare, first]);
+    await git(first, 'commit', '-q', '--allow-empty', '-m', 'First');
+    await git(first, 'push', '-q', 'origin', 'HEAD:main');
+    assert.deepEqual(await keep.fetch('acme/fresh'), { ref: 'origin/main', tip: await git(first, 'rev-parse', 'HEAD') });
+    await stand('acme/gone', path.join(root, 'gone.git'));
+    await assert.rejects(keep.fetch('acme/gone'), (error: Error) => !/no commit/.test(error.message), 'a repository out of reach is another matter');
+  });
+
   test('names only the paths the default branch holds, so a check cites only code that exists (D-208)', async () => {
     assert.deepEqual(await keep.holds(REPO, base.tip, ['README.md', 'src/none.ts', 'README.md/x']), ['README.md']);
     assert.deepEqual(await keep.holds(REPO, base.tip, []), []);

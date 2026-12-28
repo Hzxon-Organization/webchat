@@ -34,6 +34,12 @@ async function packStart(file: string) {
   }
 }
 
+export class NoCommits extends Error {
+  constructor(repo: string) {
+    super(`${repo} has no commit on its default branch on GitHub yet. Push a first one, then ask again.`);
+  }
+}
+
 export interface KeepOptions {
   dataDir: string;
   gh?: string;
@@ -81,7 +87,10 @@ export class Keep {
       await this.git(repo, ['fetch', '-q', '--prune', 'origin']);
       await this.can(repo, ['remote', 'set-head', 'origin', '--auto']);
       const ref = await this.head(repo);
-      return { ref, tip: await this.git(repo, ['rev-parse', `refs/remotes/${ref}`]) };
+      const tip = await this.git(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${ref}`]).catch(() => {
+        throw new NoCommits(repo);
+      });
+      return { ref, tip };
     });
   }
 

@@ -17,7 +17,7 @@ import { fits, NoForm } from './answer.ts';
 import { CANCELLED, ForkRefused, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { WALLED } from './wall.ts';
-import { Keep } from './keep.ts';
+import { Keep, NoCommits } from './keep.ts';
 import { reverts } from './reverts.ts';
 import { Permits, Unanswered } from './permits.ts';
 import { isLate, messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
@@ -1434,11 +1434,12 @@ export class Plugin {
     const starts = !!conversation.apart && !conversation.place;
     const hosted = checkout ?? (starts && space?.repo ? (await this.bench.folders([{ repo: space.repo, dir: space.dir }]))[0] : undefined);
     const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
-    const fetching = hosted ? this.fetchBase(hosted).catch(() => undefined) : undefined;
+    const fetching = hosted ? this.fetchBase(hosted).catch((error: unknown) => (error instanceof NoCommits ? error : undefined)) : undefined;
     const board = await this.board(conversation.project);
     if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that team, so I cannot read its board. Add me to it, then ask again.');
-    const fetchedBase = await fetching;
-    if (checkout && !fetchedBase) throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
+    const got = await fetching;
+    const fetchedBase = got instanceof NoCommits ? undefined : got;
+    if (checkout && !fetchedBase) throw got ?? new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
     if (starts) {
       if (!hosted || !fetchedBase) throw new Error(NOT_APART);
       const theirs = fork && this.conversations!.placeOf(fork.from);
