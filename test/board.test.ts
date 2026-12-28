@@ -771,6 +771,7 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
     while (fitsPrompt('問'.repeat(length + 1), details)) length++;
     assert.ok(length > 0 && (await sealed('問'.repeat(length), details)) <= LIMITS.ciphertextLength);
     assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
+    assert.equal(fitsPrompt('Check this card.', card('a'.repeat(LIMITS.docSectionLength + 1))), false, 'the agent would read no card at all (K-515)');
   });
 });
 

@@ -1349,10 +1349,11 @@ function NewCardForm({
   const start = useStartPick(asker?.seat.agent, true);
   const controls = !!asker && takesControls(asker.seat.protocol);
   const modes = !!asker && switchesSetup(asker.seat.protocol);
+  const long = tooLong(body.trim(), LIMITS.docSectionLength, 'save on one card');
   async function ask(text: string, choice: SessionChoice = {}) {
-    const card = { kind: kind as 'R' | 'K' | 'D', title, body };
+    const card = { kind: kind as 'R' | 'K' | 'D', title, body: body.trim() };
     if (!fitsPrompt(text, card)) {
-      const refused = 'Too long to send to your agent. Shorten the details or what you tell it.';
+      const refused = long ?? 'Too long to send to your agent. Shorten the details or what you tell it.';
       setError(refused);
       throw new Error(refused);
     }
@@ -1389,7 +1390,6 @@ function NewCardForm({
     return true;
   }
 
-  const long = tooLong(body.trim(), LIMITS.docSectionLength, 'save on one card');
   const block = newCardBlock(kind, title, body, draft, !!message);
   const checking = () =>
     ask(
@@ -1498,7 +1498,7 @@ function NewCardForm({
             Cancel
           </button>
           {block && asker && (
-            <button type="button" className="btn btn-primary" disabled={!title.trim() || working || asked === fields(title, body)} onClick={() => void checking()}>
+            <button type="button" className="btn btn-primary" disabled={!title.trim() || !!long || working || asked === fields(title, body)} onClick={() => void checking()}>
               Check card
             </button>
           )}

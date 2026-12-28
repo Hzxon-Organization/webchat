@@ -203,7 +203,7 @@ export function SectionEditor({
     saveInOrder(editing.id, async () => {
       const content = latest.current;
       if (dropped.current || content === saved.current) return;
-      const long = tooLong(content, Math.max(LIMITS.docSectionLength, saved.current.length), 'save here');
+      const long = tooLong(content, Math.max(LIMITS.docSectionLength, editing.saved.length), 'save here');
       if (long) throw new Error(long);
       setStatus('Saving…');
       await saveSection(doc, editing.id, { text: toSave ? toSave(content) : content, pos: editing.pos });
