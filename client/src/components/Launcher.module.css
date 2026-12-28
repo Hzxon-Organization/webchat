@@ -43,7 +43,8 @@
     outline: none;
     background: transparent;
     color: var(--text);
-    font-size: 1.75rem;
+    --field-size: 1.75rem;
+    font-size: var(--field-size);
     font-weight: 300;
   }
 

@@ -241,6 +241,15 @@ html {
   touch-action: pan-x pan-y;
 }
 
+/* Safari on iPhone zooms into a field whose letters are smaller than 16px, and stays there. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, var(--field-size, 1rem)) !important;
+  }
+}
+
 :root[data-motion='reduce'] *,
 :root[data-motion='reduce'] ::before,
 :root[data-motion='reduce'] ::after {
