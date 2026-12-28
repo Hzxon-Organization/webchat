@@ -679,6 +679,10 @@ export default function promptTests(w: World) {
         const refused = await ask('Fix it', { workspace: spaces.find((s) => s.folder === dir)!.id, worktree: true });
         assert.equal(await answered(refused, 'failed'), 'I could not answer. I could not make a copy of my own here: that takes a folder with Git, a GitHub repository I can reach, and a commit on its default branch.');
       }
+      await connect(dataDir, 'acme/none', empty);
+      await plugin.scan();
+      const early = await ask('What is here?', { repo: 'acme/none' });
+      assert.equal(await answered(early, 'failed'), 'I could not answer. acme/none has no commit on its default branch on GitHub yet. Push a first one, then ask again.');
       assert.equal(turns.length, ran, 'nothing ran in a folder without Git, without a GitHub repository, or without a commit');
       const walled = await ask('Fix it', { repo: 'acme/apart', worktree: true, own: undefined });
       assert.equal(await answered(walled, 'failed'), 'I could not answer. A chat works in a copy of its own only in your own setup.');
