@@ -212,7 +212,7 @@ describe('a page that knew an agent, after the update (D-426)', () => {
 
     const [held] = await cards(page);
     assert.deepEqual([held!.status, held!.owner, held!.failed], ['Running: Eve’s agent', eve, false]);
-    await page.rewriteCard(page.store.get().docs[doc], card, (now: typeof held) => page.moved(now, 'review', page.store.get().me));
+    await page.rewriteCard(page.store.get().docs[doc], card, (now: typeof held) => page.moved(now, { to: 'review' }, page.store.get().me));
     assert.equal((await cards(page))[0]!.status, 'In review');
   });
 });

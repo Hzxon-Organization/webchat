@@ -29,7 +29,7 @@ export interface CreateDocInput {
 }
 
 export interface CardNoteDTO {
-  kind: 'ready' | 'review';
+  kind: 'ready' | 'review' | 'assign';
   card: string;
   docId: string;
   section: string;

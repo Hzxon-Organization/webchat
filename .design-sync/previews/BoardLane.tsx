@@ -14,8 +14,8 @@ const menu = [
 export const Ready = () => (
   <div style={lane}>
     <BoardLane name="Ready" kind="ready" count={2} add={[{ label: 'New idea', onSelect: open }]} menu={menu}>
-      <CardFace id="R-40" title="Export a chat as a file" owner={null} onOpen={open} />
-      <CardFace id="K-14" title="Message search is slow on long chats" owner={ann} onOpen={open} />
+      <CardFace id="R-40" title="Export a chat as a file" assignee={null} onOpen={open} />
+      <CardFace id="K-14" title="Message search is slow on long chats" assignee={ann} onOpen={open} />
     </BoardLane>
   </div>
 );
@@ -23,7 +23,7 @@ export const Ready = () => (
 export const Done = () => (
   <div style={lane}>
     <BoardLane name="Done" kind="done" count={1} onHide={open}>
-      <CardFace id="K-9" title="Cap push payloads at 3,000 bytes" owner={ann} pull={{ number: 198, state: 'merged' }} onOpen={open} />
+      <CardFace id="K-9" title="Cap push payloads at 3,000 bytes" assignee={ann} pull={{ number: 198, state: 'merged' }} onOpen={open} />
     </BoardLane>
   </div>
 );

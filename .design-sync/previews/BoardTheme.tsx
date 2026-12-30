@@ -13,16 +13,16 @@ const board = (
   <div style={{ display: 'flex', flexDirection: 'column', width: 960, height: 400, background: 'var(--panel)', color: 'var(--text)' }}>
     <BoardLanes>
       <BoardLane name="Idea" kind="idea" count={1}>
-        <CardFace id="R-44" title="Voice notes in chats" owner={null} onOpen={open} />
+        <CardFace id="R-44" title="Voice notes in chats" assignee={null} onOpen={open} />
       </BoardLane>
       <BoardLane name="Ready" kind="ready" count={1}>
-        <CardFace id="R-40" title="Export a chat as a file" owner={null} action={pick} onOpen={open} />
+        <CardFace id="R-40" title="Export a chat as a file" assignee={null} action={pick} onOpen={open} />
       </BoardLane>
       <BoardLane name="Running" kind="running" count={1}>
-        <CardFace id="K-12" title="Drop bad push keys" owner={ann} chips={[{ tone: 'warn', label: 'Changes requested' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
+        <CardFace id="K-12" title="Drop bad push keys" assignee={ann} chips={[{ tone: 'warn', label: 'Changes requested' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
       </BoardLane>
       <BoardLane name="In review" kind="review" count={1}>
-        <CardFace id="R-31" title="Pin messages in channels" owner={rafi} pull={{ number: 205, state: 'review' }} onOpen={open} />
+        <CardFace id="R-31" title="Pin messages in channels" assignee={rafi} pull={{ number: 205, state: 'review' }} onOpen={open} />
       </BoardLane>
     </BoardLanes>
   </div>

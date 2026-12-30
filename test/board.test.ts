@@ -4,8 +4,8 @@ import { describe, test } from 'node:test';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardTemplate, waitingFace, duplicates, idOf, moved, needOf, runnerOf, takeable } = await import(clientBoard);
-const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withoutAgentLines, withReviews, withStatus } = await import(sharedBoard);
+const { afterWarnings, asksReview, cardTemplate, waitingFace, duplicates, idOf, LANE_ORDER, moved, runnerOf } = await import(clientBoard);
+const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, savedBy, usernamesOf, withoutAgentLines, withoutAsks, withReviews } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
 
@@ -72,14 +72,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual([d.failed, d.text, d.pos, d.openedBy, d.words], [true, '', 8, 3, []], 'a newest revision that does not open keeps its opener and no word');
   });
 
-  test('a new status replaces the status line, or goes under the heading', () => {
-    const card = (text: string) => parseCard(section('a', text));
-    const moved = card(withStatus('### K-1: Bug\n\nStatus: Open.\n\nSeen: here', 'In review: o/r#3'));
-    assert.deepEqual([moved.status, moved.body], ['In review: o/r#3', 'Seen: here']);
-    const added = card(withStatus('### K-1: Bug\n\nSeen: here', 'In review'));
-    assert.deepEqual([added.title, added.status, added.body], ['Bug', 'In review', 'Seen: here']);
-  });
-
   test('a body that starts with its own status line gives the card one status line', () => {
     const made = parseCard(section('a', cardText('K-1', 'Bug', 'Open', 'Status: Open. Found by the owner.\n\nSeen: here')));
     assert.deepEqual([made.status, made.body], ['Open', 'Seen: here']);
@@ -90,8 +82,7 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     const me = { id: 1, username: 'ann', displayName: 'Ann' };
     const card = cardOf({ ...section('a', text), openedBy: 1, words: [{ id: 1, authorId: 1, text }] }, [1], { 1: 'ann' });
     assert.deepEqual([card.status, card.body, card.after], ['Idea', 'Add a button.\nAfter: R-9', ['R-9']]);
-    assert.equal(moved(card, 'ready', me), '### R-1: Export\n\nStatus: Ready.\n\nAdd a button.\nAfter: R-9');
-    assert.equal(parseCard(section('a', withStatus(text, 'Running: Ann'))).status, 'Running: Ann');
+    assert.equal(moved(card, { to: 'ready' }, me), '### R-1: Export\n\nStatus: Ready.\n\nAdd a button.\nAfter: R-9');
   });
 
   test('the lines that coding agents left in a card are not shown, and all other text is (D-426)', () => {
@@ -138,7 +129,7 @@ describe('A card waits for the cards its After line names (R-048)', () => {
     const done = board('### K-12: Totals type\n\nStatus: Done in o/r#3.', '### R-030: Sync it\n\nStatus: Fixed on 2026-11-18.', cardText('K-7', 'Sums', 'Ready', 'After: K-12, R-30'));
     const free = byId(done, 'K-7');
     assert.equal(free.waits, undefined, 'a padded id matches, and Fixed counts as Done');
-    assert.ok(moved(free, 'pick', me)?.includes('Status: Running: Ann.'));
+    assert.ok(moved(free, 'pick', me)?.includes('Status: Running.\n\nAssignee: @ann'));
     assert.deepEqual(byId(board('### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-99'), 'K-7').waits?.on, ['K-99'], 'a card the board lacks still holds it, so a typo shows');
   });
 
@@ -161,146 +152,125 @@ describe('A card waits for the cards its After line names (R-048)', () => {
   });
 });
 
-describe("A card owner's gates in client/src/board.ts (the card-owner decision)", async () => {
-  const { copyOf } = await import('../shared/board.ts');
+describe('Any member moves a card and gives it to someone, in client/src/board.ts (D-427)', () => {
   const [ann, bo, cy] = [
-    { id: 1, username: 'ann', displayName: 'Ann' },
-    { id: 2, username: 'bo', displayName: 'Bo' },
-    { id: 3, username: 'cy', displayName: 'Cy' },
+    { id: 1, username: 'ann' },
+    { id: 2, username: 'bo' },
+    { id: 3, username: 'cy' },
   ];
   const today = new Date(2026, 10, 12);
   const text = (status: string, body = 'Seen: on a phone.') => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
   const word = (id: number, authorId: number, status: string, body?: string) => ({ id, authorId, text: text(status, body) });
-  type Word = ReturnType<typeof word>;
-  const card = (words: Word[], openedBy: number | null = 1, members = [1, 2, 3]) =>
-    cardOf({ id: 's', text: words[0]!.text, pos: 1, failed: false, authorId: words[0]!.authorId, openedBy: openedBy ?? undefined, words }, members, { 1: 'ann', 2: 'bo', 3: 'cy' });
-  const statusOf = (written: string) => parseCard(section('s', written)).status;
+  const names = { 1: 'ann', 2: 'bo', 3: 'cy' };
+  const card = (words: ReturnType<typeof word>[], openedBy: number | null = 1, members = [1, 2, 3]) =>
+    cardOf({ id: 's', text: words[0]!.text, pos: 1, failed: false, authorId: words[0]!.authorId, openedBy: openedBy ?? undefined, words }, members, names);
+  const read = (written: string | null) => parseCard(section('s', written!));
 
-  test("a member who is not the owner cannot pass a gate by editing the card's Markdown", () => {
-    const ready = card([word(2, 2, 'Ready'), word(1, 1, 'Open')]);
-    assert.equal(ready.status, 'Open', 'the card stays in Open');
-    assert.deepEqual(ready.refused, { status: 'Ready', by: 2 }, 'the opened card says who tried');
-    assert.equal(ready.written, text('Ready'), 'the text as written');
-    assert.equal(ready.text, text('Open'), 'the text that stands, which every page writes from');
-    assert.equal(card([word(2, 2, 'Running: Bo'), word(1, 1, 'Open')]).status, 'Open', 'nobody picks a card its owner did not mark ready');
-    assert.equal(card([word(2, 2, 'In review'), word(1, 1, 'Idea')]).status, 'Idea');
-    assert.equal(card([word(3, 2, 'Done on 2026-11-12'), word(2, 1, 'Ready')]).status, 'Ready', 'only the owner closes it');
-    assert.equal(card([word(3, 2, 'Dropped'), word(2, 1, 'Ready')]).status, 'Ready');
-    assert.equal(card([word(3, 2, 'Fixed'), word(2, 3, 'Running: Cy'), word(1, 1, 'Ready')]).status, 'Running: Cy', 'the newest word that may stand');
-  });
-
-  test('once the owner marked it ready, any member moves it, and a merge closes it', () => {
-    assert.equal(card([word(3, 2, 'Running: Bo'), word(2, 1, 'Ready')]).status, 'Running: Bo');
-    assert.equal(card([word(3, 2, 'In review: o/r#3'), word(2, 1, 'Ready')]).status, 'In review: o/r#3');
-    const merged = card([word(3, 2, 'Fixed in o/r#3'), word(2, 1, 'Ready')]);
-    assert.deepEqual([merged.status, merged.refused, merged.setBy], ['Fixed in o/r#3', undefined, 2], 'a page cannot check a merge, so it names who wrote it');
-    assert.equal(card([word(3, 2, 'Done in #170'), word(2, 1, 'Ready')]).status, 'Done in #170');
-    assert.equal(card([word(2, 2, 'Fixed in o/r#3'), word(1, 1, 'Open')]).status, 'Open', 'not before the owner marked it ready');
-    assert.equal(card([word(3, 1, 'Done on 2026-11-12'), word(2, 2, 'Running: Bo')]).status, 'Done on 2026-11-12', 'the owner closes it');
-    assert.equal(card([word(3, 2, 'Open'), word(2, 1, 'Ready')]).status, 'Open', 'any member may put it back in Open');
-  });
-
-  test('a member who keeps the status that stands is refused nothing', () => {
-    const edited = card([word(3, 2, 'Done on 2026-11-12', 'A typo fixed.'), word(2, 1, 'Done on 2026-11-12')]);
-    assert.deepEqual([edited.status, edited.refused, edited.setBy], ['Done on 2026-11-12', undefined, 1]);
-  });
-
-  test('a card with no owner is bound by no gate: its newest word stands', () => {
-    assert.deepEqual(standing([word(2, 2, 'Done on 2026-11-12'), word(1, 1, 'Open')]), { status: 'Done on 2026-11-12', by: 2 });
-    assert.equal(card([word(2, 2, 'Ready'), word(1, 1, 'Open')], null).status, 'Ready', 'an imported card');
-    assert.equal(card([word(2, 2, 'Ready'), word(1, 1, 'Open')], 1, [2, 3]).status, 'Ready', 'an owner who left owns nothing');
-  });
-
-  test('only the owner marks it ready or closes it', () => {
-    const open = card([word(1, 1, 'Open')]);
-    assert.equal(moved(open, 'ready', bo, today), null);
-    assert.equal(statusOf(moved(open, 'ready', ann, today)), 'Ready');
-    const approved = 'Review: @cy Approved 2026-11-12.';
-    const review = card([word(4, 3, 'In review: o/r#3', approved), word(3, 2, 'In review: o/r#3'), word(2, 1, 'Ready')]);
-    assert.equal(moved(review, 'close', bo, today), null);
-    assert.equal(statusOf(moved(review, 'close', ann, today)), 'Fixed in o/r#3', 'an issue is fixed, in its pull request');
-    assert.equal(statusOf(moved(card([word(4, 3, 'In review', approved), word(3, 2, 'In review'), word(2, 1, 'Ready')]), 'close', ann, today)), 'Fixed on 2026-11-12');
-    assert.equal(moved(card([word(1, 1, 'Open')], null), 'ready', ann, today), null, 'a card with no owner is taken first');
-  });
-
-  test('any member picks a ready card and sends a running one to review, each only from its lane', () => {
-    const ready = card([word(2, 1, 'Ready')]);
-    assert.equal(statusOf(moved(ready, 'pick', bo, today)), 'Running: Bo');
-    assert.equal(moved(card([word(1, 1, 'Open')]), 'pick', bo, today), null);
-    assert.equal(moved(ready, 'review', bo, today), null);
-    assert.equal(statusOf(moved(card([word(3, 2, 'Running: Bo'), word(2, 1, 'Ready')]), 'review', cy, today)), 'In review');
-  });
-
-  test('a card that a coding agent held goes on to review and to Done by hand, with its pull request (D-426)', () => {
-    for (const status of ['Running: Bo’s agent', 'Waiting for a decision', 'Waiting for K-12: Ann and Bo choose']) {
-      assert.equal(statusOf(moved(card([word(3, 2, status), word(2, 1, 'Ready')]), 'review', cy, today)), 'In review', status);
+  test('the newest revision says where a card is, whoever wrote it', () => {
+    for (const status of ['Idea', 'Ready', 'Running', 'In review', 'Done on 2026-11-12', 'Dropped']) {
+      assert.equal(card([word(2, 2, status), word(1, 1, 'Open')]).status, status, 'a member who did not open it');
+      assert.equal(card([word(2, 2, status), word(1, 1, 'Open')], null).status, status, 'an imported card');
     }
-    const held = card([word(3, 2, 'Running: o/r#3'), word(2, 1, 'Ready')]);
-    assert.equal(statusOf(moved(held, 'review', bo, today)), 'In review: o/r#3');
-    const approved = 'Review: @cy Approved 2026-11-12.';
-    const drafted = card([word(4, 3, 'In review: o/r#3', approved), word(3, 2, 'In review: o/r#3'), word(2, 1, 'Ready')]);
-    assert.equal(statusOf(moved(drafted, 'close', ann, today)), 'Fixed in o/r#3');
   });
 
-  test('a card asks something of one person: a review of who was asked, and Ready of its owner', () => {
-    const review = card([word(3, 2, 'In review', 'Review: @cy Review required. Asked by @bo 2026-11-12.'), word(2, 1, 'Ready')]);
-    assert.deepEqual([1, 2, 3].map((id) => needOf(review, id)), [undefined, undefined, 'review']);
-    const asked = card([{ id: 2, authorId: 2, text: moved(card([word(1, 1, 'Open')]), 'ask', bo, today)! }, word(1, 1, 'Open')]);
-    assert.deepEqual([1, 2, 3].map((id) => needOf(asked, id)), ['ready', undefined, undefined]);
-    assert.equal(needOf(card([word(2, 1, 'Ready')]), 1), undefined);
+  test('any member moves a card from any lane to any other', () => {
+    const at = { open: 'Open', ready: 'Ready', running: 'Running', review: 'In review', done: 'Fixed on 2026-11-12' };
+    assert.deepEqual(LANE_ORDER, Object.keys(at));
+    for (const from of LANE_ORDER) {
+      for (const to of LANE_ORDER) {
+        const written = moved(card([word(1, 1, at[from as 'open'])]), { to }, bo, today);
+        if (from === to) assert.equal(written, null, `${from} is where it is`);
+        else assert.equal(read(written).status, at[to as 'open'], `${from} to ${to}`);
+      }
+    }
+    assert.equal(moved({ ...card([word(1, 1, 'Open')]), kind: null }, { to: 'ready' }, bo, today), null, 'text with no number is no ticket');
   });
 
-  test('a member asks the owner once, and marking it ready drops the asks', () => {
-    const open = card([word(1, 1, 'Open', 'Checked: 2026-11-10. Read the cards.\n\nSeen: on a phone.')]);
-    const asked = moved(open, 'ask', bo, today);
-    assert.equal(parseCard(section('s', asked)).body.split('\n')[0], 'Asked: 2026-11-12. @bo asks its owner to mark it ready.');
-    assert.equal(statusOf(asked), 'Open');
-    const again = card([{ id: 2, authorId: 2, text: asked }, word(1, 1, 'Open')]);
-    assert.equal(moved(again, 'ask', bo, today), null, 'not twice');
-    assert.equal(moved(again, 'ask', ann, today), null, 'the owner asks nobody');
-    const both = moved(again, 'ask', cy, today);
-    const ready = moved(card([{ id: 3, authorId: 3, text: both }, { id: 2, authorId: 2, text: asked }, word(1, 1, 'Open')]), 'ready', ann, today);
-    assert.equal(parseCard(section('s', ready)).body, 'Checked: 2026-11-10. Read the cards.\n\nSeen: on a phone.');
-    assert.equal(moved(card([word(1, 1, 'Open')], null), 'ask', bo, today), null, 'a card with no owner has nobody to ask');
+  test('a task goes back to Idea and is Done, where a bug is Open and Fixed', () => {
+    const task = parseCard(section('a', '### R-4: Export\n\nStatus: Ready.\n\nWhy: here.'));
+    assert.equal(read(moved(task, { to: 'open' }, bo, today)).status, 'Idea');
+    assert.equal(read(moved(task, { to: 'done' }, bo, today)).status, 'Done on 2026-11-12');
   });
 
-  test('every write starts from the status that stands, so it puts a refused one back', () => {
-    const refused = card([word(2, 2, 'Ready'), word(1, 1, 'Open')]);
-    assert.equal(statusOf(moved(refused, 'ask', cy, today)), 'Open');
-    assert.equal(statusOf(refused.text), 'Open', 'what an edit and a draft start from');
-    assert.ok(!copyOf('roadmap', [refused.text]).includes('## Ready'), 'Copy as Markdown shows it in Open');
+  test('a card keeps its pull request on the way to Done', () => {
+    const running = card([word(1, 1, 'Running: o/r#3')]);
+    assert.equal(read(moved(running, { to: 'review' }, bo, today)).status, 'In review: o/r#3');
+    assert.equal(read(moved(running, { to: 'done' }, bo, today)).status, 'Fixed in o/r#3');
+    assert.equal(read(moved(card([word(1, 1, 'In review: o/r#3')]), { to: 'running' }, bo, today)).status, 'Running: o/r#3');
   });
 
-  test('a member takes a card with no owner in any lane but Done', () => {
-    for (const status of ['Open', 'Ready', 'Running: Ann’s agent', 'In review: o/r#3']) assert.equal(takeable(card([word(1, 1, status)], null)), true, status);
-    assert.equal(takeable(card([word(1, 1, 'Done on 2026-11-12')], null)), false);
-    assert.equal(takeable(card([word(1, 1, 'Open')])), false, 'it has an owner');
+  test('a card that a coding agent held goes on by hand (D-426)', () => {
+    for (const status of ['Running: Bo’s agent', 'Waiting for a decision', 'Waiting for K-12: Ann and Bo choose'])
+      assert.equal(read(moved(card([word(2, 1, status)]), { to: 'review' }, cy, today)).status, 'In review', status);
   });
 
-  test('a Ready the owner gave stands after they closed it, since words are not history (limit 2)', () => {
-    assert.equal(card([word(3, 2, 'Ready'), word(2, 1, 'Done on 2026-11-12')]).status, 'Ready');
+  test('any member gives a card to any other, and takes the name off again', () => {
+    const open = card([word(1, 1, 'Open')]);
+    assert.equal(open.assignee, undefined);
+    const given = moved(open, { assign: cy }, bo, today)!;
+    assert.equal(given, text('Open', 'Assignee: @cy\n\nSeen: on a phone.'));
+    const held = card([{ id: 2, authorId: 2, text: given }, word(1, 1, 'Open')]);
+    assert.equal(held.assignee, 3);
+    assert.equal(moved(held, { assign: cy }, bo, today), null, 'they have it');
+    assert.equal(read(moved(held, { assign: ann }, cy, today)).body, 'Assignee: @ann\n\nSeen: on a phone.', 'one name at a time');
+    assert.equal(moved(held, { assign: null }, ann, today), text('Open'));
   });
 
-  test('only its owner removes a card with an owner; anyone removes one with none', () => {
+  test('a name typed by hand counts when it is a member’s, and else nobody has the card', () => {
+    const typed = (line: string, members?: number[]) => card([word(1, 1, 'Open', `Seen: here.\n${line}`)], 1, members).assignee;
+    assert.equal(typed('Assignee: @bo'), 2);
+    assert.equal(typed('Assignee: @bo.'), 2, 'with a period, as other lines end');
+    assert.equal(typed('Assignee: @dan'), undefined);
+    assert.equal(typed('Assignee: @constructor'), undefined);
+    assert.equal(cardOf(section('s', text('Open', 'Assignee: @bo')), [1], { 1: 'ann' }).assignee, undefined, 'Bo left the team');
+  });
+
+  test('a card that starts to run goes to who started it, unless somebody has it', () => {
+    const ready = card([word(1, 1, 'Ready')]);
+    const line = (written: string | null) => read(written).body.split('\n')[0];
+    assert.equal(line(moved(ready, { to: 'running' }, bo, today)), 'Assignee: @bo');
+    assert.equal(line(moved(ready, 'pick', bo, today)), 'Assignee: @bo');
+    const cys = card([word(1, 1, 'Ready', 'Assignee: @cy')]);
+    assert.equal(line(moved(cys, { to: 'running' }, bo, today)), 'Assignee: @cy', 'a drag does not take it from Cy');
+    assert.equal(moved(cys, 'pick', bo, today), null, 'so there is nothing to pick');
+    assert.equal(read(moved(cys, 'pick', cy, today)).status, 'Running');
+    assert.equal(moved(card([word(1, 1, 'Open')]), 'pick', bo, today), null, 'only a ready card is picked');
+  });
+
+  test('the asks to mark a card ready, from before anyone could, go with its next move', () => {
+    const asked = 'Asked: 2026-11-12. @bo asks its owner to mark it ready.\n\nSeen: on a phone.';
+    assert.equal(withoutAsks(asked), 'Seen: on a phone.');
+    assert.equal(moved(card([word(1, 1, 'Open', asked)]), { to: 'ready' }, cy, today), text('Ready'));
+  });
+
+  test('the page shows a move before the server has it, as the server will send it back', () => {
+    const words = [word(2, 2, 'Ready'), word(1, 1, 'Open')];
+    const before = { id: 's', text: words[0]!.text, pos: 1, failed: false, authorId: 2, openedBy: 1, words };
+    const after = savedBy(before, text('Running'), 1);
+    assert.deepEqual([after.text, after.authorId, after.words], [text('Running'), 1, [word(3, 1, 'Running'), word(2, 2, 'Ready')]]);
+    assert.equal(savedBy(section('d', 'x'), 'y', 1).words, undefined, 'a decision has no words');
+  });
+
+  test('only who opened a card deletes it; anyone deletes one that nobody here opened', () => {
     const row = (id: number, authorId: number, content: object | null) => ({ revision: { id, section: 's', authorId, createdAt: id }, content });
     const opened = row(1, 1, { text: text('Ready'), pos: 1, opened: true });
     const removal = (authorId: number) => row(5, authorId, { text: text('Ready'), pos: 1, removed: true });
-    const [byBo] = cardsOf(cardSections([opened, row(2, 3, { text: text('Running: Cy'), pos: 1 }), removal(2)]), [1, 2, 3], {});
-    assert.deepEqual([byBo.status, byBo.refused, byBo.text], ['Running: Cy', { status: null, by: 2 }, text('Running: Cy')], 'the card stays, from the words that are no removal');
-    assert.deepEqual(cardsOf(cardSections([opened, removal(1)]), [1, 2, 3], {}), [], 'the owner removed it');
-    assert.deepEqual(cardsOf(cardSections([opened, removal(2)]), [2, 3], {}), [], 'its owner left, so it has none');
+    const [byBo] = cardsOf(cardSections([opened, row(2, 3, { text: text('Running'), pos: 1 }), removal(2)]), [1, 2, 3], {});
+    assert.deepEqual([byBo.status, byBo.removedBy, byBo.text], ['Running', 2, text('Running')], 'the card stays, from the words that are no removal');
+    assert.deepEqual(cardsOf(cardSections([opened, removal(1)]), [1, 2, 3], {}), [], 'who opened it removed it');
+    assert.deepEqual(cardsOf(cardSections([opened, removal(2)]), [2, 3], {}), [], 'who opened it left');
     assert.deepEqual(cardsOf(cardSections([row(1, 1, { text: text('Open'), pos: 1 }), removal(2)]), [1, 2, 3], {}), [], 'an imported card');
-    assert.deepEqual(cardsOf(cardSections([opened, removal(1), row(6, 2, { text: text('Ready'), pos: 1 })]), [1, 2, 3], {}), [], 'nobody brings back what its owner removed');
+    assert.deepEqual(cardsOf(cardSections([opened, removal(1), row(6, 2, { text: text('Ready'), pos: 1 })]), [1, 2, 3], {}), [], 'nobody brings back what they removed');
     assert.deepEqual(cardsOf(cardSections([opened, removal(1), row(6, 2, { text: text('Ready'), pos: 1, removed: true })]), [1, 2, 3], {}), [], 'not with a removal either');
-    assert.equal(cardsOf(cardSections([opened, removal(1), row(6, 1, { text: text('Ready'), pos: 1 })]), [1, 2, 3], {}).length, 1, 'but its owner does, by writing it again');
+    assert.equal(cardsOf(cardSections([opened, removal(1), row(6, 1, { text: text('Ready'), pos: 1 })]), [1, 2, 3], {}).length, 1, 'but they do, by writing it again');
     const healed = cardSections([opened, removal(2), row(6, 3, { text: text('Ready'), pos: 1 })])[0];
     assert.equal(healed.removedBy, undefined, 'the next write brings it back');
   });
 
-  test("a card whose owner's newest revision does not open shows nobody else's gate as passed", () => {
+  test('a card whose newest revision does not open says so, and no move starts from it', () => {
     const row = (id: number, authorId: number, content: object | null) => ({ revision: { id, section: 's', authorId, createdAt: id }, content });
-    const [failed] = cardsOf(cardSections([row(1, 1, { text: text('Ready'), pos: 1, opened: true }), row(2, 2, { text: text('Running: Bo'), pos: 1 }), row(3, 1, null)]), [1, 2, 3], {});
-    assert.deepEqual([failed.failed, failed.status, failed.refused], [true, 'Open', { status: 'Running: Bo', by: 2 }]);
+    const [failed] = cardsOf(cardSections([row(1, 1, { text: text('Ready'), pos: 1, opened: true }), row(2, 2, null)]), [1, 2, 3], {});
+    assert.deepEqual([failed.failed, failed.kind, moved(failed, { to: 'done' }, ann, today)], [true, null, null]);
   });
 
   test('a revision that says opened but is not the oldest gives no owner', () => {
@@ -310,12 +280,12 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
   });
 });
 
-describe('Reviews on a card in client/src/board.ts (the card-review decision)', () => {
+describe('Reviews on a card in client/src/board.ts (D-147, D-427)', () => {
   const [ann, bo, cy, dan] = [
-    { id: 1, username: 'ann', displayName: 'Ann' },
-    { id: 2, username: 'bo', displayName: 'Bo' },
-    { id: 3, username: 'cy', displayName: 'Cy' },
-    { id: 4, username: 'dan', displayName: 'Dan' },
+    { id: 1, username: 'ann' },
+    { id: 2, username: 'bo' },
+    { id: 3, username: 'cy' },
+    { id: 4, username: 'dan' },
   ];
   const names = { 1: 'ann', 2: 'bo', 3: 'cy', 4: 'dan' };
   const today = new Date(2026, 10, 13);
@@ -343,133 +313,70 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     assert.ok(next, `${user.username} may ${JSON.stringify(move)}`);
     return [...saves, [user.id, next]];
   };
-  const linesOf = (written: string) => written.split('\n').filter((l) => l.startsWith('Review: '));
+  const linesOf = (saves: Save[]) => saves.at(-1)![1].split('\n').filter((l) => l.startsWith('Review: '));
   const verdicts = (saves: Save[], members?: number[]) => after(saves, members).reviews.map((r: { name: string; verdict: string; answer?: string }) => [r.name, r.verdict, r.answer]);
-  const inReview = play(play([[1, text('Ready')]], bo, 'pick'), bo, 'review');
+  const inReview = play(play([[1, text('Ready')]], bo, 'pick'), bo, { to: 'review' });
   const changed = play(play(inReview, bo, { request: dan }), dan, { changes: 'The empty\nstate is missing.' });
+  const CHANGE = 'Review: @dan Changes requested 2026-11-13: The empty state is missing.';
 
   test('a member asks for a review, and the reviewer approves or asks for changes, in the pull request tags’ words', () => {
     const asked = play(inReview, bo, { request: dan });
-    assert.deepEqual(linesOf(asked.at(-1)![1]), ['Review: @dan Review required. Asked by @bo 2026-11-13.']);
+    assert.deepEqual(linesOf(asked), ['Review: @dan Review required. Asked by @bo 2026-11-13.']);
+    assert.deepEqual([1, 2, 3, 4].map((id) => asksReview(after(asked), id)), [false, false, false, true]);
     assert.equal(moved(after(asked), { request: dan }, cy, today), null, 'not someone who has a line');
     assert.equal(moved(after(asked), 'approve', cy, today), null, 'only someone asked, or who asked themself, reviews');
-    assert.deepEqual(linesOf(play(asked, dan, 'approve').at(-1)![1]), ['Review: @dan Approved 2026-11-13.']);
-    assert.deepEqual(linesOf(changed.at(-1)![1]), ['Review: @dan Changes requested 2026-11-13: The empty state is missing.'], 'a note is one line');
+    const approved = play(asked, dan, 'approve');
+    assert.deepEqual(linesOf(approved), ['Review: @dan Approved 2026-11-13.']);
+    assert.equal(asksReview(after(approved), 4), false);
+    assert.deepEqual(linesOf(changed), [CHANGE], 'a note is one line');
     assert.equal(moved(after(asked), { changes: ' ' }, dan, today), null, 'a change needs a note');
     assert.equal(moved(after(play([[1, text('Ready')]], bo, 'pick')), { request: dan }, bo, today), null, 'only in review');
   });
 
-  test('only the owner answers a requested change, runs it again or closes it', () => {
-    const accepted = play(changed, ann, { accept: 4 });
-    for (const move of [{ accept: 4 }, { decline: 4 }, 'close']) assert.equal(moved(after(changed), move, bo, today), null, JSON.stringify(move));
-    assert.equal(moved(after(accepted), 'again', bo, today), null);
-    assert.equal(moved(after(accepted), 'again', dan, today), null, 'not the reviewer either');
-    assert.deepEqual(linesOf(accepted.at(-1)![1]), ['Review: @dan Changes requested 2026-11-13: The empty state is missing. Accepted 2026-11-13.']);
-    assert.deepEqual(verdicts(play(changed, ann, { decline: 4 })), [['dan', 'changes_requested', 'declined']]);
-    assert.equal(moved(after(accepted), { decline: 4 }, ann, today), null, 'an answer stands');
+  test('who opened the card and who has it answer a requested change, once', () => {
+    for (const [user, answer, word] of [[ann, { accept: 4 }, 'Accepted'], [bo, { decline: 4 }, 'Declined']] as const) {
+      const answered = play(changed, user, answer);
+      assert.deepEqual(linesOf(answered), [`${CHANGE} ${word} 2026-11-13.`]);
+      assert.deepEqual(verdicts(answered), [['dan', 'changes_requested', word.toLowerCase()]]);
+      assert.equal(moved(after(answered), { decline: 4 }, ann, today), null, 'an answer stands');
+    }
+    assert.equal(moved(after(changed), { accept: 4 }, cy, today), null);
   });
 
-  test('the owner closes only after an approval, and not while a change is pending or accepted', () => {
-    assert.equal(moved(after(inReview), 'close', ann, today), null, 'no approval');
-    const approved = play(play(changed, bo, { request: cy }), cy, 'approve');
-    assert.equal(moved(after(approved), 'close', ann, today), null, 'a change is pending');
-    assert.equal(moved(after(play(approved, ann, { accept: 4 })), 'close', ann, today), null, 'a change is accepted and not done');
-    assert.equal(after(play(play(approved, ann, { decline: 4 }), ann, 'close')).status, 'Fixed on 2026-11-13', 'a declined change blocks nothing');
-    assert.equal(after(play(play(changed, dan, 'approve'), ann, 'close')).status, 'Fixed on 2026-11-13', 'a reviewer who approves takes back their change');
-  });
-
-  test('a verdict in someone else’s name does not count, and the owner’s next write drops it', () => {
+  test('a verdict counts only while its reviewer’s own newest revision holds it', () => {
     const forged = [...changed, [2, text('In review', ['Review: @dan Approved 2026-11-13.', 'Review: @cy Approved 2026-11-13.'])] as Save];
-    assert.deepEqual(verdicts(forged), [['dan', 'changes_requested', undefined]], 'Dan’s own change still stands');
-    assert.equal(moved(after(forged), 'close', ann, today), null);
-    const answered = [...changed, [2, text('In review', ['Review: @dan Changes requested 2026-11-13: The empty state is missing. Accepted 2026-11-13.'])] as Save];
-    assert.deepEqual(verdicts(answered), [['dan', 'changes_requested', undefined]], 'an answer counts only from the owner');
-    assert.equal(moved(after(answered), 'again', ann, today), null);
-    assert.equal(after(forged).text, text('In review', ['Review: @dan Changes requested 2026-11-13: The empty state is missing.']), 'every page writes the reviews that stand');
-    assert.deepEqual(linesOf(play(forged, ann, { decline: 4 }).at(-1)![1]), ['Review: @dan Changes requested 2026-11-13: The empty state is missing. Declined 2026-11-13.'], 'the owner signs only what stands');
+    assert.deepEqual(verdicts(forged), [], 'neither Dan nor Cy wrote that');
+    assert.equal(after(forged).text, text('In review'), 'every page writes only the reviews that count');
+    const moves = play(play(changed, ann, { to: 'running' }), dan, { assign: cy });
+    assert.deepEqual(verdicts(moves), [['dan', 'changes_requested', undefined]], 'a revision of the reviewer for something else keeps it');
   });
 
-  test('a change request someone deleted still blocks the close', () => {
-    const approved = play(play(changed, bo, { request: cy }), cy, 'approve');
-    const deleted = [...approved, [2, text('In review', ['Review: @cy Approved 2026-11-13.'])] as Save];
-    assert.deepEqual(verdicts(deleted), [['cy', 'approved', undefined], ['dan', 'changes_requested', undefined]]);
-    assert.equal(moved(after(deleted), 'close', ann, today), null);
-    const accepted = play(deleted, ann, { accept: 4 });
-    assert.deepEqual(verdicts([...accepted, [2, text('In review')] as Save]), [['cy', 'approved', undefined], ['dan', 'changes_requested', 'accepted']]);
+  test('a requested change stays readable while the card runs, and its reviewer is asked again after', () => {
+    const both = play(play(changed, bo, { request: cy }), cy, 'approve');
+    const running = play(both, bo, { to: 'running' });
+    assert.deepEqual(verdicts(running), [['dan', 'changes_requested', undefined], ['cy', 'approved', undefined]]);
+    assert.equal(moved(after(running), 'approve', dan, today), null, 'nobody reviews it there');
+    const back = play(running, bo, { to: 'review' });
+    assert.deepEqual(verdicts(back), [['dan', 'review_required', undefined], ['cy', 'approved', undefined]], 'an approval stands');
+    assert.equal(asksReview(after(back), 4), true);
+    assert.deepEqual(verdicts(play(back, dan, 'approve')), [['cy', 'approved', undefined], ['dan', 'approved', undefined]]);
+    const declined = play(play(play(changed, ann, { decline: 4 }), bo, { to: 'running' }), bo, { to: 'review' });
+    assert.deepEqual(verdicts(declined), [['dan', 'changes_requested', 'declined']], 'a declined change asks for nothing');
   });
 
-  test('Run again asks again for each accepted change and drops every other verdict, so an old approval no longer counts', () => {
-    const approved = play(play(changed, bo, { request: cy }), cy, 'approve');
-    assert.equal(moved(after(approved), 'again', ann, today), null, 'not while a change is unanswered');
-    const rerun = play(play(approved, ann, { accept: 4 }), ann, 'again');
-    assert.equal(after(rerun).status, 'Running: Ann');
-    assert.deepEqual(linesOf(rerun.at(-1)![1]), ['Review: @dan Review required. Asked by @ann 2026-11-13.']);
-    const back = play(rerun, bo, 'review');
-    assert.deepEqual(verdicts(back), [['dan', 'review_required', undefined]]);
-    assert.equal(moved(after(back), 'close', ann, today), null, 'Cy’s approval was of the work before');
-    const replayed = [...back, [2, text('In review', ['Review: @cy Approved 2026-11-13.'])] as Save];
-    assert.deepEqual(verdicts(replayed), [], 'nor when someone writes it back');
-    assert.equal(after(play(play(back, dan, 'approve'), ann, 'close')).status, 'Fixed on 2026-11-13');
+  test('Done keeps the reviews, and Inbox and Ready drop them', () => {
+    for (const [to, left] of [['done', [CHANGE]], ['ready', []], ['open', []]] as const) assert.deepEqual(linesOf(play(changed, cy, { to })), left, to);
   });
 
-  test('while a verdict stands, only the owner runs the card again', () => {
-    const running = [...changed, [2, text('Running: Bo', linesOf(changed.at(-1)![1]))] as Save];
-    assert.deepEqual([after(running).status, after(running).refused], ['In review', { status: 'Running: Bo', by: 2 }], 'a change stands');
-    const approved = play(play(inReview, bo, { request: cy }), cy, 'approve');
-    assert.equal(after([...approved, [2, text('Running: Bo')] as Save]).status, 'In review', 'an approval stands');
-    assert.equal(after([...inReview, [2, text('Running: Bo')] as Save]).status, 'Running: Bo', 'with no verdict, as before');
-    const readied = play([...approved, [2, text('Open', ['Review: @cy Approved 2026-11-13.'])]], ann, 'ready');
-    assert.deepEqual([linesOf(readied.at(-1)![1]), verdicts(readied)], [[], []]);
-    assert.equal(after(play(readied, bo, 'pick')).status, 'Running: Bo');
-  });
-
-  test('the owner reviews their own card, and a reviewer who left counts for nothing', () => {
-    const own = play(play(inReview, ann, { request: ann }), ann, 'approve');
-    assert.equal(after(play(own, ann, 'close')).status, 'Fixed on 2026-11-13');
-    assert.deepEqual(verdicts(changed, [1, 2, 3]), [], 'Dan left');
-    assert.equal(after(changed, [1, 2, 3]).text.includes('@dan'), false, 'so pages drop his line');
-  });
-
-  test('a card with no owner reads its reviews from the newest text, and nobody closes it by button', () => {
-    const saves: Save[] = [[2, text('In review', ['Review: @dan Approved 2026-11-13.', 'Review: @eve Approved 2026-11-13.'])]];
-    const ownerless = after(saves, [1, 2, 3, 4], 5);
-    assert.deepEqual(ownerless.reviews.map((r: { name: string }) => r.name), ['dan'], 'only members review');
-    assert.equal(moved(ownerless, 'close', bo, today), null);
-  });
-
-  test('while a verdict stands, nobody but the owner moves the card off the status its reviewers saw', () => {
-    const approved = play(play(inReview, bo, { request: dan }), dan, 'approve');
-    const ready = [...approved, [3, text('Ready', ['Review: @dan Approved 2026-11-13.'])] as Save];
-    assert.deepEqual([after(ready).status, after(ready).refused], ['In review', { status: 'Ready', by: 3 }]);
-    const ran = [...approved, [3, text('In review: o/r#9', ['Review: @dan Approved 2026-11-13.'])] as Save];
-    assert.deepEqual([after(ran).status, after(ran).refused], ['In review', { status: 'In review: o/r#9', by: 3 }]);
-    assert.equal(after([...approved, [3, text('Open')] as Save]).status, 'Open', 'Open stands from anyone');
-    assert.equal(after([...approved, [3, text('Fixed in o/r#3')] as Save]).status, 'Fixed in o/r#3', 'and a merge');
-    const draft = play([[1, text('Ready')]], bo, 'pick');
-    const inPull = [...draft, [2, text('In review: o/r#3')] as Save];
-    const reviewed = play(play(inPull, bo, { request: dan }), dan, 'approve');
-    const closed = [...reviewed, [2, withStatus(after(reviewed).text, 'Ready')] as Save];
-    assert.deepEqual([after(closed).status, after(closed).refused], ['In review: o/r#3', { status: 'Ready', by: 2 }], 'it stays in review, refused');
-    const readied = play(closed, ann, 'ready');
-    assert.deepEqual([after(readied).status, linesOf(readied.at(-1)![1]), verdicts(readied)], ['Ready', [], []]);
-    assert.equal(moved(after(closed), 'ready', bo, today), null, 'only the owner');
-    assert.equal(after(play(readied, bo, 'pick')).status, 'Running: Bo');
+  test('a reviewer who left counts for nothing', () => {
+    assert.deepEqual(verdicts(changed, [1, 2, 3]), []);
+    assert.equal(after(changed, [1, 2, 3]).text.includes('@dan'), false, 'so pages drop the line');
   });
 
   test('a change with no note does not count', () => {
-    const asked = play(inReview, bo, { request: dan });
-    const bare = [...asked, [4, text('In review', ['Review: @dan Changes requested 2026-11-13.'])] as Save];
+    const bare = [...play(inReview, bo, { request: dan }), [4, text('In review', ['Review: @dan Changes requested 2026-11-13.'])] as Save];
     assert.deepEqual(verdicts(bare), [], 'so it is no line at all');
     assert.equal(moved(after(bare), { accept: 4 }, ann, today), null);
-  });
-
-  test('no verdict counts while the owner has no word', () => {
-    const approved = play(play(inReview, bo, { request: dan }), dan, 'approve');
-    const words = new Map(approved.map(([authorId, written], i) => [authorId, { id: i + 1, authorId, text: written }]));
-    words.delete(1);
-    const [authorId, newest] = approved.at(-1)!;
-    const card = cardOf({ id: 's', text: newest, pos: 1, failed: false, authorId, openedBy: 1, words: [...words.values()].sort((a, b) => b.id - a.id) }, [1, 2, 3, 4], names);
-    assert.deepEqual(card.reviews, []);
   });
 
   test('a member whom the page does not know reviews nothing, as an account that the server hides', () => {

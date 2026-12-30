@@ -14,7 +14,7 @@ const tools = [
   { label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: act },
   { label: 'Delete card', icon: <TrashIcon width={18} height={18} />, onClick: act },
 ];
-const owner = (
+const assignee = (
   <>
     <Face person={{ name: 'Ann Lee', seed: 0 }} size={20} /> Ann Lee
   </>
@@ -27,7 +27,7 @@ export const Running = () => (
     tools={tools}
     facts={[
       ['Status', 'Running'],
-      ['Owner', owner],
+      ['Assignee', assignee],
       ['Working on it', 'Ann Lee'],
     ]}
     onClose={act}
@@ -45,7 +45,7 @@ export const InReview = () => (
     tools={tools}
     facts={[
       ['Status', <StateChip chip={{ tone: 'warn', label: 'Asks for your review' }} />],
-      ['Owner', owner],
+      ['Assignee', assignee],
     ]}
     onClose={act}
     isEditing={false}

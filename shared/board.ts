@@ -72,9 +72,7 @@ export interface Card extends DocSection {
   after: string[];
   waits?: Waits;
   owner?: number;
-  written: string;
-  setBy?: number;
-  refused?: Refused;
+  assignee?: number;
   reviews: Review[];
 }
 
@@ -89,11 +87,6 @@ export interface Review {
   line: string;
 }
 
-export interface Refused {
-  status: string | null;
-  by: number;
-}
-
 export function parseCard(section: DocSection): Card {
   const card = readCard(section.text);
   const body = card ? card.body : section.text.trim();
@@ -106,7 +99,6 @@ export function parseCard(section: DocSection): Card {
     status: card?.status ?? '',
     body,
     after: AFTER.exec(body)?.[1]?.match(/\b[RKQ]-\d+\b/g) ?? [],
-    written: section.text,
     reviews: [],
   };
 }
@@ -114,14 +106,31 @@ export function parseCard(section: DocSection): Card {
 /** Lines that coding agents left in cards, which nothing reads any more (D-426). */
 const AGENT_LINE = /^(Checked:|Session: [\w-]{1,64}$|Overlap with \S+: (wait|stack|fold)\s*$)/i;
 
-export const withoutAgentLines = (body: string) =>
-  body.split('\n').filter((line) => !AGENT_LINE.test(line.trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const withoutLines = (body: string, line: RegExp) =>
+  body.split('\n').filter((l) => !line.test(l.trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+export const withoutAgentLines = (body: string) => withoutLines(body, AGENT_LINE);
+
+/** Lines from when only a card's opener could mark it ready (D-427). */
+const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/;
+
+export const withoutAsks = (body: string) => withoutLines(body, ASKED);
+
+const ASSIGNEE = /^Assignee: @(\S+)$/;
+
+export const withAssignee = (body: string, username: string | null) =>
+  [username === null ? '' : `Assignee: @${username}`, withoutLines(body, ASSIGNEE)].filter(Boolean).join('\n\n');
+
+function assigneeOf(body: string, ids: Map<string, number>) {
+  for (const line of body.split('\n')) {
+    const name = ASSIGNEE.exec(line.trim())?.[1];
+    if (name) return ids.get(name) ?? ids.get(name.replace(/\.$/, ''));
+  }
+}
 
 export const cardKey = (id: string) => id.replace(/-0+(?=\d)/, '-');
 
 export const AFTER = /^After:(.*)$/m;
-
-export const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/gm;
 
 export interface Waits {
   on: string[];
@@ -190,15 +199,18 @@ export function cardSections(rows: Opened[]): DocSection[] {
 export function cardOf(section: DocSection, members: number[], usernames: Record<number, string>): Card | null {
   const owner = section.openedBy !== undefined && members.includes(section.openedBy) ? section.openedBy : undefined;
   if (owner === undefined ? section.removedBy !== undefined : section.openerRemoved) return null;
-  const parsed = parseCard(section);
-  const card = { ...parsed, owner, reviews: parsed.kind ? reviewsOf(section.text, section.words, owner, usernames) : [] };
-  if (owner === undefined || !section.words) return card;
-  const seen = card.reviews.flatMap((r) => (r.verdict === 'review_required' ? [] : [readCard(section.words!.find((w) => w.authorId === r.who)!.text)?.status ?? '']));
-  const stands = standing(section.words, owner, seen);
-  const refused = section.removedBy !== undefined ? { status: null, by: section.removedBy } : stands.refused;
-  const body = withReviews(card.body, card.reviews.map((r) => r.line));
-  const text = body !== card.body ? cardText(card.cardId, card.title, stands.status, body) : refused ? withStatus(card.text, stands.status) : card.text;
-  return { ...card, status: stands.status, setBy: stands.by, refused, body, text };
+  const card = parseCard(section);
+  if (!card.kind) return { ...card, owner };
+  const ids = new Map(Object.entries(usernames).map(([id, name]) => [name, Number(id)]));
+  const reviews = reviewsOf(section.text, section.words, ids);
+  const body = withReviews(card.body, reviews.map((r) => r.line));
+  const text = body === card.body ? card.text : cardText(card.cardId, card.title, card.status, body);
+  return { ...card, owner, assignee: assigneeOf(body, ids), reviews, body, text };
+}
+
+export function savedBy(section: DocSection, text: string, authorId: number): DocSection {
+  const words = section.words && [{ id: (section.words[0]?.id ?? 0) + 1, authorId, text }, ...section.words.filter((w) => w.authorId !== authorId)];
+  return { ...section, text, authorId, words };
 }
 
 export const cardsOf = (sections: DocSection[], members: number[], usernames: Record<number, string>) => withWaits(sections.flatMap((s) => cardOf(s, members, usernames) ?? []));
@@ -240,57 +252,20 @@ export function keepReviews(text: string, lines: string[]) {
 export const withReviews = (body: string, lines: string[]) =>
   [lines.join('\n'), body.split('\n').filter((l) => !REVIEW.test(l.trim())).join('\n').trim()].filter(Boolean).join('\n\n');
 
-export function reviewsOf(text: string, words: Word[] | undefined, owner: number | undefined, usernames: Record<number, string>): Review[] {
-  const ids = new Map(Object.entries(usernames).map(([id, name]) => [name, Number(id)]));
-  const review = (name: string, r: Line, answered: boolean): Review => ({
-    who: ids.get(name)!,
-    name,
-    verdict: r.verdict,
-    note: r.note,
-    ...(answered && r.answer && { answer: r.answer.toLowerCase() as Review['answer'] }),
-    line: answered ? r.base + r.suffix : r.base,
-  });
-  const newest = reviewLines(text);
-  if (owner === undefined || !words) return [...newest].flatMap(([name, r]) => (ids.has(name) ? [review(name, r, true)] : []));
-  const own = words.find((w) => w.authorId === owner);
-  const owners = reviewLines(own?.text ?? '');
-  const counted = new Map<string, Review>();
-  for (const [name, id] of ids) {
-    const word = words.find((w) => w.authorId === id);
-    const r = word && reviewLines(word.text).get(name);
-    const repeated = owners.get(name);
-    if (!r || r.verdict === 'review_required') continue;
-    if (repeated?.base === r.base) counted.set(name, review(name, { ...r, answer: repeated.answer, suffix: repeated.suffix }, r.verdict === 'changes_requested'));
-    else if (own && word!.id > own.id) counted.set(name, review(name, r, false));
-  }
-  const names = [...new Set([...newest.keys(), ...counted.keys()])];
-  return names.flatMap((name) => {
-    const r = newest.get(name);
-    return counted.get(name) ?? (ids.has(name) && r?.verdict === 'review_required' ? [review(name, r, false)] : []);
+function reviewsOf(text: string, words: Word[] | undefined, ids: Map<string, number>): Review[] {
+  return [...reviewLines(text)].flatMap(([name, line]): Review[] => {
+    const who = ids.get(name);
+    if (who === undefined) return [];
+    const { verdict, base, note, suffix } = line;
+    if (verdict === 'review_required') return [{ who, name, verdict, note, line: base }];
+    const own = words && reviewLines(words.find((w) => w.authorId === who)?.text ?? '').get(name);
+    if (words && own?.base !== base) return [];
+    const answer = verdict === 'changes_requested' ? (line.answer?.toLowerCase() as Review['answer']) : undefined;
+    return [{ who, name, verdict, note, ...(answer && { answer }), line: answer ? base + suffix : base }];
   });
 }
-
-const MERGED = /^(Done|Fixed) in \S*#\d+/;
 
 export const laneOf = (status: string) => GROUPS.roadmap[groupOf('roadmap', status)]!.key!;
-
-export function standing(words: Word[], owner?: number, seen: string[] = []): { status: string; by?: number; refused?: Refused } {
-  const statusOf = (word: Word) => readCard(word.text)?.status ?? '';
-  const own = words.find((w) => w.authorId === owner);
-  const passed = !!own && laneOf(statusOf(own)) !== 'open';
-  const stands = (word: Word) => {
-    const status = statusOf(word);
-    const lane = laneOf(status);
-    if (owner === undefined || lane === 'open') return true;
-    if (lane === 'done') return word.authorId === owner || (passed && MERGED.test(status));
-    if (seen.length && word.authorId !== owner) return passed && lane === 'review' && seen.includes(status);
-    return passed;
-  };
-  const word = words.find(stands);
-  const status = word ? statusOf(word) : 'Open';
-  const newest = words[0];
-  return { status, by: word?.authorId, ...(newest && statusOf(newest) !== status && { refused: { status: statusOf(newest), by: newest.authorId } }) };
-}
 
 export const WAITING = 'Waiting for a decision';
 export const WAITS = 'Waiting for ';
@@ -315,16 +290,6 @@ const GROUPS: Record<Column, Array<{ statuses: string[]; key?: Lane }>> = {
 export function groupOf(column: Column, status: string): number {
   const found = GROUPS[column].findIndex((g) => g.statuses.some((s) => status.toLowerCase().startsWith(s.toLowerCase())));
   return found >= 0 ? found : column === 'decisions' ? 0 : 3;
-}
-
-export function withStatus(text: string, status: string): string {
-  const lines = text.split('\n');
-  const heading = lines.findIndex((l) => l.trim() !== '');
-  const next = lines.findIndex((l, i) => i > heading && l.trim() !== '');
-  const line = `Status: ${status}.`;
-  if (next >= 0 && STATUS.test(lines[next]!)) lines[next] = line;
-  else lines.splice(heading + 1, 0, '', line);
-  return lines.join('\n');
 }
 
 export const cardText = (id: string, title: string, status: string, body: string) =>

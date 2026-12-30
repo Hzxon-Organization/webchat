@@ -402,7 +402,7 @@ export function readPull(raw: Partial<PullCardDTO> | undefined): PullCardDTO | u
 const CARD_ID = /^[DRKQ]-\d{1,6}$/;
 const short = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : undefined);
 
-const NOTE_KINDS: ReadonlyArray<CardNoteDTO['kind']> = ['ready', 'review'];
+const NOTE_KINDS: ReadonlyArray<CardNoteDTO['kind']> = ['ready', 'review', 'assign'];
 
 function readCardNote(raw: Record<string, unknown> | undefined): CardNoteDTO | undefined {
   const [card, docId, section] = [short(raw?.card, 8), short(raw?.docId, 64), short(raw?.section, 64)];

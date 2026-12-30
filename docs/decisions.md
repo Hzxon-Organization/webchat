@@ -1124,16 +1124,17 @@ newest (D-020). Docs are Markdown only, exported only as PDF through print.
 
 ### D-082: The project board is two docs whose sections are cards
 
-Status: Accepted 2026-11-04 in #75, changed in #166 (R-041), #167 (R-040), #188 and #310: the lanes of #299 (D-158).
+Status: Accepted 2026-11-04 in #75, changed in #166 (R-041), #167 (R-040), #188 and #310: the lanes of #299 (D-158). Changed in #955: a card names its assignee (D-427).
 
 A project's board (R-021) is two docs, Decisions and Roadmap, whose sections are cards, each with
 its lock and history (D-081). A `board` field in the sealed title marks them, so the server cannot
-tell a board from a doc, and the sidebar leaves them out of Docs. The first card added makes them.
-A card's number, title and status come from its first two lines, `### D-3: Title` and `Status:
+tell a board from a doc, and the sidebar leaves them out of Docs. The first card added makes them. A
+card's number, title and status come from its first two lines, `### D-3: Title` and `Status:
 Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Inbox, Ready, Running
 and In review, with Done on request; the Decisions show Proposed and Accepted, with Superseded on
-request (D-150). `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
-Markdown" gives a column in the layout of `docs/roadmap.md` or `docs/decisions.md`. Why: no migration or key code.
+request (D-150). `addCard` marks a card's first revision `opened`, so the page knows who opened it.
+"Copy as Markdown" gives a column in the layout of `docs/roadmap.md` or `docs/decisions.md`. Why: no
+migration or key code.
 
 Cost: a page from before the title lock (D-116) could take a number twice, which the board warns
 about. Two tabs making a board doc at once make two: the board shows the oldest, the other is in
@@ -2095,25 +2096,22 @@ nothing.
 Cost: a page that never opened Settings asks the agent for its setup once per picker. A reply after
 the owner unlinks the session's harness fails too. With none linked, every request fails.
 
-### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
+### D-147: A review counts from its reviewer's own revision
 
-Status: Accepted 2026-11-12 in #190 (R-065).
+Status: Accepted 2026-11-12 in #190 (R-065). Changed in #955: reviews gate no move, and the assignee answers too (D-427).
 
 Any member asks a project member to review a card in review: a line under its status, `Review: @dan
 Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer rewrites their line
-to `Approved`, or `Changes requested` with a note. A verdict counts only while the reviewer's newest
-revision holds the line and is newer than the owner's, or the owner's repeats it; `Accepted` or
-`Declined` only from the owner's. While a verdict stands, nobody else moves the card off the status
-its reviewers saw, but to Open or by a merge. The owner closes after an approval with no change
-open, runs it again once every change is answered and one accepted, which asks those reviewers again
-and drops other verdicts, or marks it ready, which drops all. Why: pages hold the gates (D-081).
-Cost: requests are not checked. A reviewer who left or has unchecked keys counts for nothing, nor
-does any verdict while the owner's revision does not open. Run again restarts only the owner's draft
-the card names, else sets `Running: <owner>`; a waiting push resumes nothing.
+to `Approved`, or `Changes requested` with a note. A verdict counts only while the card's newest
+text and the reviewer's own newest revision both hold it, so nobody writes one for someone else. Who
+opened the card or is its assignee answers a change with `Accepted` or `Declined`. A card sent to
+review again asks each reviewer whose change was not declined once more; an approval stands, and
+Inbox and Ready drop all. Why: pages, not the server, know who said what (D-081). Cost: requests and
+answers are not checked. A reviewer who left counts for nothing.
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
-Status: Accepted 2026-11-12 in #189 (R-065). Changed in #954: the agent keeps no copy (D-426).
+Status: Superseded by D-427 in #955. Accepted 2026-11-12 in #189 (R-065). Changed in #954: the agent keeps no copy (D-426).
 
 A card with an owner shows the status of the newest word, each member's newest revision, whose
 author may set it: Open from anyone; Ready, Running and In review once the owner's own word left
@@ -2130,38 +2128,37 @@ which loses their history.
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
-Status: Accepted 2026-11-12 in #189 (R-065).
+Status: Accepted 2026-11-12 in #189 (R-065). Changed in #955: nobody asks to mark a card ready, and an assignment is a request (D-427).
 
-A member who asks a card's owner to mark it ready writes `Asked: 2026-11-12. @bo asks its owner to
-mark it ready.` under its status line, where the team sees it, then sends the owner a message in
-their direct chat. A sealed `card` field names the card's id, doc and section; the header is
-unchanged and the text says the same in words, so old messages verify and an older page shows the
-text. Its push is an ordinary message's, so only the owner gets one, and a click opens the card.
-The page opens the direct chat first, so nothing is written when it cannot key a new chat for the
-person (D-018). Marking the card ready drops the lines. Why: a line on the card alone reaches
-nobody, and the server must learn nothing new (rules 1, 2 and 7).
+Whoever asks a member for a review, asks for a change or gives them a card also sends them a message
+in their direct chat. A sealed `card` field names its kind and the card's id, doc and section; the
+header is unchanged and the text says the same in words, such as `Assigned K-4 to you: Fix it`, so
+old messages verify and an older page shows the text. Its push is an ordinary message's, so only
+that person gets one, and a click opens the card. The page opens the direct chat first, so nothing
+is written when it cannot key a new chat for the person (D-018). Why: a line on the card alone
+reaches nobody, and the server must learn nothing new (rules 1, 2 and 7).
 
 Cost: the server can guess that a direct message sent right after a card save is about that card.
-These messages sit in a chat between people, so a member asks at most once while their line stays.
-Usernames go into card text.
+Usernames go into card text. `Asked:` lines from before stay hidden until the card's next move drops
+them.
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158). Changed in #954: a card says who runs it, not whose agent, and no brief reads it (D-426).
+Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158). Changed in #954: a card says who runs it, not whose agent, and no brief reads it (D-426). Changed in #955: a card names its assignee, not who runs it (D-427).
 
 The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
 three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab beside it.
-Pages write `Ready` and `Running: Ann`, and still read `Running: Ann's agent`, `Running: repo#N`,
-`Next` and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its
-oldest revision, when its sealed content says `opened`, which only `addCard` writes, and while they
-are a member. `GET /api/docs/:id/words` returns each section's oldest revision and each author's
-newest, so the page reads owners without the history. Why: nobody saw who opened a card or who works
-on it.
+Pages write `Ready` and `Running`, and still read `Running: Ann`, `Running: Ann's agent`, `Running:
+repo#N`, `Next` and `Planned` as Ready and `In progress` as Running. Who opened a card is the author
+of its oldest revision, when its sealed content says `opened`, which only `addCard` writes, and
+while they are a member. `GET /api/docs/:id/words` returns each section's oldest revision and each
+author's newest, so the page reads that without the history. Why: nobody saw who opened a card or
+who works on it.
 
-Cost: a server can withhold the marked first revision, so a card looks ownerless, and with a member
-who signs a revision marked `opened`, present that member as owner. Cards from before, imported ones
-and those whose opener left have none. Until it reloads (D-040), an older page sorts `Ready` and
-`Running:` cards under Open.
+Cost: a server can withhold the marked first revision, so nobody seems to have opened the card and
+anyone may delete it, and with a member who signs a revision marked `opened`, present that member as
+who opened it. Cards from before, imported ones and those whose opener left have none. Until it
+reloads (D-040), an older page sorts `Ready` and `Running:` cards under Open.
 
 ### D-151: The agent's secrets live under a separate OS user
 
@@ -2283,17 +2280,16 @@ loads that chat's whole history at each page load.
 
 ### D-158: The board shows four lanes and a finished lane on demand
 
-Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #954: no run starts or stops from the peek (D-426).
+Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #954: no run starts or stops from the peek (D-426). Changed in #955: a card moves by hand from any lane to any lane (D-427).
 
 The Roadmap shows Inbox, Ready, Running and In review as tinted lanes of cards; Done shows only when
-asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards, the
-user's or those with no owner, and folds into a chip in the header. A new card starts only in Inbox,
-with status `Idea`, so only its owner's Mark ready puts it in Ready. A card that waits for the user
-is tinted amber in its lane, which replaces the row of what waits above the lanes; the Ideas and
-Issues filter goes too. The peek's header holds History and Delete only. It changes D-082 and D-150,
-where the Roadmap shows Ready, Running and In review, with Open cards in a drawer and Done folded.
-Cost: what waits in a folded lane or in Done shows nowhere until it is opened, and sort and show
-reset when the page reloads.
+asked for, newest three first. Each lane sorts by newest, oldest, assignee or id, shows all cards,
+those the user has or those nobody has, and folds into a chip in the header. A new card starts only
+in Inbox, with status `Idea`. A card that waits for the user is tinted amber in its lane, which
+replaces the row of what waits above the lanes; the Ideas and Issues filter goes too. The peek's
+header holds History and Delete only. It changes D-082 and D-150, where the Roadmap shows Ready,
+Running and In review, with Open cards in a drawer and Done folded. Cost: what waits in a folded
+lane or in Done shows nowhere until it is opened, and sort and show reset when the page reloads.
 
 ### D-159: The chat composer and bubbles are rounded
 
@@ -3664,14 +3660,13 @@ down.
 
 ### D-244: A card's peek offers one step at a time
 
-Status: Accepted 2026-12-19 in #605, for R-117. Changed in #954: a card has no check, and its peek no run beside it, so it is 720 pixels wide (D-426).
+Status: Accepted 2026-12-19 in #605, for R-117. Changed in #954: a card has no check, and its peek no run beside it, so it is 720 pixels wide (D-426). Changed in #955: no move is closed (D-427).
 
-The peek shows the card's next step as its one button, with its hint. A move that is open but not
-next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
-line says what each closed move waits for. Reviews are rows of the card's facts. A card's face shows
-its owner only when the board's cards have two owners or more. Why: greyed buttons stood beside the
-one a person could press. Cost: a side move, such as Mark ready from In review, takes two clicks.
-Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
+The peek shows the card's next step as its one button, with its hint. **Move to…** beside it lists
+every other lane. Reviews are rows of the card's facts. A card's face shows its assignee, or a
+dashed circle for nobody. Why: greyed buttons stood beside the one a person could press. Cost: a
+side move, such as Mark ready from In review, takes two clicks. Instead of: renaming `Idea` and
+`Open` to Inbox in a card's text, which is the board's format.
 
 ### D-245: Each place in the chat pane shows once
 
@@ -5229,3 +5224,19 @@ the code, and a card needed one to reach the board. Cost: until R-138 their rows
 database and its dumps, and a device that never saw an agent in a chat makes no new key by itself:
 there only the server keeps new messages from it. Instead of: deleting the rows now, which no dump
 older than a week undoes; or a switch that turns agents off, which keeps the code.
+
+### D-427: Any member gives a card to someone and moves it to any lane
+
+Status: Accepted 2026-12-30 in #955, for R-137. It supersedes D-148, and changes D-147, D-149, D-150, D-158 and D-244.
+
+A card's status is what its newest revision says, whoever wrote it. `Assignee: @bo` in its text
+names the one member who does it; a name that is no member's stays text and counts as nobody. A card
+that starts to run with no assignee goes to who moved it, and **Pick** offers only a card that is
+free or already the user's. Only who opened a card deletes it. `cardDrag.ts` lifts a card with a
+mouse after 6 pixels and with a finger after 300 ms, so a swipe still scrolls, and every element
+with `data-lane` takes a drop, a phone's tabs too. Shift with an arrow key and **Move to…** do the
+same. The page shows a move at once and takes it back when the save fails. Why: a team plans
+together, and a card waited for one person who was away. Cost: a teammate can close or move back
+anything, which its history shows; a move that D-148 refused, if it is a card's newest revision, now
+stands; and an older page shows the gates until it reloads (D-040). Instead of: roles or a setting
+per team, which a small team does not need; or a drag library, for one gesture.

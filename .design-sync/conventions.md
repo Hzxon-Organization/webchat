@@ -16,11 +16,11 @@ const { BoardTheme, BoardLanes, BoardLane, CardFace } = window.WebchatBoard;
   <div style={{ display: 'flex', flexDirection: 'column', height: 420, background: 'var(--panel)' }}>
     <BoardLanes>
       <BoardLane name="Ready" kind="ready" count={1} add={[{ label: 'New idea', onSelect: add }]}>
-        <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown." owner={null}
+        <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown." assignee={null}
           action={<button className="board-small-button" onClick={pick}>Pick</button>} onOpen={open} />
       </BoardLane>
       <BoardLane name="Running" kind="running" count={1}>
-        <CardFace id="K-12" title="Drop bad push keys" owner={{ name: 'Ann Lee', seed: 1 }}
+        <CardFace id="K-12" title="Drop bad push keys" assignee={{ name: 'Ann Lee', seed: 1 }}
           chips={[{ tone: 'warn', label: 'Asks for your review' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
       </BoardLane>
     </BoardLanes>
@@ -39,8 +39,8 @@ never nest a second `BoardTheme` to make one region dark.
   `isFinished` instead.
 - A folded lane in the header: `FoldChip`. A menu or, at phone width, a bottom sheet: `BoardMenu`.
 - The List view: `BoardGroup` > `CardRow`, with the same props as a face but its text.
-- A card's face takes `id`, `title`, three lines of `text`, `owner` (`{ name, seed }`, `null` for
-  a dashed no-owner circle, left out for a decision), state `chips`, a `pull` mark, and an `action`
+- A card's face takes `id`, `title`, three lines of `text`, `assignee` (`{ name, seed }`, `null` for
+  a dashed circle when nobody has it), state `chips`, a `pull` mark, and an `action`
   such as Pick, which sits outside the button that opens the card. `isWaiting` tints a card that
   asks something of the user amber, with a solid chip.
 - State chips: `StateChip` with `tone` `warn | danger | muted`. Only what asks something of the user

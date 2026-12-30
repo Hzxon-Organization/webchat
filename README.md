@@ -14,8 +14,9 @@
 
 WebChat keeps the work of a team in one place:
 
-- **Board.** Tickets move from Inbox to Ready, Running, In review and Done. Teammates ask each other
-  for a review on the card, and decisions have a column of their own.
+- **Board.** Give a ticket to anyone in the team, and drag it from Inbox to Ready, Running, In review
+  and Done. Teammates ask each other for a review on the card, and decisions have a column of their
+  own.
 - **Chat.** One to one, in groups, and in channels for each team, next to its shared docs. Urgent
   messages are never missed: you get an alert the moment someone presses send, on your desktop and
   your phone.
