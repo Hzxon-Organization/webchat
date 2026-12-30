@@ -99,24 +99,6 @@ D-043). The other members see it only in the member count and the member list. W
 list would tell everyone who can read along. The server already knows when each member joined, so
 the notes would show it nothing new. They should not count as unread.
 
-## Known issues
-
-### K-535: An installed Windows app cannot update itself
-
-Status: In progress.
-
-Why: `latest.yml` names the installer `WebChat-Setup-0.36.0.exe`, and the release holds
-`WebChat.Setup.0.36.0.exe`, so electron-updater gets a 404. electron-builder calls the file `WebChat
-Setup 0.36.0.exe`; it writes a hyphen for each space in the feed, and GitHub stores a dot. Releases
-0.35.22, 0.35.23 and 0.36.0 all have it. The install line works, since it asks for the dots. 0.36.0
-got a copy of its installer under the feed's name by hand on 2026-12-30.
-
-Fix: a name with no space in `desktop/electron-builder.yml`, the same name in `desktop/install.ps1`,
-and a step in `desktop.yml` that fails when a feed names a file that the build did not make.
-
-Done when: the `desktop` workflow makes a Windows installer whose name its feed and its install line
-use.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

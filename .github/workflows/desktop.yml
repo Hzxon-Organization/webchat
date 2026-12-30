@@ -42,6 +42,10 @@ jobs:
           version=${TAG#v}
           npx electron-builder --publish never -c.extraMetadata.version="${version:-$(node -p "require('../package.json').version")}"
           ls -l release
+          cd release
+          sed -n 's/^ *- url: //p' latest*.yml | tr -d '\r' | while read -r file; do
+            [ -f "$file" ] || { echo "::error::The update feed names $file, which this build did not make."; exit 1; }
+          done
       - run: |
           case "$RUNNER_OS" in
             macOS) app=$(echo desktop/release/mac*/WebChat.app/Contents/MacOS/WebChat) ;;
