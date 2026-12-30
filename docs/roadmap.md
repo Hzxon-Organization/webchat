@@ -5,7 +5,50 @@ Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit a
 
 ## Running
 
+### R-136: WebChat is a ticket manager, without agents or bots
+
+Status: Running.
+
+Why: the owner wants one thing done well: chat, a board and pull requests for a team. The coding
+agent, the bots and card runs are more than half of the code, and a card cannot reach the board
+until an agent has checked it.
+
+Scope: take out the coding agent, bots, card runs, schedules, usage and the team's agent files, from
+the page, the server, the desktop app and the releases. Docs, Decisions and the desktop app stay.
+Agent accounts and their chats stay in the database, hidden and unable to sign in, so the change can
+be undone. Deleting them is R-138.
+
+Done when a person adds a card and moves it to Done with no agent anywhere, a page shows no agent
+account or its chats, an installed agent is refused, and old cards and messages that an agent signed
+still open.
+
 ## Ready
+
+### R-137: Assign a ticket and drag it between lanes
+
+Status: Ready.
+
+Why: only a card's owner can move most cards, and nobody can be asked to do one. A team needs both to
+plan its work.
+
+Scope: a card names one member of the team who does it. Any member sets or changes that, and any
+member drags a card to another lane, on a phone and with a keyboard too. The assignee sees the card
+under "Mine". It changes D-148 and D-150, which let only a card's owner move it past Inbox.
+
+Done when two accounts assign a card to each other and drag it from Inbox to Done, and both boards
+show it.
+
+### R-138: Delete the accounts and chats of agents
+
+Status: Idea. Waits until the owner is sure of R-136.
+
+Why: R-136 only hides them. They stay in the database and its dumps, and in use of the disk.
+
+Scope: a migration deletes every account with an `agent_owner`, its direct chats and the tables only
+agents used. Cards and messages in teams that an agent signed need its public key to open, so its
+row stays as a deleted account's does.
+
+Done when no table holds an agent's chat, and an old card that an agent signed still opens.
 
 ### R-134: Pick what a bot can use on its page
 
