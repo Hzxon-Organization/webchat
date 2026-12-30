@@ -366,30 +366,6 @@
   line-height: 1;
 }
 
-.send-failed-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 4px;
-}
-
-.send-failed,
-.send-discard {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--danger);
-  font-size: 0.78125rem;
-  font-weight: 600;
-}
-
-.send-discard {
-  color: var(--muted);
-}
-
 .composer {
   padding: 8px max(16px, calc((100% - var(--chat-width)) / 2)) max(14px, env(safe-area-inset-bottom));
   background: var(--chat-bg);

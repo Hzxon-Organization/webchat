@@ -1,5 +1,3 @@
-import type { Word } from './board.js';
-
 export interface Pull {
   number: number;
   headRefName: string;
@@ -7,7 +5,7 @@ export interface Pull {
   files?: { path: string; changeType?: string }[];
 }
 
-const exemptBranch = (branch: string) => branch === 'agent/board' || branch.startsWith('release-please--');
+const exemptBranch = (branch: string) => branch.startsWith('release-please--');
 const exemptFile = (file: string) => ['docs/roadmap.md', 'docs/roadmap-done.md', 'docs/decisions.md', '.claude/rules/'].some((path) => file.startsWith(path));
 
 export function touches(body: string): string[] {
@@ -32,8 +30,6 @@ export async function withAllFiles(open: Pull[], read: (number: number) => Promi
 
 export const FILE_PATHS = '.[] | .filename, .previous_filename // empty';
 
-export const stackedLine = (number: number) => `Stacked on #${number}`;
-
 export function named(body: string): number[] {
   return [...body.matchAll(/\b(?:after|stacked on) #(\d+)/gi)].map((match) => Number(match[1]));
 }
@@ -43,10 +39,6 @@ function shared(a: string, b: string): string | undefined {
   if (b.endsWith('/') && a.startsWith(b)) return a;
   return undefined;
 }
-
-const CONTRACTS = ['shared/types/', 'server/migrations/', 'shared/e2ee.ts'];
-
-export const contracts = (files: string[]) => files.filter((file) => CONTRACTS.some((path) => shared(path, file)));
 
 export function overlaps(pull: Pull, open: Pull[]): { number: number; files: string[] }[] {
   if (exemptBranch(pull.headRefName)) return [];
@@ -63,37 +55,4 @@ export function overlaps(pull: Pull, open: Pull[]): { number: number; files: str
     if (files.size > 0) found.push({ number: other.number, files: [...files].sort() });
   }
   return found;
-}
-
-export type Choice = 'wait' | 'stack' | 'fold';
-
-export const choosers = (owner: number | undefined, other: number | undefined, requester: number) => [...new Set([owner ?? requester, ...(other === undefined ? [] : [other])])];
-
-export const cardKey = (id: string) => id.replace(/-0+(?=\d)/, '-');
-
-const choiceLine = (waits: string, choice: Choice) => `Overlap with ${waits}: ${choice}`;
-
-export const CHOICE = /^Overlap with (\S+): (wait|stack|fold)\s*$/i;
-
-export const waitsOn = (status: string) => /^Waiting for ([RKQ]-\d+|#\d+):/.exec(status)?.[1];
-
-export function lineChoice(text: string, waits: string): Choice | undefined {
-  for (const line of text.split('\n').reverse()) {
-    const found = CHOICE.exec(line.trim());
-    if (found?.[1] === waits) return found[2]!.toLowerCase() as Choice;
-  }
-}
-
-export const withChoice = (text: string, waits: string, choice: Choice) =>
-  `${text
-    .split('\n')
-    .filter((line) => !CHOICE.test(line.trim()))
-    .join('\n')
-    .trimEnd()}\n\n${choiceLine(waits, choice)}`;
-
-export function choiceOf(words: Word[], owners: number[], waits: string, since: number): Choice | undefined {
-  for (const word of words) {
-    const choice = word.id > since && owners.includes(word.authorId) ? lineChoice(word.text, waits) : undefined;
-    if (choice) return choice;
-  }
 }

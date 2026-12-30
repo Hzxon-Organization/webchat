@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
 import { initials } from './Avatar';
-import { CloseIcon, FileIcon, PlusIcon, PullRequestIcon } from './icons';
+import { CloseIcon, PlusIcon, PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
 
 export type Person = { name: string; seed: number };
@@ -334,26 +334,5 @@ export function CardRow({ title, id, isWaiting, isLocked, onOpen, children, ...f
       <Foot {...foot} />
       {children}
     </div>
-  );
-}
-
-export function ProposalFace({ title, tag, repo, onOpen }: { title: string; tag: string; repo: string; onOpen: () => void }) {
-  return (
-    <article className="board-card is-proposal">
-      <button type="button" className="board-card-open" onClick={onOpen} aria-haspopup="dialog">
-        <small>
-          <FileIcon width={14} height={14} /> {repo}
-        </small>
-        <strong>{title}</strong>
-      </button>
-      <span className="board-card-foot">
-        <StateChip chip={{ tone: 'muted', label: tag }} />
-        <span className="board-card-action">
-          <button type="button" className="board-small-button" onClick={onOpen}>
-            Add to board
-          </button>
-        </span>
-      </span>
-    </article>
   );
 }

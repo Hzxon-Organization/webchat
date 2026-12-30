@@ -24,15 +24,6 @@
     line-height: 1.3;
   }
 
-  .fill {
-    flex: 1;
-    display: grid;
-    align-content: start;
-    justify-items: start;
-    gap: 12px;
-    padding: 20px;
-  }
-
   .empty {
     display: grid;
     justify-items: center;
@@ -67,49 +58,5 @@
     flex: 1 1 200px;
     color: var(--muted);
     font-size: 0.8125rem;
-  }
-
-  .check {
-    margin: 16px 0 0;
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    font-size: 0.84375rem;
-  }
-
-  .check p {
-    margin: 0;
-  }
-
-  .check details {
-    margin-top: 8px;
-  }
-
-  .check summary {
-    color: var(--muted);
-    cursor: pointer;
-  }
-
-  .verdict {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-  }
-
-  .verdict > button {
-    margin-left: auto;
-  }
-
-  .verdict + p {
-    margin-top: 6px;
-  }
-
-  .ok {
-    color: var(--ok);
-  }
-
-  .warn {
-    color: var(--warn);
   }
 }

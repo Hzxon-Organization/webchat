@@ -21,7 +21,7 @@ export const Roadmap = () => (
         <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown, decrypted in the browser." owner={null} action={pick} onOpen={open} />
       </BoardLane>
       <BoardLane name="Running" kind="running" count={1} menu={menu}>
-        <CardFace id="K-12" title="Drop bad push keys" text="A 410 from the push service drops the key." owner={ann} chips={[{ tone: 'warn', label: 'Asking you' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
+        <CardFace id="K-12" title="Drop bad push keys" text="A 410 from the push service drops the key." owner={ann} chips={[{ tone: 'warn', label: 'Changes requested' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
       </BoardLane>
       <BoardLane name="In review" kind="review" count={1} menu={menu}>
         <CardFace id="R-31" title="Pin messages in channels" text="Pins are encrypted like messages." owner={rafi} pull={{ number: 205, state: 'review' }} onOpen={open} />

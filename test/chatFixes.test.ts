@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, describe, test } from 'node:test';
-import { createIdentity, decryptContent, encryptFile, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
+import { createIdentity, decryptContent, encryptFile, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
 import { LIMITS, type EnvelopeDTO } from '../shared/types.ts';
 
 const noop = () => undefined;
@@ -37,17 +37,16 @@ registerHooks({
   },
 });
 
-const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
-const { handedOver, handOver, loadBack, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
+const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/members.ts'];
+const { handedOver, handOver, loadBack, loadChat, loadOlder, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
 const { disablePushHere, enableNotifications, syncPushSubscription, turnOffPushHere } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, prepareFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
-const { answerPermit, pairingKeys, replaceAgent } = await import(clientAgent);
 const { removeGroupMember, removeProjectMember } = await import(clientMembers);
 
-const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
+const person = (id: number) => ({ id, displayName: `Person ${id}`, keys: null, deleted: false });
 const chatWith = (id: number, memberIds: number[], fields = {}) => ({
   id,
   type: 'direct',
@@ -126,33 +125,6 @@ describe('Alerts in client/src/chat/core.ts', () => {
     assert.equal(store.get().conversations[CHAT].unread, 0);
   });
 
-  test("an agent's notes for the pane, such as a run's progress, never alert, and still mark the chat in view read (D-136)", async () => {
-    const [ME, AGENT, CHAT] = [1, 2, 20];
-    const answer = { id: 6, conversationId: CHAT, senderId: AGENT, kind: 'message', urgent: false, createdAt: 1, clientId: 'c6', text: 'The tests pass.', security: 'encrypted' };
-    const notes = [
-      { run: { kind: 'progress', request: 3, note: 'Reading the tests' } },
-      { permit: { kind: 'settled', to: 'q1', outcome: 'allowed' } },
-      { setupState: { to: 's1', claudeMd: false, skills: [], choice: {} } },
-      { sessionList: { to: 's2', repo: 'team/app', harness: 'claude', sessions: [] } },
-    ].map((note, i) => ({ ...answer, id: 7 + i, text: 'A note', ...note }));
-    actions.reset();
-    actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
-
-    for (const note of notes) onIncoming(note);
-    assert.deepEqual(store.get().toasts, []);
-    onIncoming(answer);
-    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['The tests pass.']);
-
-    const read: string[] = [];
-    globalThis.fetch = async (url, init) => (read.push(`${init?.method} ${url} ${init?.body}`), new Response(null, { status: 204 }));
-    const progress = notes[0]!;
-    actions.upsertConversation(chatWith(CHAT, [ME, AGENT], { lastMessage: progress, unread: 1 }));
-    actions.setHistory(CHAT, [answer, progress], true);
-    actions.setAgentsOpen(true);
-    onIncoming(progress);
-    assert.deepEqual(read, [`POST /api/conversations/${CHAT}/read {"messageId":7}`]);
-    assert.equal(store.get().conversations[CHAT].unread, 0);
-  });
 });
 
 describe('Doc revisions on the page, in client/src/api.ts and client/src/chat/core.ts', () => {
@@ -233,12 +205,12 @@ describe('Files on the page, in client/src/files.ts', () => {
 });
 
 describe('Removing people on the page, in client/src/chat/members.ts', () => {
-  test('the new key goes to everyone but the person removed and their agents (D-044)', async () => {
-    const [ME, BO, CARA, BOT, CHAT, TEAM] = [1, 3, 4, 9, 50, 7];
+  test('the new key goes to everyone but the person removed', async () => {
+    const [ME, BO, CARA, CHAT, TEAM] = [1, 3, 4, 50, 7];
     const secrets = await createIdentity();
     await keyring.adopt(ME, secrets);
-    const withKeys = async (id: number, owner: number | null = null) => ({ ...person(id, owner), keys: (await createIdentity()).publicKeys });
-    const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
+    const withKeys = async (id: number) => ({ ...person(id), keys: (await createIdentity()).publicKeys });
+    const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA)];
     const memberIds = users.map((u) => u.id);
     await keyring.checkKeys(users);
     const keyed = async (type: 'group' | 'channel', projectId: number | null) => {
@@ -287,7 +259,7 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     Response.json({ id, conversationId: chatId, senderId: ME, kind: 'message', body: '', createdAt: 1, ...body }, { status: 201 });
   const photo = { blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), file: { id: '', key: '', name: 'board.jpg', type: 'image/jpeg', size: 3 } };
 
-  test('a retry sends every sealed field the message held, with fresh send times (D-051, D-061)', async () => {
+  test('a retry sends every sealed field the message held (D-051)', async () => {
     const CHAT = 30;
     const open = await chatWithBo(CHAT);
     const sent: Sent[] = [];
@@ -299,32 +271,10 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     };
     const card = { kind: 'ready', card: 'K-12', docId: 'd1', section: 's1' };
     await sendContent(CHAT, { text: 'Is K-12 ready for review?', card }, false);
-    await sendContent(CHAT, { text: 'I checked their security code.', trust: { user: BO, fingerprint: 'f1', sentAt: 1 } }, false);
     for (const failed of store.get().messages[CHAT]) retryMessage(failed);
-    while (sent.length < 4) await new Promise((resolve) => setTimeout(resolve, 5));
-    assert.deepEqual(sent.map((s) => s.clientId), [sent[0]!.clientId, sent[1]!.clientId, sent[0]!.clientId, sent[1]!.clientId]);
-    const [note, trusted] = await Promise.all(sent.slice(2).map(open));
-    assert.deepEqual(note!.card, card);
-    assert.equal(trusted!.trust?.fingerprint, 'f1');
-    assert.ok(trusted!.trust!.sentAt > 1);
-  });
-
-  test('a newer choice takes the place of one that was not sent, and only of that one (K-473)', async () => {
-    const CHAT = 35;
-    await chatWithBo(CHAT);
-    let up = false;
-    globalThis.fetch = async (_url, init) => (up ? stored(CHAT, 9, JSON.parse(String(init?.body)) as Sent) : Response.json({ error: 'Try again.' }, { status: 503 }));
-    const link = (team: number, on: boolean) => sendContent(CHAT, { text: 'Folder', link: { workspace: 'w', team, on } }, false);
-    await link(5, true);
-    await link(6, true);
-    await sendContent(CHAT, { text: 'Pinned', mark: { to: 'p1', pinned: true } }, false);
-    await sendContent(CHAT, { text: 'Named', mark: { to: 'p1', title: 'Mine' } }, false);
-    const failed = () => store.get().messages[CHAT].filter((m: { clientId: string }) => store.get().pending[m.clientId] === 'failed').map((m: { link?: { team: number }; mark?: object }) => m.link?.team ?? m.mark);
-    assert.deepEqual(failed(), [5, 6, { to: 'p1', pinned: true }, { to: 'p1', title: 'Mine' }]);
-    up = true;
-    await link(5, false);
-    await sendContent(CHAT, { text: 'Unpinned', mark: { to: 'p1', pinned: false } }, false);
-    assert.deepEqual(failed(), [6, { to: 'p1', title: 'Mine' }]);
+    while (sent.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(sent.map((s) => s.clientId), [sent[0]!.clientId, sent[0]!.clientId]);
+    assert.deepEqual((await open(sent[1]!)).card, card);
   });
 
   test('a jump to an old message loads the pages between, and stops at the start of the chat (K-492)', async () => {
@@ -347,20 +297,6 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.equal(asked.length, pages, 'nothing to load');
     await loadBack(CHAT, 0);
     assert.deepEqual([oldest(), store.get().historyComplete[CHAT]], [1, true]);
-  });
-
-  test('answers to several questions name each question that has a header, and only those (R-132)', async () => {
-    const CHAT = 33;
-    const open = await chatWithBo(CHAT);
-    const texts: string[] = [];
-    globalThis.fetch = async (_url, init) => {
-      const body = JSON.parse(String(init?.body)) as Sent;
-      texts.push((await open(body))!.text);
-      return stored(CHAT, texts.length, body);
-    };
-    const asked = (header: string) => ({ clientId: 'q', permit: { kind: 'question', to: 'a', what: 'other', detail: '', expires: 1, questions: ['Which size?', 'With what?'].map((question) => ({ header, question, options: [] })) } });
-    for (const header of ['Drink', '']) await answerPermit(CHAT, asked(header), 'once', ['Small', 'Mint']);
-    assert.deepEqual(texts, ['Drink: Small\nDrink: Mint', 'Small\nMint']);
   });
 
   test('a photo sent on its own can carry the urgency and the quote of its message box', async () => {
@@ -548,52 +484,5 @@ describe('Read pointers on the page, in client/src/chat/core.ts', () => {
     assert.equal(asked.at(-1), `POST /api/conversations/${CHAT}/read`);
     assert.equal(store.get().conversations[CHAT].unread, 0);
     assert.deepEqual(store.get().urgent, []);
-  });
-});
-
-describe('Session steps on the page, in client/src/chat/core.ts', () => {
-  test("signing in again in the same tab loads an agent chat's steps again (R-072)", async () => {
-    const [ME, AGENT, CHAT] = [1, 2, 34];
-    const asked: string[] = [];
-    globalThis.fetch = async (url) => (asked.push(String(url)), Response.json([]));
-    const signIn = () => actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
-    signIn();
-    await loadSteps(CHAT, 5);
-    await sessionExpired();
-    signIn();
-    await loadSteps(CHAT, 5);
-    const steps = `/api/conversations/${CHAT}/messages?events=1`;
-    assert.deepEqual(asked, [steps, steps]);
-  });
-
-  test("a pairing's old account counts only when it is one of the owner's own agents (D-236)", async () => {
-    const [ME, MINE, THEIRS, OTHER] = [1, 2, 3, 4];
-    actions.bootstrap({ me: person(ME), users: [person(ME), person(MINE, ME), person(THEIRS, OTHER), person(OTHER)], projects: [], conversations: [], docs: [], docsSeen: {} });
-    const code = newPairingCode();
-    const { publicKeys: keys } = await createIdentity();
-    const proof = await pairingProof(code, keys);
-    const named = async (id: number) => {
-      const replaces = await sealReplaces(code, keys, id);
-      globalThis.fetch = async () => Response.json({ keys, proof, approved: null, replaces });
-      return (await pairingKeys(code))?.replaces?.id;
-    };
-    assert.equal(await named(MINE), MINE);
-    assert.equal(await named(THEIRS), undefined, "another owner's agent");
-    assert.equal(await named(OTHER), undefined, 'a person');
-  });
-
-  test('the agent a pairing replaced goes only once the new one checked in (D-236)', async () => {
-    const [ME, OLD, NEW] = [1, 2, 3];
-    await keyring.adopt(ME, await createIdentity());
-    const world = { me: person(ME), projects: [], conversations: [], docs: [], docsSeen: {} };
-    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), person(NEW, ME)] });
-    const asked: string[] = [];
-    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), new Response(null, { status: 204 }));
-    const gone = replaceAgent(store.get().users[OLD], NEW);
-    await new Promise(setImmediate);
-    assert.deepEqual(asked, [], 'a pairing the machine never finished removes nothing');
-    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), { ...person(NEW, ME), lastSeen: Date.now() }] });
-    await gone;
-    assert.deepEqual(asked, [`DELETE /api/agents/${OLD}`]);
   });
 });

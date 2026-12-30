@@ -75,11 +75,6 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.equal(render('#hashtag'), '<div class="markdown"><p>#hashtag</p></div>');
   });
 
-  test("a change's marks show as ins and del, around a sentence or a code block (R-108)", () => {
-    assert.equal(render('A. \u0002B.\u0003 \u0001**C.**\u0003'), '<div class="markdown"><p>A. <del class="markdown-removed">B.</del> <ins><strong>C.</strong></ins></p></div>');
-    assert.ok(render('A.\n\u0001\n```\nx\n```\n\u0003').startsWith('<div class="markdown"><p>A.</p><ins><div class="markdown-code">'));
-  });
-
   test('a paragraph of only bold words is marked as a heading, as an agent writes one (D-222)', () => {
     assert.equal(render('**Still to do:**\n- Deploy.'), '<div class="markdown"><p class="markdown-heading"><strong>Still to do:</strong></p><ul><li>Deploy.</li></ul></div>');
     assert.equal(render('**Next**:'), '<div class="markdown"><p class="markdown-heading"><strong>Next</strong>:</p></div>');
@@ -164,7 +159,7 @@ describe('code highlighting and math in Markdown (R-42)', () => {
     const { isMathLoaded, loadMath, MAX_MATH_LENGTH } = await import(mathMod);
     const diffTableMod = '../client/src/ui/DiffTable.tsx';
     const { DiffTable } = await import(diffTableMod);
-    const { codeRows } = await import('../client/src/diff.ts');
+    const { patchRows } = await import('../client/src/diff.ts');
 
     assert.equal(isHighlightLoaded(), false, 'highlight.js has not loaded yet');
     assert.equal(isMathLoaded(), false, 'KaTeX has not loaded yet');
@@ -204,7 +199,7 @@ describe('code highlighting and math in Markdown (R-42)', () => {
     // DiffTable with file prop (as used in SessionSteps) highlights Python
     const pyDiff = renderToStaticMarkup(
       React.createElement(DiffTable, {
-        rows: codeRows('@@ -1,1 +1,1 @@\n-def add(a, b):\n+def mul(a, b):'),
+        rows: patchRows(['@@ -1,1 +1,1 @@', '-def add(a, b):', '+def mul(a, b):']),
         file: 'src/calc.py',
       }),
     );

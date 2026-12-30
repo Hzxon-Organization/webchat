@@ -1,7 +1,6 @@
 import type {
   AddGroupMembersInput,
   AddProjectMembersInput,
-  ApprovePairingInput,
   BarkDTO,
   BootstrapDTO,
   ChatKeyInput,
@@ -26,7 +25,6 @@ import type {
   ReviewPullInput,
   LoginResponse,
   MessageDTO,
-  PairingDTO,
   ProjectDTO,
   LinkRepoInput,
   ProjectReposDTO,
@@ -205,12 +203,11 @@ export const api = {
   unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`, { tabId }),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
     request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope, tabId }),
-  messages: (conversationId: number, before?: number, { events = false, long = false } = {}) =>
-    request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }), ...(long && { long: '1' }) })}`),
+  messages: (conversationId: number, before?: number, { long = false } = {}) =>
+    request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(long && { long: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
     request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, input),
-  uploadAddress: (conversationId: number, size: number, keep?: true) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size, ...(keep && { keep }) }),
-  deleteFile: (fileId: string) => request<void>('DELETE', `/files/${encodeURIComponent(fileId)}`),
+  uploadAddress: (conversationId: number, size: number) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size }),
   fileAddress: (fileId: string) => request<{ url: string }>('GET', `/files/${encodeURIComponent(fileId)}`),
   markRead: (conversationId: number, messageId: number) =>
     request<void>('POST', `/conversations/${conversationId}/read`, { messageId }),
@@ -233,9 +230,6 @@ export const api = {
   mergePull: (id: string, input: MergePullInput) => request<void>('POST', '/github/merge', { id, ...input }),
   landPull: (repo: string, number: number, method: MergeMethod, head: string) => request<void>('POST', `/github/pulls/${repo}/${number}/land`, { method, head }),
   leaveLine: (repo: string, number: number) => request<void>('DELETE', `/github/pulls/${repo}/${number}/land`),
-  pairing: (id: string) => request<PairingDTO | undefined>('GET', `/pairings/${encodeURIComponent(id)}`),
-  approvePairing: (id: string, input: ApprovePairingInput) => request<UserDTO>('POST', `/pairings/${encodeURIComponent(id)}/approve`, input),
-  removeAgent: (id: number) => request<void>('DELETE', `/agents/${id}`),
 };
 
 export function sendAwayBeacon() {

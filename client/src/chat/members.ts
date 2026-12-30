@@ -63,8 +63,6 @@ export function addProjectMembers(projectId: number, userIds: number[]): Promise
   });
 }
 
-const leavesWith = (userId: number, id: number) => id === userId || store.get().users[id]?.agentOwner === userId;
-
 export function removeProjectMember(projectId: number, userId: number): Promise<void> {
   return retryIfStale(async () => {
     const state = store.get();
@@ -72,7 +70,7 @@ export function removeProjectMember(projectId: number, userId: number): Promise<
     if (!project) throw new Error('Team not found.');
     if (!project.memberIds.includes(userId)) return;
     const keysOf = currentLookup();
-    const staying = project.memberIds.filter((id) => !leavesWith(userId, id)).map(keyRecipient);
+    const staying = project.memberIds.filter((id) => id !== userId).map(keyRecipient);
     const channels = channelsOf(state, projectId);
     const rotated = await Promise.all(
       channels.map(async (c) => ({ conversationId: c.id, ...(await keyring.rotateChatKey(c, keysOf, staying)) })),
@@ -105,7 +103,7 @@ export function removeGroupMember(conversationId: number, userId: number): Promi
     const conversation = store.get().conversations[conversationId];
     if (!conversation) throw new Error('Group not found.');
     if (!conversation.members.some((m) => m.userId === userId)) return;
-    const staying = conversation.members.filter((m) => !leavesWith(userId, m.userId)).map((m) => keyRecipient(m.userId));
+    const staying = conversation.members.filter((m) => m.userId !== userId).map((m) => keyRecipient(m.userId));
     const rotated = conversation.keyId
       ? await keyring.rotateChatKey(conversation, currentLookup(), staying)
       : null;

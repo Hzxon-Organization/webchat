@@ -28,47 +28,25 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
 
-  agent:
+  installers:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-latest, file: webchat-agent-darwin-arm64 }
-          - { runner: ubuntu-latest, file: webchat-agent-linux-x64 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-please.outputs.tag }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npm run build:agent
       - env:
           TAG: ${{ needs.release-please.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(dist/agent/webchat-agent --version)" = "${TAG#v}"
-          gzip -c dist/agent/webchat-agent > ${{ matrix.file }}.gz
-          shasum -a 256 ${{ matrix.file }}.gz > ${{ matrix.file }}.gz.sha256
-          sh scripts/release-upload.sh "$TAG" ${{ matrix.file }}.gz ${{ matrix.file }}.gz.sha256
-      - if: matrix.file == 'webchat-agent-linux-x64'
-        env:
-          TAG: ${{ needs.release-please.outputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
           base=https://github.com/${{ github.repository }}/releases/download/$TAG
-          sed "s|@BASE@|$base|g" agent/install.sh > install.sh
           sed "s|@BASE@|$base|g" desktop/install.sh > install-desktop.sh
           sed "s|@BASE@|$base|g" desktop/install.ps1 > install-desktop.ps1
-          sh scripts/release-upload.sh "$TAG" install.sh install-desktop.sh install-desktop.ps1
+          sh scripts/release-upload.sh "$TAG" install-desktop.sh install-desktop.ps1
 
   # A job that calls a workflow takes no timeout-minutes; desktop.yml's own job sets one.
   desktop:
@@ -105,7 +83,7 @@ jobs:
           done
 
   publish:
-    needs: [release-please, agent, desktop, watchdog]
+    needs: [release-please, installers, desktop, watchdog]
     if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' && needs.watchdog.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

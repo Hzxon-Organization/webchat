@@ -1,5 +1,5 @@
-import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, uploadMs, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { encryptFile, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
+import { LIMITS, previewOf, showsEveryPush, uploadMs, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, dropTabUser, newClientId, oweSignOut, sendAwayBeacon, setTabUser, signOutDone, signOutOwed, tabId, tabUserGone } from '../api';
 import { attention } from '../attention';
@@ -29,9 +29,7 @@ import {
   syncPushSubscription,
 } from '../push';
 import { keyedQueue } from '../queue';
-import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
-import { sessionUnread } from '../bots';
-import { actions, chatTitle, docOf, localEditCount, loudUnread, otherMemberId, reloadPath, senderName, store, type State } from '../store';
+import { actions, chatTitle, docOf, localEditCount, loudUnread, reloadPath, senderName, store, type State } from '../store';
 
 export { newClientId };
 
@@ -59,9 +57,6 @@ let kept = window.webchatDesktop?.kept;
 let catchUpRounds = 0;
 const MAX_CATCH_UP_ROUNDS = 10;
 const pagedTo = new Map<number, number>();
-const fetched = new Map<number, MessageDTO[]>();
-const restLoading = new Map<number, Promise<void>>();
-const LATE_COMMIT_MS = 10 * 60_000;
 const MAX_REACTION_PAGES = 10;
 let onSignedOut: () => void = () => undefined;
 const cleanups: Array<() => void> = [];
@@ -180,14 +175,13 @@ const marksOf = async (users: UserDTO[]) => ({ keyWarnings: await keyring.checkK
 
 export async function checkKeys(): Promise<void> {
   const { users } = store.get();
-  const judged = await keyring.checkOwners(Object.values(users));
-  const marks = await marksOf(judged);
+  const marks = await marksOf(Object.values(users));
   if (store.get().users !== users) return checkKeys();
-  actions.setKeyMarks(marks, judged);
+  actions.setKeyMarks(marks);
 }
 
 async function applyChanges(result: Extract<SyncResponse, { changed: true }>, since: number): Promise<boolean> {
-  const users = await keyring.checkOwners(result.users);
+  const { users } = result;
   const keysOf = lookupFrom(users);
   const marks = await marksOf(users);
   const conversations = await openConversations(result.conversations, keysOf, result.projects);
@@ -202,17 +196,15 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (!actions.applySync(users, result.projects, conversations, messages, docs, since, marks)) return false;
   messages.forEach(keepArrived);
   settle(messages);
-  unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
+  unsavedStart = { users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
   for (const c of conversations) {
     const rows = result.messages.filter((m) => m.conversationId === c.id);
-    if (rows.length > 0 && pagedTo.has(c.id) && !agentOf(before, c)) keystore.addHistory(meId, c.id, 1, rows).catch(() => undefined);
+    if (rows.length > 0 && pagedTo.has(c.id)) keystore.addHistory(meId, c.id, 1, rows).catch(() => undefined);
   }
   const fresh = messages.filter((m) => !seen.has(m.id));
   for (const m of fresh) seen.add(m.id);
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
-  const pullRuns = ['done', 'merged', 'closed', 'reverted'];
-  if (fresh.some((m) => m.id > alertFloor && pullRuns.includes(m.run?.kind ?? ''))) void refreshGithub(true);
 
   const open = before.activeId === null ? undefined : before.conversations[before.activeId];
   if (open && !byId.has(open.id)) {
@@ -222,14 +214,13 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (read && !docs.some((d) => d.id === read.id)) actions.addToast({ conversationId: null, title: read.name, body: 'It was deleted, or you were removed.' });
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
-  for (const c of conversations) if (c.keyId && (c.needsNewKey || (keyring.hasOldKey(c) && agentOf(store.get(), c)))) replaceChatKey(c.id).catch(() => undefined);
+  for (const c of conversations) if (c.keyId && c.needsNewKey) replaceChatKey(c.id).catch(() => undefined);
   await reopen(conversations.filter((c) => readers(c) !== readers(before.conversations[c.id])));
   return true;
 }
 
 export function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
-  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.kind === 'sync' || message.security === 'plain') return false;
-  if (message.board && message.board.kind !== 'proposal') return false;
+  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'sync' || message.security === 'plain') return false;
   const readUpTo = conversation.members.find((m) => m.userId === meId)?.lastReadId ?? 0;
   return message.id > alertFloor && message.id > readUpTo;
 }
@@ -294,7 +285,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   if (!(await keyring.load(data.me.id))) return { status: 'locked', me: data.me };
 
   meId = data.me.id;
-  const users = await keyring.checkOwners(data.users);
+  const { users } = data;
   const keysOf = lookupFrom(users);
   const marks = await marksOf(users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
@@ -303,7 +294,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users, projects: data.projects, conversations, docs, docsSeen });
-  actions.setKeyMarks(marks, users);
+  actions.setKeyMarks(marks);
   const left = handedOver(kept, data.me.id);
   kept = undefined;
   cursor = left?.cursor ?? 0;
@@ -374,13 +365,9 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
 
     await opening;
     await openLinked(true).catch(() => undefined);
-    const chats = agentChats(store.get());
     if (run === generation) dropGoneHistory();
-    await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
     await restoreUnsent(run);
-    await Promise.all(chats.map((chat) => loadRest(chat.id, run).catch(() => undefined)));
-    const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
-    for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
+    for (const { id } of Object.values(store.get().conversations).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
       if (run === generation) await loadFirst(id).catch(() => undefined);
     }
   });
@@ -404,11 +391,6 @@ async function openLinked(synced = false) {
   if (board && store.get().projects[board]) {
     history.replaceState(null, '', '/');
     actions.setBoardOpen(board, query.get('card'));
-  }
-  const agents = query.get('agents');
-  if (agents !== null) {
-    history.replaceState(null, '', '/');
-    actions.setAgentsOpen(true, agents || null);
   }
   await opening;
 }
@@ -505,22 +487,17 @@ export function previewText(message: ChatMessage): string {
   return previewOf(message);
 }
 
-const viewedChats = (state: State) => {
-  if (state.botsOpen) return agentChats(state).flatMap((c) => (sessionUnread(state, c) ? [] : [c.id]));
-  return state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId];
-};
-
 const markViewed = () => {
-  if (attention.isAttentive()) viewedChats(store.get()).forEach(markRead);
+  const { activeId } = store.get();
+  if (activeId !== null && attention.isAttentive()) markRead(activeId);
 };
 
 export function onIncoming(message: ChatMessage) {
   const state = store.get();
-  if (attention.isAttentive() && viewedChats(state).includes(message.conversationId)) {
+  if (attention.isAttentive() && state.activeId === message.conversationId) {
     markRead(message.conversationId);
     return;
   }
-  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList || message.fileList || message.changeList || message.patch || message.workspaces) return;
   if (message.security === 'failed') return;
 
   const conversation = state.conversations[message.conversationId];
@@ -611,19 +588,8 @@ export async function openConversation(conversationId: number) {
     return;
   }
   actions.setTab(conversation.type === 'channel' ? 'projects' : 'chats');
-  const agent = agentOf(store.get(), conversation);
-  const note = agent && conversation.lastMessage?.bot;
-  if (note) return actions.openBots('bot' in note && typeof note.bot === 'string' ? note.bot : 'day');
-  if (!agent) actions.setActive(conversationId);
-  else actions.setAgentsOpen(true);
+  actions.setActive(conversationId);
   await loadChat(conversationId);
-  const now = store.get();
-  const list = now.messages[conversationId] ?? [];
-  if (!agent || !now.agentsOpen || now.agentThread !== null) return;
-  const thread = list.at(-1)?.ask ? undefined : threadsOf(list, meId, agent.id, now.pending)[0];
-  const card = thread && threadCard(thread, now.docs, now.conversations);
-  if (card) actions.setBoardOpen(card.projectId, card.section);
-  else actions.setAgentsOpen(true, thread?.root ?? null);
 }
 
 export async function loadChat(conversationId: number) {
@@ -654,7 +620,7 @@ export async function loadFirst(conversationId: number) {
 
 async function showSaved(conversationId: number) {
   const conversation = store.get().conversations[conversationId];
-  if (!conversation || agentOf(store.get(), conversation) || store.get().messages[conversationId]) return;
+  if (!conversation || store.get().messages[conversationId]) return;
   const rows = (await keystore.getHistory(meId, conversationId).catch((): MessageDTO[] => [])).slice(-LIMITS.pageSize);
   const page = await openAll(rows, conversation);
   if (!store.get().conversations[conversationId] || store.get().messages[conversationId] || !page.some(isShown)) return;
@@ -685,7 +651,6 @@ export async function loadOlder(conversationId: number, long = false) {
   if (!conversation || store.get().historyComplete[conversationId]) return;
   if (!store.get().messages[conversationId]) {
     pagedTo.delete(conversationId);
-    fetched.delete(conversationId);
     arrivedMeanwhile.set(conversationId, []);
   } else arrivedMeanwhile.delete(conversationId);
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
@@ -695,10 +660,7 @@ export async function loadOlder(conversationId: number, long = false) {
     const newest = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
     if (before === undefined && newest > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
-    if (agentOf(store.get(), conversation)) {
-      const newer = fetched.get(conversationId) ?? [];
-      fetched.set(conversationId, [...raw.filter((m) => m.id < (newer[0]?.id ?? Infinity)), ...newer]);
-    } else if (before === undefined && !store.get().users[otherMemberId(conversation, meId)!]?.unconfirmed) keystore.addHistory(meId, conversationId, 0, raw).catch(() => undefined);
+    if (before === undefined) keystore.addHistory(meId, conversationId, 0, raw).catch(() => undefined);
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
@@ -717,71 +679,6 @@ export async function loadBack(conversationId: number, to: number) {
 }
 
 const dropGoneHistory = () => void keystore.keepHistory(meId, Object.keys(store.get().conversations).map(Number)).catch(() => undefined);
-
-const idsOf = (rows: MessageDTO[]) => JSON.stringify(rows.map((m) => [m.id, m.clientId]));
-
-export function loadRest(id: number, run = generation): Promise<void> {
-  const active = restLoading.get(id);
-  if (active) return active;
-  const task = pageRest(id, run).finally(() => {
-    if (restLoading.get(id) === task) restLoading.delete(id);
-  });
-  restLoading.set(id, task);
-  return task;
-}
-
-async function pageRest(id: number, run: number) {
-  const listed = () => run === generation && !!store.get().conversations[id];
-  const more = () => listed() && !store.get().historyComplete[id];
-  if (!more() && !fetched.has(id)) return;
-  const userId = meId;
-  const saved = await keystore.getHistory(userId, id).catch((): MessageDTO[] => []);
-  const newestSaved = saved.at(-1)?.id ?? 0;
-  const save = (after: number, rows: MessageDTO[]) => keystore.addHistory(userId, id, after, rows).catch(() => undefined);
-
-  while (more() && (fetched.get(id)?.[0]?.id ?? Infinity) > newestSaved) await loadOlder(id, true);
-  let after = 0;
-  if (more()) {
-    const rows = fetched.get(id)!;
-    const oldest = rows[0]!.id;
-    if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
-      const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
-      if (listed()) {
-        actions.setHistory(id, older, true);
-        settle(older);
-      }
-      after = newestSaved;
-    } else {
-      await save(0, []);
-      while (more()) await loadOlder(id, true);
-    }
-  }
-  if (!listed()) return;
-  const rows = fetched.get(id) ?? [];
-  fetched.delete(id);
-  const settledBy = (rows.at(-1)?.createdAt ?? 0) - LATE_COMMIT_MS;
-  await save(after, rows.slice(0, rows.findIndex((m) => m.createdAt > settledBy)));
-}
-
-const stepsPagedTo = new Map<number, number>();
-const stepsLoading = new Map<number, Promise<void>>();
-
-export async function loadSteps(conversationId: number, since: number): Promise<void> {
-  const running = stepsLoading.get(conversationId);
-  if (running) return running.then(() => loadSteps(conversationId, since));
-  const load = pageSteps(conversationId, since).finally(() => stepsLoading.delete(conversationId));
-  stepsLoading.set(conversationId, load);
-  return load;
-}
-
-async function pageSteps(conversationId: number, since: number) {
-  const conversation = store.get().conversations[conversationId];
-  while (conversation && (stepsPagedTo.get(conversationId) ?? Infinity) > since) {
-    const raw: MessageDTO[] = await api.messages(conversationId, stepsPagedTo.get(conversationId), { events: true });
-    actions.addMessages(conversationId, await openAll(raw, conversation));
-    stepsPagedTo.set(conversationId, raw.length < LIMITS.pageSize ? 0 : raw[0]!.id);
-  }
-}
 
 export async function adoptConversation(dto: ConversationDTO, created?: { id: number; keyId: string; key: CryptoKey }) {
   if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
@@ -915,10 +812,8 @@ const sealAndSend = (
 ) =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
-    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
+    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id });
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
-    const state = store.get();
-    if (state.conversations[conversationId]?.members.some((m) => state.users[m.userId]?.agentOwner === meId)) window.webchatDesktop?.deliver?.(message).catch(() => undefined);
     return { id: message.id, createdAt: message.createdAt, envelope };
   });
 
@@ -928,35 +823,11 @@ export const quoteOf = (message: ChatMessage): QuotedMessage => ({
   text: message.text.slice(0, LIMITS.quoteLength),
 });
 
-export function sendMessage(conversationId: number, body: string, urgent: boolean, replyTo: QuotedMessage | null = null, prompt?: PromptDTO) {
+export function sendMessage(conversationId: number, body: string, urgent: boolean, replyTo: QuotedMessage | null = null) {
   const text = body.trim();
   if (!text) return Promise.resolve();
-  return sendContent(conversationId, { text, ...(replyTo && { replyTo }), ...(prompt && { prompt }) }, urgent);
+  return sendContent(conversationId, { text, ...(replyTo && { replyTo }) }, urgent);
 }
-
-async function fromAgent(method: string, params: unknown) {
-  if (method === 'self') return rememberAppAgent(Number((params as { id?: unknown } | null)?.id));
-  if (!running || method === 'closed') return actions.live(null);
-  if (method === 'live') {
-    const live = readLive(params);
-    if (live && store.get().conversations[live.chat]) actions.live(live);
-    return;
-  }
-  const raw = method === 'message' ? readMessage((params as { message?: unknown } | null)?.message) : undefined;
-  const conversation = raw && store.get().conversations[raw.conversationId];
-  if (!conversation) return;
-  const message = await keyring.open(raw, conversation, currentLookup());
-  if (!running) return;
-  keepArrived(message);
-  if (message.kind === 'message') actions.addMessage(message, false);
-  else if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
-  const { prompt } = message;
-  if (prompt?.kind === 'answer' || prompt?.kind === 'failed') actions.live({ chat: message.conversationId, to: prompt.to }, true);
-  if (seen.has(message.id)) return;
-  seen.add(message.id);
-  if (shouldAlert(message, conversation)) onIncoming(message);
-}
-window.webchatDesktop?.onAgent?.((method, params) => void fromAgent(method, params));
 
 function unsentMessage(entry: StoredUnsent): ChatMessage {
   return {
@@ -974,26 +845,7 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     reaction: null,
     pull: entry.content.pull ?? null,
     github: null,
-    run: entry.content.run ?? null,
-    prompt: entry.content.prompt ?? null,
-    added: entry.content.added ?? null,
-    dismissed: entry.content.dismissed ?? null,
-    mark: entry.content.mark ?? null,
-    link: entry.content.link ?? null,
-    use: entry.content.use ?? null,
-    setupState: null,
-    sessionList: null,
-    fileList: null,
-    changeList: null,
-    patch: null,
-    schedule: entry.content.schedule ?? null,
-    scheduleState: null,
-    workspaces: null,
-    board: entry.content.board ?? null,
-    ask: entry.content.ask ?? null,
-    permit: entry.content.permit ?? null,
     card: entry.content.card ?? null,
-    bot: entry.content.bot ?? null,
     file: entry.content.file ?? null,
     security: 'encrypted',
   };
@@ -1030,21 +882,6 @@ function dropTabLock() {
   releaseTabLock = null;
 }
 
-function noteOf({ dismissed, mark, link, use }: MessageContent) {
-  if (dismissed) return `dismissed ${dismissed.to}`;
-  if (mark) return `mark ${Object.keys(mark).sort().join()} ${mark.to}`;
-  if (link) return `link ${link.workspace} ${link.team}`;
-  return use && `use ${use.team} ${use.skill}`;
-}
-
-/** Sent later, an old choice would undo the newer one. */
-function dropReplaced(entry: StoredUnsent) {
-  const note = noteOf(entry.content);
-  const { pending } = store.get();
-  if (!note) return;
-  for (const old of unsent.values()) if (old.conversationId === entry.conversationId && old.clientId !== entry.clientId && pending[old.clientId] === 'failed' && noteOf(old.content) === note) discardMessage(old);
-}
-
 export async function sendContent(conversationId: number, content: MessageContent, urgent: boolean, clientId = newClientId(), blob?: Blob) {
   const me = store.get().me;
   if (!me) return;
@@ -1052,7 +889,6 @@ export async function sendContent(conversationId: number, content: MessageConten
   const sending = unsentMessage(entry);
   actions.addSending(sending);
   rememberUnsent(entry);
-  dropReplaced(entry);
   const send = () => sealAndSend(conversationId, { urgent, clientId, kind: 'message' }, content);
   try {
     const message = await sendInOrder(conversationId, async () => {
@@ -1085,16 +921,13 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
-export async function uploadSealed(conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
+async function uploadSealed(conversationId: number, plain: Uint8Array<ArrayBuffer>) {
   const sealed = await encryptFile(plain);
-  const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
+  const { id, url } = await api.uploadAddress(conversationId, sealed.data.length);
   const res = await fetchWhole(url, { method: 'PUT', body: sealed.data }, uploadMs(sealed.data.length)).then((answer) => answer.res, () => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   return { id, key: sealed.key, hash: sealed.hash };
 }
-
-export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
-  Promise.all(attachments.map(async ({ blob, file }) => ({ ...file, ...(await uploadSealed(conversationId, new Uint8Array(await blob.arrayBuffer()))) })));
 
 export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {
   return sendContent(conversationId, { text: fileText(file), file, ...(replyTo && { replyTo }) }, urgent, newClientId(), blob);
@@ -1107,9 +940,7 @@ export function discardMessage(message: Pick<ChatMessage, 'conversationId' | 'cl
 
 export function retryMessage(message: ChatMessage) {
   const { content, blob } = unsent.get(message.clientId!)!;
-  const now = Date.now();
-  const fresh = Object.entries(content).map(([field, value]) => [field, typeof value === 'object' && 'sentAt' in value ? { ...value, sentAt: now } : value]);
-  void sendContent(message.conversationId, Object.fromEntries(fresh) as MessageContent, message.urgent, message.clientId!, blob);
+  void sendContent(message.conversationId, content, message.urgent, message.clientId!, blob);
 }
 
 const reacting = new Map<string, number>();
@@ -1149,11 +980,8 @@ function teardown() {
   owedReads.clear();
   dropTabLock();
   pagedTo.clear();
-  fetched.clear();
   arrivedMeanwhile.clear();
-  restLoading.clear();
   firstPages.clear();
-  stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;
   catchUpRounds = 0;

@@ -1,6 +1,6 @@
 import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkDTO, type ProjectDTO, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
 import type { Querier, Sql } from '../sql.js';
-import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type DroppedGithub, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
+import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type DroppedGithub, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, isPerson, isShown, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
 
 export function createHelpers(sql: Sql) {
   async function conversations(userId: number, onlyId: number | null): Promise<ConversationDTO[]> {
@@ -8,11 +8,11 @@ export function createHelpers(sql: Sql) {
       sql.query<ConversationRow>(
         `SELECT c.id, c.type, c.title, c.project_id, c.created_by, c.updated_at, c.key_id, c.needs_new_key, m.muted,
            k.wrapped_by AS my_wrapped_by, k.iv AS my_iv, k.wrapped AS my_wrapped,
-           (SELECT json_agg(mm ORDER BY mm.joined_at, mm.user_id) FROM webchat.members mm WHERE mm.conversation_id = c.id) AS members,
+           (SELECT json_agg(mm ORDER BY mm.joined_at, mm.user_id) FROM webchat.members mm WHERE mm.conversation_id = c.id AND ${isPerson('mm.user_id')}) AS members,
            ${UNREAD_COUNT} AS unread
          FROM webchat.conversations c JOIN webchat.members m ON m.conversation_id = c.id
          LEFT JOIN webchat.conversation_keys k ON k.conversation_id = c.id AND k.user_id = m.user_id
-         WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2)
+         WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2) AND ${isShown('c.id')}
          ORDER BY c.updated_at DESC, c.id DESC`,
         [userId, onlyId],
       ),
@@ -20,7 +20,7 @@ export function createHelpers(sql: Sql) {
         `SELECT msg.* FROM webchat.messages msg
          JOIN webchat.conversations c ON c.last_message_id = msg.id
          JOIN webchat.members m ON m.conversation_id = c.id
-         WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2)`,
+         WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2) AND ${isShown('c.id')}`,
         [userId, onlyId],
       ),
       sql.query<KeyLinkRow>(
@@ -94,6 +94,7 @@ export function createHelpers(sql: Sql) {
         `SELECT pm.project_id, pm.user_id FROM webchat.project_members pm
          WHERE pm.project_id IN (
            SELECT project_id FROM webchat.project_members WHERE user_id = $1 AND ($2::int IS NULL OR project_id = $2))
+           AND ${isPerson('pm.user_id')}
          ORDER BY pm.joined_at, pm.user_id`,
         [userId, onlyId],
       ),
@@ -137,30 +138,25 @@ export function createHelpers(sql: Sql) {
   }
 
   const lockLiveUsers = async (q: Querier, userIds: number[]) =>
-    (await q.query('SELECT id FROM webchat.users WHERE id = ANY($1) AND deleted_at IS NULL ORDER BY id FOR SHARE', [userIds])).length === userIds.length;
+    (await q.query('SELECT id FROM webchat.users WHERE id = ANY($1) AND deleted_at IS NULL AND agent_owner IS NULL ORDER BY id FOR SHARE', [userIds])).length === userIds.length;
 
   async function lockProject(q: Querier, projectId: number) {
     const project = await one(
       q.query<{ created_by: number }>('SELECT created_by FROM webchat.projects WHERE id = $1 FOR UPDATE', [projectId]),
     );
     const memberIds = (
-      await q.query<{ user_id: number }>('SELECT user_id FROM webchat.project_members WHERE project_id = $1', [projectId])
+      await q.query<{ user_id: number }>(`SELECT user_id FROM webchat.project_members m WHERE m.project_id = $1 AND ${isPerson('m.user_id')}`, [projectId])
     ).map((row) => row.user_id);
     return { ownerId: project?.created_by ?? null, memberIds };
   }
 
   const chatMembers = async (q: Querier, conversationId: number) =>
     (
-      await q.query<{ user_id: number }>('SELECT user_id FROM webchat.members WHERE conversation_id = $1', [conversationId])
+      await q.query<{ user_id: number }>(`SELECT user_id FROM webchat.members m WHERE m.conversation_id = $1 AND ${isPerson('m.user_id')}`, [conversationId])
     ).map((row) => row.user_id);
 
-  async function withTheirAgents(q: Querier, userId: number, memberIds: number[]) {
-    const theirs = await q.query<{ id: number }>('SELECT id FROM webchat.users WHERE id = $1 OR agent_owner = $1', [userId]);
-    return memberIds.filter((id) => theirs.some((user) => user.id === id));
-  }
-
-  const ownersStay = async (q: Querier, userIds: number[], memberIds: number[]) =>
-    (await q.query('SELECT 1 FROM webchat.users WHERE id = ANY($1) AND agent_owner <> ALL($2)', [userIds, [...memberIds, ...userIds]])).length === 0;
+  const withTheirAgents = async (q: Querier, userId: number) =>
+    (await q.query<{ id: number }>('SELECT id FROM webchat.users WHERE id = $1 OR agent_owner = $1', [userId])).map((user) => user.id);
 
   const projectChannels = (q: Querier, projectId: number) =>
     q.query<{ id: number; key_id: string | null }>('SELECT id, key_id FROM webchat.conversations WHERE project_id = $1', [
@@ -198,7 +194,7 @@ export function createHelpers(sql: Sql) {
 
   async function docs(userId: number, onlyId: string | null): Promise<DocDTO[]> {
     const mine = `JOIN webchat.members m ON m.conversation_id = d.conversation_id AND m.user_id = $1
-      WHERE ($2::text IS NULL OR d.id = $2)`;
+      WHERE ($2::text IS NULL OR d.id = $2) AND ${isShown('d.conversation_id')}`;
     const [rows, titles, locks] = await Promise.all([
       sql.query<DocRow>(`SELECT d.* FROM webchat.docs d ${mine} ORDER BY d.created_at, d.id`, [userId, onlyId]),
       sql.query<DocRevisionRow>(
@@ -236,25 +232,25 @@ export function createHelpers(sql: Sql) {
     )) {
       projects.push({ id: project_id, ...(await lockProject(tx, project_id)) });
     }
-    const chats = await tx.query<{ id: number; type: ConversationType; created_by: number | null; members: number }>(
+    const chats = await tx.query<{ id: number; type: ConversationType; created_by: number | null; others: number }>(
       `SELECT c.id, c.type, c.created_by,
-         (SELECT COUNT(*)::int FROM webchat.members WHERE conversation_id = c.id) AS members
+         (SELECT COUNT(*)::int FROM webchat.members o WHERE o.conversation_id = c.id AND o.user_id <> $1 AND ${isPerson('o.user_id')}) AS others
        FROM webchat.conversations c JOIN webchat.members m ON m.conversation_id = c.id
        WHERE m.user_id = $1 ORDER BY c.id FOR UPDATE OF c`,
       [userId],
     );
     if (
       projects.some((p) => p.ownerId === userId && p.memberIds.length > 1) ||
-      chats.some((c) => c.type === 'group' && c.created_by === userId && c.members > 1)
+      chats.some((c) => c.type === 'group' && c.created_by === userId && c.others > 0)
     ) {
       return false;
     }
     for (const project of projects) {
-      if (project.memberIds.length === 1) await tx.query('DELETE FROM webchat.projects WHERE id = $1', [project.id]);
+      if (project.memberIds.every((id) => id === userId)) await tx.query('DELETE FROM webchat.projects WHERE id = $1', [project.id]);
       else await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = $2', [project.id, userId]);
     }
     for (const chat of chats) {
-      if (chat.type === 'direct' || (chat.type === 'group' && chat.members === 1)) {
+      if (chat.type === 'direct' || (chat.type === 'group' && chat.others === 0)) {
         await tx.query('DELETE FROM webchat.conversations WHERE id = $1', [chat.id]);
       } else {
         await leaveChat(tx, chat.id, [userId]);
@@ -279,7 +275,7 @@ export function createHelpers(sql: Sql) {
     const chat = await one(
       q.query<{ key_id: string | null; needs_new_key: boolean; member: boolean }>(
         `SELECT key_id, needs_new_key,
-           EXISTS (SELECT 1 FROM webchat.members WHERE conversation_id = $1 AND user_id = $2) AS member
+           (EXISTS (SELECT 1 FROM webchat.members WHERE conversation_id = $1 AND user_id = $2) AND ${isShown('$1')}) AS member
          FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE`,
         [conversationId, userId],
       ),
@@ -298,7 +294,7 @@ export function createHelpers(sql: Sql) {
     ]);
   }
 
-  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, chatMembers, projectChannels, withTheirAgents, ownersStay, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
+  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, chatMembers, projectChannels, withTheirAgents, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
 }
 
 export type Helpers = ReturnType<typeof createHelpers>;

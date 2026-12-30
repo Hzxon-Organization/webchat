@@ -2,12 +2,11 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { flushSync } from 'react-dom';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
-import { mentioned, ownAgents, seatFor } from '../agents';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent } from '../../../shared/types';
 import { firstEmoji } from '../chatText';
-import { sendsOnKey, useDrawAt, useSlashFocus } from '../viewport';
+import { sendsOnKey, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
-import { cancelRun, discardMessage, loadDraft, loadBack, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
+import { discardMessage, loadDraft, loadBack, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openedName, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
@@ -18,7 +17,6 @@ import { ImageLightbox } from '../ui/ImageLightbox';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
-import { ConfirmAgent } from './ConfirmAgent';
 import { chatText, dayLabel, formatTime, presenceText, startOfDay } from './format';
 import styles from './ChatView.module.css';
 import {
@@ -45,9 +43,8 @@ import {
   UserPlusIcon,
   UsersIcon,
 } from './icons';
-import { Markdown } from './Markdown';
 import type { MembersTarget } from './MembersDialog';
-import { PullTags, RUN_TAGS, Tag, type Tone } from './PullTags';
+import { PullTags, Tag, type Tone } from './PullTags';
 import { receiptState } from './receipts';
 import { SecurityCodeDialog } from './SecurityCodeDialog';
 
@@ -76,10 +73,8 @@ function keepTrayInView(tray: HTMLDivElement | null) {
   tray.style.top = `${Math.min(row.bottom + gap, list.bottom - gap - box.height) - row.top}px`;
 }
 
-const postOf = (m: ChatMessage) => (m.bot?.kind === 'post' ? m.bot : undefined);
-
 const sameRun = (a: ChatMessage | undefined, b: ChatMessage | undefined) =>
-  !!a && !!b && a.senderId === b.senderId && postOf(a)?.bot === postOf(b)?.bot && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
+  !!a && !!b && a.senderId === b.senderId && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
 
 function sendBlockedReason(conversation: ChatConversation, state: Pick<State, 'me' | 'users'>): string | null {
   if (conversation.keyId) return null;
@@ -208,7 +203,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           }
         />
       )}
-      {otherId !== undefined && users[otherId]?.unconfirmed && <ConfirmAgent user={users[otherId]} />}
       {conversation.keyByHand && (
         <Banner
           status="warning"
@@ -283,27 +277,10 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const [flashId, setFlashId] = useState<number | null>(null);
   const flashTimer = useRef<number>(undefined);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  const { reports, shown } = useMemo(() => {
-    const reports = new Map<number, RunReport>();
-    const ahead = new Map<number, string>();
-    const shown: ChatMessage[] = [];
-    for (const m of messages) {
-      const report = m.run?.kind === 'request' || m.run?.kind === 'cancel' || m.run?.kind === 'fix' || m.run?.kind === 'clone' ? null : m.run;
-      const request = report ? byId.get(report.request)?.run : null;
-      if (!report || request?.kind !== 'request' || request.runtime !== m.senderId) {
-        if (m.kind !== 'sync') shown.push(m);
-        continue;
-      }
-      const words = (ahead.get(report.request) ?? '') + m.text;
-      if (report.more) {
-        ahead.set(report.request, words);
-        continue;
-      }
-      ahead.delete(report.request);
-      reports.set(report.request, report.note ? { ...report, note: words } : report);
-    }
-    return { reports, shown: filter ? shown.filter((m) => m.text.toLowerCase().includes(filter)) : shown };
-  }, [messages, byId, filter]);
+  const shown = useMemo(
+    () => messages.filter((m) => m.kind !== 'sync' && (!filter || m.text.toLowerCase().includes(filter))),
+    [messages, filter],
+  );
   const [hidden, setHidden] = useState(() => Math.max(0, shown.length - LIMITS.pageSize));
   const drawn = filter ? shown : shown.slice(hidden);
   const more = !complete || hidden > 0;
@@ -408,8 +385,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         const firstOfRun = !sameRun(previous, message);
         const lastOfRun = !sameRun(message, drawn[i + 1]);
         const name = senderName(users, message.senderId, 'Unknown');
-        const fromAgent = message.senderId !== null && users[message.senderId]?.agentOwner != null;
-        const bot = fromAgent && postOf(message)?.name;
         return (
           <Fragment key={(mine && message.clientId) || message.id}>
             {newDay && <div className="day-pill">{dayLabel(message.createdAt)}</div>}
@@ -418,10 +393,8 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               meId={meId}
               firstOfRun={firstOfRun}
               lastOfRun={lastOfRun}
-              sender={conversation.type === 'direct' || mine || !firstOfRun ? undefined : bot ? `${bot} (${name})` : name}
-              fromAgent={fromAgent}
+              sender={conversation.type === 'direct' || mine || !firstOfRun ? undefined : name}
               original={message.replyTo ? byId.get(message.replyTo.id) : undefined}
-              report={reports.get(message.id)}
               marks={reactions[message.id]}
               status={mine && message.clientId ? pending[message.clientId] : undefined}
               receipt={mine && lastOfRun && message.id > 0 ? receiptState(conversation, message.id, meId) : undefined}
@@ -446,9 +419,7 @@ interface MessageRowProps {
   firstOfRun: boolean;
   lastOfRun: boolean;
   sender: string | undefined;
-  fromAgent: boolean;
   original: ChatMessage | undefined;
-  report: RunReport | undefined;
   marks: MessageReactions | undefined;
   status: PendingStatus | undefined;
   receipt: ReturnType<typeof receiptState> | undefined;
@@ -459,7 +430,7 @@ interface MessageRowProps {
   onReply: (message: ChatMessage) => void;
 }
 
-const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfRun, sender, fromAgent, original, report, marks, status, receipt, tray, flash, onTray, onJump, onReply }: MessageRowProps) {
+const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfRun, sender, original, marks, status, receipt, tray, flash, onTray, onJump, onReply }: MessageRowProps) {
   const mine = message.senderId === meId;
   const canAct = message.id > 0 && message.security !== 'failed';
   const copyable = !message.file && message.text !== '';
@@ -498,20 +469,12 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
             </span>
           ) : message.github ? (
             <GithubCard card={message.github} />
-          ) : message.run?.kind === 'request' ? (
-            <RunCard
-              run={message.run}
-              state={report ?? null}
-              onCancel={mine ? () => void cancelRun({ ...message, run: message.run as RunRequest }).catch(() => undefined) : undefined}
-            />
           ) : message.card ? (
             <CardNote note={message.card} text={message.text} />
           ) : message.file ? (
             <FileBubble file={message.file} sentAt={message.createdAt} />
           ) : message.pull ? (
             <PullCard pull={message.pull} />
-          ) : message.prompt?.kind === 'answer' && fromAgent ? (
-            <Markdown text={message.text} />
           ) : (
             <span className="bubble-text">{chatText(message.text)}</span>
           )}
@@ -639,7 +602,7 @@ function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
   );
 }
 
-export function AttachmentChip({ attachment: { file }, onRemove }: { attachment: Attachment; onRemove: () => void }) {
+function AttachmentChip({ attachment: { file }, onRemove }: { attachment: Attachment; onRemove: () => void }) {
   return (
     <div className="composer-attachment">
       {file.preview ? <img src={file.preview} alt="" /> : <FileIcon width={22} height={22} />}
@@ -751,50 +714,6 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   closed: ['muted', 'Closed'],
 };
 
-export function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
-  const users = useAppState((s) => s.users);
-  const due = (run.sentAt ?? 0) + RUN_PICKUP_MS;
-  const unanswered = !state && due < Date.now();
-  useDrawAt(state ? 0 : due);
-  const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
-  const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
-  const agent = users[run.runtime];
-  const seat = run.repo && agent ? seatFor(agent, run.repo) : agent;
-  const offline = going && !seat?.online;
-  return (
-    <span className="pull-card">
-      <span className="pull-card-head">
-        {run.card} · {senderName(users, run.runtime)}
-        {run.repo && ` in ${run.repo}`}
-      </span>
-      <span className="pull-title">{run.title}</span>
-      <span className="pull-tags">
-        <Tag tone={tone}>{label}</Tag>
-        {offline && <Tag tone="warn">Agent offline</Tag>}
-        {state?.branch && <code>{state.branch}</code>}
-        {state?.pull && (
-          <a href={`https://github.com/${state.pull.repo}/pull/${state.pull.number}`} target="_blank" rel="noopener noreferrer">
-            {state.pull.repo}#{state.pull.number}
-          </a>
-        )}
-      </span>
-      {state?.note && <span className="pull-people">{state.note}</span>}
-      {going && onCancel && (
-        <button
-          type="button"
-          className="btn btn-secondary sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            onCancel();
-          }}
-        >
-          Cancel
-        </button>
-      )}
-    </span>
-  );
-}
-
 function GithubCard({ card }: { card: GithubCardDTO }) {
   return (
     <>
@@ -900,7 +819,7 @@ interface ComposerProps {
   dropped: File | null;
 }
 
-export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: string) {
+function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: string) {
   useLayoutEffect(() => {
     const el = input.current;
     if (!el || CSS.supports('field-sizing', 'content')) return;
@@ -922,7 +841,7 @@ export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: 
   }, [input, text]);
 }
 
-export function useDraft(name: number | string) {
+function useDraft(name: number | string) {
   const [text, setText] = useState('');
   const draft = useRef('');
   useEffect(() => {
@@ -953,7 +872,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   const filesOn = useAppState((s) => s.files);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
-  const [notMember, setNotMember] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   useSlashFocus(input);
@@ -962,7 +880,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     setUrgent(false);
     setAttachment(null);
     setFileProblem(null);
-    setNotMember(null);
     if (!touchOnly()) input.current?.focus();
   }, [conversationId]);
 
@@ -990,21 +907,10 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   function submit() {
     if ((!text.trim() && !attachment) || blockedReason || long) return;
     const alone = !text.trim();
-    const { conversations, users, me } = store.get();
-    const chat = conversations[conversationId]!;
-    const own = ownAgents(users, me?.id);
-    const theirs = chat.members.map((m) => users[m.userId]).filter((u) => u && u.agentOwner !== null && u.agentOwner !== me?.id && !u.deleted) as UserDTO[];
-    const agent = GROUPS.on && chat.type !== 'direct' && !alone ? mentioned(text, [...own, ...theirs]) : undefined;
-    if (agent && !chat.members.some((m) => m.userId === agent.id)) {
-      setNotMember(`${agent.displayName} is not in this ${chat.type}, so it cannot answer. Add it as a member first, then send again.`);
-      return;
-    }
-    setNotMember(null);
     const quote = replyTo ? quoteOf(replyTo) : null;
     if (attachment) void sendFile(conversationId, attachment, alone && urgent, alone ? quote : null);
     setAttachment(null);
-    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), ...(own.includes(agent) && { own: true as const }), ...(chat.projectId !== null && { project: chat.projectId }) };
-    if (!alone) void sendMessage(conversationId, text, urgent, quote, prompt);
+    if (!alone) void sendMessage(conversationId, text, urgent, quote);
     edit('');
     setUrgent(false);
     onCancelReply();
@@ -1036,7 +942,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
       {fileProblem && (
         <p className={styles.note}>{fileProblem}</p>
       )}
-      {notMember && <Banner status="warning" title={notMember} />}
       {attachment && <AttachmentChip attachment={attachment} onRemove={() => setAttachment(null)} />}
       {urgent && (
         <button type="button" className="urgent-toggle" aria-pressed title="Send as usual" onClick={() => setUrgent(false)}>

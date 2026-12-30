@@ -10,12 +10,10 @@ export {
   CardRow,
   Face,
   FoldChip,
-  ProposalFace,
   PullNumber,
   StateChip,
 } from '../../../client/src/components/BoardParts';
 export { CardPeek } from '../../../client/src/components/CardPeek';
-export { RunAsk, RunPanel, RunStep } from '../../../client/src/components/RunPanel';
 export { Tag } from '../../../client/src/components/PullTags';
 export { Avatar } from '../../../client/src/components/Avatar';
 export { Markdown } from '../../../client/src/components/Markdown';
@@ -25,7 +23,5 @@ export {
   FileIcon,
   HistoryIcon,
   PencilIcon,
-  PlayIcon,
-  StopIcon,
   TrashIcon,
 } from '../../../client/src/components/icons';

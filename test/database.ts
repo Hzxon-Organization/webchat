@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import express from 'express';
-import { alive } from '../agent/pluginFiles.ts';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import type { Config } from '../server/config.ts';
 import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
 
 const named = process.env.WEBCHAT_TEST_DATABASE_URL;
+
+function alive(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 export async function freshDatabase() {
   const url = new URL(named ?? 'postgres://localhost/postgres');

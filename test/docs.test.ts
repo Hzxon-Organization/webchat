@@ -2,23 +2,17 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { textHash } from '../shared/e2ee.ts';
 import './fakeBrowser.ts';
 
 const clientDocs = '../client/src/docs.ts';
-const clientBoard = '../client/src/board.ts';
 const clientApi = '../client/src/api.ts';
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
 const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
-const { addCard, addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
+const { addCard, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
-const { cardText, dateOf, readCard } = await import('../shared/board.ts');
-const { fits } = await import('../agent/answer.ts');
-const { draftOf } = await import('../agent/drafts.ts');
-const { DRAFTS } = await import('../agent/pluginSchemas.ts');
-const { withChecked } = await import(clientBoard);
+const { cardText } = await import('../shared/board.ts');
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
 const { store } = await import(clientStore);
@@ -132,35 +126,7 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
   });
 });
 
-describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
-  test('each new card takes the next free number under the column lock, and one that cannot go on keeps waiting', async () => {
-    const held = new Map<string, { text: string; pos: number }>([['s1', { text: '### D-3: Old\n\nStatus: Accepted.', pos: 1 }]]);
-    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
-    Object.assign(api, {
-      docSections: async () => [...held].map(([section, content], i) => ({ id: i + 1, section, authorId: 1, createdAt: 1, updatedAt: 1, envelope: content })),
-      saveSection: async (_doc: string, section: string, envelope: { text: string; pos: number }) => void held.set(section, envelope),
-    });
-    Object.assign(keyring, {
-      openDoc: async (revision: { envelope: object }) => revision.envelope,
-      sealingKey: async () => ({}),
-      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
-    });
-    const draft = (title: string, after?: string, verdict = 'clear') => ({ draft: { kind: 'D', title, body: `Why ${title}.`, verdict, checked: 'Read.', ...(after && { after }) } });
-    const added: string[] = [];
-
-    await addDrafts({ ...doc, board: 'decisions' }, [draft('First'), draft('Waits', 'A card nobody added'), draft('Clashes', undefined, 'conflict'), draft('Second')], async (item: { draft: { title: string } }, id: string) => {
-      added.push(`${id} ${item.draft.title}`);
-    });
-
-    assert.deepEqual(added, ['D-4 First', 'D-5 Second'], 'two cards added together get different numbers');
-    assert.deepEqual(
-      [...held.values()].map((c) => c.text.split('\n')[0]),
-      ['### D-3: Old', '### D-4: First', '### D-5: Second'],
-    );
-    assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
-    assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
-  });
-
+describe('A new card in client/src/docs.ts (D-116)', () => {
   test('a card that a teammate added while this page waited for the lock keeps its number (D-116)', async () => {
     const sections: object[] = [];
     store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
@@ -170,114 +136,7 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
       saveSection: async () => undefined,
     });
     Object.assign(keyring, { openDoc: async (revision: { envelope: object }) => revision.envelope, sealingKey: async () => ({}), sealDoc: async () => 'sealed' });
-    const body = withChecked('Mine', 'Why', { verdict: 'clear', checked: 'Read.', related: [] });
-    assert.equal((await addCard({ ...doc, board: 'decisions' }, 's2', 'D', (id: string) => cardText(id, 'Mine', 'Proposed', body))).id, 'D-2');
-  });
-});
-
-describe('A drafted change to a card in client/src/docs.ts (K-144)', () => {
-  test('asks the server for nothing when its section is no card of the board, and changes the card when it is', async () => {
-    const text = '### D-3: Old\n\nStatus: Accepted.\n\nWhy.';
-    server.set('s1', text);
-    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
-    const saved: string[] = [];
-    Object.assign(api, { saveSection: async (_doc: string, section: string, envelope: { text: string }) => void saved.push(`${section} ${envelope.text.split('\n')[0]}`) });
-    Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
-    const seen = await textHash(text);
-    const change = (section: string) => ({ draft: { kind: 'D', title: 'New', body: 'Why now.', replaces: { card: 'D-3', doc: 'doc1', section, seen } } });
-    const added: string[] = [];
-    const add = (section: string) => addDrafts({ ...doc, board: 'decisions' }, [change(section)], async (_item: object, id: string) => void added.push(id));
-
-    await add('../../../conversations/12/leave?');
-    assert.deepEqual([calls, added], [[], []]);
-    await add('s1');
-    assert.deepEqual([calls, added, saved], [['lock doc1 s1', 'unlock doc1 s1'], ['D-3'], ['s1 ### D-3: New']]);
-  });
-});
-
-describe('An agent asked in a chat to close, drop or reopen a card (K-418)', () => {
-  const [ANN, BO] = [1, 2];
-  const today = dateOf(new Date());
-  const answer = (id: string, status?: string) => ({ kind: 'issue', title: 'Sums', body: 'Seen: here', replaces: id, sources: { files: [], decisions: [], cards: [id], pulls: [] }, verdict: 'clear', ...(status && { status }) });
-
-  async function press(id: string, was: string, status: string | undefined, { owner = ANN, lines = '', reviewed = '' } = {}) {
-    const words = [
-      { by: owner, text: cardText(id, 'Sums', was, `${lines}Seen: here`), opened: true },
-      ...(reviewed ? [{ by: BO, text: cardText(id, 'Sums', was, `${reviewed}\n\nSeen: here`), opened: undefined }] : []),
-    ];
-    const saved: string[] = [];
-    store.set((s: object) => ({
-      ...s,
-      me: { id: ANN, username: 'ann', displayName: 'Ann', agentOwner: null },
-      users: { [BO]: { id: BO, username: 'bo', displayName: 'Bo', agentOwner: null } },
-      projects: { 10: { id: 10, memberIds: [ANN, BO] } },
-      conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } },
-    }));
-    Object.assign(api, {
-      docWords: async () => words.map(({ by }, i) => ({ id: i + 1, section: 's1', authorId: by, createdAt: i, updatedAt: i, envelope: i })),
-      saveSection: async (_doc: string, _section: string, envelope: { text: string }) => void saved.push(envelope.text),
-    });
-    Object.assign(keyring, {
-      sealingKey: async () => ({}),
-      openDoc: async ({ envelope }: { envelope: number }) => ({ text: words[envelope]!.text, pos: 1, opened: words[envelope]!.opened }),
-      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
-    });
-    const draft = draftOf(answer(id, status), { [id]: { doc: 'doc1', section: 's1', hash: await textHash(words.at(-1)!.text) } }, new Set([id]));
-    const added: string[] = [];
-    await addDrafts({ ...doc, board: 'roadmap' }, [{ draft }], async (_item: object, card: string) => void added.push(card));
-    assert.deepEqual([added, saved.length], [[id], 1]);
-    return readCard(saved[0]!)!.status;
-  }
-
-  test('the card gets the status the owner asked for, and keeps its own when they asked for none', async () => {
-    assert.equal(await press('K-7', 'Ready', 'Done'), `Done on ${today}`);
-    assert.equal(await press('R-7', 'Idea', 'Dropped'), `Dropped on ${today}`);
-    assert.equal(await press('K-7', 'Done on 2026-12-01', 'Open'), 'Open');
-    assert.equal(await press('R-7', 'Dropped on 2026-12-01', 'Open'), 'Idea', 'an idea starts again as one');
-    assert.equal(await press('K-7', 'Ready', undefined), 'Ready');
-  });
-
-  test('a decision and a new card take none, and the form refuses what follows a check or a run', () => {
-    const seen = { 'D-3': { doc: 'doc1', section: 's1', hash: 'h' } };
-    assert.equal(draftOf(answer('D-3', 'Done'), seen, new Set())!.status, undefined);
-    assert.equal(draftOf(answer('', 'Done'), {}, new Set())!.status, undefined);
-    for (const status of ['Done', 'Dropped', 'Open']) assert.equal(fits(DRAFTS, [answer('K-7', status)]), undefined);
-    for (const status of ['Ready', 'Running', 'In review']) assert.match(fits(DRAFTS, [answer('K-7', status)])!, /status: expected one of/);
-  });
-
-  test('a card its owner did not close stays as it is, and the page says why', async () => {
-    await assert.rejects(press('K-7', 'Ready', 'Done', { owner: BO }), /Only Bo, who opened K-7, can/);
-    await assert.rejects(press('K-7', 'Ready', 'Dropped', { owner: BO }), /Only Bo, who opened K-7, can/);
-    assert.equal(await press('K-7', 'Ready', 'Open', { owner: BO }), 'Open', 'anyone may open it again');
-  });
-
-  test('a card in review closes only after an approval, as its Close button does', async () => {
-    const ask = 'Review: @bo Review required. Asked by @ann 2026-12-01.\n\n';
-    await assert.rejects(press('K-7', 'In review', 'Done', { lines: ask }), /once it is approved/);
-    assert.equal(await press('K-7', 'In review', 'Done', { lines: ask, reviewed: 'Review: @bo Approved 2026-12-02.' }), `Done on ${today}`);
-    assert.equal(await press('K-7', 'In review', 'Dropped', { lines: ask }), `Dropped on ${today}`);
-  });
-});
-
-describe('Only a card a check cleared goes on the board, in client/src/docs.ts (R-089)', () => {
-  test('a card no check cleared takes no number, saves nothing and lets the column lock go', async () => {
-    const saved: string[] = [];
-    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
-    Object.assign(api, { docSections: async () => [], saveSection: async (_doc: string, section: string) => void saved.push(section) });
-    Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
-    const decisions = { ...doc, board: 'decisions' };
-    const add = (body: string) => addCard(decisions, 's1', 'D', (id: string) => cardText(id, 'Bug', 'Proposed', body));
-    const check = (verdict: string, related: Array<{ id: string }> = []) => withChecked('Bug', 'Seen: here', { verdict, checked: 'Read.', related });
-
-    await assert.rejects(add('Seen: here'), /No agent’s check read this card/, 'typed by hand');
-    await assert.rejects(add(check('clear').replace('here', 'there')), /No agent’s check read this card/, 'edited after its check');
-    await assert.rejects(add(check('conflict', [{ id: 'D-5' }])), /goes against D-5/);
-    await assert.rejects(add(check('duplicate', [{ id: 'D-2' }])), /repeats D-2/);
-    assert.deepEqual(saved, []);
-    assert.deepEqual(calls, Array(4).fill(['lock doc1 title', 'unlock doc1 title']).flat(), 'each refusal lets the lock go');
-
-    assert.equal((await add(check('clear'))).id, 'D-1', 'a new check that says clear lifts it');
-    assert.deepEqual(saved, ['s1']);
+    assert.equal((await addCard({ ...doc, board: 'decisions' }, 's2', 'D', (id: string) => cardText(id, 'Mine', 'Proposed', 'Why'))).id, 'D-2');
   });
 });
 
@@ -292,8 +151,8 @@ describe('An earlier version brought back in client/src/docs.ts (the card-review
     ];
     store.set((s: object) => ({
       ...s,
-      me: { id: 1, username: 'ann', displayName: 'Ann', agentOwner: null },
-      users: { 2: { id: 2, username: 'dan', displayName: 'Dan', agentOwner: null } },
+      me: { id: 1, username: 'ann', displayName: 'Ann' },
+      users: { 2: { id: 2, username: 'dan', displayName: 'Dan' } },
       projects: { 10: { id: 10, memberIds: [1, 2], ownerId: 1 } },
       conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } },
     }));

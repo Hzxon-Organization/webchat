@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { BarkDTO, GithubDTO, LiveDTO, ProjectDTO, SessionEventDTO, UserDTO } from '../../shared/types';
-import type { ChatConversation, ChatDoc, ChatMessage, ChatUser } from './e2ee/keyring';
+import type { BarkDTO, GithubDTO, ProjectDTO, UserDTO } from '../../shared/types';
+import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PushState } from './push';
-import { formatRoute, routeOf, type Grid } from './route';
 
 export interface Toast {
   id: number;
@@ -31,7 +30,7 @@ export type PullRef = { repo: string; number: number };
 
 export interface State {
   me: UserDTO | null;
-  users: Record<number, ChatUser>;
+  users: Record<number, UserDTO>;
   projects: Record<number, ProjectDTO>;
   conversations: Record<number, ChatConversation>;
   messages: Record<number, ChatMessage[]>;
@@ -58,15 +57,6 @@ export interface State {
   boardOpen: number | null;
   boardCard: string | null;
   docsSeen: Record<string, number>;
-  agentsOpen: boolean;
-  agentThread: string | null;
-  agentGrid: Grid | null;
-  agentBrief: { projectId: number; docId: string; section: string } | null;
-  agentStart: (Start & { send?: string; n: number }) | null;
-  botsOpen: boolean;
-  botView: string | null;
-  newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
-  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean; doing?: string }>;
 }
 
 const initialState: State = {
@@ -98,15 +88,6 @@ const initialState: State = {
   boardOpen: null,
   boardCard: null,
   docsSeen: {},
-  agentsOpen: false,
-  agentThread: null,
-  agentGrid: null,
-  agentBrief: null,
-  agentStart: null,
-  botsOpen: false,
-  botView: null,
-  newCard: null,
-  live: {},
 };
 
 let state = initialState;
@@ -212,11 +193,7 @@ function withoutChats(current: State, gone: Set<number>): State {
 let localEdits = 0;
 export const localEditCount = () => localEdits;
 
-export type Start = { project?: number; repo?: string; agent?: number };
-
-let starts = 0;
-
-const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, agentGrid: null, botsOpen: false, botView: null, ...pane });
+const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, ...pane });
 
 function editChats(update: (current: State) => State) {
   localEdits++;
@@ -244,7 +221,7 @@ export const actions = {
 
   bootstrap: (data: {
     me: UserDTO;
-    users: ChatUser[];
+    users: UserDTO[];
     projects: ProjectDTO[];
     conversations: ChatConversation[];
     docs: ChatDoc[];
@@ -263,7 +240,7 @@ export const actions = {
   setMe: (me: UserDTO) => store.set((s) => ({ ...s, me })),
 
   applySync: (
-    users: ChatUser[],
+    users: UserDTO[],
     projects: ProjectDTO[],
     conversations: ChatConversation[],
     messages: ChatMessage[],
@@ -393,17 +370,6 @@ export const actions = {
   addMessages: (conversationId: number, older: ChatMessage[]) =>
     store.set((s) => ({ ...s, ...withEvents({ ...s, messages: { ...s.messages, [conversationId]: s.messages[conversationId] ?? [] } }, older) })),
 
-  live: (live: LiveDTO | null, end = false) =>
-    store.set((s) => {
-      if (!live) return { ...s, live: {} };
-      const key = `${live.chat}:${live.to}`;
-      const { [key]: was = { events: [] }, ...rest } = s.live;
-      if (end) return { ...s, live: rest };
-      const text = live.text !== undefined && { text: live.text, thinking: !!live.thinking };
-      const doing = live.doing !== undefined && { doing: live.doing };
-      return { ...s, live: { ...rest, [key]: { ...was, events: [...was.events, ...(live.events ?? [])], ...text, ...doing } } };
-    }),
-
   applyReceipt: (receipt: { conversationId: number; userId: number; lastDeliveredId: number; lastReadId: number }) =>
     store.set((s) => {
       const next = withConversation(s, receipt.conversationId, (c) => ({
@@ -427,7 +393,7 @@ export const actions = {
   setBark: (bark: BarkDTO) => store.set((s) => ({ ...s, bark })),
   setFiles: (files: boolean) => store.set((s) => ({ ...s, files })),
 
-  setKeyMarks: (marks: KeyMarks, users: ChatUser[]) => editChats((s) => ({ ...withMarks(s, marks), users: keepEqual(s.users, users) })),
+  setKeyMarks: (marks: KeyMarks) => editChats((s) => withMarks(s, marks)),
 
   setActive: (activeId: number | null) => store.set((s) => (activeId === null ? { ...s, activeId } : show(s, { activeId }))),
 
@@ -437,45 +403,6 @@ export const actions = {
     store.set((s) => (githubOpen === null ? { ...s, githubOpen } : show(s, { githubOpen, githubPull, tab: 'projects' }))),
 
   setGithubPull: (githubPull: PullRef | null) => store.set((s) => ({ ...s, githubPull })),
-
-  setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
-    store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null, agentStart: null }) : { ...s, agentsOpen: false })),
-
-  showGrid: (grid: Grid) =>
-    store.set((s) => show(s, { agentsOpen: true, agentGrid: grid, agentThread: grid.panes[grid.focus] || null, agentBrief: null, agentStart: null })),
-
-  setPanes: (count: 1 | 2 | 4) => {
-    const { agentGrid: grid, agentThread: open } = store.get();
-    if (count === 1) {
-      actions.setAgentsOpen(true, open);
-      return;
-    }
-    const panes = [open ?? '', ...(grid?.panes.filter((p) => p && p !== open) ?? []), ...Array<string>(count).fill('')].slice(0, count);
-    actions.showGrid({ id: grid?.id ?? Date.now().toString(36), panes, focus: 0 });
-  },
-
-  openSession: (root: string) => {
-    const grid = store.get().agentGrid;
-    const at = grid?.panes.indexOf(root) ?? -1;
-    if (!grid) actions.setAgentsOpen(true, root);
-    else if (at >= 0) actions.focusPane(at);
-    else actions.showGrid({ ...grid, panes: grid.panes.map((p, i) => (i === grid.focus ? root : p)) });
-  },
-
-  focusPane: (focus: number) => {
-    const grid = store.get().agentGrid!;
-    if (grid.focus !== focus) actions.showGrid({ ...grid, focus });
-  },
-
-  openBrief: (agentBrief: NonNullable<State['agentBrief']>) => store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief, agentStart: null })),
-
-  startSession: (start: Start = {}, send?: string) =>
-    store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief: null, agentStart: { ...start, send, n: ++starts } })),
-
-  openBots: (botView: string | null) => store.set((s) => show(s, { botsOpen: true, botView, tab: 'chats' })),
-
-  openNewCard: (newCard: State['newCard']) =>
-    store.set((s) => (newCard ? show(s, { boardOpen: newCard.projectId, boardCard: null, tab: 'projects', newCard }) : { ...s, newCard })),
 
   closePanes: () => store.set((s) => show(s, {})),
 
@@ -524,8 +451,6 @@ export function reloadPath(state: State): string {
   if (state.docOpen) return `/?doc=${state.docOpen}`;
   if (state.boardOpen !== null)
     return `/?board=${state.boardOpen}${state.boardCard ? `&card=${encodeURIComponent(state.boardCard)}` : ''}`;
-  if (state.botsOpen || (state.agentsOpen && state.agentGrid)) return `/${formatRoute(routeOf(state))}`;
-  if (state.agentsOpen) return `/?agents=${encodeURIComponent(state.agentThread ?? '')}`;
   return state.activeId === null ? '/' : `/?chat=${state.activeId}`;
 }
 

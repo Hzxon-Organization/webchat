@@ -1,6 +1,5 @@
 import type { DocContent } from './e2ee.js';
-import { isCodePath, type CheckVerdict, type DocRevisionDTO, type UserDTO } from './types.js';
-import { cardKey, CHOICE } from './overlap.js';
+import { type DocRevisionDTO, type UserDTO } from './types.js';
 
 export type CardKind = 'D' | 'R' | 'K' | 'Q';
 
@@ -25,26 +24,24 @@ const OLD_WORDS: Array<[RegExp, string]> = [
 
 export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
 
-export const newStatus = (status: string) => OLD_WORDS.reduce((s, [word, now]) => s.replace(word, now), status);
-
-function parts(text: string, wraps = false) {
-  const lines = text.split(/\r?\n/);
-  const first = lines.findIndex((l) => l.trim());
-  if (first < 0) return null;
-  let rest = lines.slice(first + 1);
-  const next = rest.findIndex((l) => l.trim());
-  let end = wraps ? rest.findIndex((l, i) => i > next && !l.trim()) : next + 1;
-  if (end < 0) end = rest.length;
-  const status = STATUS.exec(next < 0 ? '' : rest.slice(next, end).map((l) => l.trim()).join(' '));
-  if (status) rest = rest.slice(end);
-  return { heading: lines[first], status: status?.[1] ?? '', body: rest.join('\n').trim() };
-}
+const newStatus = (status: string) => OLD_WORDS.reduce((s, [word, now]) => s.replace(word, now), status);
 
 export function readCard(text: string): CardText | null {
-  const card = parts(text);
-  const heading = card && HEADING.exec(card.heading);
-  if (!card || !heading) return null;
-  return { kind: heading[1] as CardKind, number: Number(heading[2]), id: `${heading[1]}-${heading[2]}`, title: heading[3], status: newStatus(card.status), body: card.body };
+  const lines = text.split(/\r?\n/);
+  const first = lines.findIndex((l) => l.trim());
+  const heading = HEADING.exec(lines[first] ?? '');
+  if (!heading) return null;
+  const rest = lines.slice(first + 1);
+  const next = rest.findIndex((l) => l.trim());
+  const status = STATUS.exec(rest[next]?.trim() ?? '');
+  return {
+    kind: heading[1] as CardKind,
+    number: Number(heading[2]),
+    id: `${heading[1]}-${heading[2]}`,
+    title: heading[3]!,
+    status: newStatus(status?.[1] ?? ''),
+    body: rest.slice(status ? next + 1 : 0).join('\n').trim(),
+  };
 }
 
 export interface DocSection {
@@ -72,7 +69,6 @@ export interface Card extends DocSection {
   title: string;
   status: string;
   body: string;
-  check?: Check;
   after: string[];
   waits?: Waits;
   owner?: number;
@@ -109,96 +105,23 @@ export function parseCard(section: DocSection): Card {
     title: card ? card.title : (section.text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? ''),
     status: card?.status ?? '',
     body,
-    check: card ? readCheck(card.title, body) : undefined,
     after: AFTER.exec(body)?.[1]?.match(/\b[RKQ]-\d+\b/g) ?? [],
     written: section.text,
     reviews: [],
   };
 }
 
-export const CHECKED = /^Checked:(.*)$/m;
+/** Lines that coding agents left in cards, which nothing reads any more (D-426). */
+const AGENT_LINE = /^(Checked:|Session: [\w-]{1,64}$|Overlap with \S+: (wait|stack|fold)\s*$)/i;
 
-export const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/gm;
+export const withoutAgentLines = (body: string) =>
+  body.split('\n').filter((line) => !AGENT_LINE.test(line.trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-export const SESSION = /^Session: ([\w-]{1,64})$/m;
-
-export interface Check {
-  verdict: CheckVerdict;
-  related: string[];
-  holds: boolean;
-  day: string;
-  detail: string;
-}
-
-const CHECK_LINE = /^(\d{4}-\d{2}-\d{2}), (clear|duplicate|conflict)((?: [\w@.\/#-]{1,120})*), text ([0-9a-f]{8})\.(.*)$/;
-export function checkBlock({ check }: Pick<Card, 'check'>) {
-  if (!check?.holds) return 'No agent’s check read this card as it is. Ask your agent to check it again.';
-  if (check.verdict === 'duplicate' && check.related.length && check.related.every(isCodePath))
-    return `The check found the code already does it, in ${check.related.join(', ')}. Mark it Done, or change it to say what is missing and check it again.`;
-  if (check.verdict !== 'clear')
-    return check.verdict === 'conflict'
-      ? `The check found it goes against ${check.related.join(', ')}. Change it, or have your agent write into it what it changes, then check it again.`
-      : `The check found it repeats ${check.related.join(', ')}. Change it or the card it names, then check it again.`;
-}
-
-export function checkHash(title: string, body: string) {
-  const marks = [CHECKED, REVIEW, SESSION, new RegExp(ASKED.source), CHOICE];
-  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !marks.some((m) => m.test(l)));
-  let hash = 0x811c9dc5;
-  for (const c of [title.trim(), ...lines].join('\n')) hash = Math.imul(hash ^ c.codePointAt(0)!, 0x01000193) >>> 0;
-  return hash.toString(16).padStart(8, '0');
-}
-
-function readCheck(title: string, body: string): Check | undefined {
-  const m = CHECK_LINE.exec(CHECKED.exec(body)?.[1]?.trim() ?? '');
-  if (!m) return;
-  return { verdict: m[2] as CheckVerdict, related: m[3]!.trim().split(' ').filter(Boolean), holds: m[4] === checkHash(title, body), day: m[1]!, detail: m[5]!.trim() };
-}
-export interface CheckSources {
-  commit?: string;
-  files: string[];
-  decisions: string[];
-  cards: string[];
-  pulls: string[];
-}
-
-const SOURCES = [
-  ['files', 'Code'],
-  ['decisions', 'Decisions'],
-  ['cards', 'Cards'],
-  ['pulls', 'Pull requests'],
-] as const;
-const LABELS = SOURCES.map(([, label]) => label).join('|');
-const SEGMENT = new RegExp(`(Code at ([0-9a-f]{7,40})|${LABELS}): (.*?)\\.(?= (?:${LABELS})\\b|$)`, 'y');
-
-export function sourcesLine(sources: CheckSources, max: number) {
-  const lists = SOURCES.map(([key]) => sources[key].map((s) => s.replace(/[\s,]+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '')).filter(Boolean));
-  const cut = lists.map(() => 0);
-  const commit = /^[0-9a-f]{7,40}$/.test(sources.commit ?? '') ? ` at ${sources.commit!.slice(0, 7)}` : '';
-  const text = () =>
-    SOURCES.flatMap(([, label], i) => {
-      const items = cut[i] ? [...lists[i]!, `${cut[i]} more`] : lists[i]!;
-      return items.length ? [`${label}${i === 0 ? commit : ''}: ${items.join(', ')}.`] : [];
-    }).join(' ');
-  while (text().length > max) {
-    const i = lists.reduce((longest, list, j) => (list.length > lists[longest]!.length ? j : longest), 0);
-    if (!lists[i]!.length) break;
-    lists[i]!.pop();
-    cut[i]!++;
-  }
-  return text().slice(0, max) || 'Nothing to read: no other cards, decisions, code or open pull requests.';
-}
-
-export function readSources(text: string) {
-  const groups: { label: string; items: string[] }[] = [];
-  SEGMENT.lastIndex = 0;
-  for (let m; (m = SEGMENT.exec(text)); SEGMENT.lastIndex += 1) {
-    groups.push({ label: m[2] ? `Code at ${m[2]}` : m[1]!, items: m[3]!.split(', ') });
-    if (SEGMENT.lastIndex === text.length) return groups;
-  }
-}
+export const cardKey = (id: string) => id.replace(/-0+(?=\d)/, '-');
 
 export const AFTER = /^After:(.*)$/m;
+
+export const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/gm;
 
 export interface Waits {
   on: string[];
@@ -280,9 +203,9 @@ export function cardOf(section: DocSection, members: number[], usernames: Record
 
 export const cardsOf = (sections: DocSection[], members: number[], usernames: Record<number, string>) => withWaits(sections.flatMap((s) => cardOf(s, members, usernames) ?? []));
 
-export function usernamesOf(members: number[], users: Record<number, Pick<UserDTO, 'username' | 'agentOwner'>>, me: Pick<UserDTO, 'id' | 'username' | 'agentOwner'> | null) {
+export function usernamesOf(members: number[], users: Record<number, Pick<UserDTO, 'username'>>, me: Pick<UserDTO, 'id' | 'username'> | null) {
   const all = me ? { ...users, [me.id]: me } : users;
-  return Object.fromEntries(members.flatMap((id) => (all[id] && all[id].agentOwner === null ? [[id, all[id].username]] : [])));
+  return Object.fromEntries(members.flatMap((id) => (all[id] ? [[id, all[id].username]] : [])));
 }
 
 const VERDICTS: Record<string, Verdict> = { 'Review required': 'review_required', Approved: 'approved', 'Changes requested': 'changes_requested' };
@@ -451,18 +374,4 @@ export function copyOf(column: Column, texts: string[]): string {
     blocks.push(...(heading === 'Done' ? [doneTable(list)] : list.map((c) => c.text)));
   }
   return blocks.join('\n\n') + '\n';
-}
-
-export function proposalOf(path: string, markdown: string): { kind: CardKind; id?: string; title: string; status?: string; body: string } | null {
-  const card = /(^|\/)README\.md$/i.test(path) ? null : parts(markdown, true);
-  const heading = card && /^###\s+(?:([DRKQ])(?:-(\d+))?:\s*)?(.*?)\s*$/.exec(card.heading);
-  if (!card || !heading) return null;
-  const [, kind, digits, title] = heading;
-  return {
-    kind: (kind ?? (path.startsWith('docs/decisions/') ? 'D' : 'R')) as CardKind,
-    ...(digits && { id: `${kind}-${digits}` }),
-    title,
-    ...(card.status && { status: newStatus(card.status) }),
-    body: card.body,
-  };
 }

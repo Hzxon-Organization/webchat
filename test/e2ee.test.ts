@@ -21,16 +21,10 @@ import {
   openChatKeyBytes,
   openIdentity,
   openKeyLink,
-  openPicks,
-  openReplaces,
   padContent,
-  permitHash,
   PAD_MIN_BYTES,
-  newPairingCode,
   safetyCode,
   sealIdentity,
-  sealPicks,
-  sealReplaces,
   sameMark,
   TamperedMessageError,
   toBase64Url,
@@ -47,7 +41,7 @@ import {
   type MessageMeta,
 } from '../shared/e2ee.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
-import { fileTypeOf, LIMITS, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
+import { fileTypeOf, previewOf, type PullCardDTO } from '../shared/types.ts';
 
 const FAST = 1000;
 
@@ -186,115 +180,18 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, meta, envelope), content);
     await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, { ...meta, kind: 'message' }, envelope), /bad signature/);
 
-    const dismissal = { text: 'Dismissed the proposal Bug.', dismissed: { to: 'p1' } };
-    const plainMeta = { ...meta, kind: undefined };
-    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, dismissal)), dismissal);
-    const unsettle = { text: 'Unsettled Bug.', dismissed: { to: 'p1', undo: true as const } };
-    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, unsettle)), unsettle);
-    const link = { text: 'Connect notes to Techno', link: { workspace: '0123456789abcdef', team: 3, on: true } };
-    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
-    const use = { text: 'Use the skill report of Techno', use: { team: 3, skill: 'abcdefghijk', on: true } };
-    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, use)), use);
-    const bad = { ...link, link: { ...link.link, workspace: '../x' } };
-    assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, bad))).link, undefined);
-    const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'A'.repeat(43), name: 'shot.png', type: 'image/png', size: 4 };
-    const asked = { text: 'What is this?', prompt: { kind: 'prompt' as const, sentAt: 1, files: [png, { ...png, name: 'x.exe', type: 'application/x-msdownload' }] } };
-    const openedAsk = await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, asked));
-    assert.deepEqual(openedAsk.prompt, { kind: 'prompt', sentAt: 1, files: [png] });
-
     const reply = { text: 'Yes', replyTo: { id: 12, senderId: bob.id, text: 'x'.repeat(500) } };
     const plain = { ...meta, kind: undefined };
     const opened = await decryptContent(key, alice.identity.publicKeys.sign, plain, await encryptMessage(key, keyId, alice.identity.signPrivate, plain, reply));
     assert.equal(opened.replyTo!.text.length, 160, 'a quote is cut to its limit');
   });
 
-  test("a mark keeps each well-formed field, and a mark with none is dropped (R-31)", async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const keyId = newKeyId();
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
-    const open = async (mark: object) =>
-      (await decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Marked.', mark: mark as { to: string } }))).mark;
-    for (const field of [{ title: 'Login bug' }, { title: 'x'.repeat(120) }, { title: '' }, { pinned: true }, { pinned: false }, { until: 1_800_000_000_000 }, { until: 0 }]) {
-      assert.deepEqual(await open({ to: 'p1', ...field }), { to: 'p1', ...field });
-    }
-    assert.deepEqual(await open({ to: 'p1', title: 'x'.repeat(121), pinned: true }), { to: 'p1', pinned: true }, 'a title that is too long');
-    for (const until of [-1, 1.5, '5', null, 1e300]) assert.deepEqual(await open({ to: 'p1', until, pinned: true }), { to: 'p1', pinned: true }, `a bad time: ${until}`);
-    for (const mark of [{ to: 'p1' }, { to: 'p1', title: 7, pinned: 'yes' }, { title: 'No chat' }]) assert.equal(await open(mark), undefined);
-  });
-
-  test("a chat's changes ask, its list and a patch keep each well-formed field (R-25)", async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const keyId = newKeyId();
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
-    const open = async (fields: object) =>
-      decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Changes.', ...fields }));
-    const longPath = 'x'.repeat(LIMITS.pathLength + 1);
-
-    assert.deepEqual(await open({}), { text: 'Changes.' }, 'a message without the fields reads as before');
-
-    for (const changes of [{ to: 'p1', sentAt: 1 }, { to: 'p1', file: 'src/a b.ts', sentAt: 1 }]) assert.deepEqual((await open({ changes })).changes, changes);
-    for (const changes of [{ sentAt: 1 }, { to: 'p1' }, { to: 'p1', sentAt: 1, file: longPath }, { to: 'p1', sentAt: 1, file: 'a\nb' }, { to: 'p1', sentAt: 1, file: 'a\0b' }, { to: 'p1', sentAt: 1, file: '' }]) {
-      assert.equal((await open({ changes })).changes, undefined, JSON.stringify(changes));
-    }
-
-    const list = { to: 'a1', branch: 'claude/x', base: 'main', files: [{ path: 'a.ts', added: 3, removed: 0 }, { path: 'logo.png' }], more: 2 };
-    const readList = async (changeList: object) => (await open({ changeList })).changeList;
-    assert.deepEqual(await readList(list), list);
-    assert.deepEqual(await readList({ to: 'a1', branch: '', base: '', files: [] }), { to: 'a1', branch: '', base: '', files: [] });
-    for (const bad of [{ to: undefined }, { branch: undefined }, { base: 1 }, { files: 'a.ts' }]) assert.equal(await readList({ ...list, ...bad }), undefined, JSON.stringify(bad));
-    const badFiles = [null, { path: longPath }, { path: 'a\nb' }, { path: 'b', added: 1.5 }, { path: 'c', removed: -1 }, { path: 'd', added: '2' }];
-    assert.deepEqual((await readList({ ...list, files: [...badFiles, ...list.files] }))!.files, list.files, 'a bad file is left out');
-    const { more: _, ...noMore } = list;
-    for (const more of [1.5, -1, '2']) assert.deepEqual(await readList({ ...list, more }), noMore, `a bad count: ${more}`);
-    // 100 paths of 200 bytes pass the limit in bytes, though not in characters.
-    assert.equal(await readList({ ...list, files: Array.from({ length: 100 }, () => ({ path: 'é'.repeat(100) })) }), undefined, 'over the limit');
-
-    const readPatch = async (patch: object) => (await open({ patch })).patch;
-    const largest = 'x'.repeat(LIMITS.patchBytes - 2);
-    for (const patch of [{ to: 'a2', text: '@@ -1 +1 @@\n-a\n+b\n' }, { to: 'a2', text: largest, cut: true }]) assert.deepEqual(await readPatch(patch), patch);
-    assert.deepEqual(await readPatch({ to: 'a2', text: '', cut: 'yes' }), { to: 'a2', text: '' });
-    for (const patch of [{ text: 'x' }, { to: 'a2' }, { to: 'a2', text: `${largest}x` }, { to: 'a2', text: '\n'.repeat(LIMITS.patchBytes / 2) }]) assert.equal(await readPatch(patch), undefined);
-  });
-
-  test("a schedule, its removal and the agent's state of its schedules keep each well-formed field (R-45)", async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const keyId = newKeyId();
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'm1' };
-    const open = async (fields: object) =>
-      decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Schedule.', ...fields }));
-    const read = async (schedule: object) => (await open({ schedule })).schedule;
-
-    const task = { id: 's1', sentAt: 1, at: '09:00', days: [0, 6], text: 'Check the pull requests.', repo: 'team/app' };
-    assert.deepEqual(await read(task), task);
-    const full = { ...task, at: '23:59', days: [0, 1, 2, 3, 4, 5, 6], text: 'x'.repeat(LIMITS.messageLength), project: 4, harness: 'claude', model: 'opus', effort: 'high', mode: 'plan', asks: true, events: true, paused: true };
-    assert.deepEqual(await read(full), full);
-    assert.deepEqual(await read({ ...task, project: 'x', harness: 7, model: 'no spaces', effort: 'HIGH', mode: 'bypass', asks: 'yes', events: 1, paused: false }), task, 'a bad optional field is left out');
-    assert.deepEqual(await read({ id: 's1', sentAt: 1, remove: true }), { id: 's1', sentAt: 1, remove: true });
-
-    const bad = [
-      { id: undefined }, { id: '' }, { id: 'x'.repeat(65) }, { sentAt: undefined },
-      ...['9:00', '24:00', '09:60', '09:00:00', 900].map((at) => ({ at })),
-      ...[[], [7], [-1], [1.5], ['1'], [1, 1], 1].map((days) => ({ days })),
-      { repo: undefined }, { repo: 'app' }, { text: '' }, { text: 'x'.repeat(LIMITS.messageLength + 1) },
-    ];
-    for (const fields of bad) assert.equal(await read({ ...task, ...fields }), undefined, JSON.stringify(fields));
-
-    const state = async (scheduleState: unknown) => (await open({ scheduleState })).scheduleState;
-    const tasks = [{ id: 's1', sentAt: 4, next: 5 }, { id: 's2', skipped: 3 }, { id: 's3' }];
-    assert.deepEqual(await state(tasks), tasks);
-    assert.deepEqual(await state([]), []);
-    assert.deepEqual(await state([null, { next: 5 }, { id: 's1', sentAt: 'now', next: 'soon', skipped: -1 }]), [{ id: 's1' }]);
-    for (const wrong of [{}, 'x', 1]) assert.equal(await state(wrong), undefined);
-    assert.equal(LIMITS.schedules, 20);
-    assert.equal((await state(Array.from({ length: 21 }, (_, i) => ({ id: `s${i}` }))))!.length, 20);
-  });
-
   test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'U', kind: 'events' };
-    const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Ran the tests.' });
-    const relabeled: MessageMeta = { ...meta, clientId: 'U|kind:events', kind: 'message' };
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'U', kind: 'sync' };
+    const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Reacted.' });
+    const relabeled: MessageMeta = { ...meta, clientId: 'U|kind:sync', kind: 'message' };
     await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, relabeled, envelope), TamperedMessageError);
     await assert.rejects(async () => encryptMessage(key, keyId, alice.identity.signPrivate, relabeled, 'Hi'), TamperedMessageError);
     for (const clientId of [crypto.randomUUID(), 'a-1_Z', '']) {
@@ -418,225 +315,12 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await open({ text: 'Hi' }), { text: 'Hi' }, 'a message without it opens as before');
   });
 
-  test('a link or connect request and its answer travel inside the envelope, and a malformed one is dropped (D-152)', async () => {
+  test("an agent's message from before R-136 opens with its text, and what only an agent read is dropped", async () => {
     const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'l1' };
-    const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
-    for (const ask of [
-      { kind: 'link', step: 'request', harness: 'Codex' },
-      { kind: 'link', step: 'approve', to: 'c1', sentAt: 5 },
-      { kind: 'link', step: 'decline', to: 'c1', sentAt: 5 },
-      { kind: 'link', step: 'done', to: 'c1' },
-      { kind: 'link', step: 'failed', to: 'c1', note: 'Too old.' },
-      { kind: 'connect', step: 'request', repo: 'acme/app', folder: '~/code/app' },
-      { kind: 'connect', step: 'approve', to: 'c1', sentAt: 5, repo: 'acme/app', folder: '~/code/app' },
-      { kind: 'connect', step: 'decline', to: 'c1', sentAt: 5 },
-      { kind: 'connect', step: 'done', to: 'c1' },
-    ]) assert.deepEqual((await open({ text: 'x', ask })).ask, ask);
-    for (const ask of [{ kind: 'link', step: 'request' }, { kind: 'link', step: 'approve', to: 'c1' }, { kind: 'link', step: 'approve', to: 'c1', sentAt: 0 }, { kind: 'link', step: 'remove', to: 'c1' }, { kind: 'connect', step: 'request', harness: 'Codex' }, { kind: 'connect', step: 'request', repo: '../x', folder: '~/app' }, { kind: 'connect', step: 'request', repo: 'acme/app' }, { kind: 'connect', step: 'approve', to: 'c1', sentAt: 5, repo: 'acme/app' }, 'link']) {
-      assert.deepEqual(await open({ text: 'x', ask }), { text: 'x' });
-    }
-  });
-
-  test("an agent's question and its owner's answer travel inside the envelope, signed, and a malformed one is dropped (D-120)", async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'q1' };
-    const open = async (content: object, as: MessageMeta = meta) => decryptContent(key, alice.identity.publicKeys.sign, as, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
-    const question = { kind: 'question', request: 5, what: 'run', detail: 'npm test', expires: 9 } as const;
-    const options = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
-    const questions = [{ header: 'Drink', question: 'Which?', options }, { header: 'With', question: 'With what?', options, multi: true as const }];
-    for (const permit of [
-      question,
-      { kind: 'question', to: 'p1', what: 'edit', detail: '', expires: 9 },
-      { kind: 'question', to: 'p1', what: 'other', detail: 'x', questions, expires: 9 },
-      { kind: 'answer', to: 'q1', decision: 'once', answers: ['Tea', 'Milk, sugar'], seen: 'h', sentAt: 5 },
-      { kind: 'answer', to: 'q1', decision: 'once', seen: await permitHash(question), sentAt: 5 },
-      { kind: 'answer', to: 'q1', decision: 'run', seen: 'h', sentAt: 5 },
-      { kind: 'answer', to: 'q1', decision: 'deny', seen: 'h', sentAt: 5 },
-      ...(['allowed', 'allowedForRun', 'denied', 'expired', 'stopped', 'stale'] as const).map((outcome) => ({ kind: 'settled', to: 'q1', outcome })),
-    ]) assert.deepEqual((await open({ text: 'x', permit })).permit, permit);
-    for (const permit of [
-      { kind: 'question', what: 'run', detail: 'x', expires: 9 },
-      { kind: 'question', request: 5, to: 'p1', what: 'run', detail: 'x', expires: 9 },
-      { kind: 'question', request: 5, what: 'format', detail: 'x', expires: 9 },
-      { kind: 'question', request: 5, what: 'run', expires: 9 },
-      { kind: 'answer', to: 'q1', decision: 'always', seen: 'h', sentAt: 5 },
-      { kind: 'answer', to: 'q1', decision: 'once', sentAt: 5 },
-      { kind: 'answer', to: 'q1', decision: 'once', seen: 'h' },
-      { kind: 'answer', decision: 'once', seen: 'h', sentAt: 5 },
-      { kind: 'settled', to: 'q1', outcome: 'maybe' },
-      'question',
-    ]) assert.deepEqual(await open({ text: 'x', permit }), { text: 'x' });
-    const [drink] = questions;
-    for (const bad of [
-      'Tea?', [], Array(5).fill(drink), [null], [{ ...drink, header: undefined }], [{ ...drink, question: '' }], [{ ...drink, question: 'x'.repeat(4001) }],
-      [{ ...drink, options: [options[0]] }], [{ ...drink, options: Array(5).fill(options[0]) }], [{ ...drink, options: [options[0], { label: 'Coffee' }] }],
-    ]) assert.deepEqual((await open({ text: 'x', permit: { ...question, questions: bad } })).permit, question, JSON.stringify(bad).slice(0, 80));
-    const seen = { kind: 'answer', to: 'q1', decision: 'once', seen: 'h', sentAt: 5 };
-    for (const bad of ['Tea', [], [''], [1], Array(5).fill('Tea'), ['x'.repeat(4001)]]) assert.deepEqual((await open({ text: 'x', permit: { ...seen, answers: bad } })).permit, seen);
-    assert.equal(previewOf({ text: 'Your agent asks you:\nDrink: Which?', permit: { ...question, questions } }), 'Your agent asks you a question');
-    assert.notEqual(await permitHash(question), await permitHash({ ...question, detail: 'rm -rf /' }));
-    assert.notEqual(await permitHash(question), await permitHash({ ...question, what: 'edit' }));
-    const sealed = await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', permit: { kind: 'answer', to: 'q1', decision: 'deny', seen: 'h', sentAt: 5 } });
-    await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, { ...meta, clientId: 'q2' }, sealed), TamperedMessageError);
-    const run = { kind: 'request', card: 'K-1', title: 'T', docId: 'd', section: 's', runtime: 3, sentAt: 1, asks: true };
-    assert.deepEqual((await open({ text: 'x', run })).run, run);
-    assert.equal(((await open({ text: 'x', run: { ...run, asks: 'yes' } })).run as { asks?: true }).asks, undefined);
-    assert.deepEqual((await open({ text: 'x', run: { ...run, events: true } })).run, { ...run, events: true });
-    assert.equal(((await open({ text: 'x', run: { ...run, events: 'yes' } })).run as { events?: true }).events, undefined);
-    const prompt = { kind: 'prompt', project: 2, sentAt: 1, asks: true };
-    assert.deepEqual((await open({ text: 'x', prompt })).prompt, prompt);
-    assert.deepEqual((await open({ text: 'x', prompt: { kind: 'prompt', sentAt: 1 } })).prompt, { kind: 'prompt', sentAt: 1 });
-    assert.equal(previewOf({ text: 'Your agent asks your permission to run a command:\nnpm test', permit: question }), 'Your agent asks your permission');
-  });
-
-  test('a setup choice keeps the harnesses it links, and drops names of the wrong shape', async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 's1' };
-    const choice = { claudeMd: false, skills: [], noAttribution: false };
-    const open = async (setup: object) => (await decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', setup } as MessageContent))).setup;
-    assert.deepEqual(await open({ sentAt: 5, choice: { ...choice, linked: ['Claude Code', 3, 'Codex'], off: [] } }), { sentAt: 5, choice: { ...choice, linked: ['Claude Code', 'Codex'], off: [] } });
-    assert.deepEqual(await open({ sentAt: 5, choice }), { sentAt: 5, choice }, 'a page from before linking sends none');
-  });
-
-  test('a setup choice validates hiddenModels, caps limits, and keeps old payloads unchanged', async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 's2' };
-    const choice = { claudeMd: false, skills: [], noAttribution: false };
-    const openChoice = async (rawChoice: object) =>
-      (await decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', setup: { sentAt: 5, choice: rawChoice } } as MessageContent))).setup!.choice;
-
-    const valid = { 'Claude Code': ['claude-haiku-5-5', 'claude-fable-5-2'], Codex: ['gpt-5.4:mini'] };
-    assert.deepEqual(await openChoice({ ...choice, hiddenModels: valid }), { ...choice, hiddenModels: valid });
-
-    const openedState = await decryptContent(
-      key,
-      alice.identity.publicKeys.sign,
-      meta,
-      await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, {
-        text: 'x',
-        setupState: { to: 's1', claudeMd: false, skills: [], choice: { ...choice, hiddenModels: valid }, applied: { ...choice, hiddenModels: valid, at: 9 } },
-      }),
-    );
-    assert.deepEqual(openedState.setupState?.choice.hiddenModels, valid);
-    assert.deepEqual(openedState.setupState?.applied?.hiddenModels, valid);
-
-    const oldOpened = await openChoice(choice);
-    assert.deepEqual(oldOpened, choice);
-
-    for (const bad of [null, 'Claude Code', 42, ['claude-haiku-5-5'], {}, { 'Claude Code': [] }, { '': ['claude-haiku-5-5'] }, { ['h'.repeat(LIMITS.harnessFieldLength + 1)]: ['claude-haiku-5-5'] }, { Codex: ['bad model', 'x'.repeat(65), 7] }, { Codex: 'gpt-5' }]) {
-      const opened = await openChoice({ ...choice, hiddenModels: bad });
-      assert.deepEqual(opened, choice, JSON.stringify(bad));
-    }
-
-    const mixed = {
-      '': ['claude-haiku-5-5'],
-      ['h'.repeat(LIMITS.harnessFieldLength + 1)]: ['claude-haiku-5-5'],
-      Codex: 'gpt-5',
-      Empty: [],
-      'Only Invalid': ['not valid', 'y'.repeat(65), null],
-      'Claude Code': ['valid-1', 'bad model', 3, 'valid-2'],
-    };
-    assert.deepEqual(await openChoice({ ...choice, hiddenModels: mixed }), { ...choice, hiddenModels: { 'Claude Code': ['valid-1', 'valid-2'] } });
-
-    const manyModels = Array.from({ length: 25 }, (_, i) => `model-${i}`);
-    const manyHarnesses = Object.fromEntries(Array.from({ length: LIMITS.harnesses + 3 }, (_, i) => [`Harness ${i}`, manyModels]));
-    const capped = (await openChoice({ ...choice, hiddenModels: manyHarnesses }))!.hiddenModels!;
-    assert.equal(Object.keys(capped).length, LIMITS.harnesses);
-    assert.deepEqual(Object.keys(capped), Array.from({ length: LIMITS.harnesses }, (_, i) => `Harness ${i}`));
-    for (const list of Object.values(capped)) assert.deepEqual(list, manyModels.slice(0, 20));
-  });
-
-  test('the usage of a setup answer opens as it was sealed, and what does not fit is left out (R-55)', async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 's3' };
-    const state = { to: 's1', claudeMd: false, skills: [], choice: { claudeMd: false, skills: [], noAttribution: false } };
-    const seal = (usage: unknown) => encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', setupState: { ...state, usage } } as MessageContent);
-    const open = async (usage: unknown) => (await decryptContent(key, alice.identity.publicKeys.sign, meta, await seal(usage))).setupState!;
-
-    const tokens = { input: 12, output: 340, cacheRead: 4_100_000_000, cacheWrite: 900 };
-    const claude = { harness: 'Claude Code', turns: 2, ms: 61_000, models: [{ model: 'claude-opus-5-5', tokens, usd: 1.25 }, { model: '', usd: 0 }] };
-    const hermes = { harness: 'Hermes', turns: 1, ms: 900, models: [{ model: 'gemini-4' }] };
-    const usage = { plans: [{ harness: 'Codex', at: 1_798_000_000_000, limits: { session: 40, week: 100 }, ends: { week: 1_798_400_000 } }], spent: { today: [claude], week: [claude, hermes], month: [claude, hermes] } };
-    assert.deepEqual((await open(usage)).usage, usage);
-    assert.ok(!atob((await seal(usage)).ct.replace(/-/g, '+').replace(/_/g, '/')).includes('claude-opus'), 'nothing reads in what the server gets');
-    assert.deepEqual(await open(undefined), state, 'an agent from before usage sends none');
-
-    const none = { today: [], week: [], month: [] };
-    for (const bad of [null, 7, {}, { plans: [] }, { plans: {}, spent: none }, { plans: [], spent: null }]) assert.deepEqual(await open(bad), state, JSON.stringify(bad));
-    const plan = usage.plans[0]!;
-    for (const bad of [null, { ...plan, at: 0 }, { ...plan, harness: 3 }, { ...plan, limits: { session: 101 } }, { ...plan, limits: {} }]) assert.deepEqual((await open({ plans: [bad, plan], spent: none })).usage, { plans: [plan], spent: none }, JSON.stringify(bad));
-    for (const bad of [null, { ...claude, turns: -1 }, { ...claude, ms: 'long' }, { ...claude, models: {} }]) assert.deepEqual((await open({ plans: [], spent: { ...none, today: [bad, hermes] } })).usage!.spent.today, [hermes], JSON.stringify(bad));
-    const models = [{ model: 'bad name', tokens }, { model: 'a', tokens: { ...tokens, output: 1.5 }, usd: -1 }, { model: 'b', tokens, usd: Infinity }];
-    assert.deepEqual((await open({ plans: [], spent: { ...none, today: [{ ...claude, models }] } })).usage!.spent.today[0]!.models, [{ model: 'a' }, { model: 'b', tokens }]);
-  });
-
-  test('the harnesses a pairing asks to link open only with its code, for its agent, and whole', async () => {
-    const code = newPairingCode();
-    const { publicKeys } = alice.identity;
-    const picks = [{ name: 'Claude Code', version: '2.1.300', signedIn: true }, { name: 'Codex' }];
-    const sealed = await sealPicks(code, publicKeys, picks);
-    assert.ok(!atob(sealed.replace(/-/g, '+').replace(/_/g, '/')).includes('Claude'), 'nothing reads in the blob');
-    assert.deepEqual(await openPicks(code, publicKeys, sealed), picks);
-    assert.deepEqual(await openPicks(newPairingCode(), publicKeys, sealed), [], 'another code');
-    assert.deepEqual(await openPicks(code, bob.identity.publicKeys, sealed), [], 'another agent');
-    const bytes = fromBase64Url(sealed);
-    bytes[bytes.length - 1]! ^= 1;
-    assert.deepEqual(await openPicks(code, publicKeys, toBase64Url(bytes)), [], 'one flipped byte');
-  });
-
-  test('the account a pairing replaces opens only with its code, for its agent, and never from picks (D-093)', async () => {
-    const code = newPairingCode();
-    const { publicKeys } = alice.identity;
-    const sealed = await sealReplaces(code, publicKeys, 42);
-    assert.equal(sealed.length, LIMITS.pairingReplaces, 'the one length the server takes');
-    assert.equal(await openReplaces(code, publicKeys, sealed), 42);
-    assert.equal(await openReplaces(newPairingCode(), publicKeys, sealed), undefined, 'another code');
-    assert.equal(await openReplaces(code, bob.identity.publicKeys, sealed), undefined, 'another agent');
-    assert.equal(await openReplaces(code, publicKeys, await sealPicks(code, publicKeys, [])), undefined, 'a picks blob');
-    assert.deepEqual(await openPicks(code, publicKeys, sealed), [], 'read as picks');
-  });
-
-  test('a run request and its reports travel inside the envelope, and a malformed one is dropped (R-027)', async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const keyId = newKeyId();
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'r1' };
-    const open = async (run: object) => {
-      const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Run K-12', run: run as RunDTO });
-      return (await decryptContent(key, alice.identity.publicKeys.sign, meta, envelope)).run;
-    };
-    const unsigned = { kind: 'request', card: 'K-12', title: 'Bad keys', docId: 'd'.repeat(22), section: 's'.repeat(11), runtime: 7 };
-    const request = { ...unsigned, sentAt: 1_790_000_000_000 };
-    assert.deepEqual(await open(request), request);
-    assert.deepEqual(await open({ ...unsigned, sentAt: 'now' }), unsigned);
-    const done = { kind: 'done', request: 42, branch: 'agent/k12-bad-keys', pull: { repo: 'acme/app', number: 9 }, note: 'Two files.' };
-    assert.deepEqual(await open(done), done);
-    assert.deepEqual(await open({ kind: 'failed', request: 42, pull: { repo: 'acme/app', number: 'nine' } }), { kind: 'failed', request: 42 });
-    for (const bad of [
-      { ...request, card: 'X-1' },
-      { ...request, runtime: 0 },
-      { ...request, docId: 'd'.repeat(65) },
-      { kind: 'started', request: 42 },
-      { kind: 'done', request: -1 },
-    ]) {
-      assert.equal(await open(bad), undefined, JSON.stringify(bad));
-    }
-  });
-
-  test('a draft that changes a card names its doc and section by their ids, and is dropped with any other (K-144)', async () => {
-    const key = await importChatKey(newChatKeyBytes());
-    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'k1' };
-    const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
-    const change = { card: 'K-4', doc: newKeyId(), section: newKeyId().slice(0, 11), seen: 'h' };
-    const sent = (replaces: object) => {
-      const card = { kind: 'K', title: 'Fix it', body: 'Now.', replaces };
-      return { proposal: { board: { kind: 'proposal', project: 1, repo: 'acme/app', card } }, report: { run: { kind: 'draft', request: 5, card } }, answer: { prompt: { kind: 'answer', to: 'p1', card } } };
-    };
-    for (const content of Object.values(sent(change))) assert.deepEqual(await open({ text: 'x', ...content }), { text: 'x', ...content });
-    const kept: string[] = [];
-    for (const bad of [{ section: '../../../conversations/12/leave?' }, { section: 'title' }, { doc: '../conversations/12/leave?' }])
-      for (const [kind, content] of Object.entries(sent({ ...change, ...bad }))) if (JSON.stringify(await open({ text: 'x', ...content })).includes('replaces')) kept.push(`${kind} ${JSON.stringify(bad)}`);
-    assert.deepEqual(kept, []);
+    const run = { kind: 'done', request: 42, branch: 'agent/k12-bad-keys', pull: { repo: 'acme/app', number: 9 }, note: 'Two files.' };
+    const envelope = await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'Finished K-12.', run, permit: { kind: 'settled', to: 'q1', outcome: 'denied' } } as MessageContent);
+    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, meta, envelope), { text: 'Finished K-12.' });
   });
 
   test('a card names who still has to review; a card from before reviewers keeps none, not an empty list', async () => {

@@ -33,7 +33,3 @@ test('npm test names a file’s last failing test, and ends though the file leav
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
-
-test('the Electron run in CI passes the flags of npm test (K-175)', () => {
-  assert.ok(readFileSync('.github/workflows/ci.yml', 'utf8').includes(`/electron ${flags} $(`));
-});

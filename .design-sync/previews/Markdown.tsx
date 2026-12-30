@@ -17,7 +17,7 @@ export const CardText = () => (
   </div>
 );
 
-export const AgentAnswer = () => (
+export const PullText = () => (
   <div style={column}>
     <Markdown
       text={`## The index

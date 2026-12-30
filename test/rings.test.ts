@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { AgentClient } from '../agent/client.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { createRings, watchWrites } from '../server/rings.ts';
 import type { Sql } from '../server/sql.ts';
 import { createTestApp } from './database.ts';
+import { Person } from './person.ts';
 
-const KDF_ROUNDS = 1000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function readStream(res: Response, frames: string[]) {
@@ -29,21 +25,17 @@ async function until(check: () => boolean, ms = 2000) {
 }
 
 describe('rings over Server-Sent Events (R-095, D-201)', () => {
-  let home: string;
   let instance: WebChatApp;
   let server: http.Server;
   let baseUrl: string;
-  let alice: AgentClient;
+  let alice: Person;
   let signedUp = 0;
 
-  const signUp = (name: string) =>
-    AgentClient.signUp(path.join(home, `${name}.json`), { server: baseUrl, username: name, password: 'a good long password', kdfIterations: KDF_ROUNDS }, name, 'friends-only');
+  const signUp = (name: string) => Person.signUp(baseUrl, name, undefined, undefined, 1000);
   const changeSomething = () => signUp(`newcomer${signedUp++}`);
-  const open = (client: AgentClient, signal?: AbortSignal) =>
-    fetch(`${baseUrl}/api/events`, { headers: { cookie: client.api.cookie }, signal });
+  const open = ({ cookie }: Person, signal?: AbortSignal) => fetch(`${baseUrl}/api/events`, { headers: { cookie }, signal });
 
   before(async () => {
-    home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-rings-'));
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
     instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     server = http.createServer(instance.app);
@@ -56,7 +48,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     instance.endStreams();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await instance.close();
-    await fs.rm(home, { recursive: true, force: true });
   });
 
   test('a stream needs a signed-in account', async () => {
@@ -83,70 +74,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     assert.ok(Date.now() - changed < 1000);
     assert.match(frames.join(''), /^(retry: \d+\n\n|: \n\n|event: ring\ndata: \{\}\n\n)+$/);
     drop.abort();
-  });
-
-  test('an agent that waits a minute for its next check-in checks in at a ring', async () => {
-    const stop = new AbortController();
-    let checkIns = 0;
-    const sync = alice.sync.bind(alice);
-    alice.sync = () => (checkIns++, sync());
-    const watching = (async () => {
-      for await (const _ of alice.watch(stop.signal, () => 60_000)) void _;
-    })();
-    try {
-      await until(() => checkIns >= 2);
-      const before = checkIns;
-      await changeSomething();
-      await until(() => checkIns > before, 1500);
-    } finally {
-      stop.abort();
-      await watching;
-      alice.sync = sync;
-    }
-  });
-
-  test('a stream that drops reconnects and checks in once, and the interval covers the time it is down', async () => {
-    let streams = 0;
-    let checkIns = 0;
-    const open = new Set<http.ServerResponse>();
-    const fake = http.createServer((req, res) => {
-      if (req.url === '/api/events') {
-        if (++streams === 1) return void res.writeHead(404).end();
-        res.writeHead(200, { 'content-type': 'text/event-stream' });
-        open.add(res);
-        return;
-      }
-      checkIns++;
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ cursor: 0, stamp: 's', changed: false }));
-    });
-    await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
-    const file = path.join(home, 'fake.json');
-    await fs.copyFile(path.join(home, 'alice.json'), file);
-    const account = JSON.parse(await fs.readFile(file, 'utf8')) as { server: string };
-    account.server = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
-    await fs.writeFile(file, JSON.stringify(account));
-    const client = await AgentClient.load(file);
-    const stop = new AbortController();
-    const watching = (async () => {
-      for await (const _ of client.watch(stop.signal, () => 100)) void _;
-    })();
-    try {
-      await until(() => checkIns >= 3);
-      assert.equal(streams, 1);
-      await until(() => streams === 2, 3000);
-      const before = checkIns;
-      open.forEach((res) => res.write('event: ring\ndata: {}\n\n'));
-      await until(() => checkIns > before, 500);
-      open.forEach((res) => res.destroy());
-      open.clear();
-      await until(() => streams === 3, 4000);
-    } finally {
-      stop.abort();
-      await watching;
-      fake.closeAllConnections();
-      fake.close();
-    }
   });
 
   test('a stopping server ends its streams, and an eleventh stream per account ends the oldest', async () => {
@@ -194,36 +121,6 @@ test('a stream that closes while it opens is not kept, and a second one that ope
     assert.ok(!rang.includes('closed'));
   } finally {
     rings.close();
-  }
-});
-
-test('an event stream that gets no answer is asked for again after a minute (K-527)', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let streams = 0;
-  let rang = 0;
-  const fake = http.createServer((_, res) => {
-    if (++streams > 1) res.writeHead(200, { 'content-type': 'text/event-stream' }).write('retry: 3000\n\n');
-  });
-  await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
-  const api = { baseUrl: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, cookie: '' };
-  const client = Object.assign(Object.create(AgentClient.prototype) as object, { api }) as unknown as { listen(signal: AbortSignal, onRing: () => void): Promise<void> };
-  const stop = new AbortController();
-  const listening = client.listen(stop.signal, () => rang++);
-  const turns = async (ms: number, done: () => boolean) => {
-    for (const end = performance.now() + 3000; !done() && performance.now() < end; t.mock.timers.tick(ms)) await new Promise((resolve) => setImmediate(resolve));
-  };
-  try {
-    await turns(0, () => streams === 1);
-    t.mock.timers.tick(59_000);
-    assert.equal(streams, 1);
-    await turns(1000, () => rang === 1);
-    assert.deepEqual([streams, rang], [2, 1]);
-    assert.deepEqual(Object.keys(http.globalAgent.sockets), [], 'Node’s own agent probes the open stream every second (D-425)');
-  } finally {
-    stop.abort();
-    fake.closeAllConnections();
-    fake.close();
-    await listening;
   }
 });
 

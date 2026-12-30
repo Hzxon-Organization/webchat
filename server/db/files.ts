@@ -16,7 +16,7 @@ const countUpload = async (tx: Querier, key: string, limit: number) =>
 export function filesQueries(sql: Sql, { lockLiveUsers }: Helpers) {
   return {
 
-    insertFile(id: string, conversationId: number, uploaderId: number, size: number, kept = false): Promise<'not_member' | 'context_full' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
+    insertFile(id: string, conversationId: number, uploaderId: number, size: number): Promise<'not_member' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
       return sql.transaction(async (tx) => {
         if (!(await lockLiveUsers(tx, [uploaderId]))) return 'not_member';
         await tx.query('SELECT pg_advisory_xact_lock(7349203)');
@@ -26,28 +26,17 @@ export function filesQueries(sql: Sql, { lockLiveUsers }: Helpers) {
             [uploaderId],
           ),
         ))!;
-        if (kept) {
-          const library = (await one(
-            tx.query<{ total: string }>(
-              `SELECT COALESCE(SUM(f.size), 0) AS total FROM webchat.files f JOIN webchat.conversations c ON c.id = f.conversation_id
-               WHERE f.kept AND c.project_id = (SELECT project_id FROM webchat.conversations WHERE id = $1)`,
-              [conversationId],
-            ),
-          ))!;
-          if (Number(library.total) + size > LIMITS.contextBytes) return 'context_full';
-        }
         if (Number(stored.own) + size > LIMITS.storedBytesPerPerson) return 'own_storage_full';
         if (Number(stored.everyone) + size > LIMITS.storedBytes) return 'storage_full';
         const month = monthUploads();
         if (!(await countUpload(tx, `${month}:${uploaderId}`, LIMITS.uploadsPerPerson))) return 'own_upload_limit';
         if (!(await countUpload(tx, month, LIMITS.uploadsPerMonth))) return 'upload_limit';
-        await tx.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at, kept) VALUES ($1, $2, $3, $4, $5, $6)', [
+        await tx.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at) VALUES ($1, $2, $3, $4, $5)', [
           id,
           conversationId,
           uploaderId,
           size,
           Date.now(),
-          kept,
         ]);
         return null;
       });

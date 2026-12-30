@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { codeTitle, sessionCodes, THREAD_STATE, useAgentThreads } from '../agents';
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
 import { desktopApp } from '../push';
@@ -8,7 +7,7 @@ import { commandKey } from '../viewport';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
-import { BotIcon, CloseIcon, DownIcon, GridIcon, PlusIcon } from './icons';
+import { CloseIcon, DownIcon, PlusIcon } from './icons';
 import { ProjectTile } from './Avatar';
 import { Launcher, type Open, type Picked } from './Launcher';
 import styles from './Tabs.module.css';
@@ -19,11 +18,6 @@ export function showRoute(route: Route | null) {
   else if (route?.kind === 'doc' && docOf(s, route.id)) actions.setDocOpen(route.id);
   else if (route?.kind === 'board' && s.projects[route.id]) actions.setBoardOpen(route.id);
   else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
-  else if (route?.kind === 'agents') {
-    actions.setTab('chats');
-    if (route.grid) actions.showGrid(route.grid);
-    else actions.setAgentsOpen(true, route.thread);
-  } else if (route?.kind === 'bots') actions.openBots(route.view);
   else actions.closePanes();
 }
 
@@ -120,10 +114,9 @@ function move(key: string, to: number) {
   setTabs(next);
 }
 
-function openFrom({ route, start, send }: Picked, open: Open) {
+function openFrom({ route }: Picked, open: Open) {
   if (open === 'here') showRoute(route);
   else toTab(route, true, open === 'view');
-  if (start) actions.startSession(start, send);
 }
 
 export function goInTab(by: -1 | 1) {
@@ -149,16 +142,12 @@ export function useCanGo() {
   return tab ? { back: tab.back.length > 0, forward: tab.forward.length > 0 } : { back, forward };
 }
 
-const DOTS = { warn: styles.warn, danger: styles.danger, ok: styles.ok } as Record<string, string | undefined>;
-
 export function TabStrip() {
   const list = useSyncExternalStore(subscribe, () => tabs);
   const open = useAppState((s) => tabKey(s, routeOf(s)));
   const projects = useAppState((s) => s.projects);
   const conversations = useAppState((s) => s.conversations);
   const docs = useAppState((s) => s.docs);
-  const { threads } = useAgentThreads();
-  const codes = useAppState(sessionCodes)?.codes;
   const [launching, setLaunching] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
@@ -199,18 +188,11 @@ export function TabStrip() {
   const state = { projects, conversations, docs };
   const keys = list.map((t) => tabKey(state, t.route));
   const label = (route: Route, key: string) => {
-    if (route.kind === 'agents') {
-      if (route.grid) return { name: route.grid.panes.filter(Boolean).map((root) => codes?.get(root) ?? 'Session').join(' · ') || 'Sessions', grid: true };
-      if (!route.thread) return { name: 'New session', fresh: true };
-      const thread = threads.find((t) => t.root === route.thread);
-      const tone = thread && THREAD_STATE[thread.state].tone;
-      return { name: thread ? codeTitle(codes?.get(thread.root), thread) : 'Session', working: tone === 'info', dot: tone && DOTS[tone], state: thread && THREAD_STATE[thread.state].label };
-    }
     const project = projects[Number(key.slice('team:'.length))]!;
     const view =
       route.kind === 'chat' ? `#${conversations[route.id]?.title ?? 'channel'}` : route.kind === 'doc' ? docs[route.id]?.name : route.kind === 'board' ? 'Board' : 'Pull requests';
     const unread = loudUnreadOf(conversations, project.id) > 0;
-    return { project, name: project.name, view, dot: unread ? styles.accent : undefined, state: unread ? 'New messages' : undefined };
+    return { project, name: project.name, view, unread, title: [project.name, view, unread && 'New messages'].filter(Boolean).join(' · ') };
   };
 
   return (
@@ -219,7 +201,7 @@ export function TabStrip() {
         {list.map((tab, at) => {
           const key = keys[at];
           if (!key) return null;
-          const { name, view, project, working, fresh, grid, dot, state: said } = label(tab.route, key);
+          const { name, view, project, unread, title } = label(tab.route, key);
           return (
             <div
               key={key}
@@ -237,13 +219,13 @@ export function TabStrip() {
               <button
                 type="button"
                 className={styles.pick}
-                title={[name, view, said].filter(Boolean).join(' · ')}
+                title={title}
                 onClick={() => showRoute(tab.route)}
                 onAuxClick={(event) => event.button === 1 && close(at)}
               >
                 <span className={styles.icon}>
-                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : fresh ? <PlusIcon width={15} height={15} /> : grid ? <GridIcon width={15} height={15} /> : <BotIcon width={15} height={15} />}
-                  {dot && <span className={`${styles.dot} ${dot}`} role="img" aria-label={said} />}
+                  <ProjectTile project={project} size={16} />
+                  {unread && <span className={styles.dot} role="img" aria-label="New messages" />}
                 </span>
                 <span className={styles.name}>
                   {name}
@@ -275,13 +257,13 @@ export function TabStrip() {
         {list.map((tab, at) => {
           const key = keys[at];
           if (!key) return null;
-          const { name, view, project, state: said } = label(tab.route, key);
+          const { name, view, project } = label(tab.route, key);
           return (
             <MenuItem
               key={key}
-              icon={project ? <ProjectTile project={project} size={20} /> : <BotIcon width={16} height={16} />}
+              icon={<ProjectTile project={project} size={20} />}
               label={name}
-              description={view ?? said}
+              description={view}
               onClick={() => showRoute(tab.route)}
             />
           );

@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type GithubRepoGrant, type ProjectChangeRefusal, type ProjectRepoRow, type ProjectRow, type SharedChannelKey, one, sameIds, toProjectRepoDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, projectChannels, withTheirAgents, ownersStay, canReplace, replaceKey, leaveChat }: Helpers) {
+export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, projectChannels, withTheirAgents, canReplace, replaceKey, leaveChat }: Helpers) {
   return {
     createProject(
       name: string,
@@ -69,7 +69,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         const { memberIds } = await lockProject(tx, projectId);
         if (!memberIds.includes(addedBy)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';
-        if (!(await ownersStay(tx, userIds, memberIds))) return 'stale';
         const channels = await tx.query<{ id: number; key_id: string | null; last_message_id: number }>(
           'SELECT id, key_id, last_message_id FROM webchat.conversations WHERE project_id = $1',
           [projectId],
@@ -104,7 +103,7 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       return sql.transaction(async (tx) => {
         const { ownerId, memberIds } = await lockProject(tx, projectId);
         if (ownerId !== removedBy || !memberIds.includes(userId)) return 'stale';
-        const leaving = await withTheirAgents(tx, userId, memberIds);
+        const leaving = await withTheirAgents(tx, userId);
         const staying = memberIds.filter((id) => !leaving.includes(id));
         const channels = await projectChannels(tx, projectId);
         const keyFor = new Map(channelKeys.map((k) => [k.conversationId, k]));
@@ -125,7 +124,7 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         const { ownerId, memberIds } = await lockProject(tx, projectId);
         if (!memberIds.includes(userId)) return 'stale';
         if (ownerId === userId) return 'owner';
-        const leaving = await withTheirAgents(tx, userId, memberIds);
+        const leaving = await withTheirAgents(tx, userId);
         await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = ANY($2)', [projectId, leaving]);
         for (const channel of await projectChannels(tx, projectId)) await leaveChat(tx, channel.id, leaving);
         return true;

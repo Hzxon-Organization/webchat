@@ -52,13 +52,6 @@ export const PlusIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const SendIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="m22 2-7 20-4-9-9-4Z" />
-    <path d="M22 2 11 13" />
-  </Icon>
-);
-
 export const ArrowUpIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 19V5" />
@@ -82,20 +75,6 @@ export const PanelLeftIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M9 3v18" />
-  </Icon>
-);
-
-export const GridIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M12 3v18M3 12h18" />
-  </Icon>
-);
-
-export const PanelRightIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M15 3v18" />
   </Icon>
 );
 
@@ -230,12 +209,6 @@ export const ChatIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const FolderIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-  </Icon>
-);
-
 export const GithubIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
@@ -292,39 +265,6 @@ export const PencilIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const PinIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 16v6M8 3h8M9 3v7l-4 6h14l-4-6V3" />
-  </Icon>
-);
-
-export const PlayIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M7 4.5v15l12-7.5z" />
-  </Icon>
-);
-
-export const StopIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <rect x="6" y="6" width="12" height="12" rx="1.5" />
-  </Icon>
-);
-
-export const BotIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 8V4H8" />
-    <rect x="4" y="8" width="16" height="12" rx="2" />
-    <path d="M2 14h2M20 14h2M15 13v2M9 13v2" />
-  </Icon>
-);
-
-export const FaceIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="6" />
-    <path d="M9 9v2M15 9v2M8.5 15a5 5 0 0 0 7 0" />
-  </Icon>
-);
-
 export const ResetIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
@@ -349,12 +289,6 @@ export const HistoryIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
     <path d="M3 3v5h5M12 7v5l3 2" />
-  </Icon>
-);
-
-export const UsageIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M5 20v-6M12 20V4M19 20V10" />
   </Icon>
 );
 

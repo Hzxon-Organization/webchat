@@ -27,7 +27,7 @@ const [ME, BO, CARA, DAN, CHAT] = [1, 2, 3, 4, 10];
 const mine = await createIdentity();
 const [me, bo, cara, dan, changed] = await Promise.all([mine, ...(await Promise.all([1, 2, 3, 4].map(createIdentity)))].map(importIdentity)) as [Identity, Identity, Identity, Identity, Identity];
 
-const person = (id: number, { publicKeys }: Identity): UserDTO => ({ id, username: `user${id}`, displayName: `Person ${id}`, keys: publicKeys, agentOwner: null, deleted: false, online: false, lastSeen: null, protocol: 0, agentRepos: [] });
+const person = (id: number, { publicKeys }: Identity): UserDTO => ({ id, username: `user${id}`, displayName: `Person ${id}`, keys: publicKeys, deleted: false, online: false, lastSeen: null });
 const known = [person(ME, me), person(BO, bo)];
 const everyone = [...known, person(CARA, cara), person(DAN, dan)];
 const carasNew = everyone.map((u) => (u.id === CARA ? person(CARA, changed) : u));
@@ -78,7 +78,7 @@ let opened = 0;
 async function openTab() {
   const name = String(++opened);
   const [{ dismissUrgent, sessionExpired, signOut, startChat, startGroupChat, syncNow }, { createProject }, { verifyKeys }, { store }, { keyring }, { markSeen }, { keystore }] = await Promise.all(
-    ['chat/core', 'chat/members', 'chat/agent', 'store', 'e2ee/keyring', 'docs', 'e2ee/keystore'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+    ['chat/core', 'chat/members', 'chat/codes', 'store', 'e2ee/keyring', 'docs', 'e2ee/keystore'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const here = <T>(work: () => Promise<T>) => inTab.run(name, work);
   const tab = {

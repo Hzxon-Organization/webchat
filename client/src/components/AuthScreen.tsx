@@ -53,10 +53,10 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
           <img src="/favicon.svg" alt="" width="32" height="32" />
           WebChat
         </div>
-        <AgentScene />
+        <TeamScene />
         <div className={styles.pitch}>
           <h2>Chats, team channels and a board for your group projects.</h2>
-          <p>Connect a coding agent, and it runs a card for you while your team keeps talking.</p>
+          <p>Plan the work as cards, talk it through, and follow each pull request to done.</p>
           <p className={styles.promise}>
             <LockIcon width={14} height={14} />
             Messages are encrypted on your device. Only the people in a chat can read them.
@@ -111,8 +111,8 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
 
 const rina = { name: 'Rina', seed: 0 };
 
-const Bubble = ({ mine, text, time }: { mine?: boolean; text: string; time: string }) => (
-  <div className={`bubble-row ${mine ? 'mine' : 'theirs'} first`}>
+const Bubble = ({ order, mine, text, time }: { order: string | undefined; mine?: boolean; text: string; time: string }) => (
+  <div className={`bubble-row ${mine ? 'mine' : 'theirs'} first ${styles.said} ${order}`}>
     <div className="bubble-line">
       <div className="bubble">
         <span className="bubble-text">{text}</span>
@@ -122,19 +122,7 @@ const Bubble = ({ mine, text, time }: { mine?: boolean; text: string; time: stri
   </div>
 );
 
-const Reply = ({ order, text, time }: { order: string; text: string; time: string }) => (
-  <div className={`${styles.slot} ${order}`}>
-    <span className={styles.thinking}>
-      Thinking
-      <i />
-      <i />
-      <i />
-    </span>
-    <Bubble text={text} time={time} />
-  </div>
-);
-
-function AgentScene() {
+function TeamScene() {
   return (
     <div className={styles.scene} aria-hidden="true">
       <div className={styles.window}>
@@ -190,15 +178,13 @@ function AgentScene() {
       </div>
       <div className={styles.window}>
         <div className={styles.bar}>
-          <strong>Rina's agent</strong>
-          <span>capstone</span>
+          <strong>#general</strong>
+          <span>Capstone team</span>
         </div>
         <div className={styles.thread}>
-          <div className={styles.ask}>
-            <Bubble mine text="Run R-14: write the demo script from the outline in #slides." time="14:06" />
-          </div>
-          <Reply order={styles.first} text="Read the outline. Writing three scenes, about four minutes." time="14:06" />
-          <Reply order={styles.second} text="Opened a draft for your review: capstone#42." time="14:09" />
+          <Bubble order={styles.first} text="I'll take R-14, the demo script." time="14:06" />
+          <Bubble order={styles.second} mine text="Thanks Rina! The outline is in the board." time="14:07" />
+          <Bubble order={styles.third} text="Done, please review capstone#42." time="16:30" />
         </div>
       </div>
     </div>

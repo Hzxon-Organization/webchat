@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, type KeyboardEvent, type RefObject } from 'react';
 
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows.
@@ -93,14 +93,4 @@ export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [box, active]);
-}
-
-export function useDrawAt(at: number) {
-  const [, draw] = useState(0);
-  useEffect(() => {
-    const left = at - Date.now();
-    if (!(left >= 0)) return;
-    const timer = setTimeout(() => draw(at), left + 1);
-    return () => clearTimeout(timer);
-  }, [at]);
 }

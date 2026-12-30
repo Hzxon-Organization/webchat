@@ -14,17 +14,7 @@ export interface UserDTO {
   online: boolean;
   lastSeen: number | null;
   keys: PublicKeysDTO | null;
-  agentOwner: number | null;
-  protocol: number;
-  agentRepos: AgentRepoDTO[];
   deleted: boolean;
-}
-
-export interface AgentRepoDTO {
-  repo: string;
-  online: boolean;
-  lastSeen: number;
-  protocol: number;
 }
 
 export interface BootstrapDTO {

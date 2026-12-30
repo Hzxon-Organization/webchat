@@ -27,3 +27,10 @@ export interface CreateDocInput {
   conversationId: number;
   revisions: Array<{ section: string; envelope: EnvelopeDTO }>;
 }
+
+export interface CardNoteDTO {
+  kind: 'ready' | 'review';
+  card: string;
+  docId: string;
+  section: string;
+}

@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { withoutMounts } from '../agent/mount.ts';
 
 export const ORIGIN = 'https://webchat.tailaf4844.ts.net';
 
@@ -13,12 +12,11 @@ export const appOrigin = (local: string | undefined, packaged: boolean) => (!pac
 
 export const debugPort = (port: string | undefined, packaged: boolean) => (!packaged && port && /^[1-9][0-9]{3,4}$/.test(port) ? port : undefined);
 
-export const testPick = (dir: string | undefined, packaged: boolean) => (!packaged && dir && path.isAbsolute(dir) ? dir : undefined);
+// AppImage's runtime makes a temporary folder for each run of an app: `.mount_<name>`, or unpacked
+// `appimage_extracted_<hash>`.
+const MOUNT = /(^|\/)(\.mount_|appimage_extracted_)/;
 
-export const socketProblem = (socket: string, platform: NodeJS.Platform) => {
-  const bytes = Buffer.byteLength(socket);
-  return platform !== 'win32' && bytes > 104 ? `The agent's socket, ${socket}, is ${bytes} bytes long, and this app reaches one of at most 104 bytes, so its page never hears its agent. Set WEBCHAT_AGENT_HOME to a shorter folder.` : undefined;
-};
+const withoutMounts = (dirs: string) => dirs.split(path.delimiter).filter((dir) => !MOUNT.test(dir)).join(path.delimiter);
 
 // AppImage's runtime and electron-builder's AppRun set these. electron-updater reads APPIMAGE, so that one stays.
 export const leaveMount = (env: NodeJS.ProcessEnv) => {
@@ -28,12 +26,6 @@ export const leaveMount = (env: NodeJS.ProcessEnv) => {
     else delete env[name];
   }
   for (const name of ['APPDIR', 'ARGV0', 'OWD']) delete env[name];
-};
-
-export const packagedAgent = (exe: string, resources: string, platform: NodeJS.Platform): { argv: string[]; env?: NodeJS.ProcessEnv } => {
-  const helper = `${path.basename(exe)} Helper`;
-  const node = platform === 'darwin' ? path.join(exe, '..', '..', 'Frameworks', `${helper}.app`, 'Contents', 'MacOS', helper) : exe;
-  return { argv: [node, '--disable-sigusr1', path.join(resources, 'webchat-agent.mjs'), 'desktop'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 };
 
 export const mayNavigate = (url: string, origin: string) => [origin, GITHUB].includes(originOf(url));
@@ -51,12 +43,6 @@ export const GIVE_UP_MS = 2 * 60_000;
 export const keeps = (state: unknown) => (typeof state === 'string' && state.length <= 100_000 ? state : undefined);
 
 export const placeFor = (last: string | undefined, origin: string) => (last && originOf(last) === origin ? last : origin);
-
-export const pairingFor = (text: unknown, origin: string) => {
-  if (typeof text !== 'string') return undefined;
-  const at = text.lastIndexOf('#');
-  return text.slice(0, at) === origin && /^[0-9a-f]{4}(-[0-9a-f]{4}){7}$/.test(text.slice(at + 1)) ? text : undefined;
-};
 
 export const BACKGROUND = { light: '#ebeae5', dark: '#0d0c07' };
 

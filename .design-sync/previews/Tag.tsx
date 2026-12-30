@@ -5,18 +5,9 @@ const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } 
 export const Tones = () => (
   <div style={row}>
     <Tag tone="ok">Approved</Tag>
-    <Tag tone="warn">Waiting for your word</Tag>
-    <Tag tone="danger">Couldn't finish</Tag>
-    <Tag tone="info">Proposal</Tag>
-    <Tag tone="muted">Not checked by an agent yet</Tag>
-  </div>
-);
-
-export const RunStates = () => (
-  <div style={row}>
-    <Tag tone="muted">Waiting for the agent</Tag>
-    <Tag tone="info">Working…</Tag>
-    <Tag tone="warn">Asking you</Tag>
-    <Tag tone="ok">Draft ready</Tag>
+    <Tag tone="warn">Changes requested</Tag>
+    <Tag tone="danger">Checks failed</Tag>
+    <Tag tone="info">Open</Tag>
+    <Tag tone="muted">Draft</Tag>
   </div>
 );

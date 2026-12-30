@@ -96,14 +96,6 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     return { id: data.id, cookie };
   }
 
-  async function agentOf(owner: Person): Promise<Person> {
-    const pairing = { id: random(32), keys: keys(), proof: random(32), authKey: random(32) };
-    assert.equal((await call('POST', '/pairings', '', pairing)).status, 204);
-    const { data } = await call<UserDTO>('POST', `/pairings/${pairing.id}/approve`, owner.cookie, { displayName: 'Otto', proof: random(32) });
-    const { cookie } = await call('POST', '/auth/login', '', { username: data.username, authKey: pairing.authKey });
-    return { id: data.id, cookie };
-  }
-
   let people = 0;
   const onGithub = () => ++people;
 
@@ -239,30 +231,13 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     assert.deepEqual(left(person), NOTHING);
   });
 
-  test('removing an agent revokes the grant it had', async () => {
-    const [owner, person] = [await signUp(), onGithub()];
-    const agent = await agentOf(owner);
-    await connect(agent, person);
-    assert.equal((await call('DELETE', `/agents/${agent.id}`, owner.cookie)).status, 204);
-    assert.deepEqual(left(person), NOTHING);
-  });
-
-  test('deleting an account revokes the grants of its agents too', async () => {
-    const [owner, person, other] = [await signUp(), onGithub(), onGithub()];
+  test('deleting an account revokes the grants of the agents it once had', async () => {
+    const [owner, agent, person, other] = [await signUp(), await signUp(), onGithub(), onGithub()];
     await connect(owner, person);
-    await connect(await agentOf(owner), other);
+    await connect(agent, other);
+    await app.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [agent.id, owner.id]);
     assert.equal((await call('DELETE', '/auth/account', owner.cookie)).status, 204);
     assert.deepEqual([left(person), left(other)], [NOTHING, NOTHING]);
-  });
-
-  test('removing an agent leaves its owner connected as the same person on GitHub', async () => {
-    const [owner, person] = [await signUp(), onGithub()];
-    const agent = await agentOf(owner);
-    const { token } = await connect(owner, person);
-    await connect(agent, person);
-    assert.equal((await call('DELETE', `/agents/${agent.id}`, owner.cookie)).status, 204);
-    assert.equal(await worksAs(owner), `octo-${person}`);
-    assert.deepEqual(left(person), { grant: true, tokens: [token] });
   });
 
   test('disconnecting leaves another WebChat account that uses the same GitHub account connected', async () => {

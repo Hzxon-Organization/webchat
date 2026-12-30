@@ -12,8 +12,6 @@
     "FileIcon": null,
     "HistoryIcon": null,
     "PencilIcon": null,
-    "PlayIcon": null,
-    "StopIcon": null,
     "TrashIcon": null
   },
   "overrides": {
@@ -44,25 +42,13 @@
     },
     "CardPeek": {
       "cardMode": "single",
-      "primaryStory": "WithRun",
+      "primaryStory": "Running",
       "viewport": "1280x760"
     },
     "FoldChip": {
       "cardMode": "column"
     },
     "Markdown": {
-      "cardMode": "column"
-    },
-    "ProposalFace": {
-      "cardMode": "column"
-    },
-    "RunAsk": {
-      "cardMode": "column"
-    },
-    "RunPanel": {
-      "cardMode": "column"
-    },
-    "RunStep": {
       "cardMode": "column"
     }
   },

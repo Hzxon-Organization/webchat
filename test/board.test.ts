@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes } from '../shared/e2ee.ts';
-import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock } = await import(clientBoard);
-const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
+const { afterWarnings, cardTemplate, waitingFace, duplicates, idOf, moved, needOf, runnerOf, takeable } = await import(clientBoard);
+const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withoutAgentLines, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
-const cleared = (title: string, body: string) => withChecked(title, body, { verdict: 'clear', checked: 'Read.' });
 
 describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   test('each template reads back as its kind, number, title and status', () => {
@@ -32,11 +29,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(groupOf('roadmap', 'In review: o/r#3'), 2);
     assert.equal(groupOf('roadmap', 'Fixed in #12'), 4);
     assert.equal(groupOf('roadmap', 'Something else'), 3);
-    assert.equal(groupOf('roadmap', 'Waiting for a decision'), 1, 'a run that waits for a decision still holds its card (R-042)');
+    assert.equal(groupOf('roadmap', 'Waiting for a decision'), 1, 'a card that an old run left waiting is still in the Running lane (R-042)');
   });
 
   test('a running card names who runs it, and a card in review its pull request', () => {
-    assert.equal(workingStatus('Ann'), 'Running: Ann’s agent');
+    assert.equal(runnerOf('Running: Ann'), 'Ann');
     assert.equal(runnerOf('Running: Ann’s agent'), 'Ann’s agent');
     assert.equal(runnerOf('Running: o/r#3'), 'o/r#3');
     assert.equal(runnerOf('In review: o/r#3'), 'o/r#3');
@@ -88,91 +85,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual([made.status, made.body], ['Open', 'Seen: here']);
   });
 
-  test('a merged revert reopens its card, naming the revert (K-80)', () => {
-    const run = { request: 1, runtime: 9, state: 'reverted', pull: { repo: 'o/r', number: 3 }, by: 5 };
-    const [from, to] = statusMove(run, 'K-1', 'Open', workingStatus('Ann'));
-    assert.equal(to, 'Open: reverted by o/r#5');
-    assert.ok(from.includes('Fixed in o/r#3') && from.includes('In review: o/r#3'), 'from the merge, or a review whose merge no page saw');
-    assert.ok(!from.includes('Fixed in o/r#4'), 'not a card another pull request finished');
-    assert.equal(statusMove(run, 'R-2', 'Idea', workingStatus('Ann'))[0].at(-1), 'Done in o/r#3');
-    assert.deepEqual(statusMove({ ...run, by: undefined }, 'K-1', 'Open', workingStatus('Ann'))[1], '', 'no move without the revert');
-    assert.equal(groupOf('roadmap', to), 3, 'it lists with the open cards');
-  });
-
-  test("a run's report moves its card only from where the run left it (D-118)", () => {
-    const pull = { repo: 'o/r', number: 3 };
-    const move = (state: string) => statusMove({ request: 1, runtime: 9, state, pull }, 'K-1', 'Open', workingStatus('Ann'));
-    assert.deepEqual(move('done'), [['Open', 'Running: Ann’s agent', 'Waiting for a decision'], 'In review: o/r#3']);
-    assert.deepEqual(move('merged')[1], 'Fixed in o/r#3');
-    assert.deepEqual(move('closed'), [['In review: o/r#3'], 'Open'], 'a draft closed unmerged gives the card its old status back');
-    assert.deepEqual(move('ended'), [[], ''], 'watching that stops on an open draft leaves the card in review');
-    const old = parseCard(section('a', '### K-1: Bug\n\nStatus: In progress: Ann’s agent.')).status;
-    for (const state of ['decision', 'done', 'failed', 'stale', 'merged']) assert.ok(move(state)[0].includes(old), state);
-    assert.ok(!move('done')[0].includes(parseCard(section('a', '### K-1: Bug\n\nStatus: In progress: Bob’s agent.')).status), 'not a teammate’s run');
-  });
-
-  test('a run that waits for another card shows it in the Running lane, names who chooses, and goes on from there (R-049)', () => {
-    const working = workingStatus('Ann');
-    const [from, to] = statusMove({ request: 1, runtime: 9, state: 'overlap', waits: 'K-12' }, 'K-7', 'Ready', working);
-    assert.deepEqual([from, to], [['Ready', 'Running: Ann’s agent', 'Waiting for a decision'], 'Waiting for K-12']);
-    const waiting = waitsFor(to, ['Ann', 'Bo']);
-    assert.equal(waiting, 'Waiting for K-12: Ann and Bo choose');
-    assert.equal(waitsFor(to, ['Ann']), 'Waiting for K-12: Ann chooses', 'one person owns both cards');
-    assert.equal(groupOf('roadmap', waiting), groupOf('roadmap', 'Running: Ann’s agent'));
-    assert.ok(otherRun(waiting, 'Bo'), 'nobody else starts it meanwhile');
-    for (const state of ['fixing', 'failed', 'done']) {
-      const [moveFrom, moveTo] = statusMove({ request: 1, runtime: 9, state }, 'K-7', 'Ready', workingStatus('Ann'));
-      assert.ok(standsAt(moveFrom, waiting, moveTo), state);
-    }
-    assert.ok(!standsAt(['Ready'], waiting, working), 'a move that does not start from a wait leaves it');
-    assert.ok(!standsAt(from, waiting, waiting), 'a card the move already made moves no more, so a second tab pushes nobody again');
-  });
-
-  test('the new card form holds Done until a clear check read the fields as they are (D-194)', () => {
-    const draft = { kind: 'K', title: 'Bug', body: 'Seen: here', verdict: 'clear', checked: 'Read.' };
-    assert.match(newCardBlock('K', 'Bug', 'Seen: here') ?? '', /No agent’s check read/, 'a card typed by hand waits');
-    assert.equal(newCardBlock('K', ' Bug ', 'Seen: here\n', draft), undefined, 'a clear check of these fields lifts it');
-    assert.match(newCardBlock('K', 'Bug', 'Seen: there', draft) ?? '', /No agent’s check read/, 'an edit after the check waits again');
-    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: 'conflict', related: [{ id: 'D-5' }] }) ?? '', /goes against D-5/, 'a conflict stays blocked');
-    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }) ?? '', /No agent’s check read/, 'a draft with no verdict is no check');
-    assert.match(newCardBlock('K', 'Bug', 'Seen: here', undefined, true) ?? '', /has not cleared this card yet/, 'a reply with no draft points at the reply');
-    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }, true) ?? '', /has not cleared this card yet/, 'so does a draft whose verdict was dropped');
-  });
-
-  test('a check names its verdict and cards, and holds only for the text it read (the check-binding decision)', () => {
-    const read = (text: string) => parseCard(section('a', text)).check;
-    const draft = { verdict: 'conflict', checked: 'Read 3 cards.', related: [{ id: 'D-5', kind: 'conflict', why: 'x' }, { id: '#12', kind: 'duplicate', why: 'y' }] };
-    const body = withChecked('Bug', 'Seen: here\n\nChecked: 2026-01-01. Old.', draft, new Date(2026, 11, 2));
-    assert.match(body, /^Checked: 2026-12-02, conflict D-5 #12, text [0-9a-f]{8}\. Read 3 cards\.\n\nSeen: here$/);
-    const text = cardText('K-1', 'Bug', 'Open', body);
-    assert.deepEqual(read(text), { verdict: 'conflict', related: ['D-5', '#12'], holds: true, day: '2026-12-02', detail: 'Read 3 cards.' });
-    assert.equal(read(text.replace('Seen: here', 'Seen: there'))?.holds, false, 'an edit of the body clears it');
-    assert.equal(read(text.replace('Bug', 'Bugs'))?.holds, false, 'and so does one of the title');
-    assert.equal(read(withStatus(text, 'Ready'))?.holds, true, 'a status move keeps it');
-    assert.equal(read(cardText('K-1', 'Bug', 'Open', withReviews(`${body}\n\nSession: s-1`, ['Review: @dan Approved.'])))?.holds, true, 'as do reviews and the session line');
-    assert.equal(read('### K-1: Bug\n\nStatus: Open.\n\nChecked: 2026-11-07. Read 3 cards.'), undefined, 'a line without a verdict and hash is no check');
-    assert.equal(withChecked('Bug', 'Seen: here', { checked: 'Read 3 cards.' }), 'Seen: here', 'a draft with no verdict writes no line');
-  });
-
-  test('an open idea or issue, or a Proposed decision, is unchecked until a check holds (R-041)', () => {
-    const isUnchecked = (text: string) => unchecked(parseCard(section('a', text)));
-    const checked = (id: string, title: string, status: string) => cardText(id, title, status, withChecked(title, 'Seen: here', { verdict: 'clear', checked: 'Read.' }));
-    assert.equal(isUnchecked('### K-1: Bug\n\nStatus: Open.\n\nSeen: here'), true);
-    assert.equal(isUnchecked(checked('K-1', 'Bug', 'Open')), false, 'a check that holds clears it');
-    assert.equal(isUnchecked(checked('K-1', 'Bug', 'Open').replace('here', 'there')), true, 'an edit brings it back');
-    assert.equal(isUnchecked('### R-2: Idea\n\nStatus: Done in #12.'), false, 'a done idea needs no check');
-    assert.equal(isUnchecked('### R-3: Idea\n\nStatus: Dropped on 2026-11-04.'), false, 'nor does a dropped one');
-    assert.equal(isUnchecked('### D-1: Keys rotate\n\nStatus: Proposed.'), true, 'a Proposed decision is checked too');
-    assert.equal(isUnchecked(checked('D-1', 'Keys rotate', 'Proposed')), false);
-    assert.equal(isUnchecked('### D-2: Keys stay\n\nStatus: Accepted 2026-11-04.'), false, 'an Accepted one is settled');
-    const chip = (text: string) => checkChip(parseCard(section('a', text)))?.label;
-    const found = (verdict: string, related: Array<{ id: string }>) => cardText('K-1', 'Bug', 'Open', withChecked('Bug', 'Seen: here', { verdict, checked: 'Read.', related }));
-    assert.equal(chip('### K-1: Bug\n\nStatus: Open.'), 'Not checked by an agent yet');
-    assert.equal(chip(found('conflict', [{ id: 'D-5' }, { id: '#12' }])), 'Conflicts with D-5, #12');
-    assert.equal(chip(found('duplicate', [{ id: 'R-3' }])), 'Repeats R-3');
-    assert.equal(chip(found('clear', [])), undefined, 'a clear check shows nothing');
-  });
-
   test('a line right under the status is text of the card, which its buttons keep (K-448)', () => {
     const text = '### R-1: Export\n\nStatus: Idea.\nAdd a button.\nAfter: R-9';
     const me = { id: 1, username: 'ann', displayName: 'Ann' };
@@ -180,6 +92,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual([card.status, card.body, card.after], ['Idea', 'Add a button.\nAfter: R-9', ['R-9']]);
     assert.equal(moved(card, 'ready', me), '### R-1: Export\n\nStatus: Ready.\n\nAdd a button.\nAfter: R-9');
     assert.equal(parseCard(section('a', withStatus(text, 'Running: Ann'))).status, 'Running: Ann');
+  });
+
+  test('the lines that coding agents left in a card are not shown, and all other text is (D-426)', () => {
+    const body = 'Checked: 2026-12-02, clear, text 0a1b2c3d. Read 3 cards.\n\nSeen: here\n\nOverlap with K-12: stack\nSession: 0b9c-11\n\nSession: one line that a person wrote\nAfter: R-9';
+    assert.equal(withoutAgentLines(body), 'Seen: here\n\nSession: one line that a person wrote\nAfter: R-9');
   });
 
   test('a card without the heading is titled by its first line and has no number', () => {
@@ -203,233 +120,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(idOf([], 'K', 1), 'K-2');
     assert.equal(idOf(['R-005'], 'R', 2), 'R-008');
   });
-
-  test('a card shows its latest run, and only an unfinished one blocks another (R-027)', () => {
-    const now = 1_000_000_000;
-    const ask = (id: number, section: string, extra = {}) => ({
-      id,
-      senderId: 1,
-      clientId: `c${id}`,
-      run: { kind: 'request', card: 'K-1', title: 't', docId: 'doc', section, runtime: 9, sentAt: now - 1000, ...extra },
-    });
-    const report = (request: number, kind: string, senderId = 9) => ({ id: request + 100, senderId, run: { kind, request } });
-    const runs = (messages: unknown[], pending = {}) => cardRuns(messages, 1, 'doc', pending, now);
-    const state = (messages: unknown[], pending = {}) => {
-      const run = runs(messages, pending).get('a');
-      return run && [run.state, GOING.has(run.state)];
-    };
-
-    assert.deepEqual(state([ask(-5, 'a')], { 'c-5': 'sending' }), ['sending', true]);
-    assert.equal(state([ask(-5, 'a')], { 'c-5': 'failed' }), undefined, 'a failed send asked nothing');
-    assert.deepEqual(state([ask(1, 'a')]), ['waiting', true]);
-    assert.deepEqual(state([ask(1, 'a', { sentAt: now - 31 * 60_000 })]), ['unanswered', false]);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'claimed')]), ['claimed', true]);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'claimed'), report(1, 'done')]), ['done', false]);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'done', 2)]), ['waiting', true], 'only the named agent reports');
-    const cancel = { id: 2, senderId: 1, run: { kind: 'cancel', request: 1 } };
-    assert.deepEqual(state([ask(1, 'a'), cancel]), ['cancelled', false]);
-    assert.deepEqual(state([ask(1, 'a', { sentAt: now - 31 * 60_000 }), cancel]), ['cancelled', false], 'and stays so after half an hour (K-472)');
-    const failedCancel = { ...cancel, clientId: 'x1' };
-    assert.deepEqual(state([ask(1, 'a'), failedCancel], { x1: 'failed' }), ['waiting', true], 'a cancel that was not sent stops nothing (K-471)');
-    assert.equal(runs([ask(1, 'a'), report(1, 'claimed'), failedCancel], { x1: 'failed' }).get('a')?.stopping, false);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), { id: 500, senderId: 1, clientId: 'x2', run: { kind: 'fix', request: 1, sentAt: now } }], { x2: 'failed' }), ['done', false], 'nor does a fix start');
-    const taken = [ask(1, 'a'), report(1, 'claimed'), cancel];
-    assert.equal(runs(taken).get('a')?.stopping, true, 'a run the agent took is stopping until it reports (K-64)');
-    assert.deepEqual(state(taken), ['claimed', true]);
-    assert.equal(runs([...taken, report(1, 'failed')]).get('a')?.stopping, false);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'failed'), ask(2, 'a')]), ['waiting', true], 'a new request replaces the old');
-    assert.deepEqual(state([ask(1, 'a'), ask(2, 'a'), report(1, 'done')]), ['waiting', true], 'an old run reports into nothing');
-    assert.equal(runs([{ ...ask(1, 'a'), senderId: 3 }, ask(2, 'b', { docId: 'other' })]).size, 0, 'only my requests on this doc');
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'claimed'), report(1, 'decision')]), ['decision', true]);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'stale')]), ['stale', false]);
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), { ...report(1, 'draft'), id: 300 }]), ['done', false]);
-    const merged = runs([ask(1, 'a'), { id: 400, senderId: 9, run: { kind: 'merged', request: 1, decisions: ['D-2'] } }]).get('a');
-    assert.deepEqual([merged?.state, merged?.at, merged?.decisions], ['merged', 400, ['D-2']]);
-    const fix = (id: number, senderId = 1) => ({ id, senderId, run: { kind: 'fix', request: 1, sentAt: now } });
-    const fixing = runs([ask(1, 'a'), report(1, 'done'), fix(500)]).get('a');
-    assert.deepEqual([fixing?.state, fixing?.at], ['fixing', 500]);
-    assert.deepEqual(statusMove(fixing, 'K-1', 'Ready', workingStatus('Ann')), [['Waiting for a decision'], workingStatus('Ann')], 'which moves nothing from Running: Ann’s agent');
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), fix(500, 2)]), ['done', false], 'only the user’s own');
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'planned'), fix(500)]), ['planned', true], 'a plan’s go is as before');
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'decision'), fix(500)]), ['decision', true], 'and a decision’s');
-    assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), fix(500), { ...report(1, 'fixing'), id: 600 }, { ...report(1, 'done'), id: 700 }]), ['done', false], 'the agent’s reports land as before');
-  });
-
-  test('the cards that wait for the user, questions first, then plans, decisions, stops and requests (R-047)', () => {
-    const now = 1_000_000_000;
-    const ask = (id: number, section: string, senderId = 1) => ({ id, senderId, clientId: `c${id}`, run: { kind: 'request', docId: 'doc', section, runtime: 9, sentAt: now } });
-    const report = (request: number, kind: string) => ({ id: request + 100, senderId: 9, run: { kind, request } });
-    const card = (id: string, status: string, extra = {}) => ({ id, cardId: id, status, owner: 2, body: '', reviews: [], ...extra });
-    const cards = [
-      card('ready', 'Open', { owner: 1, body: 'Asked: 2026-11-12. @bo asks its owner to mark it ready.' }),
-      card('review', 'In review', { reviews: [{ who: 1, verdict: 'review_required' }] }),
-      card('paused', 'Running: Ann’s agent'),
-      card('decision', 'Waiting for a decision'),
-      card('planned', 'Running: Ann’s agent'),
-      card('asking', 'Running: Ann’s agent'),
-      card('done', 'In review: o/r#3'),
-      card('theirs', 'Running: Bo’s agent'),
-    ];
-    const messages = [
-      ask(1, 'paused'), report(1, 'paused'),
-      ask(2, 'decision'), report(2, 'decision'),
-      ask(3, 'planned'), report(3, 'planned'),
-      ask(4, 'asking'), report(4, 'claimed'),
-      ask(5, 'done'), report(5, 'done'),
-      ask(6, 'theirs', 2), { ...report(6, 'paused'), id: 106 },
-    ];
-    const threads = [
-      { request: 1, state: 'paused' },
-      { request: 2, state: 'waiting' },
-      { request: 3, state: 'planned' },
-      { request: 4, state: 'asking', ask: { answered: false } },
-      { request: 5, state: 'draft' },
-    ];
-    const needs = (list = cards, t = threads, me = 1): string[][] => needsYou(list, me, cardRuns(messages, me, 'doc', {}, now), t).map((n: { card: { id: string }; need: string }) => [n.card.id, n.need]);
-    assert.deepEqual(needs(), [
-      ['asking', 'asking'],
-      ['planned', 'planned'],
-      ['decision', 'decision'],
-      ['paused', 'paused'],
-      ['review', 'review'],
-      ['ready', 'ready'],
-    ], 'a finished run and a teammate’s run do not count');
-    const answered = threads.map((t) => (t.request === 4 ? { ...t, ask: { answered: true } } : t.request === 3 ? { ...t, state: 'working' } : t));
-    assert.deepEqual(needs(cards, answered).map(([id]) => id), ['decision', 'paused', 'review', 'ready']);
-    assert.deepEqual(needs(cards, [{ request: 2, state: 'working' }]).map(([id]) => id), ['review', 'ready'], 'a decision added and gone on with, and runs with no thread, count for nothing');
-    const stopped = cardRuns([...messages, { id: 200, senderId: 1, run: { kind: 'cancel', request: 1 } }], 1, 'doc', {}, now);
-    assert.equal(needsYou(cards, 1, stopped, threads).some((n: { need: string }) => n.need === 'paused'), false, 'a stop the agent has not reported yet');
-    assert.deepEqual(needs(cards, [{ request: 6, state: 'paused' }], 2), [['theirs', 'paused']], 'Bo sees his own run, and none of Ann’s runs or requests');
-    assert.deepEqual(needs([card('r', 'In review', { reviews: [{ who: 1, verdict: 'approved' }] }), card('o', 'Ready', { owner: 1, body: cards[0]!.body })]), [], 'an answered review and an ask on a card marked ready do not count');
-  });
-
-  test('a status that shows another run of the card refuses a second one (K-59)', () => {
-    assert.equal(otherRun('Running: Ann’s agent', 'Bob'), true, 'a teammate’s agent runs it');
-    assert.equal(otherRun('Running: o/r#3', 'Ann'), true, 'a pull request claims it');
-    assert.equal(otherRun(workingStatus('Ann'), 'Ann'), false, 'my own run, which the play button already holds');
-    assert.equal(otherRun('In review: o/r#3', 'Ann'), true, 'a draft is open');
-    assert.equal(otherRun('In review', 'Ann'), true);
-    assert.equal(otherRun('Running', 'Ann'), false, 'set by hand, no run named');
-    assert.equal(otherRun('Open', 'Ann'), false);
-    assert.equal(otherRun('Waiting for a decision', 'Ann'), true, 'a run waits for a decision (R-042)');
-  });
-
-  test('a proposal’s draft shows where its card would land, or beside the card it changes (R-047)', () => {
-    const cards = [{ id: 's1', status: 'Running: Ann’s agent' }, { id: 's2', status: 'Accepted' }];
-    const draft = (kind: string, section?: string) => ({ kind, title: 't', body: '', ...(section && { replaces: { card: 'X-1', doc: 'd', section, seen: 'h' } }) });
-    assert.equal(draftGroup(draft('R'), cards), 3, 'a new idea in the Open drawer');
-    assert.equal(draftGroup(draft('K'), cards), 3, 'a new issue too');
-    assert.equal(draftGroup(draft('D'), cards), 0, 'a new decision with the Proposed ones');
-    assert.equal(draftGroup(draft('R', 's1'), cards), 1, 'a change in its card’s lane');
-    assert.equal(draftGroup(draft('D', 's2'), cards), 1, 'a change to an accepted decision with it');
-    assert.equal(draftGroup(draft('R', 'gone'), cards), 3, 'a change to a card that went, where a new one would land');
-  });
-});
-
-describe('A card no check cleared is not picked, taken or run (R-089)', () => {
-  const me = { id: 2, username: 'bo', displayName: 'Bo' };
-  const card = (body: string, status = 'Ready') => parseCard(section('s', cardText('K-4', 'Fix it', status, body)));
-  const check = (verdict: string, related: Array<{ id: string }> = []) => withChecked('Fix it', 'Seen: on a phone.', { verdict, checked: 'Read.', related });
-
-  test('no check, an edit since the check, a duplicate or a conflict blocks it, and only a clear check lifts it', () => {
-    const blocked = {
-      'no check': card('Seen: on a phone.'),
-      'an edit since': card(check('clear').replace('phone', 'tablet')),
-      duplicate: card(check('duplicate', [{ id: 'K-2' }])),
-      conflict: card(check('conflict', [{ id: 'D-5' }])),
-    };
-    for (const [why, c] of Object.entries(blocked)) {
-      assert.equal(startable(c, 'Bo'), false, why);
-      assert.equal(takeable(c, 'Bo'), false, why);
-      assert.equal(moved(c, 'pick', me), null, why);
-    }
-    assert.match(checkBlock(blocked.conflict)!, /goes against D-5/);
-    const clear = card(check('clear'));
-    assert.equal(checkBlock(clear), undefined);
-    assert.equal(startable(clear, 'Bo'), true);
-    assert.equal(takeable(clear, 'Bo'), true);
-    assert.ok(moved(clear, 'pick', me)?.includes('Status: Running: Bo.'));
-    assert.equal(startable(card(check('clear'), 'Open'), 'Bo'), true, 'a status move keeps the check');
-    assert.equal(checkBlock(card(`Asked: 2026-12-03. @cy asks its owner to mark it ready.\n\n${check('clear')}`)), undefined, 'as does an ask to mark it ready');
-    assert.equal(checkBlock(card(`${check('clear')}\n\nOverlap with K-12: stack`)), undefined, 'and an overlap choice');
-  });
-});
-
-describe('A check may name a file of the code (D-208)', async () => {
-  const { codePaths, draftOf } = await import('../agent/drafts.ts');
-  const { isCodePath } = await import('../shared/types.ts');
-  const card = (body: string) => parseCard(section('s', cardText('K-4', 'Fix it', 'Open', body)));
-  const checked = (verdict: string, ids: string[]) => card(withChecked('Fix it', 'Seen: on a phone.', { verdict, checked: 'Read.', related: ids.map((id) => ({ id })) }));
-
-  test('a path is a related id; a card, a pull request or a step out of the repository is not', () => {
-    for (const id of ['src/push.ts', 'README.md', '.github/workflows/ci.yml']) assert.equal(isCodePath(id), true, id);
-    for (const id of ['D-5', '#12', '../etc/passwd', 'src/../x', 'a b', 'x'.repeat(121)]) assert.equal(isCodePath(id), false, id);
-  });
-
-  test('the code already doing it blocks the card and says to mark it Done; a rule file going against it blocks as a conflict (D-239)', () => {
-    const done = checked('duplicate', ['src/push.ts']);
-    assert.deepEqual(done.check?.related, ['src/push.ts']);
-    assert.match(checkBlock(done)!, /code already does it, in src\/push\.ts\. Mark it Done/);
-    assert.equal(checkChip(done)?.label, 'Already in the code: src/push.ts');
-    const against = checked('conflict', ['src/x.ts']);
-    assert.match(checkBlock(against)!, /goes against src\/x\.ts\. Change it, or have your agent write into it what it changes,/);
-    assert.equal(checkChip(against)?.label, 'A rule in the repository goes against it: src/x.ts');
-    assert.equal(checkChip(checked('duplicate', ['K-2', 'src/push.ts']))?.label, 'Repeats K-2, src/push.ts', 'a card among them keeps the card words');
-  });
-
-  test('a draft keeps a path only when the agent found it on the default branch', () => {
-    const raw = { kind: 'idea', title: 'Push', body: 'Send it.', checked: 'Read.', verdict: 'duplicate', related: [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }] };
-    assert.deepEqual(codePaths([raw, { related: [{ id: 'K-2' }] }]), ['src/push.ts']);
-    assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']))?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
-    assert.equal(draftOf(raw, {}, new Set())?.verdict, undefined, 'a path it did not find leaves no verdict');
-    const against = (id: string) => draftOf({ ...raw, verdict: 'conflict', related: [{ id, kind: 'conflict', why: 'D-219 sets the order.' }] }, {}, new Set(['docs/decisions.md']))?.verdict;
-    assert.equal(against('docs/decisions.md'), 'conflict');
-    assert.equal(against('D-219'), undefined);
-  });
-
-  test('an answer carries up to 20 drafts, keeps formDrafts at 1, and preserves codePaths across all of them', async () => {
-    const { draftsOf, formDrafts, MAX_DRAFTS } = await import('../agent/drafts.ts');
-    const { REPLY } = await import('../agent/pluginSchemas.ts');
-    const { LIMITS } = await import('../shared/types.ts');
-    assert.equal(MAX_DRAFTS, 20);
-    assert.match(REPLY.properties.drafts.description, /20/);
-
-    const makeRaw = (i: number) => ({
-      kind: i % 3 === 0 ? 'decision' : i % 2 === 0 ? 'issue' : 'idea',
-      title: `Draft ${i + 1}`,
-      body: `Details for draft ${i + 1}.`,
-      sources: { files: [`src/f${i}.ts`], decisions: [], cards: [], pulls: [] },
-      verdict: 'clear',
-    });
-    const many = draftsOf(Array.from({ length: 25 }, (_, i) => makeRaw(i)), {}, new Set());
-    assert.equal(many.length, 25);
-    const capped = many.slice(0, MAX_DRAFTS);
-    assert.equal(capped.length, 20);
-    assert.equal(capped[0]!.title, 'Draft 1');
-    assert.equal(capped[19]!.title, 'Draft 20');
-
-    const seen = { 'R-1': { doc: 'd1', section: 's1', hash: 'h1' } };
-    const replaced = draftsOf([{ kind: 'idea', title: 'Edit R-1', body: 'Updated.', replaces: 'R-1', verdict: 'clear' }, makeRaw(1), makeRaw(3)], seen, new Set(['R-1']));
-    assert.deepEqual(
-      formDrafts(replaced, 'R').map((d) => d.title),
-      ['Draft 2'],
-      'formDrafts skips replaces and keeps at most one draft of the requested kind',
-    );
-
-    const perDraft = 2;
-    const withPaths = Array.from({ length: MAX_DRAFTS }, (_, i) => ({
-      related: Array.from({ length: perDraft }, (_, j) => ({ id: `src/d${i}/f${j}.ts`, kind: 'duplicate', why: 'Already there.' })),
-    }));
-    const paths = codePaths(withPaths);
-    assert.equal(paths.length, MAX_DRAFTS * perDraft, 'does not cut off at 20 paths across 20 drafts');
-    assert.equal(paths[0], 'src/d0/f0.ts');
-    assert.equal(paths.at(-1), `src/d${MAX_DRAFTS - 1}/f${perDraft - 1}.ts`);
-
-    const overflow = Array.from({ length: MAX_DRAFTS + 5 }, (_, i) => ({
-      related: Array.from({ length: LIMITS.relatedPerDraft }, (_, j) => ({ id: `src/o${i}/f${j}.ts` })),
-    }));
-    assert.equal(codePaths(overflow).length, MAX_DRAFTS * LIMITS.relatedPerDraft);
-  });
 });
 
 describe('A card waits for the cards its After line names (R-048)', () => {
@@ -437,25 +127,17 @@ describe('A card waits for the cards its After line names (R-048)', () => {
   const board = (...texts: string[]) => cardsOf(texts.map((t, i) => ({ id: `s${i}`, text: t, pos: i, failed: false })), [1], { 1: 'ann' });
   const byId = (cards: any[], id: string): any => cards.find((c) => c.cardId === id);
 
-  test('an owned card still open offers no run, since only a Ready one starts', () => {
-    assert.equal(offersRun({ status: 'Open', owner: 2 }), false, 'its brief could not start');
-    assert.equal(offersRun({ status: 'Open', owner: undefined }), true, 'an imported card runs from open');
-    assert.equal(offersRun({ status: 'Ready', owner: 2 }), true);
-  });
-
-  test('a card that waits cannot be picked or run, and can once the card it names is Done or Fixed', () => {
-    const waiting = board('### K-12: Totals type\n\nStatus: Ready.', '### R-30: Sync it\n\nStatus: Open.', cardText('K-7', 'Sums', 'Ready', cleared('Sums', 'After: K-12, R-30')));
+  test('a card that waits cannot be picked, and can once the card it names is Done or Fixed', () => {
+    const waiting = board('### K-12: Totals type\n\nStatus: Ready.', '### R-30: Sync it\n\nStatus: Open.', cardText('K-7', 'Sums', 'Ready', 'After: K-12, R-30'));
     const k7 = byId(waiting, 'K-7');
-    assert.deepEqual(k7.after, ['K-12', 'R-30'], 'read as the Checked line is');
+    assert.deepEqual(k7.after, ['K-12', 'R-30'], 'the ids it names');
     assert.deepEqual(k7.waits, { on: ['K-12', 'R-30'], dropped: [], loop: [] });
-    assert.equal(waitingFace(k7.waits), 'Waiting for K-12, R-30', "the face names the cards, in the overlap wait's words");
-    assert.equal(startable(k7, 'Ann'), false, 'no run starts, from the brief or a claim');
+    assert.equal(waitingFace(k7.waits), 'Waiting for K-12, R-30', 'the face names the cards');
     assert.equal(moved(k7, 'pick', me), null, 'nobody picks it');
     assert.equal(byId(waiting, 'K-12').waits, undefined);
-    const done = board('### K-12: Totals type\n\nStatus: Done in o/r#3.', '### R-030: Sync it\n\nStatus: Fixed on 2026-11-18.', cardText('K-7', 'Sums', 'Ready', cleared('Sums', 'After: K-12, R-30')));
+    const done = board('### K-12: Totals type\n\nStatus: Done in o/r#3.', '### R-030: Sync it\n\nStatus: Fixed on 2026-11-18.', cardText('K-7', 'Sums', 'Ready', 'After: K-12, R-30'));
     const free = byId(done, 'K-7');
     assert.equal(free.waits, undefined, 'a padded id matches, and Fixed counts as Done');
-    assert.equal(startable(free, 'Ann'), true);
     assert.ok(moved(free, 'pick', me)?.includes('Status: Running: Ann.'));
     assert.deepEqual(byId(board('### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-99'), 'K-7').waits?.on, ['K-99'], 'a card the board lacks still holds it, so a typo shows');
   });
@@ -464,10 +146,10 @@ describe('A card waits for the cards its After line names (R-048)', () => {
     const cards = board('### K-1: One\n\nStatus: Ready.\n\nAfter: K-2', '### K-2: Two\n\nStatus: Ready.\n\nAfter: K-3', '### K-3: Three\n\nStatus: Ready.\n\nAfter: K-1', '### K-4: Four\n\nStatus: Ready.\n\nAfter: K-1');
     assert.deepEqual(byId(cards, 'K-1').waits!.loop, ['K-1', 'K-2', 'K-3', 'K-1']);
     assert.deepEqual(byId(cards, 'K-3').waits!.loop, ['K-3', 'K-1', 'K-2', 'K-3']);
-    assert.deepEqual(afterWarnings(byId(cards, 'K-2').waits!), ['K-2 waits for K-3, which waits for K-1, which waits for K-2. None of them can run until one After line goes.']);
-    for (const id of ['K-1', 'K-2', 'K-3']) assert.equal(startable(byId(cards, id), 'Ann'), false, id);
+    assert.deepEqual(afterWarnings(byId(cards, 'K-2').waits!), ['K-2 waits for K-3, which waits for K-1, which waits for K-2. None of them can start until one After line goes.']);
+    for (const id of ['K-1', 'K-2', 'K-3']) assert.equal(moved(byId(cards, id), 'pick', me), null, id);
     assert.deepEqual(byId(cards, 'K-4').waits, { on: ['K-1'], dropped: [], loop: [] }, 'a card that waits on a loop is not in it');
-    assert.deepEqual(afterWarnings(byId(board('### K-5: Self\n\nStatus: Ready.\n\nAfter: K-5'), 'K-5').waits!), ['K-5 waits for K-5. None of them can run until one After line goes.']);
+    assert.deepEqual(afterWarnings(byId(board('### K-5: Self\n\nStatus: Ready.\n\nAfter: K-5'), 'K-5').waits!), ['K-5 waits for K-5. None of them can start until one After line goes.']);
     assert.equal(byId(board('### K-1: One\n\nStatus: Ready.\n\nAfter: K-2', '### K-2: Two\n\nStatus: Done on 2026-11-18.\n\nAfter: K-1'), 'K-1').waits, undefined);
   });
 
@@ -475,21 +157,19 @@ describe('A card waits for the cards its After line names (R-048)', () => {
     const k7 = byId(board('### K-12: Totals type\n\nStatus: Dropped: K-9 covers it.', '### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-12'), 'K-7');
     assert.deepEqual(k7.waits, { on: ['K-12'], dropped: ['K-12'], loop: [] });
     assert.deepEqual(afterWarnings(k7.waits!), ['K-12 was dropped. Remove it from the After line, or drop this card.']);
-    assert.equal(startable(k7, 'Ann'), false);
+    assert.equal(moved(k7, 'pick', me), null);
   });
 });
 
 describe("A card owner's gates in client/src/board.ts (the card-owner decision)", async () => {
   const { copyOf } = await import('../shared/board.ts');
-  const { cardStatus } = await import('../shared/types.ts');
-  const renumbered = (written: string) => `${written.replace(/^###\s+[A-Z]-\d+:/, '### K-5:')}\n\nThis card was K-4.`;
   const [ann, bo, cy] = [
     { id: 1, username: 'ann', displayName: 'Ann' },
     { id: 2, username: 'bo', displayName: 'Bo' },
     { id: 3, username: 'cy', displayName: 'Cy' },
   ];
   const today = new Date(2026, 10, 12);
-  const text = (status: string, body = cleared('Fix it', 'Seen: on a phone.')) => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
+  const text = (status: string, body = 'Seen: on a phone.') => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
   const word = (id: number, authorId: number, status: string, body?: string) => ({ id, authorId, text: text(status, body) });
   type Word = ReturnType<typeof word>;
   const card = (words: Word[], openedBy: number | null = 1, members = [1, 2, 3]) =>
@@ -500,7 +180,7 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     const ready = card([word(2, 2, 'Ready'), word(1, 1, 'Open')]);
     assert.equal(ready.status, 'Open', 'the card stays in Open');
     assert.deepEqual(ready.refused, { status: 'Ready', by: 2 }, 'the opened card says who tried');
-    assert.equal(ready.written, text('Ready'), 'the text as written, which the brief hashes');
+    assert.equal(ready.written, text('Ready'), 'the text as written');
     assert.equal(ready.text, text('Open'), 'the text that stands, which every page writes from');
     assert.equal(card([word(2, 2, 'Running: Bo'), word(1, 1, 'Open')]).status, 'Open', 'nobody picks a card its owner did not mark ready');
     assert.equal(card([word(2, 2, 'In review'), word(1, 1, 'Idea')]).status, 'Idea');
@@ -549,8 +229,25 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     assert.equal(moved(card([word(1, 1, 'Open')]), 'pick', bo, today), null);
     assert.equal(moved(ready, 'review', bo, today), null);
     assert.equal(statusOf(moved(card([word(3, 2, 'Running: Bo'), word(2, 1, 'Ready')]), 'review', cy, today)), 'In review');
-    assert.equal(moved(card([word(3, 2, 'Waiting for a decision'), word(2, 1, 'Ready')]), 'review', bo, today), null, 'a run that waits for a decision');
-    assert.equal(moved(card([word(3, 2, 'Running: Bo’s agent'), word(2, 1, 'Ready')]), 'review', bo, today), null, 'a run moves its own card');
+  });
+
+  test('a card that a coding agent held goes on to review and to Done by hand, with its pull request (D-426)', () => {
+    for (const status of ['Running: Bo’s agent', 'Waiting for a decision', 'Waiting for K-12: Ann and Bo choose']) {
+      assert.equal(statusOf(moved(card([word(3, 2, status), word(2, 1, 'Ready')]), 'review', cy, today)), 'In review', status);
+    }
+    const held = card([word(3, 2, 'Running: o/r#3'), word(2, 1, 'Ready')]);
+    assert.equal(statusOf(moved(held, 'review', bo, today)), 'In review: o/r#3');
+    const approved = 'Review: @cy Approved 2026-11-12.';
+    const drafted = card([word(4, 3, 'In review: o/r#3', approved), word(3, 2, 'In review: o/r#3'), word(2, 1, 'Ready')]);
+    assert.equal(statusOf(moved(drafted, 'close', ann, today)), 'Fixed in o/r#3');
+  });
+
+  test('a card asks something of one person: a review of who was asked, and Ready of its owner', () => {
+    const review = card([word(3, 2, 'In review', 'Review: @cy Review required. Asked by @bo 2026-11-12.'), word(2, 1, 'Ready')]);
+    assert.deepEqual([1, 2, 3].map((id) => needOf(review, id)), [undefined, undefined, 'review']);
+    const asked = card([{ id: 2, authorId: 2, text: moved(card([word(1, 1, 'Open')]), 'ask', bo, today)! }, word(1, 1, 'Open')]);
+    assert.deepEqual([1, 2, 3].map((id) => needOf(asked, id)), ['ready', undefined, undefined]);
+    assert.equal(needOf(card([word(2, 1, 'Ready')]), 1), undefined);
   });
 
   test('a member asks the owner once, and marking it ready drops the asks', () => {
@@ -572,33 +269,12 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     assert.equal(statusOf(moved(refused, 'ask', cy, today)), 'Open');
     assert.equal(statusOf(refused.text), 'Open', 'what an edit and a draft start from');
     assert.ok(!copyOf('roadmap', [refused.text]).includes('## Ready'), 'Copy as Markdown shows it in Open');
-    assert.equal(cardStatus(renumbered(refused.text)), 'Open', 'a renumbered card keeps the status that stands');
   });
 
-  test('a member takes a card with no owner, only where a run may start', () => {
-    assert.equal(takeable(card([word(1, 1, 'Open')], null), 'Bo'), true);
-    assert.equal(takeable(card([word(1, 1, 'Ready')], null), 'Bo'), true);
-    assert.equal(takeable(card([word(1, 1, 'Running: o/r#3')], null), 'Bo'), false, 'a run names its section');
-    assert.equal(takeable(card([word(1, 1, 'Open')]), 'Bo'), false, 'it has an owner');
-  });
-
-  test('a run starts from a Ready card, an Open one with no owner, or the user’s own pick', () => {
-    assert.equal(startable(card([word(2, 1, 'Ready')]), 'Bo'), true);
-    assert.equal(startable(card([word(1, 1, 'Open')]), 'Ann'), false, 'its owner marks it ready first');
-    assert.equal(startable(card([word(1, 1, 'Open')], null), 'Bo'), true);
-    const picked = card([word(3, 2, 'Running: Bo'), word(2, 1, 'Ready')]);
-    assert.equal(startable(picked, 'Bo'), true, 'the member who picked it hands it to their agent');
-    assert.equal(startable(picked, 'Cy'), false);
-    assert.equal(otherRun('Running: Bo', 'Bo'), false);
-    assert.equal(otherRun('Running: Bo', 'Cy'), true);
-    for (const status of ['Running: Bo’s agent', 'Running: o/r#3', 'In review', 'Done on 2026-11-12']) assert.equal(startable(card([word(3, 1, status)]), 'Bo'), false, status);
-    const run = (state: string) => statusMove({ request: 1, runtime: 9, state }, 'K-4', 'Running: Bo', workingStatus('Bo'));
-    assert.deepEqual(run('claimed'), [['Running: Bo'], 'Running: Bo’s agent']);
-    assert.deepEqual(run('failed'), [['Running: Bo’s agent', 'Waiting for a decision'], 'Running: Bo']);
-  });
-
-  test('only a member’s pick goes to review, never a run’s or a claim’s', () => {
-    for (const status of ['Running: Ann’s agent', "Running: Ann's agent", 'Running: o/r#3']) assert.equal(moved(card([word(3, 2, status), word(2, 1, 'Ready')]), 'review', bo, today), null, status);
+  test('a member takes a card with no owner in any lane but Done', () => {
+    for (const status of ['Open', 'Ready', 'Running: Ann’s agent', 'In review: o/r#3']) assert.equal(takeable(card([word(1, 1, status)], null)), true, status);
+    assert.equal(takeable(card([word(1, 1, 'Done on 2026-11-12')], null)), false);
+    assert.equal(takeable(card([word(1, 1, 'Open')])), false, 'it has an owner');
   });
 
   test('a Ready the owner gave stands after they closed it, since words are not history (limit 2)', () => {
@@ -644,7 +320,7 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
   const names = { 1: 'ann', 2: 'bo', 3: 'cy', 4: 'dan' };
   const today = new Date(2026, 10, 13);
   type Save = [number, string];
-  const text = (status: string, reviews: string[] = []) => cardText('K-4', 'Fix it', status, withReviews(cleared('Fix it', 'Seen: on a phone.'), reviews));
+  const text = (status: string, reviews: string[] = []) => cardText('K-4', 'Fix it', status, withReviews('Seen: on a phone.', reviews));
 
   test('a hand edit keeps the review lines that stood when it began', () => {
     const asked = 'Review: @dan Changes requested 2026-11-13: The empty state is missing.';
@@ -772,10 +448,7 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     const draft = play([[1, text('Ready')]], bo, 'pick');
     const inPull = [...draft, [2, text('In review: o/r#3')] as Save];
     const reviewed = play(play(inPull, bo, { request: dan }), dan, 'approve');
-    const [from, to] = statusMove({ request: 1, runtime: 9, state: 'closed', pull: { repo: 'o/r', number: 3 } }, 'K-4', 'Ready', workingStatus('Bo'));
-    const card = after(reviewed);
-    assert.ok(from.includes(card.status));
-    const closed = [...reviewed, [2, withStatus(card.text, to)] as Save];
+    const closed = [...reviewed, [2, withStatus(after(reviewed).text, 'Ready')] as Save];
     assert.deepEqual([after(closed).status, after(closed).refused], ['In review: o/r#3', { status: 'Ready', by: 2 }], 'it stays in review, refused');
     const readied = play(closed, ann, 'ready');
     assert.deepEqual([after(readied).status, linesOf(readied.at(-1)![1]), verdicts(readied)], ['Ready', [], []]);
@@ -799,138 +472,7 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     assert.deepEqual(card.reviews, []);
   });
 
-  test('an agent reviews nothing', () => {
-    assert.deepEqual(usernamesOf([1, 9], { 1: { username: 'ann', agentOwner: null }, 9: { username: 'anns-agent', agentOwner: 1 } }, null), { 1: 'ann' });
-  });
-});
-
-test('a run brief is the card, then the decisions the team holds, without the superseded ones (D-105)', async () => {
-  const { briefText, cardStatus } = await import('../shared/types.ts');
-  const card = '### K-1: Bad keys\n\nStatus: Open.\n\nSeen: on a phone.\n';
-  const held = '### D-1: Keys rotate\n\nStatus: Accepted.';
-  const gone = '### D-2: Keys never rotate\n\nStatus: Superseded by D-1.';
-  assert.equal(cardStatus(gone), 'Superseded by D-1');
-  assert.equal(briefText(card, [held, gone]), `${card.trim()}\n\n${held}`);
-});
-
-describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
-  test('a prompt the form sends fits a person’s message, and the form holds back one that does not', async () => {
-    const { signPrivate } = await importIdentity(await createIdentity());
-    const key = await importChatKey(newChatKeyBytes());
-    const sealed = async (text: string, card: CardAskDTO) => {
-      const prompt: PromptDTO = { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, project: 123_456, repo: `${'o'.repeat(39)}/${'r'.repeat(100)}`, own: true, card };
-      return (await encryptMessage(key, 'k1', signPrivate, { conversationId: 1, senderId: 1, urgent: false, clientId: 'c1' }, { text, prompt })).ct.length;
-    };
-    const card = (body: string): CardAskDTO => ({ kind: 'R', title: 'Search', body });
-    const details = card('漢'.repeat(LIMITS.docSectionLength));
-    assert.ok((await sealed('問'.repeat(1_200), details)) > LIMITS.ciphertextLength);
-    assert.equal(fitsPrompt('問'.repeat(1_200), details), false);
-    let length = 0;
-    while (fitsPrompt('問'.repeat(length + 1), details)) length++;
-    assert.ok(length > 0 && (await sealed('問'.repeat(length), details)) <= LIMITS.ciphertextLength);
-    assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
-    assert.equal(fitsPrompt('Check this card.', card('a'.repeat(LIMITS.docSectionLength + 1))), false, 'the agent would read no card at all (K-515)');
-  });
-});
-
-describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
-  const { BOARD, afterReads, boardIndex, boardRead, botBoard, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
-  const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
-
-  test('an index is one line per item, its id, status and title, the start of its body, and leaves out text with no heading', () => {
-    assert.deepEqual(boardIndex(texts), ['D-1 (Accepted 2026-11-04): Sums stay exact\n  Why: money.', 'R-005 (Ready): Photos\n  Send sums of photos.']);
-    const [long] = boardIndex([`### K-1: Vague\n\nStatus: Ready.\n\n${'push '.repeat(60)}`]);
-    assert.equal(long, `K-1 (Ready): Vague\n  ${'push '.repeat(30).slice(0, 150)}…`, 'a long body is cut at 150 characters');
-  });
-
-  test('a board that fits the budget goes in full, with no read rule; a bigger one as the index (D-206)', () => {
-    const place = { branch: 'agent/k-1', worktree: '/tmp/w', base: 'origin/main', tip: 'abc' };
-    const full = checkBrief('K-1', place, '### K-1: New\n\nStatus: Ready.', texts.slice(0, 1), texts.slice(1, 2));
-    assert.ok(full.includes('in full') && full.includes('### R-005: Photos') && !full.includes('The board below is an index'));
-    const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
-    assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
-    const was = BOARD.budget;
-    BOARD.budget = 10;
-    try {
-      const index = checkBrief('K-1', place, '### K-1: New\n\nStatus: Ready.', texts.slice(0, 1), texts.slice(1, 2));
-      assert.ok(index.includes('R-005 (Ready): Photos\n  Send sums of photos.') && !index.includes('### R-005') && index.includes('The board below is an index'));
-    } finally {
-      BOARD.budget = was;
-    }
-  });
-
-  test("an own turn's brief names the default branch to check against, fetched for the turn (D-207)", () => {
-    const own = promptBrief('Draft a card.', undefined, 'acme/app', '', true, { ref: 'origin/main', tip: '0123456789' });
-    assert.ok(own.includes('origin/main at 0123456') && own.includes('git show origin/main:<path>'));
-    assert.ok(!promptBrief('Draft a card.', undefined, 'acme/app', '', true).includes('git show'), 'none without a fetch');
-  });
-
-  test('an own turn searches the fetched ref once per topic while it talks, from its first brief only (R-101)', () => {
-    const main = { ref: 'origin/main', tip: '0123456789' };
-    assert.ok(promptBrief('Hi.', undefined, 'acme/app', '', true, main).includes('`git grep -il <name> origin/main`'));
-    assert.ok(!promptBrief('Hi.', undefined, 'acme/app', '', false, main).includes('git grep'), 'a restricted turn waits for a later version');
-    assert.ok(!promptBrief('Hi.', undefined, 'acme/app', '', true).includes('git grep'), 'none without a fetch');
-  });
-
-  test('a brief holds in full only the items its text names, however their numbers are padded', () => {
-    assert.deepEqual(namedIn('Does R-5 go against D-1?', texts), texts.slice(0, 2));
-    assert.deepEqual(namedIn('Nothing named here.', texts), []);
-  });
-
-  test('a read sends the items asked for and the index lines its words match, and says when it is the last', () => {
-    const read = boardRead(texts, ['R-5'], ['SUMS'], false);
-    assert.ok(read.includes('### R-005: Photos') && !read.includes('### D-1'), 'only the item asked for, in full');
-    assert.match(read, /hold "sums"[^]*D-1 \(Accepted 2026-11-04\): Sums stay exact\n  Why: money\.\nR-005 \(Ready\): Photos/);
-    assert.match(boardRead(texts, ['K-9'], [], true), /None of the ids you asked for is on the board\.[^]*That is the last read/);
-  });
-
-  test('a read says what it leaves out, so a part of the board does not pass for all of it', () => {
-    const many = Array.from({ length: 31 }, (_, i) => `### K-${i + 1}: Sums ${i + 1}\n\nStatus: Ready.`);
-    const read = boardRead(many, Array.from({ length: 21 }, (_, i) => `R-${i + 1}`), ['sums', 'a', 'b', 'c', 'd', 'e'], false);
-    assert.match(read, /Only the first 20 of the 21 ids you asked for were read\./);
-    assert.match(read, /Only the first 5 of your 6 search words were used\./);
-    assert.match(read, /31 items hold those words; only the first 30 are listed\./);
-    assert.doesNotMatch(boardRead(texts, ['R-5'], ['sums'], false), /only the first/i, 'nothing cut, nothing said');
-  });
-
-  test('a bot gets one line for each open card, with only the first word of its status, and hears that a search finds the rest', () => {
-    const card = (id: string, status: string) => `### ${id}: Title of ${id}\n\nStatus: ${status}\n\nBody of ${id}.`;
-    const brief = botBoard('App', [card('K-1', 'Ready. A long story.'), card('K-2', 'Running: @alice in #3'), card('K-3', 'In review in #4.'), card('K-4', 'Idea'), card('K-5', 'Done in #5.'), card('K-6', 'Fixed.'), card('K-7', 'Dropped: K-1 covers it.'), 'A note with no heading.']);
-    assert.match(brief, /TEAMMATES' TEXT START =+\nK-1 \(Ready\): Title of K-1\nK-2 \(Running\): Title of K-2\nK-3 \(In review\): Title of K-3\nK-4 \(Idea\): Title of K-4\n=+ TEAMMATES' TEXT END/);
-    assert.match(brief, /Finished cards and decisions[^]*search/);
-    assert.match(botBoard('App', [card('K-5', 'Done.')]), /START =+\nNone\.\n/);
-  });
-
-  test('a coding agent gets 2 lookups', async () => {
-    const asked: string[] = [];
-    await afterReads({ read: ['R-5'] }, texts, async (message) => (asked.push(message), { read: ['R-5'] }));
-    assert.deepEqual(asked.map((message) => message.includes('That is the last read')), [false, true]);
-  });
-
-  test('a slash command stays at the start of promptBrief, while a file path does not', () => {
-    const slash = promptBrief('/swarm Read ORCHESTRATE.md', undefined, 'acme/app', '', true);
-    assert.ok(slash.startsWith('/swarm Read ORCHESTRATE.md\n\nYour owner asks you this through WebChat'));
-    const bare = promptBrief('/compact', undefined, 'acme/app', '', true);
-    assert.ok(bare.startsWith('/compact\n\nYour owner asks you this through WebChat'));
-    const filePath = promptBrief('/Users/alice/app/file.ts has a bug', undefined, 'acme/app', '', true);
-    assert.ok(filePath.startsWith('Your owner asks you this through WebChat'));
-  });
-
-  const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 9049, draftIndex: 8008 };
-
-  test('each brief stays within its byte budget on the test set board (R-100)', async () => {
-    const { cardAsk } = await import('../agent/briefs.ts');
-    const { cardText } = await import('../shared/board.ts');
-    const { CARD, CARDS, DECISIONS } = await import('./boardFixture.ts');
-    const card = cardText('R-20', CARD.title, 'Ready', CARD.body);
-    const board = { project: 'Rantang', decisions: DECISIONS.map((text) => ({ text, doc: 'd', section: 's' })), cards: CARDS.map((text) => ({ text, doc: 'r', section: 's' })) };
-    const place = { branch: 'agent/r-20', worktree: '/w', base: 'origin/main', tip: '0'.repeat(40) };
-    const check = (full: boolean) => checkBrief('R-20', place, card, DECISIONS, [...CARDS, card], full);
-    const draft = (full: boolean) => `${promptBrief('Draft this card for the board.', board, undefined, '', false, undefined, full)}\n\n${cardAsk({ kind: 'R', ...CARD })}`;
-    const bytes = { checkFull: check(true), checkIndex: check(false), draftFull: draft(true), draftIndex: draft(false) };
-    for (const [name, brief] of Object.entries(bytes)) {
-      const [got, budget] = [Buffer.byteLength(brief), BRIEF_BYTES[name as keyof typeof BRIEF_BYTES]];
-      assert.ok(got <= budget, `The ${name} brief holds ${got} bytes, past its budget of ${budget}. If it has to grow, raise BRIEF_BYTES on purpose.`);
-    }
+  test('a member whom the page does not know reviews nothing, as an account that the server hides', () => {
+    assert.deepEqual(usernamesOf([1, 9], { 1: { username: 'ann' } }, null), { 1: 'ann' });
   });
 });

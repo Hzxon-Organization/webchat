@@ -2,8 +2,8 @@ import type { Router } from 'express';
 import pkg from '../../package.json' with { type: 'json' };
 import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, KNOWN_COOKIE, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
 import { keyBackupOf, toUserDTO, type UserRow } from '../db.js';
-import { LIMITS, type ConfigDTO, type LoginResponse, type PairingInput } from '../../shared/types.js';
-import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, networkOf, positiveInt, text } from './helpers.js';
+import { LIMITS, type ConfigDTO, type LoginResponse } from '../../shared/types.js';
+import { HttpError, USERNAME, accountKeys, currentUser, inBackground, loginKey, refuseAgent, text } from './helpers.js';
 import type { Context } from './context.js';
 
 function refuseOldAccount(user: UserRow | undefined) {
@@ -48,6 +48,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     if (!user || !valid) throw new HttpError(401, 'Wrong username or password.');
     await db.returnRateLimit(authLimitKey(req));
     await db.returnRateLimit(nameLimitKey);
+    refuseAgent(user);
     await startSession(req, res, user);
     inBackground(db.purgeExpired(), config.logger);
     const body: LoginResponse = { user: toUserDTO(user), backup: keyBackupOf(user) };
@@ -83,48 +84,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
     res.clearCookie(KNOWN_COOKIE, { path: '/api/auth' });
-    inBackground(sweepFiles(), config.logger);
-    res.status(204).end();
-  });
-
-  router.post('/pairings', async (req, res) => {
-    if (!(await db.takeRateLimit(`pair:${networkOf(req.ip)}`, 10, 15 * 60_000))) {
-      throw new HttpError(429, 'Too many pairings. Try again in 15 minutes.');
-    }
-    const body = req.body as Partial<PairingInput> | undefined;
-    const input: PairingInput = {
-      id: base64url(body?.id, 'Pairing id', 43),
-      keys: { dh: base64url(body?.keys?.dh, 'Encryption key', 87), sign: base64url(body?.keys?.sign, 'Signing key', 87) },
-      proof: base64url(body?.proof, 'Pairing proof', 43),
-      authKey: loginKey(body),
-      ...(body?.picks !== undefined && { picks: base64url(body.picks, 'Picks', 40, LIMITS.pairingPicks) }),
-      ...(body?.replaces !== undefined && { replaces: base64url(body.replaces, 'Replaces', LIMITS.pairingReplaces) }),
-    };
-    if (!(await db.createPairing(input, await hashPassword(input.authKey)))) {
-      throw new HttpError(409, 'This pairing code was used already. Make a new one in WebChat.');
-    }
-    res.status(204).end();
-  });
-
-  router.get('/pairings/:id', async (req, res) => {
-    const pairing = await db.pairing(String(req.params.id));
-    if (!pairing) return res.status(204).end();
-    res.json(pairing);
-  });
-
-  router.post('/pairings/:id/approve', requireAuth, async (req, res) => {
-    const me = currentUser(res);
-    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot pair another agent.');
-    const displayName = text(req.body?.displayName, 'Name', 1, LIMITS.displayNameLength);
-    const agent = await db.approvePairing(String(req.params.id), me.id, displayName, base64url(req.body?.proof, 'Pairing proof', 43));
-    if (!agent) throw new HttpError(404, 'This pairing code lapsed or was approved already.');
-    res.status(201).json(toUserDTO(agent));
-  });
-
-  router.delete('/agents/:id', requireAuth, async (req, res) => {
-    const removed = await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent'));
-    if (!removed) throw new HttpError(404, 'Agent not found.');
-    await github.revoke(removed);
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });

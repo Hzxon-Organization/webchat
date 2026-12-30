@@ -1,5 +1,5 @@
 import { Component, createContext, Fragment, isValidElement, memo, useContext, type ReactNode } from 'react';
-import { ADDED, END, REMOVED, patchRows, type CodeRow } from '../diff';
+import { patchRows, type CodeRow } from '../diff';
 import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
@@ -22,11 +22,8 @@ const MAX_DEPTH = 20;
 const MAX_CELLS = 10_000;
 export const PAGE_ROOM = 10_000;
 const TEXT_ROOM = 5_000;
-const BLOCK_MARK = /^[\u0001\u0002]$/;
-const MARKS = /([\u0001-\u0003])/;
 
 const startsBlock = (line: string, math: boolean) =>
-  BLOCK_MARK.test(line) ||
   FENCE.test(line) ||
   (math && MATH_START.test(line)) ||
   HEADING.test(line) ||
@@ -120,12 +117,6 @@ function blocks(lines: string[], level = 0, math = true): ReactNode[] {
     const heading = HEADING.exec(line);
     if (!line.trim()) {
       i++;
-    } else if (BLOCK_MARK.test(line)) {
-      let end = i + 1;
-      while (end < lines.length && lines[end] !== END) end++;
-      const inner = blocks(lines.slice(i + 1, end), level + 1, math);
-      out.push(line === ADDED ? <ins key={key}>{inner}</ins> : <del key={key} className="markdown-removed">{inner}</del>);
-      i = end + 1;
     } else if (fence) {
       let end = i + 1;
       while (end < lines.length && !lines[end]!.trim().startsWith(fence[1]!)) end++;
@@ -305,7 +296,6 @@ const OPENERS = /[[`*~]/g;
 const SAFE_URL = /^(https?:|mailto:)/i;
 
 function inline(text: string, math = true): ReactNode[] {
-  if (MARKS.test(text)) return marked(text, math);
   const out: ReactNode[] = [];
   let last = 0;
   const plain = (part: string) =>
@@ -350,18 +340,4 @@ function inline(text: string, math = true): ReactNode[] {
   }
   if (last < text.length) plain(text.slice(last));
   return out;
-}
-
-function marked(text: string, math: boolean): ReactNode[] {
-  let mark = END;
-  return text.split(MARKS).map((part, n) => {
-    if (n % 2) {
-      mark = part;
-      return null;
-    }
-    if (!part) return null;
-    if (mark === ADDED) return <ins key={n}>{inline(part, math)}</ins>;
-    if (mark === REMOVED) return <del key={n} className="markdown-removed">{inline(part, math)}</del>;
-    return <Fragment key={n}>{inline(part, math)}</Fragment>;
-  });
 }

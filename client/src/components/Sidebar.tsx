@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectDTO } from '../../../shared/types';
-import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
-import { sessionUnread, useBots } from '../bots';
 import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
 import { dragSideways } from '../drag';
@@ -28,7 +26,6 @@ import { Banner } from '../ui/Banner';
 import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Avatar, ProjectTile } from './Avatar';
 import { pickInTabs, showRoute, teamRoute } from './Tabs';
-import { ContextDialog } from './ContextDialog';
 import { formatListTime } from './format';
 import {
   AlertIcon,
@@ -39,7 +36,6 @@ import {
   CloseIcon,
   DownIcon,
   FileIcon,
-  FolderIcon,
   GithubIcon,
   HashIcon,
   LogoutIcon,
@@ -49,8 +45,6 @@ import {
   PlusIcon,
   PullRequestIcon,
   SearchIcon,
-  BotIcon,
-  FaceIcon,
   Ticks,
   TrashIcon,
   UsersIcon,
@@ -74,7 +68,7 @@ interface SidebarProps {
 }
 
 const unreadIn = (tab: SidebarTab) => (s: State) =>
-  Object.values(s.conversations).reduce((sum, c) => ((c.type === 'channel') === (tab === 'projects') && !agentOf(s, c) ? sum + loudUnread(c) : sum), 0);
+  Object.values(s.conversations).reduce((sum, c) => ((c.type === 'channel') === (tab === 'projects') ? sum + loudUnread(c) : sum), 0);
 
 const newestFirst = (a: ChatConversation, b: ChatConversation) =>
   (b.lastMessage?.createdAt ?? b.updatedAt) - (a.lastMessage?.createdAt ?? a.updatedAt);
@@ -121,63 +115,38 @@ const CheckMark = () => (
 
 export function Rail({ onSettings }: { onSettings: (section: SettingsSection) => void }) {
   const tab = useAppState((s) => s.tab);
-  const agentsOpen = useAppState((s) => s.agentsOpen);
-  const botsOpen = useAppState((s) => s.botsOpen);
-  const ownSide = agentsOpen || botsOpen;
   const chatsDot = useAppState(unreadIn('chats')) > 0;
   const projectsDot = useAppState(
     (s) => unreadIn('projects')(s) > 0 || Object.values(s.docs).some((d) => updatedSince(d, s.me?.id, s.docsSeen)),
   );
-  const { chats, threads } = useAgentThreads();
-  const agentsDot = useAppState((s) => chats.some((c) => sessionUnread(s, c) > 0)) || proposalsWaiting(threads) > 0;
-  const botsDot = useBots().bots.some((b) => b.unread > 0);
-
-  const go = (place: SidebarTab) => {
-    if (ownSide) actions.closePanes();
-    actions.setTab(place);
-  };
   return (
     <nav className="rail" aria-label="Places">
       <RailItem
         label="Chats"
         icon={<ChatIcon />}
-        current={!ownSide && tab === 'chats'}
-        dot={chatsDot && 'accent'}
-        onClick={() => go('chats')}
+        current={tab === 'chats'}
+        dot={chatsDot}
+        onClick={() => actions.setTab('chats')}
       />
       <RailItem
         label="Team"
         icon={<UsersIcon />}
-        current={!ownSide && tab === 'projects'}
-        dot={projectsDot && 'accent'}
-        onClick={() => go('projects')}
-      />
-      <RailItem
-        label="Agents"
-        icon={<BotIcon />}
-        current={agentsOpen}
-        dot={agentsDot && 'warn'}
-        onClick={() => actions.setAgentsOpen(true)}
-      />
-      <RailItem
-        label="Bots"
-        icon={<FaceIcon />}
-        current={botsOpen}
-        dot={botsDot && 'warn'}
-        onClick={() => actions.openBots(null)}
+        current={tab === 'projects'}
+        dot={projectsDot}
+        onClick={() => actions.setTab('projects')}
       />
       <AccountMenu className="rail-account" onSettings={onSettings} />
     </nav>
   );
 }
 
-function RailItem(props: { label: string; icon: ReactNode; current: boolean; dot: false | 'accent' | 'warn'; onClick: () => void }) {
+function RailItem(props: { label: string; icon: ReactNode; current: boolean; dot: boolean; onClick: () => void }) {
   const { label, icon, current, dot, onClick } = props;
   return (
     <button type="button" className="rail-item" aria-current={current ? 'page' : undefined} onClick={onClick}>
       <span className="rail-tile">
         {icon}
-        {dot && <span className={`rail-dot ${dot}`} aria-label="New" role="img" />}
+        {dot && <span className="rail-dot accent" aria-label="New" role="img" />}
       </span>
       <span className="rail-label">{label}</span>
     </button>
@@ -292,17 +261,16 @@ const SearchButton = ({ label, onClick }: { label: string; onClick: () => void }
 );
 
 function ChatsSide({ query, search, banners, onSearch, onNewChat, onSettings }: SideProps) {
-  const me = useAppState((s) => s.me);
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const q = query.trim().toLowerCase();
   const sorted = useMemo(
     () =>
       Object.values(conversations)
-        .filter((c) => c.type !== 'channel' && !agentOf({ users, me }, c))
+        .filter((c) => c.type !== 'channel')
         .filter((c) => !q || chatTitle(c).toLowerCase().includes(q))
         .sort(newestFirst),
-    [conversations, users, me, q],
+    [conversations, users, q],
   );
 
   return (
@@ -396,7 +364,6 @@ function ProjectSide(props: SideProps) {
   const projects = useAppState((s) => s.projects);
   const conversations = useAppState((s) => s.conversations);
   const githubApp = useAppState((s) => s.github?.appConfigured ?? false);
-  const [contextOpen, setContextOpen] = useState(false);
 
   const pick = (id: number) => {
     setPicked(id);
@@ -459,11 +426,13 @@ function ProjectSide(props: SideProps) {
           </MenuGroup>
           <MenuDivider />
           <MenuItem label="New team" icon={<PlusIcon />} onClick={onNewProject} />
-          <MenuDivider />
-          {githubApp && <MenuItem label="GitHub repositories" icon={<GithubIcon />} onClick={() => onRepos(project.id)} />}
-          <MenuItem label="Context" icon={<FolderIcon />} onClick={() => setContextOpen(true)} />
+          {githubApp && (
+            <>
+              <MenuDivider />
+              <MenuItem label="GitHub repositories" icon={<GithubIcon />} onClick={() => onRepos(project.id)} />
+            </>
+          )}
         </Menu>
-        {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
         <SearchButton label="Search this team" onClick={onSearch} />
       </header>
       {banners}
@@ -662,7 +631,7 @@ function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO;
                 {user?.displayName ?? 'Someone'}
                 {id === me?.id && <small>You</small>}
               </span>
-              <small>{id === project.ownerId ? 'Owner' : user?.agentOwner != null ? 'Agent' : 'Member'}</small>
+              <small>{id === project.ownerId ? 'Owner' : 'Member'}</small>
             </div>
           ))}
         </div>

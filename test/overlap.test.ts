@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { choiceOf, choosers, contracts, overlaps, touches, waitsOn, withAllFiles, withChoice, type Pull } from '../shared/overlap.ts';
+import { overlaps, touches, withAllFiles, type Pull } from '../shared/overlap.ts';
 
 const pull = (number: number, files: string[], body = '', headRefName = `claude/pr-${number}`): Pull => ({
   number,
@@ -49,12 +49,10 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.deepEqual(overlaps(pull(20, [], 'Touches: .claude/rules/'), open), []);
   });
 
-  test('the board copy and the release pull request never count, on either side', () => {
-    const board = pull(5, ['README.md'], '', 'agent/board');
+  test('the release pull request never counts, on either side', () => {
     const release = pull(6, ['package.json'], '', 'release-please--branches--main');
-    const open = [board, release, pull(15, ['README.md', 'package.json'])];
-    assert.deepEqual(overlaps(open[2], open), []);
-    assert.deepEqual(overlaps(pull(20, ['README.md'], '', 'agent/board'), [pull(12, ['README.md']), board]), []);
+    const open = [release, pull(15, ['README.md', 'package.json'])];
+    assert.deepEqual(overlaps(open[1], open), []);
     assert.deepEqual(overlaps(pull(20, ['package.json'], '', 'release-please--branches--main'), [pull(12, ['package.json'])]), []);
   });
 
@@ -69,34 +67,6 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
   test('once a draft has a diff, its Touches line no longer counts', () => {
     const open = [pull(12, ['README.md'], 'Touches: server/api.ts'), pull(15, ['server/api.ts'])];
     assert.deepEqual(overlaps(open[1], open), []);
-  });
-
-  test("only a card owner's line written after the wait began chooses, for the card it waits for (R-049)", () => {
-    const word = (id: number, authorId: number, line: string) => ({ id, authorId, text: `### K-7: Sums\n\nStatus: Waiting for K-12.\n\n${line}` });
-    const owners = choosers(1, 2, 3);
-    assert.deepEqual(owners, [1, 2], 'each card owner');
-    assert.deepEqual(choosers(undefined, undefined, 3), [3], 'whoever asked, for a card with no owner');
-    assert.equal(choiceOf([word(9, 2, 'Overlap with K-12: stack'), word(8, 1, 'Overlap with K-12: fold')], owners, 'K-12', 5), 'stack', 'the newest word wins');
-    assert.equal(choiceOf([word(9, 4, 'Overlap with K-12: fold')], owners, 'K-12', 5), undefined, 'a teammate who owns neither card does not choose');
-    assert.equal(choiceOf([word(4, 1, 'Overlap with K-12: fold')], owners, 'K-12', 5), undefined, 'a line from before the wait does not count');
-    assert.equal(choiceOf([word(9, 1, 'Overlap with K-9: fold')], owners, 'K-12', 5), undefined, 'a line for another card does not count');
-    assert.equal(choiceOf([word(9, 1, 'Overlap with K-12: wait\nOverlap with K-12: fold')], owners, 'K-12', 5), 'fold', 'the last line of a word, which an edit adds under the ones before');
-  });
-
-  test('only a type, a migration or the signed fields count as a contract (D-255)', () => {
-    assert.deepEqual(contracts(['shared/types/runs.ts', 'server/migrations/042_x.sql', 'shared/e2ee.ts', 'shared/overlap.ts', 'server/db.ts']), ['shared/types/runs.ts', 'server/migrations/042_x.sql', 'shared/e2ee.ts']);
-    assert.deepEqual(contracts(['shared/']), ['shared/'], 'a Touches folder that holds a contract counts');
-  });
-
-  test("a card owner's button writes one choice line, which the agent reads (R-049)", () => {
-    assert.equal(waitsOn('Waiting for K-12: Ann and Bo choose'), 'K-12');
-    assert.equal(waitsOn('Waiting for #12: Ann chooses'), '#12');
-    assert.equal(waitsOn('Waiting for a decision'), undefined, 'a decision wait offers no choice');
-    const card = '### K-7: Sums\n\nStatus: Waiting for K-12: Ann and Bo choose.\n\nSeen: here\n\nOverlap with K-9: fold';
-    const stacked = withChoice(card, 'K-12', 'stack');
-    assert.equal(stacked, '### K-7: Sums\n\nStatus: Waiting for K-12: Ann and Bo choose.\n\nSeen: here\n\nOverlap with K-12: stack', 'it replaces a line left from another wait');
-    assert.equal(withChoice(stacked, 'K-12', 'wait'), stacked.replace('stack', 'wait'), 'a second choice replaces the first');
-    assert.equal(choiceOf([{ id: 9, authorId: 1, text: stacked }], [1], 'K-12', 5), 'stack');
   });
 
   test("a draft that renamed a file holds its old path, and a list of 100 files is read again (K-90)", async () => {

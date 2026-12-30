@@ -3,64 +3,43 @@ import {
   cardsOf,
   cardText,
   copyOf,
-  dateOf,
   groupOf,
   keepReviews,
   laneOf,
   parseCard,
   usernamesOf,
   WAITING,
+  withoutAgentLines,
   withReviews,
-  withStatus,
-  CHECKED,
   type Card,
   type DocSection,
   type Lane,
 } from '../../../shared/board';
-import { cardKey, waitsOn } from '../../../shared/overlap';
-import { LIMITS, relatedWords, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
+import { LIMITS, type CardNoteDTO, type ProjectDTO } from '../../../shared/types';
 import {
   afterWarnings,
   boardDocs,
-  cardRuns,
-  GOING,
   cardTemplate,
-  startable,
-  offersRun,
-  withChecked,
-  withSession,
-  sessionOf,
   COLUMN_TITLES,
-  columnOf,
   COLUMNS,
-  draftGroup,
   duplicates,
-  fitsPrompt,
   KIND_NAMES,
   MOVE_FROM,
   moved,
+  needOf,
   NEEDS,
-  needsYou,
-  newCardBlock,
   NEW_STATUS,
-  nextNoAnswer,
   openChange,
   runnerOf,
   takeable,
-  threadOf,
-  checkChip,
   waitingFace,
-  workingStatus,
   type BoardColumn,
   type CardKind,
-  type CardRun,
   type Move,
 } from '../board';
-import { blockedBy, inOrder, ownAgents, ready, seatFor, short, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
-import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent, tooLong } from '../chat';
+import { sendCardNote, startDirectChat, syncNow, tooLong } from '../chat';
 import {
   addCard,
-  addDrafts,
   createBoard,
   loadCards,
   loadSections,
@@ -71,11 +50,9 @@ import {
   takeCard,
   type Editing,
 } from '../docs';
-import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
-import { useLinkedRepos } from '../linkedRepos';
+import type { ChatDoc } from '../e2ee/keyring';
 import { holdReloadWhile } from '../build';
 import { actions, senderName, store, useAppState } from '../store';
-import { useDrawAt } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
@@ -83,10 +60,6 @@ import { Menu, MenuItem } from '../ui/Menu';
 import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
-import { AgentDraft } from './AgentDraft';
-import { AgentThread, Box } from './AgentThread';
-import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
-import { SetupButton, type Choice as SessionChoice } from './SessionControls';
 import {
   BoardGroup,
   BoardLane,
@@ -101,7 +74,6 @@ import {
   LanesIcon,
   ListIcon,
   MenuButton,
-  ProposalFace,
   PullNumber,
   StateChip,
   useNarrow,
@@ -112,17 +84,11 @@ import {
   type PullMark,
 } from './BoardParts';
 import { CardPeek } from './CardPeek';
-import { RunAgent } from './RunPanel';
 import { openSection, SectionEditor, SectionHistory } from './DocView';
 import { BackIcon, HistoryIcon, PlusIcon } from './icons';
-import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
-import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
+import { REVIEWS, Tag } from './PullTags';
 import { confirmAction } from './ConfirmHost';
-import { OverlapChoices } from './OverlapChoices';
-import { formatAgo } from './format';
-
-type Proposal = ReturnType<typeof waitingProposals>[number];
 
 export function BoardView({ project }: { project: ProjectDTO }) {
   const docs = useAppState((s) => s.docs);
@@ -132,50 +98,11 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   const [editingIn, setEditingIn] = useState<BoardColumn | null>(null);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
-  const agent = ownAgents(users, meId).find((a) => project.memberIds.includes(a.id));
-  const linked = useLinkedRepos(agent ? [project.id] : [])[project.id];
-  const repos = (linked?.configured ? linked.repos : agent?.agentRepos.map((s) => s.repo)) ?? [];
-  const repo = repos[0];
-  const unlinked = linked?.configured && repos.length === 0 ? { owner: project.ownerId === meId } : undefined;
-  const seat = agent && seatFor(agent, repo ?? '');
-  const check =
-    linked && seat && ready(seat)
-      ? async (id: string) =>
-          actions.setAgentsOpen(
-            true,
-            await askAgent(
-              seat.agent.id,
-              project.id,
-              repo,
-              `Check ${id} as it is on the board now, against the other cards, the decisions, the code and the open pull requests. Then draft a change to ${id} with replaces: its text as it is, or what your check calls for.`,
-            ),
-          )
-      : undefined;
-  const askers = linked
-    ? ownAgents(users, meId)
-        .filter((a) => project.memberIds.includes(a.id))
-        .flatMap((a) => {
-          const s = seatFor(a, repo ?? '');
-          return s && ready(s) ? [{ seat: s, repo }] : [];
-        })
-    : [];
-  const noChecker =
-    askers.length || (agent && !linked)
-      ? undefined
-      : !ownAgents(users, meId).length
-        ? NO_AGENT
-        : !agent
-          ? 'Your agent is not in this team. Add it under the team’s people.'
-          : agent.lastSeen === null
-            ? STARTING
-            : blockedBy(seat);
-  const { threads } = useAgentThreads();
-  const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
   const [layout, setLayout] = useState<Layout>('board');
   const me = useAppState((s) => s.me);
   const people = project.memberIds.flatMap((id) => {
     const user = id === meId ? me : users[id];
-    return user && user.agentOwner === null ? [{ name: user.displayName, seed: id }] : [];
+    return user ? [{ name: user.displayName, seed: id }] : [];
   });
 
   return (
@@ -197,11 +124,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             people={people}
             projectId={project.id}
             doc={boards[column]}
-            proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
-            check={check}
-            unlinked={unlinked}
-            askers={askers}
-            noChecker={noChecker}
             elsewhere={editingIn && editingIn !== column ? COLUMN_TITLES[editingIn] : undefined}
             onEditing={(on) => setEditingIn(on ? column : null)}
             onPeek={() => setShown(column)}
@@ -213,13 +135,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
 }
 
 const NO_MEMBERS: number[] = [];
-const RUN_STATES: Record<CardRun['state'], [Tone, string]> = {
-  ...RUN_TAGS,
-  sending: ['muted', 'Sending…'],
-  waiting: ['muted', 'Waiting for the agent'],
-  unanswered: ['warn', 'No answer'],
-  cancelled: ['muted', 'Cancelled'],
-};
 type Layout = 'board' | 'list';
 type Sort = 'newest' | 'oldest' | 'owner' | 'id';
 type Show = 'all' | 'mine' | 'none';
@@ -262,20 +177,20 @@ const kindOf = (column: BoardColumn, status: string): LaneKind =>
       ? 'dropped'
       : ROADMAP_KINDS[laneOf(status)]!;
 const excerpt = (body: string) =>
-  body
+  withoutAgentLines(body)
     .split('\n')
-    .filter((line) => line.trim() && !/^\s*(After|Checked|Session|Review):/.test(line))
+    .filter((line) => line.trim() && !/^\s*(After|Review):/.test(line))
     .map((line) => line.replace(/^\s*([-+*]|\d+\.)\s+/, '').replace(/[*_`#>]/g, ''))
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 280);
-function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | undefined {
+function pullOf(column: BoardColumn, card: Card): PullMark | undefined {
   if (column !== 'roadmap') return undefined;
   const named = /^(?:Running:|In review:|Done in|Fixed in|Open: reverted by)\s*([\w.-]+\/[\w.-]+)?#(\d+)/.exec(card.status);
-  const repo = named ? named[1] : cardRun?.pull?.repo;
-  const number = named ? Number(named[2]) : cardRun?.pull?.number;
-  if (!number) return undefined;
+  if (!named) return undefined;
+  const repo = named[1];
+  const number = Number(named[2]);
   const lane = laneOf(card.status);
   return {
     number,
@@ -284,23 +199,22 @@ function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | 
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
 }
-const clearCheck = (card: Card) => !!card.kind && !card.failed && !!card.check?.holds && card.check.verdict === 'clear';
-const checkedAgo = (day: string) => (day === dateOf(new Date()) ? 'today' : formatAgo(new Date(`${day}T00:00`).getTime()));
 const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
   ['ask', 'Ask owner to mark ready'],
   ['ready', 'Mark ready'],
+  ['pick', 'Pick'],
   ['review', 'Send to review'],
-  ['again', 'Run again'],
+  ['again', 'Back to Running'],
   ['close', 'Close'],
 ];
-const NEXT: Partial<Record<Lane, Array<keyof typeof MOVE_FROM>>> = { open: ['ready', 'ask'], running: ['review'], review: ['close', 'again'] };
-const HINTS: Partial<Record<keyof typeof MOVE_FROM | 'run', string>> = {
-  ready: 'Ready cards can be run by an agent.',
+const NEXT: Partial<Record<Lane, Array<keyof typeof MOVE_FROM>>> = { open: ['ready', 'ask'], ready: ['pick'], running: ['review'], review: ['close', 'again'] };
+const HINTS: Partial<Record<keyof typeof MOVE_FROM, string>> = {
+  ready: 'Tells the team that anyone can pick it.',
+  pick: 'Puts your name on it and moves it to Running.',
   ask: 'Sends its owner a message asking them to mark it ready.',
   review: 'Moves it to In review.',
-  again: 'Runs it again with the accepted changes.',
+  again: 'Puts your name on it, to make the accepted changes.',
   close: 'Marks it done.',
-  run: 'Shows you the brief, then your agent works on the card and opens a pull request.',
 };
 
 function BoardColumnView({
@@ -311,11 +225,6 @@ function BoardColumnView({
   people,
   projectId,
   doc,
-  proposals,
-  check,
-  unlinked,
-  askers,
-  noChecker,
   elsewhere,
   onEditing,
   onPeek,
@@ -327,11 +236,6 @@ function BoardColumnView({
   people: Person[];
   projectId: number;
   doc: ChatDoc | undefined;
-  proposals: Proposal[];
-  check?: (id: string) => Promise<void>;
-  unlinked?: { owner: boolean };
-  askers: Asker[];
-  noChecker?: string;
   elsewhere?: string;
   onEditing: (on: boolean) => void;
   onPeek: () => void;
@@ -341,18 +245,6 @@ function BoardColumnView({
   const me = useAppState((s) => s.me);
   const meName = me?.displayName ?? '';
   const memberIds = useAppState((s) => s.projects[projectId]?.memberIds ?? NO_MEMBERS);
-  const choices = useMemo(
-    () =>
-      memberIds
-        .map((id) => users[id])
-        .filter((u): u is UserDTO => !!u && u.agentOwner === meId)
-        .flatMap((agent): Array<{ agent: UserDTO; repo?: string; online: boolean; lastSeen: number | null }> =>
-          agent.agentRepos.length
-            ? agent.agentRepos.map((seat) => ({ agent, ...seat }))
-            : [{ agent, online: agent.online, lastSeen: agent.lastSeen }],
-        ),
-    [memberIds, users, meId],
-  );
   const [sections, setSections] = useState<DocSection[]>([]);
   const usernames = useMemo(() => usernamesOf(memberIds, users, me), [memberIds, users, me]);
   const cards = useMemo(() => cardsOf(sections, memberIds, usernames), [sections, memberIds, usernames]);
@@ -373,33 +265,11 @@ function BoardColumnView({
     lines: string[];
   } | null>(null);
   const [adding, setAdding] = useState<{ kind: CardKind } | null>(null);
-  const [session, setSession] = useState<string | null>(null);
   const editorOpen = editing !== null || adding !== null;
-  const empty = !doc && !proposals.length && !editorOpen;
-  const held = empty && !!noChecker;
+  const empty = !doc && !editorOpen;
   const [history, setHistory] = useState(false);
   const [asking, setAsking] = useState('');
   const [changes, setChanges] = useState<string | null>(null);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [addingAll, setAddingAll] = useState(false);
-  const pending = useAppState((s) => s.pending);
-  const messages = useAppState((s) => s.messages);
-  const { chats, threads } = useAgentThreads();
-  const newCard = useAppState((s) => s.newCard);
-  useEffect(() => {
-    if (!newCard || newCard.projectId !== projectId || columnOf(newCard.kind) !== column || editing || adding) return;
-    actions.openNewCard(null);
-    setAdding({ kind: newCard.kind });
-    setSession(newCard.session);
-    onEditing(true);
-  }, [newCard]);
-  const sessionThread = session ? threads.find((t) => t.root === session) : undefined;
-  const agentMessages = useMemo(() => inOrder(chats.flatMap((c) => messages[c.id] ?? [])), [chats, messages]);
-  const runs = doc && meId && column === 'roadmap' ? cardRuns(agentMessages, meId, doc.id, pending, Date.now()) : null;
-  useDrawAt(nextNoAnswer(agentMessages, Date.now()));
-  const needs = runs ? needsYou(cards, meId!, runs, threads) : [];
-  const canRun = column === 'roadmap' && !!doc && choices.length > 0;
-
   useEffect(() => {
     if (!doc) return;
     let live = true;
@@ -433,7 +303,6 @@ function BoardColumnView({
         .filter((c) => groupOf(column, c.status) === spec.group)
         .filter((c) => show === 'all' || (show === 'mine' ? c.owner === meId : c.owner === undefined))
         .sort(order[sort]),
-      drafts: proposals.filter((p) => draftGroup(p.draft, cards) === spec.group),
     };
   };
   type LaneView = ReturnType<typeof laneView>;
@@ -444,8 +313,6 @@ function BoardColumnView({
   const peek = cards.find((c) => c.id === boardCard);
   const editsPeek = editing?.section.id === boardCard;
   const page = peek && !editsPeek && !history ? peek : undefined;
-  const peekRun = peek && runs?.get(peek.id);
-  const runThread = threadOf(peekRun, threads);
   const peekLock = peek && lockOf(peek.id);
   const editOff = editsPeek
     ? undefined
@@ -461,11 +328,6 @@ function BoardColumnView({
   useEffect(() => {
     if (peek || editsPeek) onPeek();
   }, [!!peek || editsPeek]);
-  const addedAs = Object.values(threads.find((t) => t.root === proposal?.thread.root)?.added ?? {})[0];
-  useEffect(() => {
-    const card = addedAs && cards.find((c) => c.cardId === addedAs);
-    if (card) openCard(card.id);
-  }, [addedAs, cards]);
   const canDelete = (card: Card) => card.owner === undefined || card.owner === meId;
   const whom = (id: number) => (id === meId ? 'you' : senderName(users, id));
   const personOf = (id: number) => ({ name: id === meId ? meName : senderName(users, id), seed: id });
@@ -483,7 +345,6 @@ function BoardColumnView({
     }
     actions.setBoardCard(id);
     setError('');
-    setProposal(null);
     setChanges(null);
     setAsking('');
     setHistory(false);
@@ -514,17 +375,13 @@ function BoardColumnView({
 
   function closeForm() {
     setAdding(null);
-    setSession(null);
     onEditing(false);
   }
 
-  async function add(kind: CardKind, title: string, body: string, from?: Drafted) {
+  async function add(kind: CardKind, title: string, body: string) {
     const target = doc ?? (await createBoard(projectId, column));
     const id = newSectionId();
-    const read = from && from.draft.title.trim() === title && from.draft.body.trim() === body;
-    const text = from ? withSession(read ? withChecked(title, body, from.draft) : body, from.thread.root) : body;
-    const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, NEW_STATUS[kind], text));
-    if (from) await noteAdded(from.thread.conversationId, from.thread.root, from.message.clientId!, cardId);
+    await addCard(target, id, kind, (cardId) => cardText(cardId, title, NEW_STATUS[kind], body));
     closeForm();
     openCard(id);
     void syncNow();
@@ -554,16 +411,6 @@ function BoardColumnView({
       await sendCardNote(chat, { kind: note, card: card.cardId, docId: doc!.id, section: card.id }, text);
   }
 
-  async function again(card: Card, draft?: ChatMessage) {
-    let notes = '';
-    const wrote = await rewriteCard(doc!, card.id, (now) => {
-      notes = now.reviews.flatMap((r) => (r.answer === 'accepted' ? [r.note] : [])).join('\n');
-      const text = moved(now, 'again', me!);
-      return text && draft ? withStatus(text, workingStatus(meName)) : text;
-    });
-    if (wrote && draft) await askFix(draft.conversationId, draft.id, notes);
-  }
-
   async function copy() {
     await navigator.clipboard.writeText(
       copyOf(
@@ -575,44 +422,13 @@ function BoardColumnView({
     setTimeout(() => setNote(''), 2000);
   }
 
-  function openProposal(p: Proposal) {
-    openCard(null);
-    setProposal(p);
-  }
-
-  async function addAll() {
-    setAddingAll(true);
-    try {
-      const target = doc ?? (await createBoard(projectId, column));
-      await addDrafts(target, [...proposals].reverse(), (p, id) => noteAdded(p.thread.conversationId, p.thread.root, p.message.clientId!, id));
-      void syncNow();
-    } finally {
-      setAddingAll(false);
-    }
-  }
-
-  const proposalTag = (p: Proposal) => (p.draft.replaces ? `Proposed change to ${p.draft.replaces.card}` : `Proposed ${KIND_NAMES[p.draft.kind]}`);
-  const draftView = (p: Proposal) => (
-    <ProposalFace key={p.thread.root} title={p.draft.title} tag={proposalTag(p)} repo={short(p.thread.repo)} onOpen={() => openProposal(p)} />
-  );
-  const draftRow = (p: Proposal) => (
-    <CardRow
-      key={p.thread.root}
-      title={p.draft.title}
-      id={short(p.thread.repo)}
-      chips={[{ tone: 'muted', label: proposalTag(p) }]}
-      onOpen={() => openProposal(p)}
-    />
-  );
-
   const kinds: CardKind[] = column === 'decisions' ? ['D'] : ['R', 'K'];
   const edited = editing && cards.find((c) => c.id === editing.section.id);
 
   const factsOf = (card: Card): Array<[string, ReactNode]> => {
     const lock = lockOf(card.id);
-    const cardRun = runs?.get(card.id);
-    const need = needs.find((n) => n.card === card)?.need;
-    const pull = pullOf(column, card, cardRun);
+    const need = column === 'roadmap' ? needOf(card, meId) : undefined;
+    const pull = pullOf(column, card);
     const person = (id: number) => (
       <>
         {avatarOf(id, 20)} {nameOf(id)}
@@ -636,14 +452,12 @@ function BoardColumnView({
           ) : (
             card.status.startsWith(WAITING) && <StateChip chip={{ tone: 'muted', label: WAITING }} />
           )}
-          {need && !cardRun && <StateChip chip={{ tone: 'warn', label: NEEDS[need] }} />}
+          {need && <StateChip chip={{ tone: 'warn', label: NEEDS[need] }} />}
         </>,
       ],
       ['Owner', card.owner !== undefined && person(card.owner)],
       ['Set by', card.setBy !== undefined && card.setBy !== card.owner && laneOf(card.status) !== 'open' && person(card.setBy)],
-      ['Run', cardRun && <StateChip chip={need === 'asking' ? { tone: 'warn', label: NEEDS.asking } : { tone: RUN_STATES[cardRun.state][0], label: RUN_STATES[cardRun.state][1] }} />],
-      ['Runs it', cardRun ? [...new Set([nameOf(cardRun.runtime), cardRun.harness])].filter(Boolean).join(' · ') : !pull && runnerOf(card.status)],
-      ['Repository', cardRun?.repo],
+      ['Working on it', !pull && runnerOf(card.status)],
       [
         'Pull request',
         pull && (
@@ -689,34 +503,18 @@ function BoardColumnView({
           </>
         ),
       ],
-      [
-        'Check',
-        clearCheck(card) && (
-          <>
-            <span className={styles.ok}>No overlap found</span>
-            <span className={styles.muted}>· {checkedAgo(card.check!.day)}</span>
-            {check && (
-              <button type="button" className="board-small-button" onClick={() => run(check(card.cardId))}>
-                Check again
-              </button>
-            )}
-            {card.check!.detail && <CheckSummary read={card.check!.detail} />}
-          </>
-        ),
-      ],
       ['Editing', lock && nameOf(lock.userId)],
     ];
   };
 
   const cardView = (card: Card, part: 'face' | 'row' | 'body') => {
     const lock = lockOf(card.id);
-    const cardRun = runs?.get(card.id);
-    const need = needs.find((n) => n.card === card)?.need;
     const face = column === 'roadmap';
+    const need = face ? needOf(card, meId) : undefined;
     const canMove = face && me && !lock;
     const inReview = face && laneOf(card.status) === 'review';
     const pick = canMove && (card.owner === undefined || card.owner === me.id) && moved(card, 'pick', me);
-    const take = canMove && takeable(card, meName);
+    const take = canMove && takeable(card);
     const moves = canMove
       ? MOVES.filter(
           ([kind]) =>
@@ -731,8 +529,8 @@ function BoardColumnView({
         ? undefined
         : kind === 'ask'
           ? 'You asked already'
-          : kind === 'review'
-            ? 'An agent or a pull request runs it'
+          : card.waits
+            ? waitingFace(card.waits)
             : card.owner === undefined
               ? 'It has no owner'
               : card.owner !== meId
@@ -747,16 +545,11 @@ function BoardColumnView({
       const why = offWhy(kind);
       if (why) off.set(why, [...(off.get(why) ?? []), label]);
     }
-    const waits = face ? waitsOn(card.status) : undefined;
-    const chooses =
-      !!waits &&
-      canMove &&
-      (card.owner === me.id || cards.find((c) => cardKey(c.cardId) === waits)?.owner === me.id || (card.owner === undefined && !!cardRun));
     const reviewer = canMove && inReview && !!card.kind && card.reviews.some((r) => r.who === me.id);
     if (part !== 'body') {
       const verdict = inReview && (['changes_requested', 'approved', 'review_required'] as const).find((v) => card.reviews.some((r) => r.verdict === v));
       const chips: Chip[] = [
-        ...(need ? [{ tone: 'warn' as const, label: NEEDS[need] }] : cardRun ? [{ tone: RUN_STATES[cardRun.state][0], label: RUN_STATES[cardRun.state][1] }] : []),
+        ...(need ? [{ tone: 'warn' as const, label: NEEDS[need] }] : []),
         ...(card.waits ? [{ tone: 'muted' as const, label: waitingFace(card.waits) }] : card.status.startsWith(WAITING) ? [{ tone: 'muted' as const, label: WAITING }] : []),
         ...(verdict ? [{ tone: 'muted' as const, label: REVIEWS[verdict][1] }] : []),
         ...(lock ? [{ tone: 'warn' as const, label: `${nameOf(lock.userId)} is editing` }] : []),
@@ -766,7 +559,7 @@ function BoardColumnView({
         id: card.kind ? card.cardId : undefined,
         owner: !face || oneOwner ? undefined : card.owner !== undefined ? personOf(card.owner) : null,
         chips,
-        pull: pullOf(column, card, cardRun),
+        pull: pullOf(column, card),
         action: pick && (
           <button type="button" className="board-small-button" onClick={() => run(move(card, 'pick'))}>
             Pick
@@ -795,39 +588,11 @@ function BoardColumnView({
         </CardFace>
       );
     }
-    const request = cardRun && agentMessages.find((m) => m.id === cardRun.request);
-    const lane = laneOf(card.status);
-    const runnable = face && !!card.kind && !card.failed && lane !== 'review' && lane !== 'done' && !(cardRun && GOING.has(cardRun.state));
-    const next =
-      lane === 'ready' && runnable
-        ? 'run'
-        : (NEXT[lane]?.find((kind) => moves.some(([m]) => m === kind) && !offWhy(kind)) ?? (runnable && startable(card, meName) ? 'run' : undefined));
-    const runButton = runnable && (
-      <button
-        type="button"
-        className={`btn ${next === 'run' ? 'btn-primary' : 'btn-secondary'} sm`}
-        onClick={canRun ? () => actions.openBrief({ projectId, docId: doc!.id, section: card.id }) : () => actions.setAgentsOpen(true)}
-      >
-        {canRun ? 'Run with your agent' : 'Connect agent'}
-      </button>
-    );
+    const next = NEXT[laneOf(card.status)]?.find((kind) => moves.some(([m]) => m === kind) && !offWhy(kind));
     const act = (kind: (typeof MOVES)[number][0]) =>
-      kind === 'ask'
-        ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
-        : kind === 'again'
-          ? again(
-              card,
-              cardRun?.state === 'done' && cardRun.pull && runnerOf(card.status) === `${cardRun.pull.repo}#${cardRun.pull.number}` ? request : undefined,
-            )
-          : move(card, kind);
-    const verdict = !card.check
-      ? 'Not checked yet'
-      : !card.check.holds
-        ? 'Changed since its check'
-        : checkChip(card)?.label;
-    const ago = card.check && checkedAgo(card.check.day);
+      kind === 'ask' ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`) : move(card, kind);
     const others = moves.filter(([kind]) => kind !== next && !offWhy(kind));
-    const shown = (face ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
+    const shown = withoutAgentLines(face ? withReviews(card.body, []) : card.body);
     return (
       <div className="board-card-body">
         {card.refused && (
@@ -836,18 +601,14 @@ function BoardColumnView({
             title={`${nameOf(card.refused.by)} ${card.refused.status === null ? 'deleted this card' : `set “${card.refused.status}”`}. Only ${whom(card.owner!)}, who opened it, can do that.`}
           />
         )}
-        {(moves.length > 0 || take || runnable) && (
+        {(moves.length > 0 || take) && (
           <div className={styles.next}>
             {next && (
               <>
-                {next === 'run' ? (
-                  runButton
-                ) : (
-                  <button type="button" className="btn btn-primary sm" onClick={() => run(act(next))}>
-                    {MOVES.find(([kind]) => kind === next)![1]}
-                  </button>
-                )}
-                <span className={styles.hint}>{next === 'run' && !canRun ? 'Connect a coding agent to run cards.' : HINTS[next]}</span>
+                <button type="button" className="btn btn-primary sm" onClick={() => run(act(next))}>
+                  {MOVES.find(([kind]) => kind === next)![1]}
+                </button>
+                <span className={styles.hint}>{HINTS[next]}</span>
               </>
             )}
             {take && (
@@ -860,7 +621,6 @@ function BoardColumnView({
                 Take
               </button>
             )}
-            {next !== 'run' && offersRun(card) && runButton}
             {!next && off.size > 0 && (
               <span className="board-why">
                 {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
@@ -875,13 +635,8 @@ function BoardColumnView({
             )}
           </div>
         )}
-        {chooses && waits && (
-          <p className="board-card-run">
-            <OverlapChoices doc={doc!} card={card} waits={waits} run={run} />
-          </p>
-        )}
         {card.reviews.map((r) => (
-          <p key={r.who} className="board-card-run">
+          <p key={r.who} className="board-review">
             {avatarOf(r.who, 20)}
             <span>{nameOf(r.who)}</span>
             <Tag tone={REVIEWS[r.verdict][0]}>{REVIEWS[r.verdict][1]}</Tag>
@@ -900,7 +655,7 @@ function BoardColumnView({
           </p>
         ))}
         {reviewer && (
-          <p className="board-card-run">
+          <p className="board-review">
             {reviewer && changes === null && (
               <>
                 <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, 'approve'))}>
@@ -937,41 +692,6 @@ function BoardColumnView({
             )}
           </p>
         )}
-        {threads.some((t) => t.root === sessionOf(card.body)) && (
-          <p className="board-card-run">
-            <span>Drafted in a session with your agent.</span>
-            <button type="button" className="btn btn-ghost" onClick={() => actions.setAgentsOpen(true, sessionOf(card.body)!)}>
-              Open the session
-            </button>
-          </p>
-        )}
-        {!!card.kind && !card.failed && (check || card.check) && !clearCheck(card) && (
-          <section className={styles.check} aria-label="The agent’s check">
-            <p className={styles.verdict}>
-              <strong className={card.check?.holds ? styles.warn : undefined}>{verdict}</strong>
-              {ago && <span className={styles.muted}>Checked {ago}</span>}
-              {check && (
-                <button type="button" className="btn btn-secondary sm" onClick={() => run(check(card.cardId))}>
-                  {card.check ? 'Check again' : 'Check'}
-                </button>
-              )}
-            </p>
-            {!card.check && <p className={styles.muted}>Your agent checks it against the board, the code and the open pull requests.</p>}
-            {check && unlinked && (
-              <p className={styles.muted}>
-                This team links no repository, so a check reads the board alone.{' '}
-                {unlinked.owner ? (
-                  <button type="button" className="btn btn-ghost sm" onClick={() => actions.setReposFor(projectId)}>
-                    Link a repository
-                  </button>
-                ) : (
-                  'Ask the project’s owner to link one.'
-                )}
-              </p>
-            )}
-            {card.check?.detail && <CheckSummary read={card.check.detail} />}
-          </section>
-        )}
         <hr className="peek-line" />
         {shown ? <Markdown text={shown} /> : <p className="doc-note">Nothing more.</p>}
       </div>
@@ -983,7 +703,7 @@ function BoardColumnView({
     onEditing(true);
   };
   const addOf = (lane: LaneView): MenuEntry[] | undefined => {
-    if (!lane.starts || editorOpen || elsewhere || held) return undefined;
+    if (!lane.starts || editorOpen || elsewhere) return undefined;
     return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind) }));
   };
   const menuOf = (lane: LaneView): MenuEntry[] => [
@@ -1008,14 +728,12 @@ function BoardColumnView({
     ...(phone || lane === done ? [] : [{ label: 'Fold lane', onSelect: () => setFolded((f) => [...f, lane.group]) }]),
     ...(cards.length ? [{ label: 'Copy the board as Markdown', onSelect: () => run(copy()) }] : []),
   ];
-  const count = (lane: LaneView) => lane.cards.length + lane.drafts.length;
   const laneCards = (lane: LaneView, part: 'face' | 'row') => {
     const few = lane === done && !allFinished ? lane.cards.slice(0, FINISHED_FEW) : lane.cards;
     return (
       <>
-        {lane.drafts.map((p) => (part === 'face' ? draftView(p) : draftRow(p)))}
         {few.map((card) => cardView(card, part))}
-        {count(lane) === 0 && <p className="board-empty">No cards</p>}
+        {lane.cards.length === 0 && <p className="board-empty">No cards</p>}
         {few.length < lane.cards.length && (
           <button type="button" className="board-quiet-button board-show-all" onClick={() => setAllFinished(true)}>
             Show all {lane.cards.length}
@@ -1053,7 +771,6 @@ function BoardColumnView({
   const decisionsList = () => (
     <div className="board-list">
       <div className="board-decisions">
-        {proposals.map(draftRow)}
         {[...cards]
           .sort((a, b) => (b.number ?? -1) - (a.number ?? -1))
           .map((card) => (
@@ -1069,7 +786,7 @@ function BoardColumnView({
       </div>
     </div>
   );
-  const newDecision = column === 'decisions' && !editorOpen && !elsewhere && !held && (
+  const newDecision = column === 'decisions' && !editorOpen && !elsewhere && (
     <button type="button" className="board-quiet-button" onClick={() => startAdding('D')}>
       <PlusIcon width={16} height={16} />
       New decision
@@ -1120,7 +837,7 @@ function BoardColumnView({
                 key={lane.group}
                 name={lane.name}
                 kind={lane.kind}
-                count={count(lane)}
+                count={lane.cards.length}
                 onUnfold={() => setFolded((f) => f.filter((g) => g !== lane.group))}
               />
             ))}
@@ -1134,30 +851,15 @@ function BoardColumnView({
         </header>
       )}
       {error && !(peek || editsPeek) && <Banner status="error" title={error} onDismiss={() => setError('')} />}
-      {proposals.length > 1 && (
-        <Banner
-          status="info"
-          title={`${proposals.length} proposals wait for you`}
-          description="Open one to read it, or add them all to the board."
-          endContent={
-            <button type="button" className="btn btn-secondary sm" disabled={addingAll || editorOpen} aria-busy={addingAll} onClick={() => run(addAll())}>
-              Add all {proposals.length}
-            </button>
-          }
-        />
-      )}
       {empty ? (
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>{column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}</h2>
           <p className={styles.note}>
-            {noChecker
-              ? needsCheck(column === 'decisions' ? 'A decision' : 'A card', noChecker)
-              : column === 'decisions'
-                ? 'Write down what the team decided and why, so nobody has to ask again.'
-                : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
+            {column === 'decisions'
+              ? 'Write down what the team decided and why, so nobody has to ask again.'
+              : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
           </p>
           <div className={styles.emptyActions}>
-            {noChecker === NO_AGENT && <ConnectAgent onClick={() => actions.setAgentsOpen(true)} />}
             {addOf(lanes[0]!)?.map(
               (entry, i) =>
                 entry &&
@@ -1174,7 +876,7 @@ function BoardColumnView({
       ) : layout === 'list' ? (
         <div className="board-list">
           {[...lanes, ...(finished ? [done] : [])].map((lane) => (
-            <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={count(lane)} add={addOf(lane)}>
+            <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={lane.cards.length} add={addOf(lane)}>
               {!folded.includes(lane.group) && laneCards(lane, 'row')}
             </BoardGroup>
           ))}
@@ -1185,7 +887,7 @@ function BoardColumnView({
             {shownLanes.map((lane) => (
               <button key={lane.group} type="button" aria-pressed={lane === tabbed} onClick={() => setTab(lane.group)}>
                 {lane.tab ?? lane.name}
-                <small>{count(lane)}</small>
+                <small>{lane.cards.length}</small>
               </button>
             ))}
           </nav>
@@ -1199,7 +901,7 @@ function BoardColumnView({
               key={lane.group}
               name={lane.name}
               kind={lane.kind}
-              count={count(lane)}
+              count={lane.cards.length}
               add={lane === done ? undefined : addOf(lane)}
               menu={lane === done ? undefined : menuOf(lane)}
               onHide={lane === done ? () => setFinished(false) : undefined}
@@ -1209,33 +911,7 @@ function BoardColumnView({
           ))}
         </BoardLanes>
       )}
-      {adding && (
-        <NewCardForm
-          kind={adding.kind}
-          projectId={projectId}
-          askers={askers}
-          noChecker={noChecker}
-          thread={sessionThread}
-          onSession={setSession}
-          onDone={(title, body, from) => add(adding.kind, title, body, from)}
-          onCancel={closeForm}
-        />
-      )}
-      {proposal && (
-        <CardPeek
-          title={proposal.draft.title}
-          onClose={() => setProposal(null)}
-          isEditing={false}
-          editOff="Add it to the board to edit it"
-        >
-          <AgentDraft
-            message={proposal.message}
-            draft={proposal.draft}
-            thread={threads.find((t) => t.root === proposal.thread.root) ?? proposal.thread}
-            agentId={proposal.message.senderId!}
-          />
-        </CardPeek>
-      )}
+      {adding && <NewCardForm kind={adding.kind} onDone={(title, body) => add(adding.kind, title, body)} onCancel={closeForm} />}
       {(peek || editsPeek) && (
         <CardPeek
           title={peek ? titleOf(peek) : 'New card'}
@@ -1255,19 +931,6 @@ function BoardColumnView({
             setHistory(false);
             run(edit(doc!, peek!.id, peek!.text, peek!.pos));
           }}
-          run={
-            runThread && (
-              <RunAgent.Provider value={nameOf(peekRun!.runtime)}>
-                <AgentThread
-                  key={runThread.root}
-                  thread={runThread}
-                  seat={users[peekRun!.runtime] && seatFor(users[peekRun!.runtime]!, runThread.repo)}
-                  agentId={peekRun!.runtime}
-                  panel
-                />
-              </RunAgent.Provider>
-            )
-          }
         >
           {error && (
             <div className="peek-error">
@@ -1304,81 +967,10 @@ function BoardColumnView({
   );
 }
 
-const NO_AGENT = 'Connect yours in Agents.';
-const needsCheck = (what: string, why: string) => `${what} goes on the board once your coding agent has checked it. ${why}`;
-const ConnectAgent = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" className="btn btn-primary" onClick={onClick}>
-    Connect agent
-  </button>
-);
-
-type Asker = { seat: Seat; repo?: string };
-type Drafted = { message: ChatMessage; draft: CardDraftDTO; thread: Thread };
-
-function NewCardForm({
-  kind,
-  projectId,
-  askers,
-  noChecker,
-  thread,
-  onSession,
-  onDone,
-  onCancel,
-}: {
-  kind: CardKind;
-  projectId: number;
-  askers: Asker[];
-  noChecker?: string;
-  thread?: Thread;
-  onSession: (root: string) => void;
-  onDone: (title: string, body: string, from?: Drafted) => Promise<void>;
-  onCancel: () => void;
-}) {
+function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (title: string, body: string) => Promise<void>; onCancel: () => void }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const message = thread?.messages.findLast(
-    (m) => m.prompt?.kind === 'answer' && (!m.prompt.card || (m.prompt.card.kind === kind && !m.prompt.card.replaces)),
-  );
-  const draft = message?.prompt?.kind === 'answer' ? message.prompt.card : undefined;
-  const [filled, setFilled] = useState<string>();
-  const fields = (t: string, b: string) => `${t.trim()}\n${b.trim()}`;
-  const [asked, setAsked] = useState<string>();
-  useEffect(() => {
-    if (!draft || !message?.clientId || message.clientId === filled) return;
-    setTitle(draft.title);
-    setBody(draft.body);
-    setFilled(message.clientId);
-    setAsked(fields(draft.title, draft.body));
-  }, [message?.clientId]);
-  const [pickedAgent, setPickedAgent] = useState<number>();
-  const asker = askers.find((a) => a.seat.agent.id === pickedAgent) ?? askers[0];
-  const start = useStartPick(asker?.seat.agent, true);
-  const controls = !!asker && takesControls(asker.seat.protocol);
-  const modes = !!asker && switchesSetup(asker.seat.protocol);
   const long = tooLong(body.trim(), LIMITS.docSectionLength, 'save on one card');
-  async function ask(text: string, choice: SessionChoice = {}) {
-    const card = { kind: kind as 'R' | 'K' | 'D', title, body: body.trim() };
-    if (!fitsPrompt(text, card)) {
-      const refused = long ?? 'Too long to send to your agent. Shorten the details or what you tell it.';
-      setError(refused);
-      throw new Error(refused);
-    }
-    setError('');
-    if (thread) await tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
-    else
-      onSession(
-        await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, {
-          own: true,
-          card,
-          harness: start.harness,
-          ...(controls && start.model && { model: start.model }),
-          ...(controls && start.effort && { effort: start.effort }),
-          ...(modes && { mode: start.mode }),
-        }),
-      );
-    setAsked(fields(title, body));
-  }
-  const working = thread?.state === 'working' || thread?.state === 'asking';
   const [preview, setPreview] = useState(false);
   const [needTitle, setNeedTitle] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1391,22 +983,15 @@ function NewCardForm({
       (title.trim() || body.trim()) &&
       !(await confirmAction({ title: 'Discard this card?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))
     )
-      return false;
+      return;
     onCancel();
-    return true;
   }
-
-  const block = newCardBlock(kind, title, body, draft, !!message);
-  const checking = () =>
-    ask(
-      `Check this card as written, against the other cards, the decisions, the code and the open pull requests. Keep its text unless the check calls for a change.`,
-    ).catch(() => undefined);
 
   async function done() {
     if (!title.trim()) return setNeedTitle(true);
     setBusy(true);
     try {
-      await onDone(title.trim(), body.trim() || prompts, draft && thread && message ? { message, draft, thread } : undefined);
+      await onDone(title.trim(), body.trim() || prompts);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -1420,38 +1005,6 @@ function NewCardForm({
       asks
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
-      run={
-        thread ? (
-          <AgentThread key={thread.root} thread={thread} seat={asker?.seat} agentId={asker?.seat.agent.id ?? 0} inForm={ask} filling={draft && message?.clientId} />
-        ) : (
-          <div className="agents-session">
-            <div className="messages">
-              <div className={styles.fill}>
-                <p className={styles.note}>
-                  {asker ? 'Your agent drafts this card from what you tell it.' : noChecker && needsCheck(`This ${KIND_NAMES[kind]}`, noChecker)}
-                </p>
-                {noChecker === NO_AGENT && <ConnectAgent onClick={() => void cancel().then((gone) => gone && actions.setAgentsOpen(true))} />}
-              </div>
-              {asker && (
-                <footer className="composer">
-                  <Box
-                    name={`newcard:${projectId}:${kind}`}
-                    placeholder="Describe it to your agent, which drafts it here"
-                    canSend={!working}
-                    onSend={(text) => ask(text)}
-                    pill
-                    model={controls && start.button && <ModelButton up {...start.button} />}
-                  />
-                  <div className="agents-where">
-                    <MachinePick agents={askers.map((a) => a.seat.agent)} agent={asker.seat.agent} onPick={setPickedAgent} />
-                    {modes && <SetupButton own mode={start.mode} onMode={start.setMode} />}
-                  </div>
-                </footer>
-              )}
-            </div>
-          </div>
-        )
-      }
     >
       <div className="doc-section doc-editor">
         {preview ? (
@@ -1485,31 +1038,12 @@ function NewCardForm({
             />
           </>
         )}
-        {draft && fields(draft.title, draft.body) === fields(title, body) && <CheckSummary verdict={draft.verdict} read={draft.checked} />}
-        {block && (
-          <Banner
-            status="info"
-            title={`A check comes first. ${block.startsWith('No agent’s check') ? 'Done is available once your agent has checked this card as written and found it clear.' : block}`}
-          />
-        )}
-        {draft?.related?.map((r) => (
-          <Banner
-            key={r.id}
-            status={r.kind === 'conflict' ? 'warning' : 'info'}
-            title={`${relatedWords(r.kind, r.id)} ${r.id}${r.why ? `: ${r.why}` : ''}`}
-          />
-        ))}
         <div className="doc-editor-actions">
           <span className={`doc-editor-status ${styles.muted}`}>{long ?? error}</span>
           <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
             Cancel
           </button>
-          {block && asker && (
-            <button type="button" className="btn btn-primary" disabled={!title.trim() || !!long || working || asked === fields(title, body)} onClick={() => void checking()}>
-              Check card
-            </button>
-          )}
-          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block || !!long} onClick={() => void done()}>
+          <button type="button" className="btn btn-primary" disabled={busy || !!long} onClick={() => void done()}>
             Done
           </button>
         </div>

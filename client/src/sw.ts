@@ -86,7 +86,7 @@ async function notificationBody(payload: PushPayload): Promise<{ body: string; u
     const senderKeys = directory?.[senderId];
     if (!key || !senderKeys) throw new Error('Keys are not on this device yet.');
     const content = await decryptContent(key, senderKeys.sign, { conversationId, senderId, urgent: payload.urgent, clientId }, envelope);
-    return { body: payload.bodyPrefix + preview(previewOf(content)), urgent: payload.urgent, progress: content.run?.kind === 'progress' || content.permit?.kind === 'settled', ask: content.permit?.kind === 'question' ? clientId : undefined };
+    return { body: payload.bodyPrefix + preview(previewOf(content)), urgent: payload.urgent };
   } catch {
     return { body: payload.bodyPrefix + 'New encrypted message', urgent: false };
   }
@@ -138,7 +138,7 @@ self.addEventListener('push', (event) => {
 
       const someoneLooking = clients.some((c) => c.focused && c.visibilityState === 'visible');
       const invite = payload.kind === 'project' || payload.kind === 'group';
-      const { body, urgent, progress, ask } = await notificationBody(payload);
+      const { body, urgent } = await notificationBody(payload);
       const quiet = someoneLooking && !urgent && payload.kind !== 'test' && !invite;
       if (quiet && !(await showsEveryPushHere())) return;
 
@@ -146,13 +146,11 @@ self.addEventListener('push', (event) => {
         await self.navigator.setAppBadge(payload.unreadTotal).catch(() => undefined);
       }
 
-      if (progress && !(await showsEveryPushHere())) return;
-
       const options: ExtendedNotificationOptions = {
         body,
-        tag: ask ? `ask-${ask}` : payload.tag,
+        tag: payload.tag,
         renotify: true,
-        requireInteraction: urgent || !!ask,
+        requireInteraction: urgent,
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-72.png',
         timestamp: payload.sentAt,

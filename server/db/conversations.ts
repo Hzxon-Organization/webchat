@@ -1,9 +1,9 @@
 import { type ConversationType, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { type FirstKey, type LeaveRefusal, one, sameIds } from './rows.js';
+import { type FirstKey, type LeaveRefusal, isShown, one, sameIds } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockLiveUsers, lockProject, chatMembers, withTheirAgents, ownersStay, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
+export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockLiveUsers, lockProject, chatMembers, withTheirAgents, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
   return {
 
     findDirect: async (userA: number, userB: number) =>
@@ -78,8 +78,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         if (!memberIds.includes(wrappedBy) || !sameIds(memberIds, wrappedKeys.map((k) => k.userId))) return 'stale';
         await tx.query(
           `UPDATE webchat.conversations
-           SET key_id = $2, created_by = CASE WHEN type = 'group'
-             THEN COALESCE(created_by, (SELECT id FROM webchat.users WHERE id = $3 AND agent_owner IS NULL)) ELSE created_by END
+           SET key_id = $2, created_by = CASE WHEN type = 'group' THEN COALESCE(created_by, $3) ELSE created_by END
            WHERE id = $1`,
           [conversationId, keyId, wrappedBy],
         );
@@ -131,14 +130,9 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
             [conversationId],
           ),
         );
-        const memberIds = (
-          await tx.query<{ user_id: number }>('SELECT user_id FROM webchat.members WHERE conversation_id = $1', [
-            conversationId,
-          ])
-        ).map((row) => row.user_id);
+        const memberIds = await chatMembers(tx, conversationId);
         if (!chat || !memberIds.includes(addedBy) || chat.key_id !== (key?.keyId ?? null)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';
-        if (!(await ownersStay(tx, userIds, memberIds))) return 'stale';
 
         for (const userId of userIds) {
           await tx.query(
@@ -167,7 +161,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         );
         const memberIds = await chatMembers(tx, conversationId);
         if (!chat || !memberIds.includes(userId)) return false;
-        const leaving = await withTheirAgents(tx, userId, memberIds);
+        const leaving = await withTheirAgents(tx, userId);
         const staying = memberIds.filter((id) => !leaving.includes(id));
         if (!staying.includes(removedBy) || (chat.created_by !== null && chat.created_by !== removedBy)) return false;
         if (chat.key_id === null ? key !== null : !(await canReplace(tx, chat, key ?? undefined, staying))) return false;
@@ -189,8 +183,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         const memberIds = await chatMembers(tx, conversationId);
         if (chat?.type !== 'group' || !memberIds.includes(userId)) return 'stale';
         if (chat.created_by === userId) return 'owner';
-        const leaving = await withTheirAgents(tx, userId, memberIds);
-        if (leaving.length === memberIds.length) return 'last_member';
+        const leaving = await withTheirAgents(tx, userId);
+        if (memberIds.every((id) => leaving.includes(id))) return 'last_member';
         await leaveChat(tx, conversationId, leaving);
         return true;
       });
@@ -241,7 +235,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     memberIds: (conversationId: number) => chatMembers(sql, conversationId),
     isMember: async (conversationId: number, userId: number) =>
       (
-        await sql.query('SELECT 1 FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [
+        await sql.query(`SELECT 1 FROM webchat.members m WHERE m.conversation_id = $1 AND m.user_id = $2 AND ${isShown('m.conversation_id')}`, [
           conversationId,
           userId,
         ])

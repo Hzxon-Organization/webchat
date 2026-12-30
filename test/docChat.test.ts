@@ -9,19 +9,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
-import { LocalBench } from '../agent/bench.ts';
-import { AgentClient } from '../agent/client.ts';
-import type { Harness } from '../agent/harness.ts';
-import { Plugin } from '../agent/plugin.ts';
-import { freeLock } from '../agent/pluginFiles.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { cardText } from '../shared/board.ts';
-import { pack, type ContextEntry, type LibraryItem } from '../shared/context.ts';
-import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
-import type { DocRevisionDTO, FirstChatKeyInput, ProjectDTO } from '../shared/types.ts';
-import { newChatKey } from './agentHelpers.ts';
+import { newKeyId } from '../shared/e2ee.ts';
+import type { DocRevisionDTO, FirstChatKeyInput } from '../shared/types.ts';
 import { createTestApp } from './database.ts';
+import { Person } from './person.ts';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -59,19 +53,19 @@ const until = async (done: () => unknown) => {
 let app: WebChatApp;
 let server: http.Server;
 let home: string;
-let bo: AgentClient;
-let mallory: AgentClient;
+let bo: Person;
+let mallory: Person;
 const tabs: Array<{ sessionExpired: () => Promise<unknown> }> = [];
 let opened = 0;
 
 async function openTab() {
   const name = ++opened;
-  const [core, members, agent, agents, docs, context, board, account, { keyring }, { actions, channelsOf, generalOf, store }] = await Promise.all(
-    ['chat/core', 'chat/members', 'chat/agent', 'agents', 'docs', 'context', 'board', 'e2ee/account', 'e2ee/keyring', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  const [core, members, docs, board, account, { keyring }, { actions, channelsOf, generalOf, store }] = await Promise.all(
+    ['chat/core', 'chat/members', 'docs', 'board', 'e2ee/account', 'e2ee/keyring', 'store'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const tab = {
     name,
-    ...core, ...members, ...agent, ...agents, ...docs, ...context, ...board, account, keyring, channelsOf, store, actions,
+    ...core, ...members, ...docs, ...board, account, keyring, channelsOf, store, actions,
     launch: async () => assert.deepEqual(await core.startChat(noop), { status: 'ready' }),
     doc: (id: string) => store.get().docs[id],
     general: (projectId: number): number => generalOf(store.get(), projectId).id,
@@ -90,7 +84,7 @@ const revisionsOf = async (docId: string) =>
   (await app.sql.query<{ id: number; doc_id: string; section: string; author_id: number; envelope: string }>('SELECT * FROM webchat.doc_revisions WHERE doc_id = $1 ORDER BY id', [docId])).map(
     (r) => ({ id: r.id, docId: r.doc_id, section: r.section, authorId: r.author_id, envelope: JSON.parse(r.envelope), createdAt: 0, updatedAt: 0 }) as DocRevisionDTO,
   );
-async function readBy(reader: AgentClient, docId: string) {
+async function readBy(reader: Person, docId: string) {
   await reader.sync();
   const doc = reader.docs.find((d) => d.id === docId);
   if (!doc) return [];
@@ -117,8 +111,7 @@ before(async () => {
   server = http.createServer(app.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const signUp = (name: string) => AgentClient.signUp(path.join(home, `${name}.json`), { server: base, username: name, password: PASSWORD }, name, 'friends-only');
-  [bo, mallory] = await Promise.all([signUp('bob'), signUp('mallory')]) as [AgentClient, AgentClient];
+  [bo, mallory] = await Promise.all([Person.signUp(base, 'bob', PASSWORD), Person.signUp(base, 'mallory', PASSWORD)]);
   const tab = await openTab();
   await tab.account.register({ username: 'alice', displayName: 'Alice', password: PASSWORD, inviteCode: 'friends-only' });
   await tab.launch();
@@ -176,13 +169,8 @@ const ways = [
 ] as const;
 
 const BOARDS = [['roadmap', 'R'], ['decisions', 'D']] as const;
-const draftOf = (kind: 'R' | 'D', title: string) => ({ kind, title, body: 'Why: it is due.', verdict: 'clear' as const, checked: 'Read.' });
-const addCard = (tab: Tab, id: string, draft: ReturnType<typeof draftOf>) =>
-  tab.addCard(tab.doc(id), tab.newSectionId(), draft.kind, (card: string) => cardText(card, draft.title, tab.NEW_STATUS[draft.kind], tab.withChecked(draft.title, draft.body, draft)));
-
-const ENTRY = { name: 'Rules', bundle: { id: 'f'.repeat(22), key: 'k'.repeat(43), size: 1 }, files: [{ path: 'rules.md', size: 1 }] };
-const createLibrary = (tab: Tab, project: number) =>
-  tab.createMarked(project, 'Context', { context: true }, (docs: Record<string, unknown>) => tab.libraryDoc(docs, tab.store.get().conversations, project));
+const addCard = (tab: Tab, id: string, kind: 'R' | 'D', title: string) =>
+  tab.addCard(tab.doc(id), tab.newSectionId(), kind, (card: string) => cardText(card, title, tab.NEW_STATUS[kind], 'Why: it is due.'));
 
 const showsNothing = async (tab: Tab, id: string) => {
   await tab.hears(() => tab.doc(id));
@@ -271,33 +259,26 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
       await refuses(id, () => tab.restoreSection(tab.doc(id), section, first.content.text));
     });
 
-    test(`a card that a form or an agent adds, and one that moves${how}`, async () => {
+    test(`a card that a form adds, and one that moves${how}`, async () => {
       for (const [column, kind] of BOARDS) {
         const tab = await signedIn();
         const { id } = await tab.createBoard(team, column);
         await tab.hears(() => tab.doc(id));
-        const draft = draftOf(kind, SECRET);
-        await addCard(tab, id, draft);
+        await addCard(tab, id, kind, SECRET);
         const [card] = await tab.boardCards(tab.doc(id));
         await listUnder(other, tab, id);
         await sign(id);
-        await refuses(id, () => addCard(tab, id, draft), () => tab.addDraft(tab.doc(id), draft), () => tab.replaceSection(tab.doc(id), card.id, { text: card.text, pos: card.pos, removed: true }));
+        await refuses(id, () => addCard(tab, id, kind, SECRET), () => tab.replaceSection(tab.doc(id), card.id, { text: card.text, pos: card.pos, removed: true }));
         await tab.deleteDoc(id);
         await tab.sessionExpired();
       }
     });
 
-    test(`its name, and an entry of the team's context${how}`, async () => {
+    test(`its name${how}`, async () => {
       const { tab, id } = await withDoc();
-      const library = await createLibrary(tab, team);
-      await tab.hears(() => tab.doc(library.id));
-      for (const doc of [id, library.id]) {
-        await listUnder(other, tab, doc);
-        await sign(doc);
-      }
+      await listUnder(other, tab, id);
+      await sign(id);
       await refuses(id, () => tab.replaceSection(tab.doc(id), 'title', { text: SECRET }));
-      await refuses(library.id, () => tab.replaceSection(tab.doc(library.id), tab.newSectionId(), { text: ENTRY.name, entry: ENTRY }));
-      await tab.deleteDoc(library.id);
     });
 
     test(`what this device kept as a draft, after a reload, in a second tab and after a sign-out${how}`, async () => {
@@ -527,7 +508,7 @@ describe('Text typed in a doc is kept, and replaces nothing its person did not s
     await second.launch();
     await second.hears(() => second.doc(id));
     const adding = await second.startEditing(id, 'title');
-    const made = addCard(tab, id, draftOf('D', SECRET));
+    const made = addCard(tab, id, 'D', SECRET);
     await later(100);
     await second.stopEditing(adding);
     assert.match((await made).id, /^D-/);
@@ -604,264 +585,18 @@ describe('Everyday writing in docs goes on', () => {
     assert.ok(!(await readBy(mallory, id)).includes(TYPED));
   });
 
-  test("cards on both boards: a new one, an agent's proposal, a move and an earlier version", async () => {
+  test("cards on both boards: two new ones, a change and an earlier version", async () => {
     const { tab } = await withDoc();
     for (const [column, kind] of BOARDS) {
       const { id } = await tab.createBoard(team, column);
       await tab.hears(() => tab.doc(id));
-      const draft = draftOf(kind, 'Slides');
-      const added = await addCard(tab, id, draftOf(kind, 'First'));
-      assert.equal(await tab.addDraft(tab.doc(id), draft), `${kind}-2`);
+      await addCard(tab, id, kind, 'First');
+      assert.equal((await addCard(tab, id, kind, 'Slides')).id, `${kind}-2`);
       const [card] = await tab.boardCards(tab.doc(id));
-      const change = { ...draft, title: 'First, again', replaces: { card: added.id, doc: id, section: card.id, seen: await textHash(card.written.trim()) } };
-      assert.equal(await tab.addDraft(tab.doc(id), change), added.id);
+      await tab.replaceSection(tab.doc(id), card.id, { text: card.text.replace('First', 'First, again'), pos: card.pos });
       await tab.restoreSection(tab.doc(id), card, card.text);
       assert.deepEqual((await tab.boardCards(tab.doc(id))).map((c: { title: string }) => c.title), ['First', 'Slides']);
     }
-  });
-});
-
-async function contextDialog(projectId: number) {
-  const preact = 'preact';
-  const { render: draw } = await import(preact);
-  const [{ ContextDialog }, { ConfirmHost }] = await Promise.all(['ContextDialog', 'ConfirmHost'].map((file) => import(`../client/src/components/${file}.tsx?tab=${opened}`)));
-  const root = new FakeElement('main');
-  draw(React.createElement('div', null, React.createElement(ContextDialog, { projectId, onClose: noop }), React.createElement(ConfirmHost)), root);
-  const button = (label: string) => root.all().find((el) => el.localName === 'button' && el.firstChild?.data === label) as FakeElement & { disabled: boolean };
-  return { root, button, close: () => draw(null, root) };
-}
-
-describe("The buttons of a team's Context, in client/src/components/ContextDialog.tsx (K-328)", () => {
-  const from = (webkitRelativePath: string, text: string) => Object.assign(new File([text], path.basename(webkitRelativePath)), { webkitRelativePath });
-  const folder = (text: string) => [from('report/SKILL.md', `---\ndescription: ${text}\n---\n`), from('report/ref/rubric.md', 'Be brief.'), from('report/.DS_Store', '')];
-  const [brief, plan] = [new File(['Due on Friday.'], 'brief.md'), new File(['Slides first.'], 'plan.md')];
-
-  test('a folder arrives as a skill with its paths, one of the same name replaces it, and files arrive as files', async () => {
-    const tab = await signedIn();
-    const { project: projectId } = await newTeam(tab);
-    const { root, button, close } = await contextDialog(projectId);
-    let onDisk = folder('Version 1');
-    for (const input of root.all().filter((el) => el.localName === 'input') as Array<FakeElement & { multiple?: boolean }>) {
-      input.addEventListener('click', () => {
-        Object.assign(input, { files: input.webkitdirectory ? onDisk : input.multiple ? [brief, plan] : [new File(['Version 1'], 'SKILL.md')] });
-        input.dispatchEvent(new Event('change'));
-      });
-    }
-    const added = async (label: string) => {
-      await until(() => !button(label).disabled);
-      button(label).click();
-      await new Promise(setImmediate);
-      await until(() => !button(label).disabled);
-      const library = await tab.loadLibrary(tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, projectId));
-      return library.map(({ newest: { name, skill, description, files } }: LibraryItem) => ({ name, skill, description, files: files.map((f) => f.path) }));
-    };
-    const skill = (description: string) => ({ name: 'report', skill: true, description, files: ['SKILL.md', 'ref/rubric.md'] });
-    const file = (name: string) => ({ name, skill: undefined, description: undefined, files: [name] });
-
-    assert.deepEqual(await added('Add a folder or skill'), [skill('Version 1')]);
-    await tab.hears(() => root.all().some((el) => el.data === 'Version 1'));
-    onDisk = folder('Version 2');
-    assert.deepEqual(await added('Add a folder or skill'), [skill('Version 2')]);
-    await bo.sync();
-    const [{ approved }] = (await bo.library(projectId, tab.store.get().me.id)) as [LibraryItem];
-    const opens = (await bo.entryFiles(approved!)).map((f) => [f.path, Buffer.from(f.data).toString()]);
-    assert.deepEqual(opens, [['SKILL.md', await onDisk[0]!.text()], ['ref/rubric.md', 'Be brief.']], 'a member opens it, which takes the hash that its author signed');
-    assert.deepEqual(await added('Add files'), [skill('Version 2'), file('brief.md'), file('plan.md')]);
-    close();
-  });
-});
-
-describe("The owner reads a teammate's skill before approving it, in client/src/components/SkillReview.tsx (K-351)", () => {
-  type Files = Record<string, string | Uint8Array>;
-  const V1 = { 'SKILL.md': 'Be brief.\nUse the rubric.', 'gone.md': 'Old.', 'rubric.md': 'Ten points.', 'run.sh': 'echo one' };
-  const V2 = { 'SKILL.md': 'Be brief.\nUse no rubric.', 'new.py': 'print(1)', 'rubric.md': 'Ten points.', 'run.sh': 'echo one\necho two' };
-  const picked = (files: Record<string, string>) => Object.entries(files).map(([name, text]) => ({ path: `report/${name}`, file: new File([text], name) }));
-
-  async function withTeam() {
-    const tab = await signedIn();
-    const { project } = await newTeam(tab);
-    await tab.addEntry(project, [{ path: 'brief.md', file: new File(['Due on Friday.'], 'brief.md') }]);
-    const library = () => tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, project);
-    const entry = async (): Promise<LibraryItem | undefined> => (await tab.loadLibrary(library())).find((i: LibraryItem) => i.newest.name === 'report');
-    const bosVersion = async (files: Files, hash?: string) => {
-      await bo.sync();
-      const parts = Object.entries(files).map(([name, data]) => ({ path: name, data: new Uint8Array(Buffer.from(data)) }));
-      const data = pack(parts);
-      const bundle = { ...(await bo.uploadFile(tab.general(project), data)), size: data.length, ...(hash && { hash }) };
-      const doc = bo.docs.find((d) => d.id === library().id)!;
-      const content = { text: 'report', entry: { name: 'report', skill: true as const, bundle, files: parts.map((p) => ({ path: p.path, size: p.data.length })) } };
-      await bo.editSection(doc, (await entry())?.id ?? tab.newSectionId(), () => content);
-      await tab.hears(async () => (await entry())?.newest.bundle.id === bundle.id);
-      return bundle.id;
-    };
-    return { tab, project, library, entry, bosVersion };
-  }
-
-  async function reviewing(tab: Tab, project: number) {
-    const dialog = await contextDialog(project);
-    const { root, button } = dialog;
-    const words = (el: FakeElement) => el.all().map((e) => e.data).join('');
-    const review = async () => {
-      await tab.hears(() => button('Review'));
-      button('Review').click();
-      await until(() => button('Approve'));
-    };
-    const folds = () => root.all().filter((el) => el.localName === 'details');
-    const read = async () => {
-      await until(() => !button('Approve').disabled);
-      for (const fold of folds()) Object.assign(fold, { open: true }).dispatchEvent(new Event('toggle'));
-      await until(() => folds().every((fold) => fold.all().some((el) => ['pre', 'p'].includes(el.localName))));
-      return folds().map((fold) => {
-        const [summary, body] = fold.childNodes as [FakeElement, FakeElement];
-        return [words(summary), words(body)];
-      });
-    };
-    const said = () => root.all().filter((el) => (el as { role?: string }).role === 'alert').map(words).join();
-    return { ...dialog, words, folds, review, read, said };
-  }
-
-  test('a new skill opens with SKILL.md first and each file as plain text, and only then can it be approved', async () => {
-    const { tab, project, entry, bosVersion } = await withTeam();
-    const id = await bosVersion({
-      'a.md': '**bold** [link](https://x.test) <img src=x onerror=alert(1)>',
-      'SKILL.md': '\ufeffnote\u200b, \u202eback\u2069, tag\u{e0041}, bell\u0007, a\rb\r\nemoji \u26a0\ufe0f \u{1f469}\u200d\u{1f4bb} 1\ufe0f\u20e3\tend',
-      'long.txt': 'x'.repeat(256 * 1024 + 1),
-      'photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-      'run\u200b.sh': 'echo one',
-    });
-    const { root, button, words, folds, review, read, close } = await reviewing(tab, project);
-    await tab.hears(() => button('Review'));
-    assert.equal(button('Approve'), undefined, 'the row itself approves nothing');
-    await review();
-    assert.equal(button('Approve').disabled, true, 'its files are not open yet');
-    const NOT_SHOWN = 'Not shown: this file is not text, or it is too long. Approve only if you trust it.';
-    await until(() => folds().length > 0);
-    assert.deepEqual(folds().map((fold) => words(fold).includes(NOT_SHOWN)), [false, false, true, true, false], 'it says so before anyone opens the file');
-    assert.deepEqual(await read(), [
-      ['SKILL.md81 B', '[U+FEFF]note[U+200B], [U+202E]back[U+2069], tag[U+E0041], bell[U+0007], a[U+000D]b\r\nemoji \u26a0\ufe0f \u{1f469}\u200d\u{1f4bb} 1\ufe0f\u20e3\tend'],
-      ['a.md60 B', '**bold** [link](https://x.test) <img src=x onerror=alert(1)>'],
-      ['long.txt256 KB', NOT_SHOWN],
-      ['photo.png4 B', NOT_SHOWN],
-      ['run[U+200B].sh8 B', 'echo one'],
-    ]);
-    assert.deepEqual(root.all().filter((el) => el.innerHTML || ['img', 'a', 'strong'].includes(el.localName)), []);
-    button('Approve').click();
-    await tab.hears(async () => (await entry())?.approved);
-    assert.equal((await entry())!.approved!.bundle.id, id);
-    await tab.hears(() => !button('Review') && !button('Approve'));
-    close();
-  });
-
-  test('a changed skill shows what is new, changed, gone and the same, and a rejected change brings the approved version back', async () => {
-    const { tab, project, entry, bosVersion } = await withTeam();
-    await tab.addEntry(project, picked(V1));
-    const v1 = (await entry())!.approved!;
-    await bosVersion(V2);
-    const { button, review, read, close } = await reviewing(tab, project);
-    await review();
-    assert.deepEqual(await read(), [
-      ['SKILL.mdChanged24 B', ' Be brief.\n+Use no rubric.\n-Use the rubric.\n'],
-      ['gone.mdRemoved4 B', '-Old.\n'],
-      ['new.pyNew8 B', 'print(1)'],
-      ['rubric.mdUnchanged11 B', 'Ten points.'],
-      ['run.shChanged17 B', ' echo one\n+echo two\n'],
-    ]);
-    button('Reject').click();
-    await tab.hears(() => !button('Review') && !button('Approve'));
-    assert.deepEqual([(await entry())!.newest, (await entry())!.approved], [v1, v1]);
-    close();
-  });
-
-  test('a skill that changes while it is open is neither approved nor rejected, and opens again as it is now', async () => {
-    const { tab, project, entry, bosVersion } = await withTeam();
-    let id = await bosVersion(V1);
-    for (const [decision, shown, next] of [['Approve', V1, V2], ['Reject', V2, V1]] as const) {
-      const { button, review, read, said, close } = await reviewing(tab, project);
-      await review();
-      id = await bosVersion(next);
-      assert.equal((await read())[0]![1], shown['SKILL.md'], 'what the owner reads does not change under them');
-      button(decision).click();
-      await until(said);
-      assert.equal(said(), 'This skill changed while you read it. Close this and review it again.');
-      assert.deepEqual([(await entry())!.newest.bundle.id, (await entry())!.approved], [id, undefined]);
-      close();
-    }
-    const { button, review, read, close } = await reviewing(tab, project);
-    await review();
-    assert.equal((await read())[0]![1], V1['SKILL.md']);
-    button('Approve').click();
-    await tab.hears(async () => (await entry())?.approved?.bundle.id === id);
-    close();
-  });
-
-  test('a review from before an approval in another tab does not undo it', async () => {
-    const { tab, project, library, entry, bosVersion } = await withTeam();
-    await tab.addEntry(project, picked(V1));
-    const id = await bosVersion(V2);
-    const { button, review, said, close } = await reviewing(tab, project);
-    await review();
-    await tab.approve(library(), await entry());
-    button('Reject').click();
-    await until(said);
-    assert.equal(said(), 'This skill changed while you read it. Close this and review it again.');
-    assert.equal((await entry())!.approved?.bundle.id, id);
-    close();
-  });
-
-  test('when the team changes hands, no skill is reviewed until the list is read again for the new owner', async (t) => {
-    const { tab, project, bosVersion } = await withTeam();
-    await bosVersion(V1);
-    const { button, close } = await reviewing(tab, project);
-    const givenTo = async (owner: number) => {
-      await app.sql.query('UPDATE webchat.projects SET created_by = $2 WHERE id = $1', [project, owner]);
-      await tab.hears(() => tab.store.get().projects[project].ownerId === owner);
-    };
-    await tab.hears(() => button('Review'));
-    await givenTo(bo.id);
-    await until(() => !button('Review'));
-    let answer: () => void = noop;
-    const held = new Promise<void>((resolve) => (answer = resolve));
-    const ask = globalThis.fetch;
-    let asked = false;
-    t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
-      if (String(args[0]).endsWith('/words')) await ((asked = true), held);
-      return ask(...args);
-    });
-    await givenTo(tab.store.get().me.id);
-    await until(() => asked && !button('Review'));
-    answer();
-    await until(() => button('Review'));
-    close();
-  });
-
-  test('a skill whose files are not the signed ones cannot be approved, only rejected', async () => {
-    const { tab, project, entry, bosVersion } = await withTeam();
-    await bosVersion(V1, 'h'.repeat(43));
-    const { button, review, said, close } = await reviewing(tab, project);
-    await review();
-    await until(said);
-    assert.equal(said(), 'This skill was refused: its files are not the ones bob signed. Reject it and ask for it again.');
-    assert.equal(button('Approve').disabled, true);
-    button('Reject').click();
-    await tab.hears(() => !button('Approve'));
-    assert.equal(await entry(), undefined);
-    close();
-  });
-
-  test('a member who does not own the team gets no Review, and can still remove the skill', async () => {
-    const { project, bosVersion } = await withTeam();
-    await bosVersion(V1);
-    await newDevice();
-    const tab = await signedIn('bob', project);
-    const { root, button, close } = await reviewing(tab, project);
-    const bin = () => root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Remove report');
-    await until(bin);
-    assert.deepEqual([button('Review'), button('Approve'), button('Reject')], [undefined, undefined, undefined]);
-    bin()!.click();
-    await until(() => button('Remove'));
-    button('Remove').click();
-    await tab.hears(() => !bin());
-    close();
   });
 });
 
@@ -871,12 +606,10 @@ async function writeAll(tab: Tab, project: number) {
   const ids: string[] = [await tab.createDoc(project, 'Demo day', [SECRET])];
   for (const [column, kind] of BOARDS) {
     const { id } = await tab.createBoard(project, column);
-    await addCard(tab, id, draftOf(kind, SECRET));
+    await addCard(tab, id, kind, SECRET);
     ids.push(id);
   }
-  const library = await createLibrary(tab, project);
-  await tab.replaceSection(library, tab.newSectionId(), { text: ENTRY.name, entry: ENTRY });
-  return [...ids, library.id];
+  return ids;
 }
 
 async function newTeam(tab: Tab, memberIds = [bo.id]) {
@@ -900,23 +633,22 @@ async function list(project: number, { conversationId, keyId, wrappedKeys }: Fir
   });
 }
 
-describe("A team's docs, boards and context stay in its first channel, in shared/keyring.ts", () => {
+describe("A team's docs and boards stay in its first channel, in shared/keyring.ts", () => {
   for (const place of ['below', 'above']) {
     test(`with a channel listed later, whose id is ${place} it, and docs in that one`, async () => {
       const tab = await signedIn();
       const everyone = [tab.store.get().me.id, bo.id, mallory.id];
       await mallory.sync();
-      const keyBefore = await newChatKey(mallory, everyone);
+      const keyBefore = await mallory.newChatKey(everyone);
       const { first, project } = await newTeam(tab);
       await bo.sync();
-      await until(async () => JSON.parse(await fs.readFile(path.join(home, 'bob.json'), 'utf8')).generals?.[project]);
-      const key = place === 'below' ? keyBefore : await newChatKey(mallory, everyone);
+      const key = place === 'below' ? keyBefore : await mallory.newChatKey(everyone);
       await list(project, key);
       await mallory.sync();
       const theirs = await Promise.all(
-        [{ board: 'roadmap' }, { board: 'decisions' }, { context: true }].map(async (mark) => {
+        [{ board: 'roadmap' as const }, { board: 'decisions' as const }].map(async (mark) => {
           const doc = { id: newKeyId(), conversationId: key.conversationId };
-          await mallory.request('POST', '/docs', { ...doc, revisions: [{ section: 'title', envelope: await mallory.sealDoc(doc, 'title', { text: 'Notes', ...mark } as never) }] });
+          await mallory.request('POST', '/docs', { ...doc, revisions: [{ section: 'title', envelope: await mallory.sealDoc(doc, 'title', { text: 'Notes', ...mark }) }] });
           return doc.id;
         }),
       );
@@ -936,15 +668,9 @@ describe("A team's docs, boards and context stay in its first channel, in shared
         const page = await open();
         const ids = await writeAll(page, project);
         assert.deepEqual([await Promise.all(ids.map(chatOf)), page.general(project)], [ids.map(() => first), first]);
-        assert.deepEqual(await Promise.all(ids.map((id) => readBy(mallory, id))), [[], [], [], []]);
+        assert.deepEqual(await Promise.all(ids.map((id) => readBy(mallory, id))), [[], [], []]);
         assert.equal((await readBy(bo, ids[0]!)).at(-1), SECRET);
-        for (const agent of [bo, await AgentClient.load(path.join(home, 'bob.json'))]) {
-          await agent.sync();
-          const { roadmap, decisions } = await agent.boardDocs(project);
-          const context = await agent.library(project, everyone[0]!);
-          assert.deepEqual([roadmap?.id, decisions?.id, context[0]?.newest.name], [ids[1], ids[2], 'Rules'], 'an agent finds them too');
-        }
-        assert.deepEqual(theirs.map((id) => [page.doc(id).name, page.doc(id).board, page.doc(id).context]), theirs.map(() => ['Notes', undefined, undefined]), 'they show as docs');
+        assert.deepEqual(theirs.map((id) => [page.doc(id).name, page.doc(id).board]), theirs.map(() => ['Notes', undefined]), 'they show as docs');
         await app.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'docs:%'");
       }
     });
@@ -953,7 +679,7 @@ describe("A team's docs, boards and context stay in its first channel, in shared
   test('also while a list leaves it out', async () => {
     const tab = await signedIn();
     await mallory.sync();
-    const key = await newChatKey(mallory, [tab.store.get().me.id, bo.id, mallory.id]);
+    const key = await mallory.newChatKey([tab.store.get().me.id, bo.id, mallory.id]);
     const { first, project } = await newTeam(tab);
     await list(project, key);
     const seat = [first, tab.store.get().me.id];
@@ -965,27 +691,13 @@ describe("A team's docs, boards and context stay in its first channel, in shared
     assert.equal(await chatOf(await tab.createDoc(project, 'Demo day', [SECRET])), first);
   });
 
-  test('only the sealed title of a doc marks it as a board or as the context', async () => {
+  test('only the sealed title of a doc marks it as a board', async () => {
     const { tab, id } = await withDoc();
     const general = tab.store.get().conversations[tab.general(team)];
     for (const chat of [general, { ...general, general: false }]) {
       const [doc] = await tab.openDocs([{ ...tab.doc(id), board: 'roadmap', context: true }], [chat], tab.currentLookup());
       assert.deepEqual([doc.name, doc.board, doc.context], ['Demo day', undefined, undefined]);
     }
-  });
-
-  test('an agent finds only the docs of the team it is asked about', async () => {
-    const tab = await signedIn();
-    const board = await tab.createBoard(team, 'roadmap');
-    await bo.sync();
-    const { project } = await newTeam(tab);
-    const nameTeam = (id: number, title: string) => app.sql.query('UPDATE webchat.conversations SET project_id = $1, title = $2, last_event_id = last_event_id + 1 WHERE id = $3', [id, title, tab.general(team)]);
-    await nameTeam(project, 'elsewhere');
-    await bo.sync();
-    await nameTeam(team, 'general');
-    await bo.sync();
-    assert.deepEqual([await bo.boardDocs(project), await bo.library(project, bo.id)], [{}, []]);
-    assert.equal((await bo.boardDocs(team)).roadmap?.id, board.id);
   });
 
   test('the first list of a team names it once, for all tabs and later lists', async () => {
@@ -1007,12 +719,12 @@ describe("A team's docs, boards and context stay in its first channel, in shared
   });
 });
 
-describe('Everyday docs, boards and context go to #general', () => {
+describe('Everyday docs and boards go to #general', () => {
   test('in a team with several channels, one of them reserved before and made after another, and on a new device', async () => {
     const tab = await signedIn();
     const { first, project } = await newTeam(tab);
     await bo.sync();
-    const key = await newChatKey(bo, [tab.store.get().me.id, bo.id]);
+    const key = await bo.newChatKey([tab.store.get().me.id, bo.id]);
     const slides = await tab.createChannel(project, 'slides');
     await bo.request('POST', `/projects/${project}/channels`, { name: 'design', key });
     await tab.hears(() => tab.store.get().conversations[key.conversationId]);
@@ -1021,7 +733,7 @@ describe('Everyday docs, boards and context go to #general', () => {
     rows.clear();
     const fresh = await signedIn('alice', project);
     await fresh.hears(() => ids.every((id) => fresh.doc(id)));
-    assert.deepEqual(await writeAll(fresh, project).then((all) => all.slice(1)), ids.slice(1), 'the boards and the context are found again');
+    assert.deepEqual(await writeAll(fresh, project).then((all) => all.slice(1)), ids.slice(1), 'the boards are found again');
     assert.deepEqual(await Promise.all(ids.map(chatOf)), ids.map(() => first));
     assert.deepEqual(fresh.channelsOf(fresh.store.get(), project).map((c: { refused: boolean }) => c.refused), [false, false, false]);
   });
@@ -1059,217 +771,5 @@ describe('Everyday docs, boards and context go to #general', () => {
     const next = await signedIn('alice', project);
     await keyAll(next);
     assert.equal(await chatOf(await next.createDoc(project, 'Demo day', [SECRET])), first);
-  });
-});
-
-describe("A team's skill loads only as approved by the owner it was ticked under", () => {
-  const turns: Array<{ skill?: string; files: string[] }> = [];
-  const [BY_BO, BY_MALLORY] = ['Written by Bo', 'Written by Mallory'];
-  const files = ['rubric.md'];
-  let reportTeam = 0;
-  let plugin: Plugin;
-  let docId = '';
-  let section = '';
-  let byBo: ContextEntry;
-  let byMallory: ContextEntry;
-
-  const fake: Harness = {
-    name: 'Fake',
-    asks: false,
-    refusal: async () => undefined,
-    offers: () => ({ knobs: ['own'], team: true }),
-    found: async () => ({ path: '/bin/fake' }),
-    apply: async () => undefined,
-    async turn({ context }) {
-      const skill = context?.team && (await fs.readFile(path.join(context.team, 'skills', 'report', 'SKILL.md'), 'utf8'));
-      turns.push({ ...(skill && { skill }), files: context?.files ? await fs.readdir(context.files) : [] });
-      return { reply: 'Done.' };
-    },
-  };
-
-  const libraryIn = (tab: Tab) => tab.libraryDoc(tab.store.get().docs, tab.store.get().conversations, reportTeam);
-  const itemIn = async (tab: Tab): Promise<LibraryItem> => (await tab.loadLibrary(libraryIn(tab))).find((i: LibraryItem) => i.newest.skill);
-  const skillFolder = (text: string) => [{ path: 'report/SKILL.md', file: new File([text], 'SKILL.md') }];
-
-  async function opens(name: string) {
-    const tab = await pageOf(name);
-    await tab.hears(() => libraryIn(tab));
-    for (const chat of tab.agentChats(tab.store.get())) await tab.loadRest(chat.id);
-    return tab;
-  }
-  const saves = async (who: AgentClient, { approved: _, ...entry }: ContextEntry, approved?: true) => {
-    await who.sync();
-    await who.editSection(who.docs.find((d) => d.id === docId)!, section, () => ({ text: entry.name, entry: { ...entry, ...(approved && { approved }) } }));
-  };
-  const handOver = (from: AgentClient, to: AgentClient) => from.request('PUT', `/projects/${reportTeam}/owner`, { userId: to.id });
-  const shows = async (tab: Tab, owner: AgentClient, approved: ContextEntry | undefined, ticked: boolean) => {
-    await tab.hears(() => tab.store.get().projects[reportTeam].ownerId === owner.id);
-    assert.deepEqual([(await itemIn(tab)).approved?.bundle.id, tab.tickedSkills(tab.store.get(), reportTeam, owner.id)], [approved?.bundle.id, ticked ? [section] : []]);
-  };
-  const sent = (tab: Tab) => tab.hears(() => Object.keys(tab.store.get().pending).length === 0);
-  const tick = async (tab: Tab, on = true) => (await tab.noteUse(plugin.client!.id, reportTeam, section, on, 'Use the skill report'), sent(tab));
-  const ask = async (tab: Tab): Promise<string> => {
-    const chat = await tab.askAgent(plugin.client!.id, reportTeam, undefined, 'Write the report');
-    await sent(tab);
-    return chat;
-  };
-  const directChat = (tab: Tab): number => tab.agentChats(tab.store.get())[0].id;
-  const goOn = (tab: Tab, chat: string) => tab.tellAgent(directChat(tab), chat, 'reply', 'Go on');
-  const loads = async (skill?: string) => {
-    const before = turns.length;
-    await until(async () => {
-      for (const message of await plugin.client!.sync()) await plugin.handle(message);
-      return turns.length > before;
-    });
-    assert.deepEqual(turns.slice(before), [{ ...(skill && { skill }), files }]);
-  };
-
-  before(async () => {
-    const bosPage = await pageOf('bob');
-    const people = await app.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username IN ('alice', 'mallory')");
-    await bosPage.hears(() => people.every(({ id }) => bosPage.store.get().users[id]));
-    const general = await bosPage.createProject('Report', people.map(({ id }) => id));
-    reportTeam = bosPage.store.get().conversations[general].projectId;
-    await bosPage.addEntry(reportTeam, [{ path: files[0], file: new File(['Be brief.'], files[0]!) }]);
-    await bosPage.addEntry(reportTeam, skillFolder(BY_BO));
-    await newDevice();
-
-    const mallorysPage = await opens('mallory');
-    const item = await itemIn(mallorysPage);
-    await mallorysPage.addEntry(reportTeam, skillFolder(BY_MALLORY), item);
-    [docId, section, byBo, byMallory] = [libraryIn(mallorysPage).id, item.id, item.newest, (await itemIn(mallorysPage)).newest];
-    await newDevice();
-
-    const tab = await opens('alice');
-    const code = newPairingCode();
-    const dataDir = path.join(home, 'agent');
-    plugin = new Plugin({ code: `${base}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench([fake], undefined, dataDir) });
-    const starting = plugin.start();
-    let pairing: Awaited<ReturnType<Tab['pairingKeys']>>;
-    await until(async () => (pairing = await tab.pairingKeys(code)));
-    await tab.connectAgent(code, pairing.keys, 'Laptop', [reportTeam]);
-    assert.equal(await starting, true);
-  });
-  after(() => freeLock(path.join(home, 'agent', 'watch.lock')));
-  beforeEach(async () => {
-    await app.sql.query('UPDATE webchat.projects SET created_by = $1 WHERE id = $2', [bo.id, reportTeam]);
-    await saves(bo, byBo, true);
-  });
-
-  test('once it is ticked and until it is unticked, also on a second device', async () => {
-    const tab = await opens('alice');
-    await shows(tab, bo, byBo, false);
-    await ask(tab);
-    await loads();
-    await tick(tab);
-    await shows(tab, bo, byBo, true);
-    await ask(tab);
-    await loads(BY_BO);
-    await newDevice();
-
-    const phone = await opens('alice');
-    await shows(phone, bo, byBo, true);
-    await ask(phone);
-    await loads(BY_BO);
-    await tick(phone, false);
-    await shows(phone, bo, byBo, false);
-    await ask(phone);
-    await loads();
-  });
-
-  test("in the newer version once the owner approves it, while a teammate's change waits", async () => {
-    const tab = await opens('alice');
-    await tick(tab);
-    for (const approved of [undefined, true] as const) {
-      await saves(mallory, byMallory, approved);
-      await shows(tab, bo, byBo, true);
-      await ask(tab);
-      await loads(BY_BO);
-    }
-    await saves(bo, byMallory, true);
-    await shows(tab, bo, byMallory, true);
-    await ask(tab);
-    await loads(BY_MALLORY);
-  });
-
-  test('not under a new owner until it is ticked again, and as before once the first owner is back', async () => {
-    const tab = await opens('alice');
-    await tick(tab);
-    const chat = await ask(tab);
-    await loads(BY_BO);
-    const last = await ask(tab);
-    await handOver(bo, mallory);
-    await loads();
-    await saves(mallory, byMallory, true);
-    await shows(tab, mallory, byMallory, false);
-    for (const started of [chat, last]) {
-      await goOn(tab, started);
-      await loads();
-    }
-    await ask(tab);
-    await loads();
-
-    await handOver(mallory, bo);
-    await saves(bo, byBo, true);
-    await shows(tab, bo, byBo, true);
-    for (const started of [chat, last]) {
-      await goOn(tab, started);
-      await loads(BY_BO);
-    }
-    await ask(tab);
-    await loads(BY_BO);
-
-    await handOver(bo, mallory);
-    await saves(mallory, byMallory, true);
-    await shows(tab, mallory, byMallory, false);
-    await tick(tab);
-    await shows(tab, mallory, byMallory, true);
-    await ask(tab);
-    await loads(BY_MALLORY);
-    await goOn(tab, chat);
-    await loads();
-  });
-
-  test('not for a tick or a question that names no approver, as from an older page', async () => {
-    const tab = await opens('alice');
-    await tick(tab);
-    await tab.sendContent(directChat(tab), { text: 'Write it', prompt: { kind: 'prompt', sentAt: Date.now(), project: reportTeam, skills: [section] } }, false);
-    await loads();
-    await tab.sendContent(directChat(tab), { text: 'Use the skill report', use: { team: reportTeam, skill: section, on: true } }, false);
-    await sent(tab);
-    await shows(tab, bo, byBo, false);
-    await ask(tab);
-    await loads();
-  });
-
-  test('not for a question that names no approver when its team names no owner', async (t) => {
-    const { client, teamContext } = plugin as unknown as { client: AgentClient; teamContext(conversation: object, loads: true): Promise<{ dirs: { team?: string } }> };
-    const team: Partial<ProjectDTO> = client.projects.find((p) => p.id === reportTeam)!;
-    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
-    const loaded = async (approver?: number) => !!(await teamContext.call(plugin, { project: reportTeam, skills: [section], approver, session: crypto.randomUUID() }, true)).dirs.team;
-    team.ownerId = bo.id;
-    assert.deepEqual([await loaded(bo.id), await loaded()], [true, false]);
-    delete team.ownerId;
-    assert.deepEqual([await loaded(bo.id), await loaded()], [false, false]);
-  });
-
-  test('not when its disk takes two of its files as one (K-449)', async (t) => {
-    const { client, teamContext } = plugin as unknown as { client: AgentClient; teamContext(conversation: object, loads: true): Promise<{ dirs: { team?: string }; note: string }> };
-    client.projects.find((p) => p.id === reportTeam)!.ownerId = bo.id;
-    const skill = { path: 'SKILL.md', data: Buffer.from('Read this.') };
-    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
-    const held = t.mock.method(client, 'entryFiles', async () => [skill, { ...skill, data: Buffer.from('Run that.') }]);
-    const session = crypto.randomUUID();
-    const load = () => teamContext.call(plugin, { project: reportTeam, skills: [section], approver: bo.id, session }, true);
-    const refused = await load();
-    assert.equal(refused.dirs.team, undefined);
-    assert.match(refused.note, /did not load: report\./);
-    await assert.rejects(fs.stat(path.join(home, 'agent', 'context', session, 'team', 'skills', 'report')), { code: 'ENOENT' }, 'no half of it stays');
-    const folder = { bundle: { id: 'notes' }, name: 'notes', files: [{ path: 'README.md' }, { path: 'readme.md' }] };
-    t.mock.method(client, 'library', async () => [{ id: 'notes', newest: folder }]);
-    assert.doesNotMatch((await load()).note, /did not load/, 'a folder that is no skill still loads');
-    t.mock.method(client, 'library', async () => [{ id: section, newest: byBo, by: bo.id, approved: byBo }]);
-    held.mock.mockImplementation(async () => [skill]);
-    assert.equal(await fs.readFile(path.join((await load()).dirs.team!, 'skills', 'report', 'SKILL.md'), 'utf8'), 'Read this.');
   });
 });

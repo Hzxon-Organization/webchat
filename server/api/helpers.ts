@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { isIPv6 } from 'node:net';
 import type { Config } from '../config.js';
 import { type LeaveRefusal, type ProjectChangeRefusal, type UserRow } from '../db.js';
-import { isChannelName, isRepoName, LIMITS, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput, type SyncRequest } from '../../shared/types.js';
+import { isChannelName, LIMITS, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput } from '../../shared/types.js';
 
 declare global {
   namespace Express {
@@ -160,14 +160,13 @@ export function envelope(value: unknown, maxLength: number = LIMITS.ciphertextLe
   };
 }
 
-export function checkedInRepos({ repos, repo }: Partial<SyncRequest>) {
-  const named = Array.isArray(repos) ? repos.slice(0, LIMITS.agentRepos) : [repo];
-  return [...new Set(named.filter((r): r is string => typeof r === 'string' && isRepoName(r)))];
-}
-
 export const docId = (value: unknown) => base64url(value, 'Doc id', 22);
 
 export const docSection = (value: unknown) => (value === 'title' ? value : base64url(value, 'Section', 11));
+
+export function refuseAgent(user: UserRow) {
+  if (user.agent_owner !== null) throw new HttpError(403, 'WebChat has no coding agents any more. Run "webchat-agent uninstall" on this computer.', 'agents_gone');
+}
 
 export function currentUser(res: Response): UserRow {
   const user = res.locals.user;

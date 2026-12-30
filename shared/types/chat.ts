@@ -1,7 +1,5 @@
 import { type UserDTO } from './account.js';
 import { type DocDTO } from './docs.js';
-import { type BotNoteDTO } from './bots.js';
-import { type PermitDTO, type PromptDTO } from './runs.js';
 import { LIMITS } from './limits.js';
 
 export interface EnvelopeDTO {
@@ -12,7 +10,7 @@ export interface EnvelopeDTO {
   sig: string;
 }
 
-export type MessageKind = 'message' | 'reaction' | 'github' | 'sync' | 'events';
+export type MessageKind = 'message' | 'reaction' | 'github' | 'sync';
 
 export interface MessageDTO {
   id: number;
@@ -94,9 +92,6 @@ export interface SyncRequest {
   tabId: string;
   endpoint: string | null;
   editing?: { docId: string; section: string } | null;
-  repo?: string | null;
-  repos?: string[];
-  protocol?: number;
 }
 
 export type SyncResponse =
@@ -119,7 +114,6 @@ export interface SendMessageInput {
   clientId: string;
   kind?: Exclude<MessageKind, 'github'>;
   fileId?: string;
-  fileIds?: string[];
 }
 
 export interface CreateProjectInput {
@@ -180,15 +174,7 @@ export interface NewOwnerInput {
   userId: number;
 }
 
-export const withoutMarks = (text: string) => text.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/```\w*|\*\*|__|`/g, '');
-
-export function previewOf(content: { text: string; pull?: { title: string } | null; prompt?: PromptDTO | null; permit?: PermitDTO | null; bot?: BotNoteDTO | null }) {
-  if (content.permit?.kind === 'question') return content.permit.questions ? 'Your agent asks you a question' : 'Your agent asks your permission';
-  if (content.bot && 'name' in content.bot) return `${content.bot.name}: ${withoutMarks(content.text)}`;
-  if (content.pull) return `Pull request: ${content.pull.title}`;
-  if (content.prompt?.kind === 'answer') return withoutMarks(content.text);
-  return content.text;
-}
+export const previewOf = (content: { text: string; pull?: { title: string } | null }) => (content.pull ? `Pull request: ${content.pull.title}` : content.text);
 
 export const CHANNEL_NAME = /^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+(-[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+)*$/u;
 
