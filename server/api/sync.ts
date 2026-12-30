@@ -1,8 +1,8 @@
 import type { Router } from 'express';
 import { toUserDTO } from '../db.js';
-import { MAX_AGENT_LEVEL, type BootstrapDTO, type SyncRequest, type SyncResponse } from '../../shared/types.js';
+import { type BootstrapDTO, type SyncRequest, type SyncResponse } from '../../shared/types.js';
 import { parseCookies, SESSION_COOKIE } from '../auth.js';
-import { MAX_ID, checkedInRepos, currentUser, queryOf } from './helpers.js';
+import { MAX_ID, currentUser, queryOf } from './helpers.js';
 import type { Context } from './context.js';
 
 export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom }: Context) {
@@ -15,7 +15,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     const me = currentUser(res);
     const stamp = await db.stamp(me.id);
     const [users, projects, conversations, cursor, urgent, docs] = await Promise.all([
-      db.listUsers(me.id),
+      db.listUsers(),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.latestMessageId(me.id),
@@ -45,7 +45,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
 
     const editing = input.editing;
     await Promise.all([
-      db.checkIn(me.id, input.attentive === true, tabId, endpoint, checkedInRepos(input), Number.isInteger(input.protocol) && input.protocol! > 0 && input.protocol! < MAX_AGENT_LEVEL ? input.protocol : 0, Array.isArray(input.repos)),
+      db.checkIn(me.id, input.attentive === true, tabId, endpoint),
       typeof editing?.docId === 'string' && typeof editing.section === 'string'
         ? db.renewSectionLock(me.id, editing.docId.slice(0, 64), editing.section.slice(0, 64), tabId)
         : undefined,
@@ -62,7 +62,7 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     await markDeliveredFrom(me.id, messages);
     const newStamp = await db.stamp(me.id);
     const [users, projects, conversations, docs] = await Promise.all([
-      db.listUsers(me.id),
+      db.listUsers(),
       db.projectsFor(me.id),
       db.conversationsFor(me.id),
       db.docsFor(me.id),

@@ -1,7 +1,6 @@
 import { type ConversationType, type DocRevisionDTO, type EnvelopeDTO, type FirstChatKeyInput, type GithubEventDTO, type GithubEventKind, type MemberState, type MergeMethod, type MessageDTO, type MessageKind, type ProjectRepoDTO, type SealedBackupDTO, type UserDTO, type WrappedKeyInput } from '../../shared/types.js';
 
 export const ONLINE_WINDOW_MS = 60_000;
-export const AGENT_ONLINE_WINDOW_MS = 2 * 60_000;
 export const ATTENTION_TTL_MS = 45_000;
 export const SYNC_OVERLAP_MS = 15_000;
 export const SYNC_PAGE_SIZE = 500;
@@ -34,22 +33,7 @@ export interface UserRow {
   sign_public: string | null;
   key_backup: string | null;
   agent_owner: number | null;
-  protocol: number;
   deleted_at: number | null;
-  repos?: Array<{ repo: string; last_seen: number; protocol: number }>;
-}
-
-export interface PairingRow {
-  id: string;
-  dh_public: string;
-  sign_public: string;
-  proof: string;
-  login_hash: string;
-  expires_at: number;
-  agent_id: number | null;
-  owner_proof: string | null;
-  picks: string | null;
-  replaces: string | null;
 }
 
 export interface ConversationRow {
@@ -194,9 +178,14 @@ export interface GithubRepoGrant {
 
 export const GRANT_TTL_MS = 30 * 60_000;
 export const DELIVERY_TTL_MS = 3 * 24 * 3600_000;
-export const AGENT_REPO_TTL_MS = 30 * 24 * 3600_000;
 export const CONVERSATION_ID_TTL_MS = 3600_000;
 export const URGENT_WAIT_MS = 3 * 24 * 3600_000;
+
+export const isPerson = (userId: string) => `NOT EXISTS (SELECT 1 FROM webchat.users agent WHERE agent.id = ${userId} AND agent.agent_owner IS NOT NULL)`;
+
+export const isShown = (chatId: string) =>
+  `NOT EXISTS (SELECT 1 FROM webchat.conversations agent_chat JOIN webchat.members seat ON seat.conversation_id = agent_chat.id JOIN webchat.users agent ON agent.id = seat.user_id
+     WHERE agent_chat.id = ${chatId} AND agent_chat.type = 'direct' AND agent.agent_owner IS NOT NULL)`;
 
 export const UNREAD_COUNT = `(SELECT COUNT(*)::int FROM webchat.messages x
    WHERE x.conversation_id = m.conversation_id AND x.id > m.last_read_id AND x.sender_id IS DISTINCT FROM m.user_id
@@ -206,7 +195,7 @@ export const unreadUrgentFrom = (now: string) =>
   `webchat.messages msg JOIN webchat.members m ON m.conversation_id = msg.conversation_id
    JOIN webchat.users u ON u.id = m.user_id AND u.agent_owner IS NULL
    WHERE msg.urgent AND msg.created_at > ${now} - ${URGENT_WAIT_MS} AND msg.id > m.last_read_id
-     AND msg.sender_id IS DISTINCT FROM m.user_id AND msg.kind = 'message' AND msg.envelope IS NOT NULL`;
+     AND msg.sender_id IS DISTINCT FROM m.user_id AND msg.kind = 'message' AND msg.envelope IS NOT NULL AND ${isShown('msg.conversation_id')}`;
 
 export const URGENT_RING_SECONDS = 15;
 export interface ProjectRow {
@@ -270,18 +259,14 @@ export function toMemberState(row: MemberRow): MemberState {
 }
 
 export function toUserDTO(row: UserRow, now = Date.now()): UserDTO {
-  const span = row.agent_owner === null ? ONLINE_WINDOW_MS : AGENT_ONLINE_WINDOW_MS;
   return {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
-    online: row.last_active_at !== null && now - row.last_active_at < span,
+    online: row.last_active_at !== null && now - row.last_active_at < ONLINE_WINDOW_MS,
     lastSeen: row.last_active_at,
     keys: row.dh_public && row.sign_public ? { dh: row.dh_public, sign: row.sign_public } : null,
-    agentOwner: row.agent_owner,
-    protocol: row.protocol,
-    agentRepos: (row.repos ?? []).map((r) => ({ repo: r.repo, online: now - r.last_seen < AGENT_ONLINE_WINDOW_MS, lastSeen: r.last_seen, protocol: r.protocol })),
-    deleted: row.deleted_at !== null,
+    deleted: row.deleted_at !== null || row.agent_owner !== null,
   };
 }
 

@@ -16,16 +16,12 @@ import { followTabs, showRoute } from './components/Tabs';
 import type { SettingsSection } from './components/SettingsDialog';
 import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
-import { runSignature } from './agents';
-import { followRuns } from './runStatus';
 import { holdBack } from './ui/Dialog';
 
 const pane = <section className="chat chat-empty" />;
 const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
 const DocView = lazily(() => import('./components/DocView').then((m) => m.DocView), pane);
 const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.RenameDialog));
-const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
-const BotsView = lazily(() => import('./components/BotsView').then((m) => m.BotsView), pane);
 const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
 const SettingsDialog = lazily(() => import('./components/SettingsDialog').then((m) => m.SettingsDialog));
 
@@ -90,9 +86,6 @@ function ChatLayout() {
   const activeId = useAppState((s) => s.activeId);
   const active = useAppState((s) => (s.activeId === null ? undefined : s.conversations[s.activeId]));
   const githubOpen = useAppState((s) => s.githubOpen);
-  const agentsOpen = useAppState((s) => s.agentsOpen);
-  const botsOpen = useAppState((s) => s.botsOpen);
-  const ownSide = agentsOpen || botsOpen;
   const doc = useAppState((s) => (s.docOpen === null ? undefined : s.docs[s.docOpen]));
   const board = useAppState((s) => (s.boardOpen === null ? undefined : s.projects[s.boardOpen]));
   const reposFor = useAppState((s) => s.reposFor);
@@ -119,43 +112,33 @@ function ChatLayout() {
   useEffect(catchFiles, []);
   useEffect(followHash, []);
   useEffect(() => {
-    const timer = setTimeout(() => [AgentsView, BoardView, BotsView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
+    const timer = setTimeout(() => [BoardView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => (desktopApp ? followTabs() : undefined), []);
-  const runs = useAppState(runSignature);
-  useEffect(() => void followRuns().catch(() => undefined), [runs]);
 
   return (
     <div
-      className={`layout ${activeId !== null || githubOpen !== null || ownSide || doc || board ? 'has-active' : ''} ${ownSide ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${desktopApp ? 'has-title-bar' : ''}`}
+      className={`layout ${activeId !== null || githubOpen !== null || doc || board ? 'has-active' : ''} ${sideHidden ? 'side-hidden' : ''} ${desktopApp ? 'has-title-bar' : ''}`}
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
       {desktopApp && <TitleBar mac={titleBar} onToggleSide={() => setSideHidden(!sideHidden)} />}
       <Rail onSettings={showSettings} />
       <div className="frame">
-        {!ownSide && (
-          <>
-            <Sidebar
-              onNewChat={() => setDialog({ kind: 'new-chat', mode: 'person' })}
-              onNewProject={() => setDialog({ kind: 'new-chat', mode: 'project' })}
-              onNewChannel={(projectId) => setDialog({ kind: 'new-channel', projectId })}
-              onAddPeople={(projectId) => addPeople({ kind: 'project', projectId })}
-              onMembers={(projectId) => showMembers({ kind: 'project', projectId })}
-              onRepos={(projectId) => actions.setReposFor(projectId)}
-              onNewDoc={(projectId) => setDialog({ kind: 'new-doc', projectId })}
-              onRenameDoc={(doc) => setDialog({ kind: 'rename-doc', doc })}
-              onSettings={showSettings}
-            />
-            <SidebarResizer width={sideWidth} onChange={resize} />
-          </>
-        )}
+        <Sidebar
+          onNewChat={() => setDialog({ kind: 'new-chat', mode: 'person' })}
+          onNewProject={() => setDialog({ kind: 'new-chat', mode: 'project' })}
+          onNewChannel={(projectId) => setDialog({ kind: 'new-channel', projectId })}
+          onAddPeople={(projectId) => addPeople({ kind: 'project', projectId })}
+          onMembers={(projectId) => showMembers({ kind: 'project', projectId })}
+          onRepos={(projectId) => actions.setReposFor(projectId)}
+          onNewDoc={(projectId) => setDialog({ kind: 'new-doc', projectId })}
+          onRenameDoc={(doc) => setDialog({ kind: 'rename-doc', doc })}
+          onSettings={showSettings}
+        />
+        <SidebarResizer width={sideWidth} onChange={resize} />
         {githubOpen !== null ? (
           <GithubView key={githubOpen} projectId={githubOpen} />
-        ) : agentsOpen ? (
-          <AgentsView />
-        ) : botsOpen ? (
-          <BotsView />
         ) : doc ? (
           <DocView key={doc.id} doc={doc} />
         ) : board ? (

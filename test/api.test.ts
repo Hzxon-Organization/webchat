@@ -73,10 +73,7 @@ describe('The request helper in client/src/api.ts', () => {
       ['lockSection', '/docs/d1/sections/', '/lock', 'd1'],
       ['unlockSection', '/docs/d1/sections/', '/lock', 'd1'],
       ['saveSection', '/docs/d1/sections/', '', 'd1'],
-      ['deleteFile', '/files/', ''],
       ['fileAddress', '/files/', ''],
-      ['pairing', '/pairings/', ''],
-      ['approvePairing', '/pairings/', '/approve'],
     ];
     const asked: string[] = [];
     globalThis.fetch = async (url) => (asked.push(new URL(String(url), 'https://chat.test').pathname), Response.json([]));

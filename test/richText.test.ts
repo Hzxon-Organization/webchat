@@ -16,7 +16,6 @@ const { loadMath, renderMathSync } = await import(`${client}/math.ts`);
 const { chatText } = await import(`${client}/components/format.tsx`);
 const { Markdown } = await import(`${client}/components/Markdown.tsx`);
 const { DiffTable } = await import(`${client}/ui/DiffTable.tsx`);
-const { SessionSteps } = await import(`${client}/components/SessionSteps.tsx`);
 const { FileBubble } = await import(`${client}/components/ChatView.tsx`);
 await import(`${client}/preact.ts`);
 
@@ -95,7 +94,7 @@ describe('how much one task draws (K-239)', () => {
     'code in a chat': () => chatText(`\`\`\`ts\n${long}\n\`\`\`\n`),
     'code in Markdown': () => [React.createElement(Markdown, { text: `\`\`\`ts\n${long}\n\`\`\`` })],
     'changes in Markdown': () => [React.createElement(Markdown, { text: `\`\`\`diff\n--- a/a.ts\n+++ b/a.ts\n${patch}\n\`\`\`` })],
-    "a session's edits": () => [React.createElement(DiffTable, { rows: [{ kind: 'same', text: 'const a = 1;', line: 1 }, { kind: 'same', text: 'a'.repeat(1_900), line: 2 }], file: 'a.ts' })],
+    "a pull request's changes": () => [React.createElement(DiffTable, { rows: [{ kind: 'same', text: 'const a = 1;', line: 1 }, { kind: 'same', text: 'a'.repeat(1_900), line: 2 }], file: 'a.ts' })],
     'formulas in a chat': () => chatText(`$$${formula}$$`),
   };
   for (const [name, block] of Object.entries(pages)) {
@@ -173,7 +172,7 @@ describe('which code gets colors (K-269)', () => {
     'code in a chat': (name) => chatText(`\`\`\`${name}\nlet a = 1;\n\`\`\``),
     'code in Markdown': (name) => [React.createElement(Markdown, { text: `\`\`\`${name}\nlet a = 1;\n\`\`\`` })],
     'changes in Markdown': (name) => [React.createElement(Markdown, { text: `\`\`\`diff\n${patch(name)}\n\`\`\`` })],
-    "a session's edits": (name) => [React.createElement(SessionSteps, { events: [{ kind: 'edit', title: `a.${name}`, detail: patch(name), at: 1 }] })],
+    "a pull request's changes": (name) => [React.createElement(DiffTable, { rows: [{ kind: 'same', text: 'let a = 1;', line: 1 }], file: `a.${name}` })],
   };
   for (const [place, block] of Object.entries(places)) {
     const html = async (name: string) => {

@@ -41,22 +41,6 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>) {
   }, [ref]);
 }
 
-// Capture runs before the handler of a dialog around the popup, wherever the focus is.
-export function useEscape(box: RefObject<Element | null>, onClose: () => void) {
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (box.current?.contains(document.activeElement)) opener?.focus();
-      onClose();
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
-}
-
 export function Dialog(props: Props) {
   const { title, onClose, children, footer, headerEnd, busy, flush, phoneFullscreen, className } = props;
   const ref = useRef<HTMLDialogElement>(null);

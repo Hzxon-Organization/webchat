@@ -262,9 +262,9 @@ describe('the list of people (server/db/accounts.ts)', () => {
     try {
       const db = await openDb(sql);
       await sql.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Sam', '', 0), ('bo', 'Sam', '', 0)");
-      const before = (await db.listUsers(0)).map((u) => u.username);
+      const before = (await db.listUsers()).map((u) => u.username);
       await sql.query("UPDATE webchat.users SET last_active_at = 1 WHERE username = 'ann'");
-      assert.deepEqual((await db.listUsers(0)).map((u) => u.username), before);
+      assert.deepEqual((await db.listUsers()).map((u) => u.username), before);
     } finally {
       await sql.close();
     }
@@ -344,15 +344,6 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     return { id: data.id, username, authKey, cookie };
   }
 
-  async function newPairing() {
-    const pairing = { id: random(32), keys: keys(), proof: random(32), authKey: random(32) };
-    assert.equal((await call('POST', '/pairings', '', pairing)).status, 204);
-    return pairing;
-  }
-
-  const approve = (pairing: { id: string }, cookie: string) => call<UserDTO>('POST', `/pairings/${pairing.id}/approve`, cookie, { displayName: 'Otto', proof: random(32) });
-  const liveAgentsOf = (owner: number) => app.sql.query('SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL', [owner]);
-
   function gate() {
     let reach!: () => void;
     let open!: () => void;
@@ -379,17 +370,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     assert.equal((await call('GET', '/bootstrap', late)).status, 401);
   });
 
-  test('a removed agent that signs in meanwhile approves no pairing as a person', async (t) => {
-    const bob = await signUp('bob');
-    const pairing = await newPairing();
-    const approved = await approve(pairing, bob.cookie);
-    assert.equal(approved.status, 201);
-    const agent = { username: approved.data.username, authKey: pairing.authKey };
-    const late = await signInDuring(t, agent, () => call('DELETE', `/agents/${approved.data.id}`, bob.cookie));
-    assert.equal((await approve(await newPairing(), late)).status, 401);
-  });
-
-  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'insert' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>, path = '/auth/account', statement?: string) {
+  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>, statement?: string) {
     const { query, transaction } = app.sql;
     const held = gate();
     let caught = false;
@@ -398,12 +379,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
       caught = true;
       if (pauseBefore === 'start') await held.wait();
       return transaction(async (tx) => {
-        const result = await work({
-          async query(text, params) {
-            if (pauseBefore === 'insert' && text.includes('INSERT INTO')) await held.wait();
-            return tx.query(text, params);
-          },
-        });
+        const result = await work(tx);
         if (pauseBefore === 'commit') await held.wait();
         return result;
       });
@@ -413,25 +389,11 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
       statement && text.includes(statement) ? hold((tx) => tx.query(text, params)) : query(text, params, planName)) as Sql['query']);
     const answer = request();
     await held.reached;
-    const deletion = call('DELETE', path, cookie);
+    const deletion = call('DELETE', '/auth/account', cookie);
     await (pauseBefore === 'start' ? deletion : Promise.race([deletion, sleep(300)]));
     held.open();
     return [(await answer).status, (await deletion).status];
   }
-
-  test('an approval that passed the sign-in check makes no agent once the deletion commits', async (t) => {
-    const cyd = await signUp('cyd');
-    const pairing = await newPairing();
-    assert.deepEqual(await deleteDuring(t, 'start', cyd, () => approve(pairing, cyd.cookie)), [404, 204]);
-    assert.deepEqual(await liveAgentsOf(cyd.id), []);
-  });
-
-  test('a deletion takes along the agent of an approval that has yet to commit', async (t) => {
-    const dee = await signUp('dee');
-    const pairing = await newPairing();
-    assert.deepEqual(await deleteDuring(t, 'commit', dee, () => approve(pairing, dee.cookie)), [201, 204]);
-    assert.deepEqual(await liveAgentsOf(dee.id), []);
-  });
 
   type Person = Awaited<ReturnType<typeof signUp>>;
   const someone = () => signUp(crypto.randomBytes(6).toString('hex'));
@@ -532,13 +494,6 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
       statement: 'INSERT INTO webchat.push_subscriptions',
       done: 204,
       refused: 409,
-    },
-    {
-      name: 'the repositories of a check-in',
-      prepare: async (_me, other) => () => call('POST', '/sync', other.cookie, { attentive: true, tabId: 'tab', repos: ['acme/app', 'acme/site'] }),
-      statement: 'INSERT INTO webchat.agent_repos',
-      done: 200,
-      refused: 200,
     },
     {
       name: 'the push address of a check-in',
@@ -737,23 +692,8 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     const me = await someone();
     const body = { name: 'a\0b', memberIds: [], key: await firstKey(me) };
     assert.equal((await call('POST', '/projects', me.cookie, body)).status, 400);
-    assert.equal((await call('GET', '/pairings/%00')).status, 400);
+    assert.equal((await call('GET', '/docs/%00', me.cookie)).status, 400);
     assert.equal((await call('POST', '/auth/login', '', { username: 'a\0b', authKey: random(32) })).status, 400);
-  });
-
-  test('an agent is removed while its own message is on the way (K-197)', async (t) => {
-    const owner = await someone();
-    const pairing = await newPairing();
-    const { data: agent } = await approve(pairing, owner.cookie);
-    const { cookie } = await call('POST', '/auth/login', '', { username: agent.username, authKey: pairing.authKey });
-    const key = await firstKey(owner, { ...agent, authKey: pairing.authKey, cookie });
-    assert.equal((await call('POST', '/conversations/group', owner.cookie, { title: 'Lab', memberIds: [agent.id], key })).status, 201);
-    const send = () => call('POST', `/conversations/${key.conversationId}/messages`, cookie, { clientId: random(16), envelope: sealed(key.keyId) });
-
-    assert.deepEqual(await deleteDuring(t, 'insert', owner, send, `/agents/${agent.id}`), [201, 204]);
-    assert.deepEqual(await liveAgentsOf(owner.id), []);
-    assert.equal((await app.sql.query('SELECT 1 FROM webchat.messages WHERE sender_id = $1', [agent.id])).length, 1);
-    assert.equal((await send()).status, 401);
   });
 
   async function rowsOf({ id }: Person) {
@@ -778,14 +718,14 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     test(`${name} writes nothing for an account whose deletion committed first`, async (t) => {
       const [me, other] = [await someone(), await someone()];
       const write = await prepare(me, other);
-      const [answer, deletion] = await deleteDuring(t, 'start', other, write, undefined, statement);
+      const [answer, deletion] = await deleteDuring(t, 'start', other, write, statement);
       assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: refused, deletion: 204, rows: [] });
     });
 
     test(`${name} that has yet to commit ${owned ? 'stops the deletion of its owner' : 'leaves nothing for a deleted account'}`, async (t) => {
       const [me, other] = [await someone(), await someone()];
       const write = await prepare(me, other);
-      const [answer, deletion] = await deleteDuring(t, 'commit', other, write, undefined, statement);
+      const [answer, deletion] = await deleteDuring(t, 'commit', other, write, statement);
       assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: done, deletion: owned ? 409 : 204, rows: owned ?? [] });
     });
   }

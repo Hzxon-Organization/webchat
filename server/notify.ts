@@ -64,7 +64,6 @@ async function payloadFor(
 }
 
 export async function notifyNewMessage(db: Db, push: Push, config: Config, message: MessageDTO, sender: UserRow | null) {
-  if (message.kind === 'events') return;
   const memberIds = await db.memberIds(message.conversationId);
   await Promise.all(
     memberIds

@@ -1,13 +1,13 @@
-import { newKeyId, randomBytes, textHash, toBase64Url, type DocContent } from '../../shared/e2ee';
-import { cardsOf, cardSections, cardText, checkBlock, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
-import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
+import { newKeyId, randomBytes, toBase64Url, type DocContent } from '../../shared/e2ee';
+import { cardsOf, cardSections, keepReviews, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
+import type { DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
 import { diff } from './diff';
-import { boardDocs, closeBlock, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
+import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
 import { currentLookup, keptDraft, openDocs, saveDraft, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
-import { actions, generalOf, senderName, store } from './store';
+import { actions, generalOf, store } from './store';
 
 export const newSectionId = () => toBase64Url(randomBytes(8));
 
@@ -21,7 +21,7 @@ export function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
   return Promise.all(revisions.map(async (revision) => ({ revision, content: await keyring.openDoc(revision, chat, keysOf) })));
 }
 
-export async function createDoc(projectId: number, title: string, sections: string[], mark?: Pick<DocContent, 'board' | 'context'>): Promise<string> {
+export async function createDoc(projectId: number, title: string, sections: string[], mark?: Pick<DocContent, 'board'>): Promise<string> {
   const general = generalOf(store.get(), projectId);
   if (!general) throw new Error('Team not found.');
   const id = newKeyId();
@@ -40,21 +40,18 @@ export async function createDoc(projectId: number, title: string, sections: stri
   return id;
 }
 
-export async function createMarked(projectId: number, title: string, mark: Pick<DocContent, 'board' | 'context'>, pick: (docs: Record<string, ChatDoc>) => ChatDoc | undefined): Promise<ChatDoc> {
+export async function createBoard(projectId: number, column: BoardColumn): Promise<ChatDoc> {
   const { conversations } = store.get();
   const inProject = (await api.bootstrap()).docs.filter((d) => conversations[d.conversationId]?.projectId === projectId);
   const listed = await openDocs(inProject, Object.values(conversations), currentLookup());
-  const made = pick(Object.fromEntries(listed.map((d) => [d.id, d])));
+  const made = boardDocs(Object.fromEntries(listed.map((d) => [d.id, d])), store.get().conversations, projectId)[column];
   if (made) {
     actions.upsertDoc(made);
     return made;
   }
-  const id = await createDoc(projectId, title, [], mark);
+  const id = await createDoc(projectId, COLUMN_TITLES[column], [], { board: column });
   return store.get().docs[id]!;
 }
-
-export const createBoard = (projectId: number, column: BoardColumn) =>
-  createMarked(projectId, COLUMN_TITLES[column], { board: column }, (docs) => boardDocs(docs, store.get().conversations, projectId)[column]);
 
 export async function loadSections(doc: ChatDoc): Promise<DocSection[]> {
   const opened = await openRevisions(doc, await api.docSections(doc.id));
@@ -156,12 +153,12 @@ export async function replaceSection(doc: ChatDoc, section: string, content: Doc
   }
 }
 
-export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Card) => string | null | Promise<string | null>) {
+export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Card) => string | null) {
   await api.lockSection(doc.id, section);
   let text: string | null = null;
   try {
     const card = (await boardCards(doc)).find((c) => c.id === section);
-    text = card && !card.failed ? await make(card) : null;
+    text = card && !card.failed ? make(card) : null;
     if (text !== null) await saveSection(doc, section, { text, pos: card!.pos });
   } finally {
     await api.unlockSection(doc.id, section);
@@ -179,7 +176,7 @@ export async function takeCard(doc: ChatDoc, section: string) {
   await api.lockSection(doc.id, section);
   try {
     const card = (await boardCards(doc)).find((c) => c.id === section);
-    if (!card || !takeable(card, store.get().me?.displayName ?? '')) throw new Error('This card changed. Look at it again.');
+    if (!card || !takeable(card)) throw new Error('This card changed. Look at it again.');
     await replaceSection(doc, newSectionId(), { text: card.text, pos: card.pos, opened: true });
     await saveSection(doc, section, { text: card.text, pos: card.pos, removed: true });
   } finally {
@@ -203,48 +200,10 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
     const cards = await boardCards(doc);
     const id = idOf(cards.map((c) => c.cardId), kind);
     const content = { text: text(id), pos: Math.max(0, ...cards.map((c) => c.pos)) + 1 };
-    const blocked = checkBlock(parseCard({ id: section, ...content, failed: false }));
-    if (blocked) throw new Error(blocked);
     await replaceSection(doc, section, { ...content, opened: true });
     return { id, ...content };
   } finally {
     await api.unlockSection(doc.id, 'title').catch(() => undefined);
-  }
-}
-
-export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
-  const change = draft.replaces;
-  const cards = draft.after || change ? await boardCards(doc) : [];
-  if (change && !cards.some((c) => c.id === change.section)) return null;
-  const contract = draft.after ? contractOf(cards, draft.after) : undefined;
-  if (draft.after && !contract) return null;
-  const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
-  const body = withChecked(draft.title, typed, draft);
-  if (!change && draft.verdict !== 'clear') return null;
-  if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
-  const written = await rewriteCard(doc, change.section, async (card) => {
-    if ((await textHash(card.written.trim())) !== change.seen) return null;
-    const { me, users } = store.get();
-    const blocked = draft.status && closeBlock(card, draft.status, me!, senderName(users, card.owner ?? 0));
-    if (blocked) throw new Error(blocked);
-    return cardText(
-      card.cardId,
-      draft.title,
-      draft.status ?? cardStatus(card.text),
-      withReviews(
-        body,
-        card.reviews.map((r) => r.line),
-      ),
-    );
-  });
-  return written ? change.card : null;
-}
-
-export async function addDrafts<T extends { draft: CardDraftDTO }>(doc: ChatDoc, items: T[], added: (item: T, id: string) => Promise<unknown>) {
-  for (const item of items) {
-    const id = await addDraft(doc, item.draft);
-    if (id === null) continue;
-    await added(item, id);
   }
 }
 

@@ -1,15 +1,10 @@
 import { api, ApiError } from './api';
 import { iosVersion } from './ios';
 import { fromBase64Url } from '../../shared/e2ee';
-import type { MessageDTO } from '../../shared/types';
 
 declare global {
   interface Window {
     webchatDesktop?: {
-      pair(text: string): Promise<{ ok: boolean; text: string }>;
-      deliver?(message: MessageDTO): Promise<void>;
-      onAgent?(listener: (method: string, params: unknown) => void): void;
-      pickFolder?(): Promise<{ ok: boolean; text: string; folder?: string }>;
       onShown?(listener: (shown: boolean) => void): void;
       titleBar?: boolean;
       shown?: boolean;
@@ -17,8 +12,6 @@ declare global {
       onLeave?(listener: () => void): void;
       mayGo?(): void;
       keep?(state: string): void;
-      getKeepAwake?(): Promise<boolean>;
-      setKeepAwake?(on: boolean): Promise<boolean>;
     };
   }
 }

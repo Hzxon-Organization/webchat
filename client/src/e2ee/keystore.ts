@@ -25,7 +25,6 @@ export interface SharedRecords {
   had: Record<string, number[]>;
   'docs-seen': Record<string, number>;
   dismissed: number[];
-  'taken:agents': Record<number, number[]>;
 }
 
 export type StoredStart = Pick<BootstrapDTO, 'me' | 'users' | 'projects' | 'conversations' | 'docs'>;

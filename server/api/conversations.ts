@@ -4,7 +4,7 @@ import { LIMITS } from '../../shared/types.js';
 import { HttpError, chatKey, currentUser, inBackground, leaveRefusal, positiveInt, rotatedKey, text, userIds } from './helpers.js';
 import type { Context } from './context.js';
 
-export function conversationsRoutes(router: Router, { db, push, config, sweepFiles, requireAuth, requireMember, requireGroupOwner, newOwnerOf, requireKeys, firstKey }: Context) {
+export function conversationsRoutes(router: Router, { db, push, config, sweepFiles, requireAuth, requireMember, requireGroupOwner, requireKeys, firstKey }: Context) {
   router.post('/conversations/ids', requireAuth, async (_req, res) => {
     res.json({ id: await db.reserveConversationId(currentUser(res).id) });
   });
@@ -12,7 +12,8 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
   router.post('/conversations/direct', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const otherId = positiveInt(req.body?.userId, 'userId');
-    if (otherId === me.id || !(await db.getUser(otherId))) throw new HttpError(404, 'Person not found.');
+    const other = otherId === me.id ? undefined : await db.getUser(otherId);
+    if (!other || other.agent_owner !== null) throw new HttpError(404, 'Person not found.');
     let id: number | undefined = await db.findDirect(me.id, otherId);
     if (id === undefined) {
       const memberIds = [me.id, otherId];
@@ -26,12 +27,11 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
 
   router.post('/conversations/group', requireAuth, async (req, res) => {
     const me = currentUser(res);
-    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a team or group.', 'agent_owner');
     const title = text(req.body?.title, 'Group name', 1, LIMITS.groupTitleLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length === 0) throw new HttpError(400, 'Pick at least one person.');
     const allIds = [me.id, ...memberIds];
-    await requireKeys(allIds, () => false);
+    await requireKeys(allIds);
     const key = await firstKey(req.body?.key, me.id, allIds);
     const id = await db.createConversation('group', title, allIds, { ...key, wrappedBy: me.id });
     if (id === undefined) throw new HttpError(404, 'Person not found.');
@@ -55,7 +55,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const added = userIds(req.body?.userIds, 'userIds', me.id);
     if (added.length === 0) throw new HttpError(400, 'Pick at least one person.');
     if (added.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
-    await requireKeys(added, (ownerId) => db.isMember(conversationId, ownerId));
+    await requireKeys(added);
     const key = req.body?.key == null ? null : chatKey(req.body.key, added);
     const result = await db.addGroupMembers(conversationId, me.id, added, key);
     if (result === 'already_member') throw new HttpError(409, 'Someone you picked is already in this group.', 'already_member');
@@ -93,7 +93,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     await requireGroupOwner(conversationId, me.id);
-    if (!(await db.handOverGroup(conversationId, me.id, await newOwnerOf(req.body)))) {
+    if (!(await db.handOverGroup(conversationId, me.id, positiveInt(req.body?.userId, 'userId')))) {
       throw new HttpError(409, 'The group changed while you were editing. Try again.', 'stale_group');
     }
     res.json(await db.conversationFor(me.id, conversationId));

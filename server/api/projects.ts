@@ -5,15 +5,14 @@ import { LIMITS, type CreateProjectResponse, type ProjectReposDTO } from '../../
 import { HttpError, channelName, chatKey, currentUser, githubId, inBackground, positiveInt, projectRefusal, rotatedChannelKeys, text, userIds } from './helpers.js';
 import type { Context } from './context.js';
 
-export function projectsRoutes(router: Router, { db, push, githubApp, config, sweepFiles, requireAuth, requireProjectMember, requireProjectOwner, newOwnerOf, requireKeys, firstKey }: Context) {
+export function projectsRoutes(router: Router, { db, push, githubApp, config, sweepFiles, requireAuth, requireProjectMember, requireProjectOwner, requireKeys, firstKey }: Context) {
   router.post('/projects', requireAuth, async (req, res) => {
     const me = currentUser(res);
-    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a team or group.', 'agent_owner');
     const name = text(req.body?.name, 'Team name', 1, LIMITS.projectNameLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
     const allIds = [me.id, ...memberIds];
-    await requireKeys(allIds, () => false);
+    await requireKeys(allIds);
     const key = await firstKey(req.body?.key, me.id, allIds);
     const created = await db.createProject(name, me.id, allIds, key);
     if (!created) throw new HttpError(404, 'Person not found.');
@@ -54,7 +53,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const added = userIds(req.body?.userIds, 'userIds', me.id);
     if (added.length === 0) throw new HttpError(400, 'Pick at least one person.');
     if (added.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
-    await requireKeys(added, (ownerId) => db.isProjectMember(projectId, ownerId));
+    await requireKeys(added);
     const list: unknown[] = Array.isArray(req.body?.channelKeys) ? req.body.channelKeys : [];
     const channelKeys: SharedChannelKey[] = list.map((item) => {
       const k = item as { conversationId?: unknown } | undefined;
@@ -132,7 +131,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
     await requireProjectOwner(projectId, me.id);
-    if (!(await db.handOverProject(projectId, me.id, await newOwnerOf(req.body)))) {
+    if (!(await db.handOverProject(projectId, me.id, positiveInt(req.body?.userId, 'userId')))) {
       throw projectRefusal('stale');
     }
     res.json(await db.projectFor(me.id, projectId));

@@ -47,7 +47,6 @@ export function MembersDialog({
     .map(({ id, user }) => ({
       id,
       name: user?.displayName ?? 'Someone',
-      agent: user?.agentOwner != null,
     }))
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
   const canLeave = ownerId !== me.id && people.length > 1;
@@ -69,8 +68,8 @@ export function MembersDialog({
   async function remove(person: { id: number; name: string }) {
     const after =
       target.kind === 'project'
-        ? 'They and their agents leave every channel and cannot read anything sent after this. You can add them again later.'
-        : 'They and their agents leave and cannot read anything sent after this. You can add them again later.';
+        ? 'They leave every channel and cannot read anything sent after this. You can add them again later.'
+        : 'They leave and cannot read anything sent after this. You can add them again later.';
     if (
       !(await confirmAction({
         title: `Remove ${person.name} from ${name}?`,
@@ -104,7 +103,7 @@ export function MembersDialog({
   }
 
   async function leave() {
-    const warning = 'You and your agents stop getting its messages and cannot read anything sent after you leave.';
+    const warning = 'You stop getting its messages and cannot read anything sent after you leave.';
     if (
       !(await confirmAction({
         title: `Leave ${name}?`,
@@ -175,13 +174,13 @@ export function MembersDialog({
         </h3>
         <div className="mlist">
           {people.map((person) => {
-            const role = person.id === ownerId ? 'Owner' : person.agent ? 'Agent' : 'Member';
+            const role = person.id === ownerId ? 'Owner' : 'Member';
             const manageable = canManage && person.id !== me.id && person.id !== ownerId;
             return (
               <div key={person.id} className="mrow">
                 <Avatar name={person.name} seed={person.id} size={32} />
                 <span className="mrow-who">{person.name}</span>
-                {manageable && !person.agent ? (
+                {manageable ? (
                   <button
                     type="button"
                     className="btn btn-quiet"

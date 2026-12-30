@@ -11,7 +11,7 @@ import type { Land } from '../land.js';
 import type { Push } from '../push.js';
 import type { Rings } from '../rings.js';
 import { type FirstChatKeyInput, type MessageDTO } from '../../shared/types.js';
-import { HttpError, MAX_ID, chatKey, networkOf, positiveInt, wrappedChatKey } from './helpers.js';
+import { HttpError, MAX_ID, chatKey, networkOf, positiveInt, refuseAgent, wrappedChatKey } from './helpers.js';
 
 export interface ApiDeps {
   db: Db;
@@ -79,6 +79,7 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
   async function requireAuth(req: Request, res: Response, next: NextFunction) {
     const { user, sessionHash } = await sessionOf(req);
     if (!user) throw new HttpError(401, 'Sign in first.');
+    refuseAgent(user);
     const expected = req.get('x-webchat-user');
     if (expected !== undefined && Number(expected) !== user.id) {
       throw new HttpError(409, 'This browser signed in to another account in a different tab.', 'account_changed');
@@ -112,12 +113,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     }
   }
 
-  async function newOwnerOf(body: { userId?: unknown } | undefined) {
-    const userId = positiveInt(body?.userId, 'userId');
-    if ((await db.getUser(userId))?.agent_owner) throw new HttpError(400, 'An agent cannot own a team or group.', 'agent_owner');
-    return userId;
-  }
-
   const ownsProject = async (projectId: number, userId: number) =>
     Number.isInteger(projectId) &&
     projectId > 0 &&
@@ -144,15 +139,12 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return doc;
   }
 
-  async function requireKeys(userIds: number[], ownerIsIn: (ownerId: number) => boolean | Promise<boolean> = () => true) {
+  async function requireKeys(userIds: number[]) {
     for (const id of userIds) {
       const user = await db.getUser(id);
-      if (!user || user.deleted_at !== null) throw new HttpError(404, 'Person not found.');
+      if (!user || user.deleted_at !== null || user.agent_owner !== null) throw new HttpError(404, 'Person not found.');
       if (!user.dh_public) {
         throw new HttpError(409, `${user.display_name} has not set up encryption yet. They need to sign in again.`, 'no_keys');
-      }
-      if (user.agent_owner !== null && !userIds.includes(user.agent_owner) && !(await ownerIsIn(user.agent_owner))) {
-        throw new HttpError(409, `${user.display_name} is an agent. Add its owner first.`, 'owner_missing');
       }
     }
   }
@@ -172,7 +164,7 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return upTo.size > 0 ? db.markDelivered(userId, upTo) : Promise.resolve();
   }
 
-  return { db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
+  return { db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
 }
 
 export type Context = ReturnType<typeof createContext>;

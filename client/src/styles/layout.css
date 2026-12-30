@@ -44,7 +44,7 @@
   margin-top: 0;
 }
 
-.side-hidden :is(.sidebar, .resizer, .agents-side, .agents-resizer) {
+.side-hidden :is(.sidebar, .resizer) {
   display: none;
 }
 
@@ -721,12 +721,12 @@
     margin-left: 4px;
   }
 
-  .layout.has-active:not(.agents-open) .rail,
+  .layout.has-active .rail,
   .keyboard-open .rail {
     display: none;
   }
 
-  .layout.has-active:not(.agents-open) .frame {
+  .layout.has-active .frame {
     margin: 0;
     border: 0;
     border-radius: 0;

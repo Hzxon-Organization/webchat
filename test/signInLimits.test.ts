@@ -11,7 +11,7 @@ const encoded = (bytes: number) => crypto.randomBytes(bytes).toString('base64url
 const range = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 const network = (i: number) => `2001:db8:2:${i.toString(16)}::1`;
 
-describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
+describe('the sign-in limits behind a proxy (K-148)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let base: string;
@@ -24,8 +24,6 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
   const signIn = async (from: string, username: string, key = encoded(32), cookie = '') =>
     (await post('/auth/login', from, { username, authKey: key }, cookie)).status;
   const backup = async (from: string, key = encoded(32), cookie = session, path = '/auth/backup') => (await post(path, from, { authKey: key }, cookie)).status;
-  const pair = async (from: string) =>
-    (await post('/pairings', from, { id: encoded(32), keys: { dh: encoded(65), sign: encoded(65) }, proof: encoded(32), authKey: encoded(32) })).status;
 
   before(async () => {
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', TRUST_PROXY: 'loopback' });
@@ -56,12 +54,6 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
     assert.equal(await signIn('2001:db8:1:1:a:b:c:d', 'nobody20'), 401);
     assert.equal(await signIn('2001:db8:1:1::ffff', 'nobody21'), 429);
     assert.equal(await signIn('2001:db8:1::1', 'nobody22'), 401, 'the next network has its own');
-  });
-
-  test('all addresses of one IPv6 /64 share one pairing limit', async () => {
-    assert.deepEqual(await statuses(range(10).map((i) => pair(`2001:db8:1:1::${i}`))), [204]);
-    assert.equal(await pair('2001:db8:1:1::ffff'), 429);
-    assert.equal(await pair('2001:db8:1::1'), 204, 'the next network has its own');
   });
 
   test('IPv4 addresses keep a limit each, also when written as IPv6', async () => {

@@ -17,20 +17,16 @@ const routes = (tabs: Array<{ route: unknown }>) => tabs.map((t) => t.route);
 const general = { kind: 'chat', id: 10 };
 const board = { kind: 'board', id: 1 };
 const other = { kind: 'chat', id: 20 };
-const session = { kind: 'agents', thread: 's1' };
-const ask = { kind: 'agents', thread: null };
 
 describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
-  test('a team holds its channels, docs, board and pull requests; a session holds itself, and the Ask your agent form a new one; chats and bots are no tab', () => {
+  test('a team holds its channels, docs, board and pull requests, and a chat outside a team is no tab', () => {
     for (const route of [general, board, { kind: 'doc', id: 'd' }, { kind: 'github', id: 1 }]) assert.equal(keyOf(route), 'team:1');
-    assert.equal(keyOf(session), 'session:s1');
-    assert.equal(keyOf(ask), 'session:');
-    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }, { kind: 'bots', view: 'b1' }]) {
+    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }]) {
       assert.equal(keyOf(route), null, JSON.stringify(route));
     }
   });
 
-  test('the first team or session opens a tab, and a chat leaves the tabs alone', () => {
+  test('the first team opens a tab, and a chat leaves the tabs alone', () => {
     const one = follow([], -1, general, keyOf);
     assert.deepEqual(routes(one), [general]);
     assert.equal(follow(one, 0, { kind: 'chat', id: 30 }, keyOf), one);
@@ -46,34 +42,16 @@ describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
     assert.equal(step(back, -1), undefined);
   });
 
-  test('another team of the same kind changes the open tab, unless it has a tab of its own', () => {
-    const changed = follow([{ route: board, back: [general], forward: [] }, tab(session)], 0, other, keyOf);
-    assert.deepEqual(routes(changed), [other, session]);
+  test('another team changes the open tab, unless it has a tab of its own', () => {
+    const changed = follow([{ route: board, back: [general], forward: [] }], 0, other, keyOf);
+    assert.deepEqual(routes(changed), [other]);
     assert.deepEqual(changed[0].back, []);
-    const both = [tab(general), tab(session), tab(other)];
+    const both = [tab(general), tab(other)];
     assert.equal(follow(both, 0, other, keyOf), both, 'its own tab already shows it');
   });
 
-  test('the other kind opens a tab after the open one, or jumps to its own', () => {
-    assert.deepEqual(routes(follow([tab(general), tab(other)], 0, session, keyOf)), [general, session, other]);
-    assert.deepEqual(routes(follow([tab(general)], -1, session, keyOf)), [general, session], 'from no tab, at the end');
-    const tabs = [tab(general), tab(session)];
-    assert.equal(follow(tabs, 0, session, keyOf), tabs);
-  });
-
-  test('the New session tab becomes the session its form starts (R-120)', () => {
-    assert.deepEqual(routes(follow([tab(general), tab(ask)], 1, session, keyOf)), [general, session]);
-    assert.deepEqual(routes(follow([tab(general)], 0, ask, keyOf)), [general, ask]);
-  });
-
-  test("a session's tab becomes the grid it starts, and the grid keeps its tab while its panes change (R-127)", () => {
-    const grid = (panes: string[], focus = 0) => ({ kind: 'agents', thread: panes[focus] || null, grid: { id: 'g', panes, focus } });
-    assert.equal(keyOf(grid(['s1', ''])), 'session:grid:g');
-    const started = follow([tab(general), tab(session)], 1, grid(['s1', '']), keyOf);
-    assert.deepEqual(routes(started), [general, grid(['s1', ''])]);
-    const filled = follow(started, 1, grid(['s1', 's2'], 1), keyOf);
-    assert.deepEqual(routes(filled), [general, grid(['s1', 's2'], 1)]);
-    assert.deepEqual(filled[1].back, [grid(['s1', ''])]);
+  test('from no tab, a team without one opens it at the end', () => {
+    assert.deepEqual(routes(follow([tab(general)], -1, other, keyOf)), [general, other]);
   });
 });
 

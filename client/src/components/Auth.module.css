@@ -291,64 +291,25 @@
     max-width: 88%;
   }
 
-  .ask :global(.bubble) {
-    transform-origin: bottom right;
-    animation: enter 260ms var(--ease-out) 300ms backwards;
-  }
-
-  .slot {
-    display: grid;
-  }
-
-  .slot > * {
-    grid-area: 1 / 1;
-  }
-
-  .slot > :last-child {
+  .said :global(.bubble) {
     transform-origin: bottom left;
-    animation: enter 260ms var(--ease-out) calc(var(--t) + var(--d)) backwards;
+    animation: enter 260ms var(--ease-out) var(--t) backwards;
+  }
+
+  .said:global(.mine) :global(.bubble) {
+    transform-origin: bottom right;
   }
 
   .first {
-    --t: 1400ms;
-    --d: 1200ms;
+    --t: 300ms;
   }
 
   .second {
-    --t: 3300ms;
-    --d: 1200ms;
+    --t: 2600ms;
   }
 
-  .thinking {
-    display: inline-flex;
-    align-items: center;
-    align-self: start;
-    gap: 3px;
-    margin-top: 12px;
-    color: var(--muted);
-    font-size: 0.8125rem;
-    opacity: 0;
-    animation: life var(--d) var(--ease-out) var(--t) backwards;
-  }
-
-  .thinking i {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: currentColor;
-    animation: dot 900ms ease-in-out infinite;
-  }
-
-  .thinking i:first-of-type {
-    margin-left: 3px;
-  }
-
-  .thinking i:nth-of-type(2) {
-    animation-delay: 150ms;
-  }
-
-  .thinking i:nth-of-type(3) {
-    animation-delay: 300ms;
+  .third {
+    --t: 4500ms;
   }
 
   @keyframes travel {
@@ -370,29 +331,6 @@
   @keyframes close {
     from {
       transform: translateY(calc(100% + 12px));
-    }
-  }
-
-  @keyframes life {
-    from {
-      opacity: 0;
-    }
-    15%,
-    85% {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-
-  @keyframes dot {
-    0%,
-    100% {
-      opacity: 0.3;
-    }
-    40% {
-      opacity: 1;
     }
   }
 

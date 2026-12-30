@@ -12,8 +12,7 @@ export const newTab = (route: Route): Tab => ({ route, back: [], forward: [] });
 const HISTORY = 50;
 
 export function tabKey(s: Pick<State, 'conversations' | 'docs' | 'projects'>, route: Route | null): string | null {
-  if (!route || route.kind === 'bots') return null;
-  if (route.kind === 'agents') return `session:${route.grid ? `grid:${route.grid.id}` : (route.thread ?? '')}`;
+  if (!route) return null;
   const project =
     route.kind === 'board' || route.kind === 'github'
       ? route.id
@@ -21,13 +20,11 @@ export function tabKey(s: Pick<State, 'conversations' | 'docs' | 'projects'>, ro
   return project != null && s.projects[project] ? `team:${project}` : null;
 }
 
-const kindOf = (key: string | null) => key?.split(':')[0];
-
 export function follow(tabs: Tab[], from: number, route: Route | null, keyOf: (route: Route) => string | null): Tab[] {
   const key = route && keyOf(route);
   if (!route || !key) return tabs;
   const at = tabs.findIndex((t) => keyOf(t.route) === key);
-  if (at < 0 && from >= 0 && kindOf(keyOf(tabs[from]!.route)) === kindOf(key)) return tabs.map((t, i) => (i === from ? newTab(route) : t));
+  if (at < 0 && from >= 0 && keyOf(tabs[from]!.route)) return tabs.map((t, i) => (i === from ? newTab(route) : t));
   if (at < 0) {
     const place = from < 0 ? tabs.length : from + 1;
     return [...tabs.slice(0, place), newTab(route), ...tabs.slice(place)];

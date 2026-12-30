@@ -2,7 +2,7 @@
   "name": "webchat-desktop",
   "productName": "WebChat",
   "version": "0.18.0",
-  "description": "WebChat's page with its coding agent inside",
+  "description": "WebChat's page in a window of its own",
   "private": true,
   "type": "module",
   "main": "dist/desktop/main.js",

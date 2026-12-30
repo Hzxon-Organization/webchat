@@ -107,10 +107,9 @@ export class Keyring {
   private readonly teams = new Set<number>();
   private readonly generals = new Map<number | null, number>();
   private readonly oldDirect = new Set<string>();
-  takesOldDirect = false;
 
   constructor(
-    readonly self: { id: number; identity: Identity; owner?: number | null },
+    readonly self: { id: number; identity: Identity },
     private replaced: Record<number, string[]>,
     private readonly saveReplaced: (conversationId: number, keyIds: string[]) => void,
     private readonly taken: TakenStore,
@@ -255,10 +254,10 @@ export class Keyring {
     const mine = this.made.get(id);
     const made = last?.keyId === mine?.after ? mine : undefined;
     const makers = taken && 'makers' in taken ? taken.makers : [];
-    const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
+    const known = (!taken && !made) || (namesChat && makers.includes(maker));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
     if (last?.keyId !== keyId) {
-      if (this.hasOldKey(conversation) && !this.takesOldDirect) throw new OldKeyCopyError();
+      if (this.hasOldKey(conversation)) throw new OldKeyCopyError();
       if (await this.taken.set(id, await markOf(key, keyId!, id), taken)) return this.follows(conversation, key, namesChat);
       if (last) this.addReplaced(id, [last.keyId]);
     }

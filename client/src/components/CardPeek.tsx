@@ -17,7 +17,6 @@ export function CardPeek({
   facts,
   onClose,
   asks,
-  run,
   isEditing,
   onEditing,
   editOff,
@@ -30,7 +29,6 @@ export function CardPeek({
   facts?: Array<[string, ReactNode]>;
   onClose: () => void;
   asks?: boolean;
-  run?: ReactNode;
   isEditing: boolean;
   onEditing?: (on: boolean) => void;
   editOff?: string;
@@ -55,7 +53,7 @@ export function CardPeek({
       }
       onClose={onClose}
       asks={asks}
-      width={1120}
+      width={720}
       maxHeight="90dvh"
       flush
       phoneFullscreen={phone}
@@ -104,11 +102,6 @@ export function CardPeek({
           )}
           {children}
         </article>
-        {run && (
-          <aside className="peek-run" aria-label="The agent’s run">
-            {run}
-          </aside>
-        )}
       </div>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 import { type EnvelopeDTO, type MessageDTO, type MessageKind } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, UNREAD_COUNT, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
+import { type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, UNREAD_COUNT, isShown, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
 import type { Helpers, KeyRefusal } from './helpers.js';
 
 export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
@@ -53,11 +53,11 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         return { message: toMessageDTO(row), repeated: false };
       });
     },
-    messagesBefore: async (conversationId: number, beforeId: number, limit: number, events = false) =>
+    messagesBefore: async (conversationId: number, beforeId: number, limit: number) =>
       (
         await sql.query<MessageRow>(
-          `SELECT * FROM webchat.messages WHERE conversation_id = $1 AND id < $2::bigint AND (kind = 'events') = $4 ORDER BY id DESC LIMIT $3`,
-          [conversationId, beforeId, limit, events],
+          `SELECT * FROM webchat.messages WHERE conversation_id = $1 AND id < $2::bigint AND kind <> 'events' ORDER BY id DESC LIMIT $3`,
+          [conversationId, beforeId, limit],
         )
       )
         .reverse()
@@ -92,7 +92,8 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       (
         await one(
           sql.query<{ total: number }>(
-            `SELECT COALESCE(SUM(${UNREAD_COUNT}), 0)::int AS total FROM webchat.members m WHERE m.user_id = $1 AND NOT m.muted`,
+            `SELECT COALESCE(SUM(${UNREAD_COUNT}), 0)::int AS total FROM webchat.members m
+             WHERE m.user_id = $1 AND NOT m.muted AND ${isShown('m.conversation_id')}`,
             [userId],
           ),
         )
@@ -111,13 +112,11 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
           people: number;
           withKeys: number;
           online: string | null;
-          agents: string | null;
-          repos: string | null;
           docs: string;
           locks: string;
           muted: string;
         }>(
-          `WITH mine AS (SELECT conversation_id, muted FROM webchat.members WHERE user_id = $1)
+          `WITH mine AS (SELECT conversation_id, muted FROM webchat.members m WHERE user_id = $1 AND ${isShown('m.conversation_id')})
            SELECT
              (SELECT COALESCE(string_agg(id || ':' || last_event_id, ',' ORDER BY id), '') FROM webchat.conversations
                WHERE id IN (SELECT conversation_id FROM mine)) AS messages,
@@ -146,12 +145,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
              ) owned) AS owners,
              (SELECT COUNT(*)::int FROM webchat.users) AS people,
              (SELECT string_agg(id::text, ',' ORDER BY id) FROM webchat.users
-               WHERE last_active_at > CASE WHEN agent_owner IS NULL THEN $2::bigint ELSE $4::bigint END) AS online,
-             -- Agents with their owners, so the board offers each owner theirs (K-45), and what their laptops can do (R-036).
-             (SELECT md5(string_agg(id || ':' || agent_owner || ':' || protocol, ',' ORDER BY id)) FROM webchat.users WHERE agent_owner IS NOT NULL) AS agents,
-             -- The sessions of the user's own agents by repository: which exist, which are online, and what they can do (D-094, D-103).
-             (SELECT md5(string_agg(user_id || ':' || repo || ':' || protocol || ':' || (last_seen > $4), ',' ORDER BY user_id, repo))
-               FROM webchat.agent_repos WHERE user_id IN (SELECT id FROM webchat.users WHERE agent_owner = $1)) AS repos,
+               WHERE last_active_at > $2::bigint AND agent_owner IS NULL) AS online,
              -- Every save grows a doc's version, and a doc deleted leaves the list.
              (SELECT md5(COALESCE(string_agg(id || ':' || version, ',' ORDER BY id), '')) FROM webchat.docs
                WHERE conversation_id IN (SELECT conversation_id FROM mine)) AS docs,
@@ -161,39 +155,40 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
                WHERE d.conversation_id IN (SELECT conversation_id FROM mine) AND l.expires_at > $3) AS locks,
              -- Which chats this user muted, so another device of theirs follows.
              (SELECT md5(COALESCE(string_agg(conversation_id::text, ',' ORDER BY conversation_id), '')) FROM mine WHERE muted) AS muted`,
-          [userId, Date.now() - ONLINE_WINDOW_MS, Date.now(), Date.now() - AGENT_ONLINE_WINDOW_MS],
+          [userId, Date.now() - ONLINE_WINDOW_MS, Date.now()],
           'stamp',
         ),
       );
       return row
-        ? `${row.messages}.${row.pointers}.${row.chats}.${row.seats}.${row.keyed}.${row.rekeyed}.${row.owners}.${row.people}.${row.withKeys}.${row.online ?? ''}.${row.agents ?? ''}.${row.repos ?? ''}.${row.docs}.${row.locks}.${row.muted}`
+        ? `${row.messages}.${row.pointers}.${row.chats}.${row.seats}.${row.keyed}.${row.rekeyed}.${row.owners}.${row.people}.${row.withKeys}.${row.online ?? ''}.${row.docs}.${row.locks}.${row.muted}`
         : '';
     },
 
     messagesSince: async (userId: number, cursor: number, newest = new Map<number, number>()) =>
       (
         await sql.query<MessageRow>(
-          `SELECT * FROM (
+          `WITH mine AS (SELECT conversation_id FROM webchat.members m WHERE user_id = $1 AND ${isShown('m.conversation_id')})
+           SELECT * FROM (
              SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY place, id DESC) AS upto FROM (
                SELECT *, ROW_NUMBER() OVER (PARTITION BY id > $2::bigint ORDER BY ABS(id - $2::bigint)) AS place FROM (
-                 (SELECT msg.* FROM webchat.members m
+                 (SELECT msg.* FROM mine m
                   CROSS JOIN LATERAL (
                     SELECT * FROM webchat.messages WHERE conversation_id = m.conversation_id AND id > $2::bigint
                     ORDER BY id LIMIT ${SYNC_PAGE_SIZE}
                   ) msg
-                  WHERE m.user_id = $1 ORDER BY msg.id LIMIT ${SYNC_PAGE_SIZE})
+                  ORDER BY msg.id LIMIT ${SYNC_PAGE_SIZE})
                  UNION ALL
                  SELECT msg.* FROM webchat.messages msg
-                 JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
+                 JOIN mine m ON m.conversation_id = msg.conversation_id
                  WHERE msg.id <= $2::bigint AND msg.created_at > $3
                  UNION ALL
-                 SELECT msg.* FROM webchat.members m
+                 SELECT msg.* FROM mine m
                  JOIN unnest($4::bigint[], $5::bigint[]) AS had (chat, newest) ON had.chat = m.conversation_id
                  CROSS JOIN LATERAL (
                    SELECT * FROM webchat.messages WHERE conversation_id = m.conversation_id AND id <= $2::bigint
                    ORDER BY id DESC LIMIT 1
                  ) msg
-                 WHERE m.user_id = $1 AND msg.id > had.newest AND msg.created_at <= $3
+                 WHERE msg.id > had.newest AND msg.created_at <= $3
                ) near
                ORDER BY place, id DESC LIMIT ${SYNC_PAGE_SIZE}
              ) top
@@ -230,7 +225,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         await one(
           sql.query<{ id: number }>(
             `SELECT COALESCE(MAX(c.last_event_id), 0) AS id FROM webchat.conversations c
-             JOIN webchat.members m ON m.conversation_id = c.id WHERE m.user_id = $1`,
+             JOIN webchat.members m ON m.conversation_id = c.id WHERE m.user_id = $1 AND ${isShown('c.id')}`,
             [userId],
           ),
         )

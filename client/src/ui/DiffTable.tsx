@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useDrawn } from '../components/RichText';
 import type { CodeRow, DiffItem } from '../diff';
 import {
@@ -59,20 +59,9 @@ type Props = {
   rows: (CodeRow | null)[];
   file?: string;
   className?: string;
-  onPick?: (row: CodeRow) => void;
-  under?: (row: CodeRow) => ReactNode;
 };
 
-function moveLine(event: KeyboardEvent<HTMLElement>) {
-  const lines = [...event.currentTarget.querySelectorAll<HTMLElement>('td > button')];
-  const at = lines.indexOf(event.target as HTMLElement);
-  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  if (at < 0 || !step) return;
-  event.preventDefault();
-  lines[at + step]?.focus();
-}
-
-export function DiffTable({ rows, file, className, onPick, under }: Props) {
+export function DiffTable({ rows, file, className }: Props) {
   const text = rows.map((row) => row?.text).join('\n');
   const langs = rows.map((row) => (row && (row.line !== undefined || row.kind !== 'same') ? languageFromFile(row.file ?? file) : null));
   const weight = codeWeight(text);
@@ -90,58 +79,23 @@ export function DiffTable({ rows, file, className, onPick, under }: Props) {
     langs.map((lang, i) => (lang ? highlightTokensSync(rows[i]!.text, lang) : null)),
   );
 
-  const first = rows.findIndex((row) => row?.line !== undefined);
-
   return (
-    <div className={`${styles.box}${onPick ? ` ${styles.picks}` : ''}${className ? ` ${className}` : ''}`}>
+    <div className={`${styles.box}${className ? ` ${className}` : ''}`}>
       <table className={styles.diff}>
-        <tbody onKeyDown={onPick && moveLine}>
-          {rows.map((row, i) => {
-            if (!row) {
-              return (
-                <tr key={i}>
-                  <td>…</td>
-                </tr>
-              );
-            }
-            const pick = row.line === undefined || row.cut ? undefined : onPick;
-            const below = under?.(row);
-            return (
-              <Fragment key={i}>
-                <tr
-                  className={styles[row.kind]}
-                  onClick={
-                    pick &&
-                    ((event) => {
-                      // A drag that selects text ends in a click too.
-                      if ((event.target as HTMLElement).localName !== 'button' && String(getSelection())) return;
-                      pick(row);
-                      event.currentTarget.nextElementSibling?.querySelector('textarea')?.focus();
-                    })
-                  }
-                >
-                  <td>
-                    {pick ? (
-                      <button type="button" tabIndex={i === first ? 0 : -1} aria-label={`Comment on ${row.kind === 'removed' ? 'removed ' : ''}line ${row.line}: ${row.text}`}>
-                        {row.line}
-                      </button>
-                    ) : (
-                      row.line
-                    )}
-                  </td>
-                  <td>{SIGN[row.kind]}</td>
-                  <td>{renderRowContent(row, tokens?.[i])}</td>
-                </tr>
-                {below && (
-                  <tr className={styles.under}>
-                    <td colSpan={3}>
-                      <div>{below}</div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
+        <tbody>
+          {rows.map((row, i) =>
+            row ? (
+              <tr key={i} className={styles[row.kind]}>
+                <td>{row.line}</td>
+                <td>{SIGN[row.kind]}</td>
+                <td>{renderRowContent(row, tokens?.[i])}</td>
+              </tr>
+            ) : (
+              <tr key={i}>
+                <td>…</td>
+              </tr>
+            ),
+          )}
         </tbody>
       </table>
     </div>

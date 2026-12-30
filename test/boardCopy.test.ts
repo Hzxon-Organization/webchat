@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COPY_MARK, copyOf, proposalOf, readCard } from '../shared/board.ts';
+import { COPY_MARK, copyOf, readCard } from '../shared/board.ts';
 
 const card = (id: string, title: string, status: string, body = '') => `### ${id}: ${title}\n\nStatus: ${status}.${body && `\n\n${body}`}`;
 
@@ -144,41 +144,5 @@ test('the Done table gives the pull requests as Where, escapes pipes and orders 
 test('text with Windows line endings reads the same as text without (R-040)', () => {
   const text = '### K-12: Push fails\n\nStatus: Fixed in #43.\n\nSeen: here.\nMore.\n';
   assert.deepEqual(readCard(text.replace(/\n/g, '\r\n')), readCard(text));
-  assert.deepEqual(proposalOf('docs/roadmap/K-12.md', text.replace(/\n/g, '\r\n')), proposalOf('docs/roadmap/K-12.md', text));
   assert.equal(readCard(text.replace(/\n/g, '\r\n'))?.body, 'Seen: here.\nMore.');
-});
-
-test('a file named by an id proposes a change to that card (R-040)', () => {
-  assert.deepEqual(proposalOf('docs/roadmap/K-12.md', '\n### K-12: Push fails with bad keys\n\nStatus: Fixed in #43.\n\nSeen: here.\n'), {
-    kind: 'K',
-    id: 'K-12',
-    title: 'Push fails with bad keys',
-    status: 'Fixed in #43',
-    body: 'Seen: here.',
-  });
-  assert.deepEqual(proposalOf('docs/decisions/D-012.md', '### D-012: Keys rotate'), { kind: 'D', id: 'D-012', title: 'Keys rotate', body: '' });
-});
-
-test('a heading without an id proposes a new card of the kind it names, or of its folder (R-040)', () => {
-  assert.deepEqual(proposalOf('docs/roadmap/new-bark-banner.md', '### Bark banner\n\nWhy: x.'), { kind: 'R', title: 'Bark banner', body: 'Why: x.' });
-  assert.deepEqual(proposalOf('docs/roadmap/new-question.md', '### Q: Should it?\n\nStatus: Open.\n\nMaybe.'), { kind: 'Q', title: 'Should it?', status: 'Open', body: 'Maybe.' });
-  assert.deepEqual(proposalOf('docs/decisions/x.md', '### D: Keep it\n\nWhy: it works.'), { kind: 'D', title: 'Keep it', body: 'Why: it works.' });
-  assert.equal(proposalOf('docs/decisions/y.md', '### Keep it too')?.kind, 'D');
-});
-
-test('a status that wraps over lines is the whole first paragraph, as the board reads it', () => {
-  assert.deepEqual(proposalOf('docs/roadmap/new-gate.md', '### K: Gate\n\nStatus: Done in #276. Needs the\ndecision in new-overlap-blocks.md.\n\nWhy: x.'), {
-    kind: 'K',
-    title: 'Gate',
-    status: 'Done in #276. Needs the decision in new-overlap-blocks.md',
-    body: 'Why: x.',
-  });
-});
-
-test('the README and a file with no heading propose nothing (R-040)', () => {
-  assert.equal(proposalOf('docs/roadmap/README.md', '### R-1: Looks like a card\n\nStatus: Idea.'), null);
-  assert.equal(proposalOf('README.md', '### Title'), null);
-  assert.equal(proposalOf('docs/roadmap/notes.md', 'Just text.\n\n### Title later'), null);
-  assert.equal(proposalOf('docs/roadmap/notes.md', '## Two hashes\n'), null);
-  assert.equal(proposalOf('docs/roadmap/empty.md', ''), null);
 });

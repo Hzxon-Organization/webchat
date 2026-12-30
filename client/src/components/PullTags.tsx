@@ -1,5 +1,5 @@
 import { Badge } from '../ui/Badge';
-import type { PullCardDTO, PullChecks, PullReview, RunReport } from '../../../shared/types';
+import type { PullCardDTO, PullChecks, PullReview } from '../../../shared/types';
 
 export type Tone = 'ok' | 'danger' | 'warn' | 'info' | 'muted';
 
@@ -8,27 +8,6 @@ const VARIANT = { ok: 'success', danger: 'error', warn: 'warning', info: 'info',
 export const Tag = ({ tone, children }: { tone: Tone; children: string }) => (
   <Badge variant={VARIANT[tone]} label={children} />
 );
-
-export const RUN_TAGS: Record<RunReport['kind'], [Tone, string]> = {
-  claimed: ['info', 'Working…'],
-  done: ['ok', 'Draft ready'],
-  failed: ['danger', 'Couldn’t finish'],
-  fixing: ['info', 'Fixing'],
-  review: ['warn', 'Waiting for you'],
-  ended: ['muted', 'Done'],
-  nocopy: ['warn', 'Waiting for you'],
-  stale: ['warn', 'No longer holds'],
-  decision: ['warn', 'Waiting for a decision'],
-  merged: ['ok', 'Merged'],
-  closed: ['muted', 'Closed'],
-  draft: ['ok', 'Draft ready'],
-  progress: ['info', 'Working…'],
-  paused: ['warn', 'Paused'],
-  planned: ['warn', 'Waiting for your word'],
-  note: ['info', 'Working…'],
-  overlap: ['warn', 'Waiting for another card'],
-  reverted: ['warn', 'Reverted'],
-};
 
 export const CHECKS: Record<NonNullable<PullChecks>, [Tone, string]> = {
   success: ['ok', 'Checks passed'],

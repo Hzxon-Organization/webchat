@@ -1,4 +1,4 @@
-import { Face, CardPeek, HistoryIcon, Markdown, RunAsk, RunPanel, RunStep, StateChip, TrashIcon } from '@webchat/board-kit';
+import { Face, CardPeek, HistoryIcon, Markdown, StateChip, TrashIcon } from '@webchat/board-kit';
 
 const act = () => undefined;
 const BODY = `**Why:** a push key that the push service rejects stays in the database. Every new message tries it again and logs an error.
@@ -20,61 +20,37 @@ const owner = (
   </>
 );
 
-export const WithRun = () => (
+export const Running = () => (
   <CardPeek
     id="K-12"
     title="Drop bad push keys"
     tools={tools}
     facts={[
-      ['Status', 'Running: Ann’s agent'],
+      ['Status', 'Running'],
       ['Owner', owner],
-      ['Run', <StateChip chip={{ tone: 'warn', label: 'Asking you' }} />],
-      ['Runs it', 'Ann’s agent · Claude Code'],
-      ['Repository', 'webchat'],
+      ['Working on it', 'Ann Lee'],
     ]}
     onClose={act}
     isEditing={false}
     onEditing={act}
-    run={
-      <RunPanel started="14 min ago" footer={<RunAsk text="npm install web-push@3.6" days={7} onAnswer={act} />}>
-        <RunStep time="12:40" isMine>
-          Run K-12: Drop bad push keys
-        </RunStep>
-        <RunStep time="12:41">Read the card, server/push.ts and its tests</RunStep>
-        <RunStep time="12:43">Wrote a test: a 410 drops the key</RunStep>
-      </RunPanel>
-    }
   >
     <Markdown text={BODY} />
   </CardPeek>
 );
 
-export const NoRun = () => (
+export const InReview = () => (
   <CardPeek
     id="R-40"
     title="Export a chat as a file"
     tools={tools}
     facts={[
-      ['Status', 'Ready'],
+      ['Status', <StateChip chip={{ tone: 'warn', label: 'Asks for your review' }} />],
       ['Owner', owner],
-      ['Checked', <StateChip chip={{ tone: 'muted', label: 'Not checked by an agent yet' }} />],
     ]}
     onClose={act}
     isEditing={false}
     onEditing={act}
-    onRun={act}
   >
     <Markdown text={`**Why:** a team that hands in its chat as an appendix copies it by hand today.\n\n**Done when:** a channel exports as one Markdown file.`} />
-  </CardPeek>
-);
-
-export const Draft = () => (
-  <CardPeek title="Bark banner for iOS 15" onClose={act} isEditing={false} editOff="Add it to the board to edit it">
-    <Markdown text={`A new idea for the board.\n\n**Why:** an iPhone on iOS 15 gets no alert for an urgent message.\n\n**Done when:** the phone rings through Bark.`} />
-    <p className="board-card-run">
-      <button type="button" className="btn btn-primary" onClick={act}>
-        Add as idea R-15
-      </button>
-    </p>
   </CardPeek>
 );

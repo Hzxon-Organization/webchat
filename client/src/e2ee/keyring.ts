@@ -32,11 +32,9 @@ import type {
   MessageDTO,
   MessageKind,
   ProjectDTO,
-  PromptDTO,
   PublicKeysDTO,
   PullCardDTO,
   RotatedKeyInput,
-  RunDTO,
   UserDTO,
   WrappedKeyInput,
 } from '../../../shared/types';
@@ -49,26 +47,7 @@ interface Opened {
   reaction: MessageContent['reaction'] | null;
   pull: PullCardDTO | null;
   github: GithubCardDTO | null;
-  run: RunDTO | null;
-  prompt: PromptDTO | null;
-  added: MessageContent['added'] | null;
-  dismissed: MessageContent['dismissed'] | null;
-  mark: MessageContent['mark'] | null;
-  link: MessageContent['link'] | null;
-  use: MessageContent['use'] | null;
-  setupState: MessageContent['setupState'] | null;
-  sessionList: MessageContent['sessionList'] | null;
-  fileList: MessageContent['fileList'] | null;
-  changeList: MessageContent['changeList'] | null;
-  patch: MessageContent['patch'] | null;
-  schedule: MessageContent['schedule'] | null;
-  scheduleState: MessageContent['scheduleState'] | null;
-  workspaces: MessageContent['workspaces'] | null;
-  board: MessageContent['board'] | null;
-  ask: MessageContent['ask'] | null;
-  permit: MessageContent['permit'] | null;
   card: MessageContent['card'] | null;
-  bot: MessageContent['bot'] | null;
   file: FileDTO | null;
   security: 'encrypted' | 'plain' | 'github' | 'failed';
 }
@@ -81,10 +60,6 @@ export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   keyByHand?: boolean;
   unproven?: number[];
   general?: boolean;
-}
-
-export interface ChatUser extends UserDTO {
-  unconfirmed?: true;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -130,26 +105,7 @@ const openedFrom = (content: MessageContent): Opened => ({
   reaction: content.reaction ?? null,
   pull: content.pull ?? null,
   github: null,
-  run: content.run ?? null,
-  prompt: content.prompt ?? null,
-  added: content.added ?? null,
-  dismissed: content.dismissed ?? null,
-  mark: content.mark ?? null,
-  link: content.link ?? null,
-  use: content.use ?? null,
-  setupState: content.setupState ?? null,
-  sessionList: content.sessionList ?? null,
-  fileList: content.fileList ?? null,
-  changeList: content.changeList ?? null,
-  patch: content.patch ?? null,
-  schedule: content.schedule ?? null,
-  scheduleState: content.scheduleState ?? null,
-  workspaces: content.workspaces ?? null,
-  board: content.board ?? null,
-  ask: content.ask ?? null,
-  permit: content.permit ?? null,
   card: content.card ?? null,
-  bot: content.bot ?? null,
   file: content.file ?? null,
   security: 'encrypted',
 });
@@ -194,14 +150,6 @@ function noteHad(chatKey: string, ids: number[]) {
   known.had = add(known.had ?? {});
   keystore.changeShared('had', keys?.self.id, add).catch(() => undefined);
   return known.had[chatKey]!;
-}
-
-async function changeAgents(change: (ids?: number[]) => number[]): Promise<number[]> {
-  const { id } = keys!.self;
-  const all = await learn('taken:agents');
-  const before = all[id];
-  all[id] = change(before);
-  return Object.assign(all, await keystore.changeShared('taken:agents', id, (kept) => ({ ...kept, [id]: change(kept[id] ?? before) })).catch(() => undefined))[id]!;
 }
 
 async function saveKeysOf(user: UserDTO, name: 'pins' | 'verified') {
@@ -253,25 +201,6 @@ export const keyring = {
     for (const user of users) if (await ring.pinned(user.id, user.keys)) directory[user.id] = user.keys!;
     await keystore.setDirectory(ring.self.id, directory).catch(() => undefined);
     return changed;
-  },
-
-  async checkOwners(users: ChatUser[]): Promise<ChatUser[]> {
-    const { id } = keys!.self;
-    const claimed = new Set(users.filter((u) => u.agentOwner === id || u.unconfirmed).map((u) => u.id));
-    const listed = new Map(users.map((u) => [u.id, claimed.has(u.id) && !u.deleted]));
-    const stillMine = (ids = [...listed.keys()].filter((agent) => listed.get(agent))) => ids.filter((agent) => listed.get(agent) !== false);
-    const kept = (await learn('taken:agents'))[id];
-    const agents = kept?.every((agent) => listed.get(agent) !== false) ? kept : await changeAgents(stillMine);
-    return users.map(({ unconfirmed: _, ...u }) => (!claimed.has(u.id) ? u : agents.includes(u.id) ? { ...u, agentOwner: id } : { ...u, agentOwner: null, unconfirmed: true }));
-  },
-
-  keepAgent: (id: number) => changeAgents((ids = []) => [...ids, id]),
-
-  dropAgent: (id: number) => changeAgents((ids = []) => ids.filter((agent) => agent !== id)),
-
-  async isNew(user: UserDTO) {
-    const pin = (await learn('pins'))[user.id];
-    return user.id !== keys!.self.id && (!pin || pin === (await keyFingerprint(user.keys!)));
   },
 
   trust: (user: UserDTO) => saveKeysOf(user, 'pins'),
@@ -434,7 +363,7 @@ export const keyring = {
   },
 
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, mark: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, changeList: null, patch: null, schedule: null, scheduleState: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
+    const none = { urgent: false, replyTo: null, reaction: null, pull: null, github: null, card: null, file: null };
     if (message.kind === 'github') {
       const card = readGithubCard(message.body);
       return card

@@ -25,23 +25,23 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 - `.design-sync/board-kit/src/index.ts` re-exports the app's own components from `client/src/components/`.
   Only `BoardTheme` is written in the kit: it sets `data-theme` on the page, as `colorMode.ts` does.
 - The stylesheet is the app's whole CSS (`client/src/layers.css`). So the bundle's CSS also holds chat and sidebar rules the board's parts do not use.
-- Six icons are exported for use inside the parts but left out of the component list
+- Four icons are exported for use inside the parts but left out of the component list
   (`componentSrcMap` sets them to `null`).
 - `Banner` and `IconButton` come from `client/src/ui/`; buttons are the global `.btn` classes
   (D-181).
 
 ## Previews
 
-- 17 of the 21 components have their own preview in `.design-sync/previews/`. `CardRow`, `Face`,
+- 13 of the 17 components have their own preview in `.design-sync/previews/`. `CardRow`, `Face`,
   `PullNumber` and `StateChip` have none. The ones #299 rewrote
-  (`BoardGroup`, `BoardLane`, `BoardLanes`, `BoardMenu`, `CardFace`, `CardPeek`, `FoldChip`, the
-  run parts) are not graded yet.
+  (`BoardGroup`, `BoardLane`, `BoardLanes`, `BoardMenu`, `CardFace`, `CardPeek`, `FoldChip`) are not
+  graded yet.
 - `cfg.provider` is `BoardTheme`, so every preview renders in the light palette.
 - The dark palette is page-wide (`:root[data-theme='dark']`), and the preview's own wrapper sets
   light after any inner `BoardTheme`. So no preview shows dark. Do not add a "Dark" cell: it
   renders light.
 - `CardPeek` is a modal dialog: its card is `cardMode: single` with a 1280x760 viewport.
-- Eleven components use `cardMode: column`, because their previews are wider than a grid cell.
+- Seven components use `cardMode: column`, because their previews are wider than a grid cell.
 
 ## Known render warns
 
@@ -51,10 +51,10 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 ## Re-sync risks
 
 - The parts are the app's components. A change to `BoardParts.tsx`, `CardPeek.tsx`,
-  `RunPanel.tsx`, `PullTags.tsx`, `Avatar.tsx` or `Markdown.tsx` changes the design system at the
+  `PullTags.tsx`, `Avatar.tsx` or `Markdown.tsx` changes the design system at the
   next sync: rebuild the kit and re-run the driver.
-- `CardPeek` always renders its right pane since #293, and `isEditing` is a required prop. Since
-  #299 its `tools` are a list of `{ label, icon, onClick }`, not buttons, so the phone's ⋯ sheet
-  can list them. The run parts take their look from the peek's `.peek-run` pane, so their previews
-  wrap them in one. The card's editor (`SectionEditor`) is not in the kit.
+- `isEditing` is a required prop of `CardPeek`. Since #299 its `tools` are a list of
+  `{ label, icon, onClick }`, not buttons. The card's editor (`SectionEditor`) is not in the kit.
+- The parts of a coding agent's run and the proposal of a card left the kit with the agents (D-426).
+  Delete them in the Claude Design project at the next sync.
 - Not verified: the dark palette in a preview, and how the cards look in Claude Design itself.

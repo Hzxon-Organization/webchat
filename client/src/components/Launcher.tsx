@@ -1,35 +1,28 @@
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { ProjectDTO } from '../../../shared/types';
-import { codeTitle, sessionCodes, short, THREAD_STATE, threadProject, useAgentThreads } from '../agents';
 import type { Route } from '../route';
-import { activeAtOf, generalOf, loudUnreadOf, store, useAppState, type Start } from '../store';
+import { activeAtOf, generalOf, loudUnreadOf, store, useAppState } from '../store';
 import { commandKey } from '../viewport';
 import { offered } from '../tabs';
 import { useModal } from '../ui/Dialog';
-import { BackIcon, BoardIcon, BotIcon, HashIcon, PlusIcon, PullRequestIcon } from './icons';
+import { BackIcon, BoardIcon, HashIcon, PullRequestIcon } from './icons';
 import { ProjectTile } from './Avatar';
 import styles from './Launcher.module.css';
-import tabStyles from './Tabs.module.css';
 
 export type Open = 'tab' | 'view' | 'here';
 
 export interface Picked {
   route: Route;
-  start?: Start;
-  send?: string;
 }
 
 interface Row extends Picked {
   key: string;
   title: string;
-  team?: string;
   at: number;
-  project?: ProjectDTO;
-  where?: string;
-  working: boolean;
+  project: ProjectDTO;
+  where: string;
   status: string;
-  tone: string | undefined;
-  rest: string[];
+  rest: string;
 }
 
 interface Way extends Picked {
@@ -38,7 +31,6 @@ interface Way extends Picked {
   open: Open;
 }
 
-const NEW: Route = { kind: 'agents', thread: null };
 const mac = window.webchatDesktop?.titleBar === true;
 const COMMAND = mac ? '⌘' : 'Ctrl+';
 const OPTION = mac ? '⌥' : 'Alt+';
@@ -46,9 +38,6 @@ const OPTION = mac ? '⌥' : 'Alt+';
 export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string | null>; onOpen: (pick: Picked, open: Open) => void; onClose: () => void }) {
   const projects = useAppState((s) => s.projects);
   const conversations = useAppState((s) => s.conversations);
-  const docs = useAppState((s) => s.docs);
-  const { threads } = useAgentThreads();
-  const codes = useAppState(sessionCodes)?.codes;
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const [moreOf, setMoreOf] = useState<string | null>(null);
@@ -74,55 +63,18 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
         route: { kind: 'chat', id: general.id },
         project,
         where,
-        working: false,
         status: unread ? `${unread} new` : '',
-        tone: tabStyles.accent,
-        rest: [inTab(key) ?? where],
+        rest: inTab(key) ?? where,
       },
     ];
   });
-  const sessions = threads
-    .filter((t) => t.kind !== 'proposal')
-    .map((t): Row => {
-      const key = `session:${t.root}`;
-      const { label, tone } = THREAD_STATE[t.state];
-      const team = projects[threadProject(t, docs, conversations) ?? -1]?.name;
-      return {
-        key,
-        title: codeTitle(codes?.get(t.root), t),
-        team,
-        at: t.last,
-        route: { kind: 'agents', thread: t.root },
-        working: tone === 'info',
-        status: label,
-        tone: tabStyles[tone === 'info' ? 'accent' : tone],
-        rest: [team, inTab(key)].filter((part) => part !== undefined),
-      };
-    });
-  const typed = query.trim();
-  const last = threads[0];
-  const lastPlace = last && (projects[threadProject(last, docs, conversations) ?? -1]?.name ?? (last.repo ? short(last.repo) : undefined));
-  const fresh: Row = {
-    key: 'new',
-    title: 'New session',
-    at: 0,
-    route: NEW,
-    start: {},
-    send: typed || undefined,
-    working: false,
-    status: '',
-    tone: undefined,
-    rest: [typed ? `Sends “${typed}”` : 'Ask your agent', lastPlace].filter((part) => part !== undefined),
-  };
-  const found = offered([...teams, ...sessions], query);
-  const rows = typed ? [...found, fresh] : [fresh, ...found];
+  const rows = offered(teams, query);
   const more = moreOf ? teams.find((r) => r.key === moreOf) : undefined;
   const ways: Way[] = more
     ? [
-        { label: `New session in ${more.title}`, icon: <PlusIcon />, route: NEW, start: { project: more.project!.id }, open: 'tab' },
         { label: `Open ${more.where}`, icon: <HashIcon />, route: more.route, open: 'view' },
-        { label: 'Open the board', icon: <BoardIcon />, route: { kind: 'board', id: more.project!.id }, open: 'view' },
-        { label: 'Open pull requests', icon: <PullRequestIcon />, route: { kind: 'github', id: more.project!.id }, open: 'view' },
+        { label: 'Open the board', icon: <BoardIcon />, route: { kind: 'board', id: more.project.id }, open: 'view' },
+        { label: 'Open pull requests', icon: <PullRequestIcon />, route: { kind: 'github', id: more.project.id }, open: 'view' },
         { label: 'Open in this tab', route: more.route, open: 'here' },
       ]
     : [];
@@ -149,7 +101,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
       if (Number(key) <= count) choose(Number(key) - 1, event.altKey);
     } else if ((key === 'ArrowDown' || key === 'ArrowUp') && count) setAt((selected + (key === 'ArrowDown' ? 1 : count - 1)) % count);
     else if (key === 'Enter' && count) choose(selected, event.altKey);
-    else if (key === 'ArrowRight' && !more && caretAtEnd && rows[selected]?.project) showMore(rows[selected]!.key);
+    else if (key === 'ArrowRight' && !more && caretAtEnd && rows[selected]) showMore(rows[selected].key);
     else if ((key === 'ArrowLeft' || key === 'Escape') && more) showMore(null);
     // Chrome closes a modal dialog on a second Escape even when its cancel event is prevented.
     else if (key === 'Escape') onClose();
@@ -183,12 +135,12 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
         <input
           className={styles.query}
           role="combobox"
-          aria-label="Open a team or session"
+          aria-label="Open a team"
           aria-expanded={count > 0}
           aria-controls={`${id}-list`}
           aria-activedescendant={count ? `${id}-${selected}` : undefined}
           aria-autocomplete="list"
-          placeholder="Open a team or session"
+          placeholder="Open a team"
           autoComplete="off"
           spellCheck="false"
           value={query}
@@ -203,39 +155,36 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
             <button type="button" className={styles.back} aria-label="Back" onMouseDown={(event) => event.preventDefault()} onClick={() => showMore(null)}>
               <BackIcon width={18} height={18} />
             </button>
-            <ProjectTile project={more.project!} size={38} />
+            <ProjectTile project={more.project} size={38} />
             <Text row={more} />
           </div>
         )}
         {count > 0 && (
-          <ul id={`${id}-list`} role="listbox" aria-label={more ? `Open ${more.title}` : 'Teams and sessions'} className={styles.list}>
+          <ul id={`${id}-list`} role="listbox" aria-label={more ? `Open ${more.title}` : 'Teams'} className={styles.list}>
             {more
               ? ways.map((w, i) => (
                   <li key={w.label} {...option(i, i === selected)}>
-                    <span className={w.start ? `${styles.icon} ${styles.fresh}` : styles.icon}>{w.icon}</span>
+                    <span className={styles.icon}>{w.icon}</span>
                     <span className={styles.title}>{w.label}</span>
                     <kbd className={styles.key}>{w.open === 'here' ? `${OPTION}↵` : hint(i)}</kbd>
                   </li>
                 ))
               : rows.map((r, i) => (
                   <li key={r.key} {...option(i, i === selected)}>
-                    {r.project ? (
-                      <span className={styles.icon}>
-                        <ProjectTile project={r.project} size={38} />
-                      </span>
-                    ) : r.start ? (
-                      <span className={`${styles.icon} ${styles.session} ${styles.fresh}`}>
-                        <PlusIcon width={20} height={20} />
-                      </span>
-                    ) : (
-                      <span className={`${styles.icon} ${styles.session}`}>{r.working ? <span className={tabStyles.spinner} /> : <BotIcon width={20} height={20} />}</span>
-                    )}
+                    <span className={styles.icon}>
+                      <ProjectTile project={r.project} size={38} />
+                    </span>
                     <Text row={r} />
-                    {i === selected && r.project && <span className={styles.more}>→ more</span>}
+                    {i === selected && <span className={styles.more}>→ more</span>}
                     <kbd className={styles.key}>{hint(i)}</kbd>
                   </li>
                 ))}
           </ul>
+        )}
+        {count === 0 && (
+          <p className={styles.none} role="status">
+            {teams.length ? 'No team matches.' : 'You are in no team yet.'}
+          </p>
         )}
       </div>
     </dialog>
@@ -249,12 +198,12 @@ function Text({ row }: { row: Row }) {
       <span className={styles.sub}>
         {row.status && (
           <>
-            {row.tone && <span className={`${styles.dot} ${row.tone}`} aria-hidden />}
+            <span className={styles.dot} aria-hidden />
             <b>{row.status}</b>
-            {row.rest.length > 0 && ' · '}
+            {' · '}
           </>
         )}
-        {row.rest.join(' · ')}
+        {row.rest}
       </span>
     </span>
   );

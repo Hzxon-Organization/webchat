@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { MergeMethod, PullCheckDTO, PullDetailsDTO, PullFileDTO, PullFilesDTO, ReviewEvent } from '../../../shared/types';
 import { api, ApiError } from '../api';
-import { isAt, written } from '../comments';
 import { patchStart } from '../diff';
 import { refreshGithub } from '../github';
 import { useAppState, type PullRef } from '../store';
@@ -14,9 +13,8 @@ import { StatusDot } from '../ui/StatusDot';
 import { TextArea } from '../ui/TextArea';
 import { confirmAction } from './ConfirmHost';
 import { formatAgo } from './format';
-import { CommentField, LostComments, type Comments } from './LineComments';
 import { Markdown, PAGE_ROOM } from './Markdown';
-import { PullTags, RUN_TAGS, Tag } from './PullTags';
+import { PullTags, Tag } from './PullTags';
 import type { Room } from './RichText';
 import styles from './PullDetails.module.css';
 
@@ -36,7 +34,7 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   dismissed: 'review dismissed',
 };
 
-export const githubLink = (label: string, href: string | null) =>
+const githubLink = (label: string, href: string | null) =>
   href && (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {label}
@@ -127,7 +125,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
       {details && (
         <>
           <div className={styles.tags}>
-            {details.state === 'open' ? <Tag tone="info">Open</Tag> : <Tag tone={RUN_TAGS[details.state][0]}>{RUN_TAGS[details.state][1]}</Tag>}
+            {details.state === 'open' ? <Tag tone="info">Open</Tag> : <Tag tone={details.state === 'merged' ? 'ok' : 'muted'}>{details.state === 'merged' ? 'Merged' : 'Closed'}</Tag>}
             <PullTags pull={{ ...details, checks: null }} />
           </div>
           <p className={styles.muted}>
@@ -243,7 +241,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
 
 const CHANGES: Partial<Record<PullFileDTO['status'], string>> = { added: 'New', removed: 'Deleted', renamed: 'Renamed', copied: 'Copied' };
 
-export const FileDiff = memo(function FileDiff({ path, patch, url, room, cut: sent, comments }: { path: string; patch: string; url?: string; room: Room; cut?: boolean; comments?: Comments }) {
+const FileDiff = memo(function FileDiff({ path, patch, url, room }: { path: string; patch: string; url: string; room: Room }) {
   const [{ rows, took, cut, alone }] = useState(() => {
     const start = { ...patchStart(patch, room.left), alone: room.left === PAGE_ROOM };
     room.left -= start.took;
@@ -255,31 +253,15 @@ export const FileDiff = memo(function FileDiff({ path, patch, url, room, cut: se
     },
     [],
   );
-  const own = comments?.list.filter((c) => c.path === path) ?? [];
   return (
     <>
-      <DiffTable
-        rows={rows}
-        file={path}
-        className={styles.diff}
-        onPick={
-          comments &&
-          ((row) => own.some((c) => isAt(c, row)) || comments.save([...written(comments.list), { path, line: row.line!, removed: row.kind === 'removed', text: row.text, note: '' }]))
-        }
-        under={(row) => {
-          const comment = own.find((c) => isAt(c, row));
-          return comment && <CommentField comment={comment} {...comments!} />;
-        }}
-      />
-      {comments && <LostComments lost={own.filter((c) => !rows.some((row) => row && isAt(c, row)))} {...comments} />}
-      {comments && rows.at(-1)?.cut && <p className={styles.muted}>The last line here is cut, so it takes no comment.</p>}
-      {cut && url && (
+      <DiffTable rows={rows} file={path} className={styles.diff} />
+      {cut && (
         <p className={styles.muted}>
           {alone ? 'The rest is on ' : 'The other open files leave no room for the rest. Close one and open this again, or see it on '}
           {githubLink('GitHub', url)}.
         </p>
       )}
-      {(cut || sent) && !url && <p className={styles.muted}>{cut && !alone ? 'The other open files leave no room for the rest. Close one and open this again.' : 'This diff is too long to show whole, so it is cut here.'}</p>}
     </>
   );
 });
@@ -306,8 +288,8 @@ function LoadedFile({ file, url, room }: { file: PullFileDTO; url: string; room:
   );
 }
 
-export function FileRow({ path, added, removed, tag, starts = false, onOpen, children }: { path: string; added?: number; removed?: number; tag?: ReactNode; starts?: boolean; onOpen: () => void; children: ReactNode }) {
-  const [open, setOpen] = useState(starts);
+function FileRow({ path, added, removed, tag, onOpen, children }: { path: string; added: number; removed: number; tag?: ReactNode; onOpen: () => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <li>
       <Collapsible
@@ -321,8 +303,8 @@ export function FileRow({ path, added, removed, tag, starts = false, onOpen, chi
           <>
             <code className={styles.grow}>{path}</code>
             {tag}
-            {added !== undefined && <span className={styles.added}>+{added}</span>}
-            {removed !== undefined && <span className={styles.deleted}>−{removed}</span>}
+            <span className={styles.added}>+{added}</span>
+            <span className={styles.deleted}>−{removed}</span>
           </>
         }
       >

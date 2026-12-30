@@ -7,10 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import zlib from 'node:zlib';
-import { AgentClient } from '../agent/client.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { createTestApp } from './database.ts';
+import { Person } from './person.ts';
 
 describe('the built client is sent compressed (D-180)', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-compress-'));
@@ -75,11 +75,8 @@ describe('the built client is sent compressed (D-180)', () => {
   });
 
   test('a client that asks gets a large API answer in brotli, and a short answer stays plain (D-272)', async () => {
-    const account = { server: `http://127.0.0.1:${port}`, password: 'a good long password', kdfIterations: 1000 };
-    const people = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => AgentClient.signUp(path.join(temp, `${i}.json`), { ...account, username: `person${i}` }, `Person ${i}`, instance.inviteCode)),
-    );
-    const { cookie } = people[0]!.api;
+    const signUp = (_: unknown, i: number) => Person.signUp(`http://127.0.0.1:${port}`, `person${i}`, undefined, instance.inviteCode, 1000);
+    const [{ cookie }] = (await Promise.all(Array.from({ length: 6 }, signUp))) as [Person];
     const plain = await get('/api/bootstrap', undefined, cookie);
     assert.equal(plain.headers['content-encoding'], undefined);
     const small = await get('/api/bootstrap', 'gzip, deflate, br, zstd', cookie);

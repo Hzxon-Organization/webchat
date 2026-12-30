@@ -1,36 +1,20 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, powerSaveBlocker, screen, session, shell, WebContentsView } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, screen, session, shell, WebContentsView } from 'electron';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { accountFile, agentSocket } from '../agent/socket.ts';
-import { AppAgent, repoTs } from './agent.ts';
-import { KeepAwake } from './awake.ts';
-import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, INSTALL, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, INSTALL, keeps, laterVersion, leaveMount, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, placeFor } from './policy.ts';
 import { Rings } from './rings.ts';
 import { splashPage } from './splash.ts';
 
 leaveMount(process.env);
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
-const awake = new KeepAwake(powerSaveBlocker, path.join(app.getPath('userData'), 'settings.json'));
 if (app.isPackaged) for (const name of ['remote-debugging-port', 'remote-debugging-pipe']) app.commandLine.removeSwitch(name);
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // macOS activates a regular app at launch when the app that started it is in front.
 const quiet = port && process.platform === 'darwin';
 if (quiet) app.setActivationPolicy('accessory');
-const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
-const repo = path.join(app.getAppPath(), '..');
-const socket = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
-const unreachable = socketProblem(socket(), process.platform);
-if (unreachable) console.error(unreachable);
-const agent = new AppAgent({
-  ...(app.isPackaged ? packagedAgent(process.execPath, process.resourcesPath, process.platform) : { argv: [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'], cwd: repo }),
-  socket,
-  account: accountFile(home),
-});
-
 let main: BrowserWindow | undefined;
 let quitting = false;
 
@@ -88,9 +72,6 @@ function open(shown = true) {
     if (!mainFrame || code === -3) return;
     if (window.isVisible()) void window.loadURL(offlinePage(origin));
     else window.destroy();
-  });
-  window.webContents.on('did-finish-load', () => {
-    if (self && mayBridge(window.webContents.mainFrame.origin, origin)) window.webContents.send('webchat:agent', 'self', self);
   });
   window.webContents.on('page-title-updated', (_event, title) => {
     const count = badgeCount(title);
@@ -196,7 +177,7 @@ async function checkForUpdates(asked: boolean) {
 }
 
 async function quit() {
-  const options = { type: 'question' as const, message: 'Quit WebChat?', detail: 'Your coding agent stops, and you get no alerts until you open WebChat again.', buttons: ['Quit', 'Cancel'], defaultId: 0, cancelId: 1 };
+  const options = { type: 'question' as const, message: 'Quit WebChat?', detail: 'You get no alerts until you open WebChat again.', buttons: ['Quit', 'Cancel'], defaultId: 0, cancelId: 1 };
   const shown = main?.isVisible() ? main : undefined;
   if ((await (shown ? dialog.showMessageBox(shown, options) : dialog.showMessageBox(options))).response === 0) app.quit();
 }
@@ -230,28 +211,6 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 
-ipcMain.handle('webchat:pair', async (event, text: unknown) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may pair this app’s agent.');
-  const code = pairingFor(text, origin);
-  if (!code) throw new Error('That is no pairing code from this WebChat.');
-  if (!(await agent.pair(code))) return { ok: false, text: 'An agent from the install line already runs on this machine, so this app runs none. To pair that one, run the line above.' };
-  return { ok: true, text: 'This app’s agent has the code. Approve it here when it shows.' };
-});
-
-ipcMain.handle('webchat:pickFolder', async (event) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may open a folder window.');
-  const window = BrowserWindow.fromWebContents(event.sender);
-  const options = { title: 'Choose a copy of a repository for your WebChat agent', properties: ['openDirectory' as const] };
-  const picked = testPick(process.env.WEBCHAT_DESKTOP_PICK, app.isPackaged);
-  const { canceled, filePaths } = picked ? { canceled: false, filePaths: [picked] } : await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
-  const dir = filePaths[0];
-  if (canceled || !dir) return { ok: false, text: '' };
-  if (/[\r\n]/.test(dir)) return { ok: false, text: 'That folder’s name holds a line break. Rename it, then pick it again.' };
-  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this machine, so this app runs none. In New project, pick that agent’s machine.' };
-  const folder = dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir;
-  return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.`, folder };
-});
-
 ipcMain.on('webchat:start', (event) => {
   const mine = mayBridge(event.senderFrame?.origin, origin);
   event.returnValue = mine ? { shown: BrowserWindow.fromWebContents(event.sender)?.isVisible() ?? true, kept } : {};
@@ -271,48 +230,11 @@ ipcMain.on('webchat:mayGo', (event) => {
   main.close();
 });
 
-ipcMain.handle('webchat:getKeepAwake', (event) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may read this setting.');
-  return awake.enabled;
-});
-
-ipcMain.handle('webchat:setKeepAwake', (event, on: unknown) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may change this setting.');
-  if (typeof on !== 'boolean') throw new Error('Keep awake must be on or off.');
-  awake.setEnabled(on);
-  return awake.enabled;
-});
-
-let self: unknown;
-const channel = new Channel({
-  socket,
-  heard: (method, params) => {
-    if (method === 'busy') {
-      awake.setBusy((params as { busy?: unknown } | undefined)?.busy === true);
-      return;
-    }
-    if (method === 'closed') awake.setBusy(false);
-    if (method === 'self') {
-      if (!agent.running) return;
-      self = params;
-    }
-    for (const window of BrowserWindow.getAllWindows()) if (mayBridge(window.webContents.mainFrame.origin, origin)) window.webContents.send('webchat:agent', method, params);
-  },
-});
-
-ipcMain.handle('webchat:deliver', (event, message: unknown) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may talk to this machine’s agent.');
-  channel.deliver(message);
-});
-
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('will-quit', () => {
-  awake.stop();
   rings.close();
-  channel.close();
-  void agent.stop();
 });
 
 // Not a top-level await: the app gets ready only after this module has run (Electron's ESM guide).
@@ -323,8 +245,6 @@ if (first) void app.whenReady().then(async () => {
   if (quiet) app.setActivationPolicy('regular');
   open();
   await new Promise<void>((resolve) => main!.webContents.once('did-stop-loading', () => resolve()));
-  channel.open();
-  await agent.start();
   if (app.isPackaged && process.platform === 'darwin') await checkForUpdates(false);
   else if (app.isPackaged) await (await updater()).checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
 });

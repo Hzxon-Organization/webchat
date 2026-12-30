@@ -1,5 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ownAgents } from '../agents';
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { appearance, OPTIONS, setAppearance, subscribeAppearance, type Appearance } from '../appearance';
 import { deleteAccount, signOut } from '../chat';
 import { lazily } from '../lazily';
@@ -17,7 +16,7 @@ import { NotificationSettings } from './NotificationSettings';
 import dialogs from './Dialogs.module.css';
 import styles from './SettingsDialog.module.css';
 
-export type SettingsSection = 'appearance' | 'notifications' | 'desktop' | 'account';
+export type SettingsSection = 'appearance' | 'notifications' | 'account';
 
 const SECTIONS: [SettingsSection, string][] = [
   ['appearance', 'Appearance'],
@@ -28,29 +27,18 @@ const SECTIONS: [SettingsSection, string][] = [
 const DELETE_WARNING =
   'You leave every team and group, your direct chats are deleted for both people, and your username is freed.';
 
-const AgentSetup = lazily(() => import('./AgentSetup').then((m) => m.AgentSetup));
 const PullAlertsDialog = lazily(() => import('./GithubView').then((m) => m.PullAlertsDialog));
 
 export function SettingsDialog({ section: first, onClose }: { section: SettingsSection; onClose: () => void }) {
   const [section, setSection] = useState(first);
-  const [other, setOther] = useState<'agents' | 'github' | null>(null);
-  const hasAgents = useAppState((s) => ownAgents(s.users, s.me?.id).length > 0);
+  const [pullAlerts, setPullAlerts] = useState(false);
   const hasGithub = useAppState((s) => !!s.github?.account);
-  const hasKeepAwake = Boolean(window.webchatDesktop?.getKeepAwake && window.webchatDesktop?.setKeepAwake);
-  const sections: [SettingsSection, string][] = hasKeepAwake
-    ? [
-        ['appearance', 'Appearance'],
-        ['notifications', 'Notifications'],
-        ['desktop', 'Desktop app'],
-        ['account', 'Account'],
-      ]
-    : SECTIONS;
   return (
     <>
       <Dialog title="Settings" onClose={onClose} width={860} maxHeight="min(800px, 90dvh)" phoneFullscreen flush>
         <div className={styles.frame}>
           <nav className={styles.nav} aria-label="Settings">
-            {sections.map(([id, label]) => (
+            {SECTIONS.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -61,28 +49,20 @@ export function SettingsDialog({ section: first, onClose }: { section: SettingsS
                 {label}
               </button>
             ))}
-            {(hasAgents || hasGithub) && (
+            {hasGithub && (
               <div className={styles.others}>
-                {hasAgents && (
-                  <button type="button" className={styles.tab} onClick={() => setOther('agents')}>
-                    Agent settings
-                  </button>
-                )}
-                {hasGithub && (
-                  <button type="button" className={styles.tab} onClick={() => setOther('github')}>
-                    Pull request alerts
-                  </button>
-                )}
+                <button type="button" className={styles.tab} onClick={() => setPullAlerts(true)}>
+                  Pull request alerts
+                </button>
               </div>
             )}
           </nav>
           <div className={styles.pane}>
-            {{ appearance: <AppearanceSettings />, notifications: <NotificationSettings />, desktop: <DesktopSettings />, account: <AccountSettings /> }[section]}
+            {{ appearance: <AppearanceSettings />, notifications: <NotificationSettings />, account: <AccountSettings /> }[section]}
           </div>
         </div>
       </Dialog>
-      {other === 'agents' && <AgentSetup onClose={() => setOther(null)} />}
-      {other === 'github' && <PullAlertsDialog onClose={() => setOther(null)} />}
+      {pullAlerts && <PullAlertsDialog onClose={() => setPullAlerts(false)} />}
     </>
   );
 }
@@ -237,9 +217,6 @@ function AppearanceSettings() {
               {choose('textSize', 'Interface text size', px, [...OPTIONS.textSize].sort())}
             </span>
           </Setting>
-          <Setting label="Agent text size" description="The coding agent conversation pane." reset={['agentSize']}>
-            <span className={styles.controls}>{choose('agentSize', 'Agent text size', px)}</span>
-          </Setting>
           <Setting label="Code font" description="Code blocks, diffs and file previews." reset={['codeFont', 'codeSize']}>
             <span className={styles.controls}>
               {choose('codeFont', 'Code font')}
@@ -304,39 +281,5 @@ function AccountSettings() {
         </div>
       </section>
     </>
-  );
-}
-
-function DesktopSettings() {
-  const [awake, setAwake] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    void window.webchatDesktop?.getKeepAwake?.().then((on) => {
-      if (live) setAwake(on);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  function toggle(on: boolean) {
-    setAwake(on);
-    void window.webchatDesktop?.setKeepAwake?.(on).then(setAwake);
-  }
-
-  return (
-    <section className={styles.group}>
-      <h3 className={dialogs.heading}>Power</h3>
-      <div className={styles.list}>
-        <Switch
-          label="Keep computer awake"
-          description="Prevents sleep while your coding agent works. The screen can still turn off, and closing a laptop’s lid can still put it to sleep."
-          value={awake ?? true}
-          disabled={awake === null}
-          onChange={toggle}
-        />
-      </div>
-    </section>
   );
 }

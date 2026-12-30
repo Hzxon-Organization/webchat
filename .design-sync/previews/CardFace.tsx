@@ -22,15 +22,15 @@ export const Running = () => (
   </div>
 );
 
-export const AskingYou = () => (
+export const AsksYou = () => (
   <div style={lane}>
     <CardFace
       id="K-12"
       title="Drop bad push keys"
-      text="A 410 from the push service drops the key. The agent asks what to do about 404."
+      text="A 410 from the push service drops the key."
       owner={ann}
-      chips={[{ tone: 'warn', label: 'Asking you' }]}
-      pull={{ number: 214, state: 'draft' }}
+      chips={[{ tone: 'warn', label: 'Asks for your review' }]}
+      pull={{ number: 214, state: 'review' }}
       isWaiting
       onOpen={open}
     />

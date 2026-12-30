@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(file, 'utf8');
 const stylesheets = files.filter((file) => file.startsWith('client/src/') && file.endsWith('.css'));
 const PAGE = ['client/src/'];
 const APP = ['client/src/', 'server/', 'shared/'];
-const ALL = [...APP, 'agent/', 'desktop/'];
+const ALL = [...APP, 'desktop/'];
 
 /** What to do instead, where it holds, what breaks it, the files that may, and a line that must be caught. */
 const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: string[], bad: string][] = [
@@ -22,19 +22,17 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['load global stylesheets through layers.css (D-181)', PAGE, /^import\s+['"](?![^'"]*\.module\.css)[^'"]*\.css['"]/, ['client/src/main.tsx'], "import './styles/chat.css';"],
   ['let a message box keep what was typed, and show tooLong (D-223)', PAGE, /\bmaxLength=\{[^}]*messageLength/, [], '<textarea maxLength={LIMITS.messageLength} />'],
   ['mark a card change through changeMarks (R-108)', PAGE, /\\u000[1-3]|\\x0[1-3]/, ['client/src/diff.ts', 'client/src/components/Markdown.tsx'], "'\\u0001'"],
-  ['compare a board’s agent through botBoards (D-287)', PAGE, /\breadsBoards\(|AGENT_LEVEL\.botBoards/, ['client/src/bots.ts'], 'readsBoards(agent.protocol)'],
   ['take a team’s chats through channelsOf (D-312)', PAGE, /Object\.values\([^)\n]*conversations\)\.(filter|find|some)\([^\n]*projectId/i, ['client/src/store.ts'], 'Object.values(s.conversations).filter((c) => c.projectId === id)'],
   // Docs and the board
   ['open and seal a doc through keyring.openDoc and sealDoc (D-351)', PAGE, /\b(decryptDoc|encryptDoc)\b/, ['client/src/e2ee/keyring.ts'], 'await decryptDoc(key, sign, meta, envelope)'],
   ['read a card’s old status words through readCard (D-150)', ALL, /['"`](Planned|In progress)\b/, [], "status === 'In progress'"],
   ['mark who opened a card only in docs.ts (D-150)', ALL, /\bopened:\s*true\b/, ['client/src/docs.ts'], '{ text, pos, opened: true }'],
   ['copyOf is only Copy as Markdown (D-191)', ALL, /\bcopyOf\b/, ['shared/board.ts', 'client/src/components/BoardView.tsx'], 'copyOf(column, texts)'],
-  ['show a skill under review as plain text (D-364)', ['client/src/components/SkillReview.tsx'], /from\s+['"][^'"]*(Markdown|RichText)['"]|<Markdown\b/, [], "import { Markdown } from './Markdown';"],
   // Encryption
-  ['use Web Crypto through shared/e2ee.ts (D-014)', [...PAGE, 'shared/', 'agent/'], /crypto\.subtle\b|\bsubtle\(\)\./, ['shared/e2ee.ts'], 'crypto.subtle.decrypt(alg, key, data)'],
+  ['use Web Crypto through shared/e2ee.ts (D-014)', [...PAGE, 'shared/'], /crypto\.subtle\b|\bsubtle\(\)\./, ['shared/e2ee.ts'], 'crypto.subtle.decrypt(alg, key, data)'],
   ['open messages through unseal (D-259)', PAGE, /\bdecryptContent\(/, ['client/src/e2ee/unseal.ts', 'client/src/e2ee/unseal.worker.ts', 'client/src/sw.ts'], 'await decryptContent(key, signKey, meta, envelope)'],
   ['make, share and open chat keys through the keyrings (D-277)', ALL, /\b(newChatKeyBytes|wrapChatKey|unwrapChatKey|openChatKeyBytes)\(/, ['shared/e2ee.ts', 'shared/keyring.ts', 'client/src/e2ee/keyring.ts'], 'wrapChatKey(raw, self, member, keyId, id)'],
-  ['pin changed keys where the owner’s agents hear of it too (D-110)', PAGE, /keyring\.trust\(/, ['client/src/chat/agent.ts'], 'await keyring.trust(user)'],
+  ['pin changed keys through codes.ts, which asks for the code first (D-110)', PAGE, /keyring\.trust\(/, ['client/src/chat/codes.ts'], 'await keyring.trust(user)'],
   ['never answer upgrade_required: a page from before #801 then sends the password (D-019)', ['server/'], /upgrade_required/, [], "'upgrade_required'"],
   ['keep private keys in the settings, never in git (D-054)', [''], /-----BEGIN [A-Z ]*PRIVATE KEY-----/, [], '-----BEGIN PRIVATE KEY-----'],
   // The server
@@ -45,26 +43,16 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['never change a chat’s type or project_id: every device would refuse it (D-312)', ['server/'], /UPDATE webchat\.conversations SET(?:(?!WHERE)[^'"`])*\b(type|project_id)\s*=/, [], 'UPDATE webchat.conversations SET project_id = $1'],
   ['start no child process: the service is sandboxed (D-164)', ['server/', 'shared/'], /(from\s+|import\(\s*|require\(\s*)['"](node:)?child_process['"]/, [], "import { spawn } from 'node:child_process';"],
   ['put a new secret in the settings, never in webchat.meta, which every dump copies (D-284)', ['server/'], /claimMeta\(\s*'(?!(invite_code|kdf_salt|vapid_keys|files_secret)')/, [], "claimMeta('cron_secret', value)"],
-  ['keep live steps off the server (D-168)', ['server/'], /\b(LiveDTO|readLive)\b/, [], 'import type { LiveDTO }'],
-  // The agent
-  ['attach to no Chrome that already runs (D-122)', ['agent/'], /['"`]--(browserUrl|browser-url|wsEndpoint|ws-endpoint|autoConnect|auto-connect)\b/, [], "['--browserUrl', url]"],
-  ['plugin.ts names no harness (R-043)', ['agent/plugin.ts'], /['"`](Claude Code|Codex|Hermes|Antigravity)['"`]|from '\.\/(claude|codex|acp|acp-agents)\.ts'/, [], "harness.name === 'Codex'"],
-  ['test a level’s bits, since it is no order (D-115)', ALL, /[<>]=?\s*AGENT_LEVEL\.(?!answers\b)/, [], 'protocol >= AGENT_LEVEL.cards'],
-  ['write no board: the owner’s page does (D-104)', ['agent/'], /\.editSection\(/, [], 'client.editSection(doc, id, edit)'],
-  ['start nothing with a *Sync call, which goes past windowsHide (D-342)', ['agent/'], /\b(execSync|execFileSync|spawnSync)\s*\(/, [], "execFileSync('git', ['status'])"],
-  ['startAgent is the one host of Plugin (D-141)', ['agent/'], /new Plugin\(/, ['agent/start.ts'], 'new Plugin(options)'],
-  ['parse a stand-in’s log with logLines: a read can end inside a line (K-189)', ['test/'], /readFile\([^;]*\.split\([^;]*JSON\.parse/, [], "readFile(log, 'utf8')).split('\\n').map((x) => JSON.parse(x))"],
   // The desktop app
   ['name the app’s address only in policy.ts (D-168)', ALL, /https:\/\/[\w.-]+\.ts\.net/, ['desktop/policy.ts'], 'https://webchat.example.ts.net'],
   ['policy.ts imports no Electron, so tests can read it (D-168)', ['desktop/policy.ts'], /^\s*import\s+(?!type\b)[^;]*['"]electron['"]|require\(\s*['"]electron['"]\)/, [], "import { app } from 'electron';"],
   ['keep context isolation and the sandbox (D-168)', ['desktop/'], /nodeIntegration:\s*true|(contextIsolation|sandbox|webSecurity):\s*false/, [], 'nodeIntegration: true'],
-  ['write to the agent’s stdin only from agent.ts (D-177)', ['desktop/'], /stdin[!?]*\.(write|end)\(/, ['desktop/agent.ts'], 'child.stdin!.write(dir)'],
   ['import electron-updater at the first check, or the window opens late (D-224)', ['desktop/'], /^\s*import\s+(?!type\b)[^;]*['"]electron-updater['"]/, [], "import updater from 'electron-updater';"],
-  ['the main process checks in and reads for no page (D-234)', ['desktop/'], /\/api\/sync|shared\/e2ee|agent\/(client|keep)(\.ts)?['"]/, [], "from '../agent/client.ts'"],
+  ['the main process checks in and reads for no page (D-234)', ['desktop/'], /\/api\/sync|shared\/e2ee/, [], "from '../shared/e2ee.ts'"],
   ['ask webchat:start and webchat:keep with sendSync: an unload waits for nothing else (D-234)', ['desktop/preload.cts'], /\b(invoke|send)\(\s*['"]webchat:(start|keep)['"]/, [], "send('webchat:keep', state)"],
   // The repository
-  ['import nothing that never ships (D-058)', APP, /(from|import\()\s*['"](\.\.\/)+(docs|test|scripts|deploy|agent)\//, [], "from '../../agent/api.ts'"],
-  ['upload to a release through release-upload.sh, which tries again', ['.github/', 'scripts/', 'agent/', 'desktop/'], /gh release upload/, ['scripts/release-upload.sh'], 'gh release upload "$TAG" file'],
+  ['import nothing that never ships (D-058)', APP, /(from|import\()\s*['"](\.\.\/)+(docs|test|scripts|deploy)\//, [], "from '../../test/person.ts'"],
+  ['upload to a release through release-upload.sh, which tries again', ['.github/', 'scripts/', 'desktop/'], /gh release upload/, ['scripts/release-upload.sh'], 'gh release upload "$TAG" file'],
   ['run pull requests on GitHub’s runners only (D-211)', ['.github/'], /self-hosted/, [], 'runs-on: [self-hosted]'],
   ['the roadmap takes no union driver, since its entries move (D-076)', ['.gitattributes'], /^docs\/roadmap\.md\s.*merge=union/, [], 'docs/roadmap.md merge=union'],
 ];
@@ -99,7 +87,7 @@ describe('Boundaries that the types cannot hold', () => {
   });
 
   test('a cache of promises drops one that failed, or a single error is the answer until it expires', () => {
-    for (const file of files.filter((name) => APP.some((root) => name.startsWith(root)) && name !== 'client/src/runStatus.ts')) {
+    for (const file of files.filter((name) => APP.some((root) => name.startsWith(root)))) {
       for (const [, name] of read(file).matchAll(/(\w+) = new Map<.*?Promise<(?!void|unknown)/g)) {
         assert.match(read(file), new RegExp(`\\.(catch|finally)\\(\\(\\) => (this\\.)?${name}\\.delete\\(`), `${file}: ${name}`);
       }

@@ -119,48 +119,12 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    background: var(--accent);
     box-shadow: 0 0 0 2px var(--bg);
   }
 
   .tab[aria-current] .dot {
     box-shadow: 0 0 0 2px var(--panel);
-  }
-
-  .accent {
-    background: var(--accent);
-  }
-
-  .warn {
-    background: var(--warn);
-  }
-
-  .danger {
-    background: var(--danger);
-  }
-
-  .ok {
-    background: var(--ok);
-  }
-
-  .spinner {
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--line);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
-    }
   }
 
   .unneeded {

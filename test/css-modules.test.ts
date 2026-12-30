@@ -23,11 +23,6 @@ test('CSS Modules keep their rules in the page layer', () => {
   for (const { name, css } of modules) assert.match(css, /^@layer app \{[\s\S]*\}$/, `${name} must wrap its rules in @layer app`);
 });
 
-test('A settle row keeps its height in the scrolling sidebar', () => {
-  const css = modules.find((m) => m.name.endsWith('Agents.module.css'))!.css;
-  assert.match(css, /\.settleRow \{[^}]*flex-shrink: 0;/, 'a row that clips its swipe may otherwise shrink to nothing on a phone');
-});
-
 test('A touch screen shows no field with letters under 16px, so an iPhone never zooms into one (K-520)', () => {
   const base = fs.readFileSync('client/src/styles/base.css', 'utf8');
   assert.match(base, /@media \(pointer: coarse\) \{\s*input,\s*select,\s*textarea \{\s*font-size: max\(16px, var\(--field-size, 1rem\)\) !important;/);

@@ -1,8 +1,8 @@
 # WebChat board kit: how to build with it
 
 These are the parts of WebChat's project board: tinted lanes of white cards, the same lanes as a
-list of rows, a card that opens in a wide dialog with two panes (the "peek"), and the panel that
-shows a coding agent's run of a card. Everything is on `window.WebchatBoard`.
+list of rows, and a card that opens in a dialog (the "peek"). Everything is on
+`window.WebchatBoard`.
 
 ## Wrap everything in `BoardTheme`
 
@@ -21,7 +21,7 @@ const { BoardTheme, BoardLanes, BoardLane, CardFace } = window.WebchatBoard;
       </BoardLane>
       <BoardLane name="Running" kind="running" count={1}>
         <CardFace id="K-12" title="Drop bad push keys" owner={{ name: 'Ann Lee', seed: 1 }}
-          chips={[{ tone: 'warn', label: 'Asking you' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
+          chips={[{ tone: 'warn', label: 'Asks for your review' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
       </BoardLane>
     </BoardLanes>
   </div>
@@ -41,24 +41,18 @@ never nest a second `BoardTheme` to make one region dark.
 - The List view: `BoardGroup` > `CardRow`, with the same props as a face but its text.
 - A card's face takes `id`, `title`, three lines of `text`, `owner` (`{ name, seed }`, `null` for
   a dashed no-owner circle, left out for a decision), state `chips`, a `pull` mark, and an `action`
-  such as Pick, which sits outside the button that opens the card. `isWaiting` tints a card whose
-  agent asks the user amber, with a solid "Asking you" chip.
-- A draft that is not a card yet: `ProposalFace` (dashed).
-- State chips: `StateChip` with `tone` `warn | danger | muted`. Only the agent's question and a
-  failure have a color. A pull request: `PullNumber` with `state` `draft | review | merged`.
+  such as Pick, which sits outside the button that opens the card. `isWaiting` tints a card that
+  asks something of the user amber, with a solid chip.
+- State chips: `StateChip` with `tone` `warn | danger | muted`. Only what asks something of the user
+  and a failure have a color. A pull request: `PullNumber` with `state` `draft | review | merged`.
 - An opened card: `CardPeek` with `id`, `title`, `tools` (a list of `{ label, icon, onClick }`:
   History and Delete card), `facts` (pairs of a name and a value) and the card's text as children,
-  usually `<Markdown text="..." />`. The left pane starts with a Preview and Edit switch: pass
+  usually `<Markdown text="..." />`. The card starts with a Preview and Edit switch: pass
   `isEditing` (required) and `onEditing`, and render the card's editor as the children while it is
   on. `editOff="reason"` turns the switch off.
-- The right pane is the agent's run: pass `run={<RunPanel ...>}`. Its head names the agent and
-  when it started; its children are `RunStep`s; its `footer`, pinned at the foot, holds `RunAsk`
-  (the agent's question) and the reply box. With no `run`, the pane says no agent works on the
-  card, and `onRun` adds a button (`runLabel` names it).
-- At phone width the peek fills the screen: Close at the left, the tools behind ⋯ in a sheet, the
-  run under the card and the question pinned at the foot.
+- At phone width the peek fills the screen.
 - People: `Face` with `person` (`{ name, seed }`) and `size` (20 in a fact, 22 on a card, 26 in the header): initials on a soft tint, round. Icons: `HistoryIcon`, `TrashIcon`,
-  `PencilIcon`, `PlayIcon`, `StopIcon`, `FileIcon`, each with `width` and `height`.
+  `PencilIcon`, `FileIcon`, each with `width` and `height`.
 
 `CardPeek` is a modal dialog: it covers the page while it is rendered, so render it only for the
 card that is open.
@@ -70,7 +64,7 @@ CSS variables, never hex colors or new class names:
 
 | Use | Variables |
 | --- | --- |
-| Surfaces | `--bg` (page), `--panel` (panels and dialogs), `--lane` (a lane and the run pane), `--card` (a card), `--hover` |
+| Surfaces | `--bg` (page), `--panel` (panels and dialogs), `--lane` (a lane), `--card` (a card), `--hover` |
 | Lines and text | `--line`, `--text`, `--muted` |
 | Accent | `--accent`, `--accent-strong`, `--accent-soft`, `--on-accent` |
 | States | `--ok`, `--ok-soft`, `--warn`, `--warn-soft`, `--danger`, `--danger-soft` |
@@ -81,9 +75,8 @@ success is `--ok`, never the accent.
 
 A few class names from the app are safe to reuse inside these parts:
 
-- `board-card-run`: a row of small buttons or a muted line under a card's facts.
+- `board-review`: a row of small buttons or a muted line under a card's facts.
 - `board-small-button`: a small outlined button on a face, such as Pick.
-- `agents-ended`: a `Banner` with its buttons on one line, in a `RunPanel` footer.
 - `doc-note`: a short muted remark.
 
 ## Words
