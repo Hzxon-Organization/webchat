@@ -99,6 +99,22 @@ D-043). The other members see it only in the member count and the member list. W
 list would tell everyone who can read along. The server already knows when each member joined, so
 the notes would show it nothing new. They should not count as unread.
 
+## Known issues
+
+### K-534: The desktop app's packaging tools hold a vulnerable tar and minimatch
+
+Status: In progress.
+
+Why: Dependabot has 8 open alerts on `desktop/package-lock.json`: #25 and #27 to #32 for `tar` 8.0.5,
+the worst of them high, and #33 for `minimatch` 11.0.10. Both come in only through
+`electron-builder`, so no installed app holds them.
+
+Fix: `overrides` in `desktop/package.json` already allows the patched versions, so the lock file
+moves to them. Do not run `npm audit fix --force`: it downgrades electron-builder to 23.0.6.
+
+Done when: `npm audit` in `desktop/` reports neither, and the `desktop` workflow packages the app on
+all three systems.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
