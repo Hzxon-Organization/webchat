@@ -5,7 +5,7 @@ Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit a
 
 ### D-001: Audience and product direction
 
-Status: Accepted 2026-11-01. Changed in #310: the board exists (D-082).
+Status: Accepted 2026-11-01. Changed in #310: the board exists (D-082). Changed in #954: it is a ticket manager, and has no agents (D-426).
 
 WebChat exists because urgent WhatsApp messages reached friends late (74d53ff). Its main users are
 college students who run several group projects at once. The product grows toward three tools they
@@ -40,7 +40,7 @@ key, whose expiry must stay off, and does not publish its bandwidth.
 
 ### D-004: No open connections: check-ins and Web Push
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed in #357 by the desktop app's local channel (D-168), and in #455 and #456 by the stream that rings a visible page or an agent (D-201).
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #455 and #456 by the stream that rings a visible page (D-201). Changed in #954: no agent checks in or holds a stream (D-426).
 
 This began on Vercel's free plan, where every open connection would have used up the monthly
 allowance in about a week. So pages check in with `POST /api/sync`, which answers
@@ -48,12 +48,9 @@ allowance in about a week. So pages check in with `POST /api/sync`, which answer
 shows the notification and makes open tabs check in at once. Tabs check in every 3 seconds while the
 user looks at them with push off, every 15 seconds with push on, and less often in the background.
 
-In the desktop app the page and its agent on the same laptop also talk through the app, over a local
-connection that never reaches the server (D-168).
-
 Cost: without push, a new message can take up to 3 seconds to show while the user looks, and longer
-in the background. D-201 answers Q-1: since R-095 (#456) a visible page and an agent also hold
-one stream that rings them to check in, so this section's intervals are now only the heartbeat.
+in the background. D-201 answers Q-1: since R-095 (#456) a visible page also holds one stream that
+rings it to check in, so this section's intervals are now only the heartbeat.
 
 ### D-005: One Express app in one Node process
 
@@ -271,38 +268,35 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759, #760 and #892.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729, #759, #760 and #892. Changed in #954: what an agent told the server is gone from the list (D-426).
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
-adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
-agent's board traffic (K-69), its notes for its owner's pane, such as a run's progress (K-96), or session
-step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202);
-the code of a pull request whose diff someone opens (D-397); a project's docs, section counts,
-editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
-repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
-and runner are online (D-094); a file's uploader, message, chat, time, size and who opens it, and
-nobody scans files (D-123). It supplies the member list of a group and of a team, so an account it adds there gets the
-next key, and through its links the history, once someone leaves or a member makes that key by hand
-(D-285); a device refuses a direct chat or a channel whose list is not its people's (D-277). Leavers
-keep their keys (D-044).
-A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
+adds, owners, leavers; key changes; display names; urgent and reaction flags; mutes (D-126); a
+message's size band (D-059); pull request titles, repository names and review comments (D-033,
+D-202); the code of a pull request whose diff someone opens (D-397); a project's docs, section
+counts, editors, times, size bands, live editors, and could show an older revision as newest
+(D-081); linked repositories, whose cards it could fake (D-050); a file's uploader, message, chat,
+time, size and who opens it, and nobody scans files (D-123). It supplies the member list of a group
+and of a team, so an account it adds there gets the next key, and through its links the history,
+once someone leaves or a member makes that key by hand (D-285); a device refuses a direct chat or a
+channel whose list is not its people's (D-277). Leavers keep their keys (D-044). A database writer
+can add unencrypted messages under any name, shown "Not encrypted" (D-019).
 
 Cost: a feature that shows the server something new must add it here and to docs/security.md.
 
 ### D-021: The sync fingerprint is the change detector
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the list follows `stamp` in `server/db/messages.ts`. Changed in #876 (K-389): each chat's newest id, not their sum (D-048).
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the list follows `stamp` in `server/db/messages.ts`. Changed in #876 (K-389): each chat's newest id, not their sum (D-048). Changed in #954: agents and their repositories left it (D-426).
 
-`db.stamp` builds one string per user from a single query. It covers the newest event id
-of each of their chats, the read and delivered pointers, how many chats they are in, the sum of the
-times their members joined those chats, how many chats have keys, the sum of the times their keys
-were replaced (D-044), a hash of who owns each of their projects and groups (D-045), how many people
-there are and how many have keys, who is online, a hash of every agent with its owner and level
-(K-41, D-089), a hash of the agents' repositories and which are online (D-094, D-103), a hash of
-each doc's version, a hash of the doc locks held now (D-081), and which chats the user muted
-(D-126). Owners go in as a hash, not a sum, so two handovers at once cannot cancel out. A check-in
-whose stamp matches answers "unchanged" without loading anything else.
+`db.stamp` builds one string per user from a single query. It covers the newest event id of each of
+their chats, the read and delivered pointers, how many chats they are in, the sum of the times their
+members joined those chats, how many chats have keys, the sum of the times their keys were replaced
+(D-044), a hash of who owns each of their projects and groups (D-045), how many people there are and
+how many have keys, who is online, a hash of each doc's version, a hash of the doc locks held now
+(D-081), and which chats the user muted (D-126). Owners go in as a hash, not a sum, so two handovers
+at once cannot cancel out. A check-in whose stamp matches answers "unchanged" without loading
+anything else.
 
 Cost: any new state that pages must see has to change this string, or pages miss it until
 something else changes. The newest ids take about 10 bytes for each chat.
@@ -591,17 +585,16 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759 and #857: only a page that saw the leaver and has proof of who stays makes the key (D-285, D-365).
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too, and 2026-12-25 in #759 and #857: only a page that saw the leaver and has proof of who stays makes the key (D-285, D-365). Changed in #954: nobody has agents that leave with them (D-426).
 
-An agent is in a team or group only while its owner is. When someone leaves or is removed, their
-agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
-everyone who stays and encrypts the old key with it. The server keeps these links, so history stays
-readable, for later joiners too (D-026, D-043). A page or agent never encrypts with a replaced key
-(K-43). On removal, the owner's browser makes each channel's or the group's new key in the removing
-request; under the lock, the server checks that it names the current key and is wrapped for exactly
-who stays. On leaving, the server refuses messages with `409 needs_new_key`. The first member's
-browser that saw them and checks in or sends makes the key; others get `409 stale_key` and take it. The leaver's copy
-of the old key opens without D-015's check.
+When someone leaves or is removed, the chat gets a new key that they do not get. The browser that
+makes it wraps it for everyone who stays and encrypts the old key with it. The server keeps these
+links, so history stays readable, for later joiners too (D-026, D-043). A page never encrypts with a
+replaced key (K-43). On removal, the owner's browser makes each channel's or the group's new key in
+the removing request; under the lock, the server checks that it names the current key and is wrapped
+for exactly who stays. On leaving, the server refuses messages with `409 needs_new_key`. The first
+member's browser that saw them and checks in or sends makes the key; others get `409 stale_key` and
+take it. The leaver's copy of the old key opens without D-015's check.
 
 Cost: anyone with the current key reads the whole history. After a leave nobody sends until a
 member's browser makes the key (someone online, or a code check, D-018). Until then a push shows
@@ -609,14 +602,14 @@ member's browser makes the key (someone online, or a code check, D-018). Until t
 
 ### D-045: People leave on their own, and owners hand over
 
-Status: Accepted 2026-11-01 in #13. Replaces the rule of D-039 that nobody can leave. Changed 2026-12-23 in #680: the last person counts without their agents.
+Status: Accepted 2026-11-01 in #13. Replaces the rule of D-039 that nobody can leave.
 
 Any member can leave a project or group from its members dialog, and a member who stays makes each
 chat's next key (D-044). The owner can make another member the owner, and only then leave, so a
-project or group always has an owner among its members. The last person in a group, alone or with
-only their own agents, deletes it instead of leaving. Only the owner removes people, deletes, or
-hands over, as in D-039. A group without an owner stays open to any member, who can also give it
-one.
+project or group always has an owner among its members. The last person in a group deletes it
+instead of leaving. An old agent of theirs, which nobody sees, does not count (D-426). Only the
+owner removes people, deletes, or hands over, as in D-039. A group without an owner stays open to
+any member, who can also give it one.
 
 `projects.created_by` and `conversations.created_by` name the owner from migration 5 on. The API
 calls the field `ownerId`, since it is no longer always the person who made it. Leaving and handing
@@ -820,15 +813,13 @@ polls, at most one per account per minute. A paused Supabase project stops the c
 
 ### D-058: A deploy skips builds that ship the same app
 
-Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103, and `plugin/` left with the plugin in #367. Release commits build since #199. Changed in #340: `deploy/deploy.sh` asks it (D-171).
+Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103, and `plugin/` left with the plugin in #367. Release commits build since #199. Changed in #340: `deploy/deploy.sh` asks it (D-171). Changed in #954: `agent/` is gone, and with it its path here (D-426).
 
 `deploy/deploy.sh` asks `scripts/ignore-build.sh` before it builds main (D-170). The script skips a
-commit when nothing outside `docs/`, `test/`, `.github/`, `scripts/`, `deploy/`, `agent/` and
-Markdown files changed since the running build, whose commit it gets in `PREVIOUS_SHA`, so those
-deploys do not make every open tab check a new build (K-36). When that commit is unknown, the build
-runs. A Release Please
-commit builds: it changes package.json's version, which `GET /api/config` names, so the Connect
-dialog and the agents follow the server's release (D-155). The release
+commit when nothing outside `docs/`, `test/`, `.github/`, `scripts/`, `deploy/` and Markdown files
+changed since the running build, whose commit it gets in `PREVIOUS_SHA`, so those deploys do not
+make every open tab check a new build (K-36). When that commit is unknown, the build runs. A Release
+Please commit builds: it changes package.json's version, which `GET /api/config` names. The release
 pull request waits for the owner: it collects every `feat` and `fix` since the last release, so the
 owner merges it when a set of changes is worth a version. Merging it automatically would bump the
 minor at every `feat`, ship a wrong title type before `BEGIN_COMMIT_OVERRIDE` could fix it, and need
@@ -1042,17 +1033,16 @@ only an author's merge of main.
 
 ### D-077: A request gives up after a minute with no new byte of its answer
 
-Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530, K-531, K-533): the timer runs on until the answer is whole, and covers files and the agent.
+Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530, K-531, K-533): the timer runs on until the answer is whole, and covers files.
 
 `fetchWhole` in `client/src/fetch.ts` aborts a request 60 seconds after it went out or after the
-last part of its answer came, and so does `sendWhole` in `agent/api.ts`. Photos and files load
-through them too. A page uses an `AbortController` and a timer, because `AbortSignal.timeout` needs
-Safari 16 and the build supports iOS 15.4 (D-052). A request that times out fails like one whose
-connection dropped: a send shows "Not sent", and the next one in its chat goes out (D-075). "Tap to
-retry" keeps the client id, so a message the server stored after all is not stored twice (D-061).
-Each part starts the minute again, so a slow connection never cuts off a large check-in answer
-(K-32). An upload gets a minute and the time its size takes at 64 kbit/s (`uploadMs`), since a
-browser does not say how far it is.
+last part of its answer came. Photos and files load through them too. A page uses an
+`AbortController` and a timer, because `AbortSignal.timeout` needs Safari 16 and the build supports
+iOS 15.4 (D-052). A request that times out fails like one whose connection dropped: a send shows
+"Not sent", and the next one in its chat goes out (D-075). "Tap to retry" keeps the client id, so a
+message the server stored after all is not stored twice (D-061). Each part starts the minute again,
+so a slow connection never cuts off a large check-in answer (K-32). An upload gets a minute and the
+time its size takes at 64 kbit/s (`uploadMs`), since a browser does not say how far it is.
 
 Cost: a send on a dead connection shows "Not sent" only after a minute, and a photo after longer.
 Any other request still uploading after a minute fails, although the server might have taken it.
@@ -1178,7 +1168,7 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #815: it saves its account whole.
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #815: it saves its account whole.
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
 with its owner (D-093). The agent, a headless client in `agent/` that runs as its owner in one
@@ -1197,7 +1187,7 @@ migrations 14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
-Status: Accepted 2026-11-05 in #86, changed in #122 and #130.
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #86, changed in #122 and #130.
 
 Handing a card to an agent (R-027) sends an ordinary message of kind "message" into the owner's
 direct chat with the agent. Its sealed content carries a `run` field: the card's id and title, its
@@ -1235,7 +1225,7 @@ device sidesteps D-080; the invite code still gates it.
 
 ### D-089: An agent runs the cards its owner hands it
 
-Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092). Changed in #351: its owner's mention in a group or a channel is a prompt too (D-169). Changed in #353: a teammate's mention gets a talk-only turn with no tools, never a run (D-169).
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092). Changed in #351: its owner's mention in a group or a channel is a prompt too (D-169). Changed in #353: a teammate's mention gets a talk-only turn with no tools, never a run (D-169).
 
 An agent account belongs to the owner who approved its pairing (D-093, since #100). The server keeps
 the owner on the account, and the sync fingerprint (D-021) carries it. A card's play button lists
@@ -1290,7 +1280,7 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256). Changed in #906: a chat's branch too, on its owner's press (D-409).
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256). Changed in #906: a chat's branch too, on its owner's press (D-409).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
@@ -1309,7 +1299,7 @@ the agent: its last release only runs `webchat-agent`.
 
 ### D-093: An agent pairs through a one-time code, and runs only in the repository its owner signed
 
-Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094). Changed in #575: a pairing may name the account it replaces. Changed in #936: a claim holds its card only while its pull request is open, whoever's workflow runs (K-466).
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094). Changed in #575: a pairing may name the account it replaces. Changed in #936: a claim holds its card only while its pull request is open, whoever's workflow runs (K-466).
 
 The owner's page shows 128 random bits as a code, after its own address as `<address>#<code>`, so
 the agent needs no address setting and a browser never sends the code. The agent sends new keys and
@@ -1328,7 +1318,7 @@ account deletes its agents. A new code makes a new account, and the old one stay
 
 ### D-094: One agent process serves every folder on its laptop
 
-Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (R-058). The doorbell went in #117 (D-097).
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (R-058). The doorbell went in #117 (D-097).
 
 The keyholder starts with no folder, and serves every folder the owner connected or had cloned
 (D-101, D-108); a second process on the same data folder waits for the lock and takes over when the
@@ -1360,7 +1350,7 @@ the project.
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Partly superseded by D-165 in #346: every turn runs in the owner's own setup, and the restricted run below holds only while `SANDBOX.on`. Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (R-058) and #310 (own setup, D-157).
+Status: Superseded by D-426 in #954. Partly superseded by D-165 in #346: every turn runs in the owner's own setup, and the restricted run below holds only while `SANDBOX.on`. Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (R-058) and #310 (own setup, D-157).
 
 The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
@@ -1378,7 +1368,7 @@ could make it leak code. A setting Claude Code stops accepting drops the sandbox
 
 ### D-099: An agent refuses a second request for the card it runs
 
-Status: Accepted 2026-11-05 in #115 (K-51), changed in #130 (R-037). Changed in #310: runs use the linked harnesses and the agent's own login.
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #115 (K-51), changed in #130 (R-037). Changed in #310: runs use the linked harnesses and the agent's own login.
 
 An agent runs several cards at once, each in its own worktree and harness session (D-092, D-119),
 and each card once. A request from its owner for the card it is running fails at once with "K-1 is
@@ -1395,7 +1385,7 @@ A request in the same check-in as a cancel is refused, as the cancelled run stil
 
 ### D-100: A card shows its latest run, and its status line follows the run
 
-Status: Accepted 2026-11-05 in #116 (K-52), changed in #122, #143, #168, #188 and #190.
+Status: Superseded by D-426 in #954. Accepted 2026-11-05 in #116 (K-52), changed in #122, #143, #168, #188 and #190.
 
 The board folds the user's run messages, in their chats with their agents, into each roadmap card.
 While a run may still go, play is disabled. A request no agent answers in 30 minutes stops blocking.
@@ -1411,7 +1401,7 @@ open. Two tabs can still each send one request before they sync (D-099).
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
-Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (R-058). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185). Changed for R-082: the desktop app's own folder window connects at once (D-177).
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (R-058). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185). Changed for R-082: the desktop app's own folder window connects at once (D-177).
 
 The agent works in a folder only while `repos/<owner>__<name>/connected` in the keyholder's data folder
 names it and it is a checkout of that repository, which the runner confirms. The owner's click on **Clone
@@ -1426,7 +1416,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420). Changed in #936: `conversations.json` keeps an answer until the server has it (K-465).
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session. Changed in #889: replies queue while a turn runs, and Stop drops them. Changed in #895: a chat may work in a worktree of its own (D-401). Changed in #906: its owner may publish that worktree's branch (D-409). Changed in #909: the agent starts a chat itself for a scheduled task (D-410). Changed in #910: the running turn may take a queued reply (D-408). Changed in #913: a reply may wait for a limit's reset, and keeps its chat from ending (D-421). Changed in #907: a chat may start as a copy of another (D-420). Changed in #936: `conversations.json` keeps an answer until the server has it (K-465).
 
 The owner talks with their agent in the direct chat, or by a mention elsewhere, where only prompts
 count (D-169). A prompt's sealed `prompt` names the project and one of its repositories, if it links
@@ -1442,7 +1432,7 @@ reply waits for a limit (D-421). Why: the owner asks from a phone. Cost: an answ
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
-Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin. Changed in #392: workspaces join No project (D-185).
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin. Changed in #392: workspaces join No project (D-185).
 
 A Coding agents row tops Chats and carries the unread counts of the agent chats, which leave the
 list; agents connect in its pane. The pane lists the user's projects, each with its linked
@@ -1459,7 +1449,7 @@ in an agent chat without a `prompt` field no longer show. No project drafts no c
 
 ### D-104: An agent drafts cards, and its owner's page adds them
 
-Status: Accepted 2026-11-06 in #121 (R-035), changed in #166 (R-041) and #168 (R-042). Changed in #918: a change may close, drop or reopen a card (K-418).
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #121 (R-035), changed in #166 (R-041) and #168 (R-042). Changed in #918: a change may close, drop or reopen a card (K-418).
 
 When its owner asks, an agent's answer may carry drafts: a new decision, idea or issue, or a change to
 one, named by its doc and section with the hash of the text the agent saw, and checked first (D-116).
@@ -1477,7 +1467,7 @@ Cost: each turn reads the board. An agent in two projects that share a card id c
 
 ### D-105: A card runs from a brief its owner saw and signed
 
-Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167). Changed in #580: the brief opens on the card as the board shows it, and Source shows it raw.
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167). Changed in #580: the brief opens on the card as the board shows it, and Source shows it raw.
 
 A card's play button opens its brief: the card and the decisions the team holds, not the superseded
 ones, each teammate's passage marked, and a line that it runs on the owner's GitHub login (D-167).
@@ -1524,7 +1514,7 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058), by the pull request that added **Choose where…** and **Use my folder…**, and in #736 (K-143).
+Status: Superseded by D-426 in #954. Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058), by the pull request that added **Choose where…** and **Use my folder…**, and in #736 (K-143).
 
 A run or question naming a repository the laptop has no folder for is refused, and the pane shows
 **Clone it**. The click sends a sealed request naming the repository, signed like a prompt (D-102).
@@ -1554,7 +1544,7 @@ right message. Old reactions stay open to the swap.
 
 ### D-110: An agent pins the keys its owner checked
 
-Status: Accepted 2026-11-07 in #145 (K-57).
+Status: Superseded by D-426 in #954. Accepted 2026-11-07 in #145 (K-57).
 
 When the owner checks a person's security code, their page sends each of their agents a sealed
 `trust` message in their direct chat. It names the person and the fingerprint, with a signed send
@@ -1600,7 +1590,7 @@ A key the server moved in from another chat lands in this chat's links, so its m
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (R-058). Changed in #399 (K-100): the pane no longer offers Put to sleep.
+Status: Superseded by D-426 in #954. Accepted 2026-11-07 in #153 (K-66). Changed in #209 (R-058). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
 A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
 the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
@@ -1617,7 +1607,7 @@ of the owner's can wake it too.
 
 ### D-114: Only a person owns a project or group
 
-Status: Accepted 2026-11-07 in #154 (K-67).
+Status: Superseded by D-426 in #954. Accepted 2026-11-07 in #154 (K-67).
 
 The members dialog offers "Make owner" only for people, and the server answers `400 agent_owner`
 to a handover to an agent. Why: an owner removes people, hands over and deletes (D-045). An agent
@@ -1630,7 +1620,7 @@ deletes it instead of leaving.
 
 ### D-115: The owner chooses each harness, and what its runs load of their setup
 
-Status: Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: the `own` knob (D-157). Changed in #346 (D-165): every turn runs in own setup, which loads the owner's files itself, so Claude Code declares `claudeMd`, `skills` and `noAttribution` only while `SANDBOX.on`, and Settings hides them.
+Status: Superseded by D-426 in #954. Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: the `own` knob (D-157). Changed in #346 (D-165): every turn runs in own setup, which loads the owner's files itself, so Claude Code declares `claudeMd`, `skills` and `noAttribution` only while `SANDBOX.on`, and Settings hides them.
 
 **Settings** under **Coding agents** asks the agent, sealed in the owner's direct chat, for one row
 per harness on its laptop: version, signed in, cards or why not, the files it reads and the knobs
@@ -1647,7 +1637,7 @@ the harness's vendor each turn. One choice of knobs serves every harness until o
 
 ### D-116: The agent checks a new card, and the board numbers it under a lock
 
-Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176). Changed in #424: a check blocks a card it did not clear (D-194).
+Status: Partly superseded by D-426 in #954: no agent checks a card, but the board still numbers it under a lock. Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176). Changed in #424: a check blocks a card it did not clear (D-194).
 
 Every conversation turn reads the index of the decisions the team holds (D-176), and with a repository, its open pull
 requests, which the agent lists with the owner's `gh`. Before it drafts, the agent checks the draft
@@ -1679,7 +1669,7 @@ syncs while the laptop sleeps; a session that needs a decision number waits for 
 
 ### D-118: A card run follows the repository's workflow
 
-Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166). Changed in #940: GitHub hears no error (K-481).
+Status: Superseded by D-426 in #954. Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin. Changed in #708: a wrong form is reminded (K-166). Changed in #940: GitHub hears no error (K-481).
 
 The agent refuses a card that an open pull request claims, as `scripts/claim.sh` does. The first
 turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`, pushes
@@ -1699,7 +1689,7 @@ Cost: a failed run leaves a closed draft. A run paused or stopped
 
 ### D-119: The owner names the harness in each request
 
-Status: Accepted 2026-11-09 in #179. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
+Status: Superseded by D-426 in #954. Accepted 2026-11-09 in #179. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
 
 An agent runs the harnesses its owner linked (D-152), unless turned off in Agent settings (D-115).
 The owner names one, signed, in each card run and prompt: a picker in the card's brief (D-105) and
@@ -1716,7 +1706,7 @@ the owner turns the session's harness off fails instead of moving on.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
-Status: Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470). Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #204. Changed in #937: the page shows each open question, the oldest first (K-470). Changed in #941: the card names marks that draw nothing or turn the text around, as D-364 does (K-501).
 
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10
@@ -1730,7 +1720,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
+Status: Superseded by D-426 in #954. Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them. Changed in #861: a settings file that does not parse is a warning, not a crash.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1748,7 +1738,7 @@ Approvals cover only what a harness asks about.
 
 ### D-122: The runner starts a run's dev server in a sandbox it owns, and a browser reaches only that
 
-Status: Accepted 2026-11-14 in #235. Changed in #346: the lab holds only for restricted runs (D-165, D-174). Changed in #591: the pin is package.json's, since nothing installs the package's tarball (D-166).
+Status: Superseded by D-426 in #954. Accepted 2026-11-14 in #235. Changed in #346: the lab holds only for restricted runs (D-165, D-174). Changed in #591: the pin is package.json's, since nothing installs the package's tarball (D-166).
 
 On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned)
 and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt profile of its
@@ -1778,7 +1768,7 @@ Cost: a file older than 7 days is gone for everyone, new members included (D-026
 
 ### D-124: A card draft is a message sized for a full card
 
-Status: Accepted 2026-11-14 in #237.
+Status: Superseded by D-426 in #954. Accepted 2026-11-14 in #237.
 
 Each card draft an agent sends is a message of its own (D-104), and its body may be as long as a
 card section, 10,000 characters (`LIMITS.docSectionLength`). The agent no longer cuts it to a chat
@@ -1792,7 +1782,7 @@ page of 50 such messages is about 4.4 MB.
 
 ### D-125: An agent sends its owner images during a turn, as photos the keyholder checks and caps
 
-Status: Accepted 2026-11-14 in #240. Changed in #714: `send_image` replaces `send_screenshot`, in own setup too.
+Status: Superseded by D-426 in #954. Accepted 2026-11-14 in #240. Changed in #714: `send_image` replaces `send_screenshot`, in own setup too.
 
 Claude Code and ACP agents get one `send_image` tool: a PNG and a caption, in the owner's chat and
 in a card run, with no question, since only the owner sees it. The runner takes a file whose real
@@ -1823,7 +1813,7 @@ server can keep one quiet. Cost: the server sees which chats each person muted (
 
 ### D-127: A card's run also shows on its card, to the user who started it
 
-Status: Accepted 2026-11-17 in #259 (R-047). Changed in #535 (R-104): the pane shows the card too.
+Status: Superseded by D-426 in #954. Accepted 2026-11-17 in #259 (R-047). Changed in #535 (R-104): the pane shows the card too.
 Changed in #611 (R-122): the card no longer opens by itself.
 
 The peek of a card with a run of the user's own shows that run beside the card's text: its
@@ -1842,7 +1832,7 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count. Changed in #628: only a contract overlap waits (D-255). Changed in #688: the roadmap and decision files never count, and an answer names only its turn's overlaps.
+Status: Superseded by D-426 in #954. Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count. Changed in #628: only a contract overlap waits (D-255). Changed in #688: the roadmap and decision files never count, and an answer names only its turn's overlaps.
 
 A run declares the files it will change, and an overlap with a running card's contract files blocks
 it: the run waits, and the two card owners choose to wait, stack or fold the cards. Any other
@@ -1879,7 +1869,7 @@ more JavaScript and 41 kB more CSS, gzipped.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
-Status: Accepted 2026-11-14 in #244 (R-054). Changed in #346 and #373: the sandbox and the refused file hold only while `SANDBOX.on` (D-165).
+Status: Superseded by D-426 in #954. Accepted 2026-11-14 in #244 (R-054). Changed in #346 and #373: the sandbox and the refused file hold only while `SANDBOX.on` (D-165).
 
 Antigravity joins `agent/acp-agents.ts` as `agy acp --sandbox --gemini-dir <folder>`. The folder
 is the agent's own in the runner's folder, so `agy` reads none of the owner's settings, rules, MCP
@@ -1894,7 +1884,7 @@ tools. A config the model writes during a turn can load before that turn ends; t
 
 ### D-132: The owner dismisses a proposal draft with a sealed note
 
-Status: Accepted 2026-11-18 in #280. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
+Status: Superseded by D-426 in #954. Accepted 2026-11-18 in #280. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 The owner dismisses a waiting proposal draft from its peek. The page sends a message in their
 direct chat with the agent whose sealed `dismissed` field names the proposal's client id, as an
@@ -1907,7 +1897,7 @@ Cost: a dismissal has no undo; the owner runs `webchat-agent card` again for a n
 
 ### D-133: The page loads the whole history of each chat with the user's own agent
 
-Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
+Status: Superseded by D-426 in #954. Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 Changed in #699: the device keeps older messages (D-267).
 
 A chat with one of the user's own agents loads its first page as before, and once the page's other
@@ -1922,7 +1912,7 @@ that fails stops the paging until the next load.
 
 ### D-134: Hermes runs unconfined, and the owner is told before linking it
 
-Status: Accepted 2026-11-14 in #243 (R-055). It changes D-135.
+Status: Superseded by D-426 in #954. Accepted 2026-11-14 in #243 (R-055). It changes D-135.
 
 Hermes joins `agent/acp-agents.ts` with no isolation and no sandbox. Hermes 0.23.1 runs a session
 started with `--safe-mode` or `--ignore-user-config` in a managed worker, which cannot reach the
@@ -1937,7 +1927,7 @@ only about commands it judges dangerous, so a teammate's text can reach the owne
 
 ### D-135: ACP agents run from a shipped list, one process for each session
 
-Status: Accepted 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them. Changed in #713: a chat takes its text too (D-269).
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them. Changed in #713: a chat takes its text too (D-269).
 
 One adapter runs any agent on `agent/acp-agents.ts`, the only source of an ACP command, so one not
 on it is never linked or run. An entry must name the args or environment that make the agent skip
@@ -1955,7 +1945,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169). Changed in #940: a GitHub that is away pauses it too (K-482).
+Status: Superseded by D-426 in #954. Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3). Changed in #708: a wrong form pauses too (K-166). Changed in #862: the reminder says who paused it (K-169). Changed in #940: a GitHub that is away pauses it too (K-482).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
@@ -1997,7 +1987,7 @@ They also kept pull requests' code off the owner's Mac, which held their files a
 
 ### D-138: A run asks its owner first only when the card needs their word
 
-Status: Accepted 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150). Changed in #549: the plan gate became a question.
+Status: Superseded by D-426 in #954. Accepted 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150). Changed in #549: the plan gate became a question.
 
 A card run's check answers `holds`, `stale` or `ask`, with a plan of how it will do the work. On
 `holds` the claim commit, the draft and the work follow at once. The plan reaches the owner only as a
@@ -2013,7 +2003,7 @@ Instead of: a gate on every run, which cost a round trip each time and left the 
 
 ### D-139: An agent's board traffic is a quiet sync message
 
-Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain. Changed in #511: a run's progress, how a question ended and a setup answer go the same way (K-96). Changed in #516: a run whose page shows steps sends them as `events` messages, and no progress (K-3, D-136).
+Status: Partly superseded by D-426 in #954: nothing sends a sync message now, but the page still hides the old ones. Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain. Changed in #511: a run's progress, how a question ended and a setup answer go the same way (K-96). Changed in #516: a run whose page shows steps sends them as `events` messages, and no progress (K-3, D-136).
 
 An agent sends the lists its owner's page asks for, of projects, sessions and files, as messages of
 kind `sync`. The server pushes and
@@ -2045,7 +2035,7 @@ cannot be reached, the next page load tries again, and until then the tab checks
 
 ### D-141: One daemon per laptop is the agent's only host
 
-Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (R-066). The plugin's folder and release job went in #367; D-166 changed the services.
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (R-066). The plugin's folder and release job went in #367; D-166 changed the services.
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
 system's service manager: one login service, as the owner (D-166). It
@@ -2061,7 +2051,7 @@ start.
 
 ### D-142: The server never holds a user's GitHub access
 
-Status: Accepted 2026-11-12 in #193 (Q-7).
+Status: Superseded by D-426 in #954. Accepted 2026-11-12 in #193 (Q-7).
 
 A card run pushes and opens drafts with a GitHub login on the owner's laptop, never with a token
 the server issues. The GitHub App keeps reading pull requests only, and the server keeps none of
@@ -2123,7 +2113,7 @@ the card names, else sets `Running: <owner>`; a waiting push resumes nothing.
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
-Status: Accepted 2026-11-12 in #189 (R-065).
+Status: Accepted 2026-11-12 in #189 (R-065). Changed in #954: the agent keeps no copy (D-426).
 
 A card with an owner shows the status of the newest word, each member's newest revision, whose
 author may set it: Open from anyone; Ready, Running and In review once the owner's own word left
@@ -2136,7 +2126,7 @@ changes owner. Why: the server cannot read a card, so pages hold the gates (D-08
 Cost: gates bind the status line and removal, so anyone can change a card's title and body. A page
 cannot verify a merge; the card says who wrote it. Words are not history: anyone puts a card back in
 Open, and the owner's Ready stands until they take it back. Old cards have no owner until taken,
-which loses their history. The agent's copy reads every member's word, as a page does (#195).
+which loses their history.
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
@@ -2157,24 +2147,25 @@ Usernames go into card text.
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158).
+Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158). Changed in #954: a card says who runs it, not whose agent, and no brief reads it (D-426).
 
 The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
-three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
-beside it. Pages write `Ready`, `Running: Ann's agent` and `Running: repo#N`, and still read `Next`
-and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its oldest
-revision, when its sealed content says `opened`, which only `addCard` writes, and while they are a
-member. `GET /api/docs/:id/words` returns each section's oldest revision and each author's newest,
-so the page reads owners without the history. Why: nobody saw who opened a card or who works on it.
+three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab beside it.
+Pages write `Ready` and `Running: Ann`, and still read `Running: Ann's agent`, `Running: repo#N`,
+`Next` and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its
+oldest revision, when its sealed content says `opened`, which only `addCard` writes, and while they
+are a member. `GET /api/docs/:id/words` returns each section's oldest revision and each author's
+newest, so the page reads owners without the history. Why: nobody saw who opened a card or who works
+on it.
 
 Cost: a server can withhold the marked first revision, so a card looks ownerless, and with a member
 who signs a revision marked `opened`, present that member as owner. Cards from before, imported ones
 and those whose opener left have none. Until it reloads (D-040), an older page sorts `Ready` and
-`Running:` cards under Open, and its brief does not refuse a `Running: Ann's agent` card.
+`Running:` cards under Open.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Partly superseded by D-166 in #352: the separate account is gone, and the socket, the bundles, the plumbing and the requests stay. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
+Status: Superseded by D-426 in #954. Partly superseded by D-166 in #352: the separate account is gone, and the socket, the bundles, the plumbing and the requests stay. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
 
 Setup created a hidden account, `_webchat`. Its keyholder held the agent's keys, its own `gh` login
 and a full clone of each repository, in a folder only it could read, and did every fetch, push and
@@ -2191,7 +2182,7 @@ run the agent. Each repository is copied on disk; runs need the owner logged in.
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
-Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193 (R-059). Changed in #310: the plugin pairs no more (D-141).
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193 (R-059). Changed in #310: the plugin pairs no more (D-141).
 
 Supported harnesses are Claude Code and Codex, through built-in adapters. Setup lists those it found
 and the owner picks which to link; the picks ride the pairing sealed under the code and the approval
@@ -2208,7 +2199,7 @@ fails every request with that reason. Pairing needs a column for the sealed pick
 
 ### D-153: The agent connects a folder only on the owner's approval in WebChat
 
-Status: Accepted 2026-11-13 in #202 (R-063). Changed in #209.
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #202 (R-063). Changed in #209.
 
 `webchat-agent connect` files a request over the agent's socket and returns; the agent sends it as
 a sealed `ask` of kind `connect`, naming the repository and the folder, and the pane shows both with
@@ -2224,7 +2215,7 @@ direct chat, so the agent has a keyed chat to send into.
 
 ### D-154: The updater moves the agent to its server's release
 
-Status: Accepted 2026-11-13 in #210 (R-067). Changed in #352: it runs as the owner (D-166).
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #210 (R-067). Changed in #352: it runs as the owner (D-166).
 
 A login service runs `webchat-agent update` as the owner every 15 minutes, from the installed
 program in `~/.webchat/bin`: a LaunchAgent, or a `systemd --user` timer. It reads the server from
@@ -2240,7 +2231,7 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #838 (K-319): the program opens no debugger.
+Status: Superseded by D-426 in #954. Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #838 (K-319): the program opens no debugger.
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -2257,7 +2248,7 @@ an older release takes running the line again.
 
 ### D-156: A session may be handed over to another harness, with a summary its owner sees
 
-Status: Accepted 2026-11-19 in #288.
+Status: Superseded by D-426 in #954. Accepted 2026-11-19 in #288.
 
 Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), D-119, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; R-072 was not on main yet.
 
@@ -2275,7 +2266,7 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Partly superseded by D-165 in #346: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`. Accepted 2026-11-19 in #284 (R-072).
+Status: Superseded by D-426 in #954. Partly superseded by D-165 in #346: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`. Accepted 2026-11-19 in #284 (R-072).
 
 It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
 pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
@@ -2292,17 +2283,17 @@ loads that chat's whole history at each page load.
 
 ### D-158: The board shows four lanes and a finished lane on demand
 
-Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there.
+Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #954: no run starts or stops from the peek (D-426).
 
 The Roadmap shows Inbox, Ready, Running and In review as tinted lanes of cards; Done shows only when
-asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards,
-the user's or those with no owner, and folds into a chip in the header. A new card starts only in
-Inbox, with status `Idea`, so only its owner's Mark ready puts it in Ready. A card that waits for the user is tinted amber in its lane,
-which replaces the row of what waits above the lanes; the Ideas and Issues filter goes too. The
-peek's header holds History and Delete only: a run starts from the empty run pane and stops from
-the run's own box. It changes D-082 and D-150, where the Roadmap shows Ready, Running and
-In review, with Open cards in a drawer and Done folded. Cost: what waits in a folded lane or in Done shows nowhere until it is opened,
-and sort and show reset when the page reloads.
+asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards, the
+user's or those with no owner, and folds into a chip in the header. A new card starts only in Inbox,
+with status `Idea`, so only its owner's Mark ready puts it in Ready. A card that waits for the user
+is tinted amber in its lane, which replaces the row of what waits above the lanes; the Ideas and
+Issues filter goes too. The peek's header holds History and Delete only. It changes D-082 and D-150,
+where the Roadmap shows Ready, Running and In review, with Open cards in a drawer and Done folded.
+Cost: what waits in a folded lane or in Done shows nowhere until it is opened, and sort and show
+reset when the page reloads.
 
 ### D-159: The chat composer and bubbles are rounded
 
@@ -2333,7 +2324,7 @@ on the device starts with nobody verified. Another device of the same user has i
 
 ### D-161: Codex runs the owner's own setup and lists its models
 
-Status: Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own. Changed in #893: Codex lists its terminal sessions (D-213).
+Status: Superseded by D-426 in #954. Accepted 2026-11-22 in #307. Changed in #884: the turn brings one hook of WebChat's own. Changed in #893: Codex lists its terminal sessions (D-213).
 
 Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
 own-setup turn runs `codex app-server` in the connected folder, so the owner's config, hooks, MCP
@@ -2350,7 +2341,7 @@ terminal sessions (D-213).
 
 ### D-162: A session switches setup by a hand over, and Auto is the default mode
 
-Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no restricted setup is offered, and the hand over between setups stays for `SANDBOX.on`. Changed in #611 (R-122): in a session, the mode is in the model picker. Changed in #700: an approved plan goes on in Auto.
+Status: Superseded by D-426 in #954. Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no restricted setup is offered, and the hand over between setups stays for `SANDBOX.on`. Changed in #611 (R-122): in a session, the mode is in the model picker. Changed in #700: an approved plan goes on in Auto.
 
 The shield under the ask box picks the permission mode; in a session it is in the model picker,
 under Effort. Auto is the default, and Codex leaves it to the owner's config. With `SANDBOX.on` the
@@ -2395,7 +2386,7 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version. Changed in #713: D-269. Changed in #714: agents send images (D-125). Changed in #882: a `cd` of Claude Code holds for one command (D-392).
+Status: Superseded by D-426 in #954. Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version. Changed in #713: D-269. Changed in #714: agents send images (D-125). Changed in #882: a `cd` of Claude Code holds for one command (D-392).
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
 fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
@@ -2414,7 +2405,7 @@ A card run has no browser lab, and the picks of D-115 no longer apply.
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went. Changed in #376: the `room` CI job went, and "Protect main" stopped requiring it.
+Status: Superseded by D-426 in #954. Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went. Changed in #376: the `room` CI job went, and "Protect main" stopped requiring it.
 
 The agent is one process that runs as its owner, started by a login service. It holds the agent's
 keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
@@ -2431,7 +2422,7 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257). Changed in #906: it also pushes a chat's branch (D-409).
+Status: Superseded by D-426 in #954. Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257). Changed in #906: it also pushes a chat's branch (D-409).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
@@ -2447,7 +2438,7 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, the download is half the size on macOS (D-224), and the agent starts only with an account or a code (D-227).
+Status: Partly superseded by D-426 in #954: the app holds no agent and has no local channel; it still shows the server's page. Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, the download is half the size on macOS (D-224), and the agent starts only with an account or a code (D-227).
 
 WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
 WebChat its owner runs, at a built-in address, and it runs the agent as a child process, on its own
@@ -2465,7 +2456,7 @@ D-004 forbade the server's only. Any process of the owner can read a session's l
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included. Bots answer in none either (D-286).
+Status: Superseded by D-426 in #954. Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included. Bots answer in none either (D-286).
 
 An agent its owner added to a group or a channel answers a member's `@Name` mention there, for every
 member to read. The sender's page signs `agent` into the sealed prompt, which the agent checks: the
@@ -2617,7 +2608,7 @@ shows, or serve a member's older edit as their newest, such as a review verdict 
 
 ### D-173: The desktop app installs with one line per system
 
-Status: Accepted 2026-12-02 in #366 (R-081). Changed in #568: on macOS the line downloads the app as `.tar.xz` (D-224).
+Status: Accepted 2026-12-02 in #366 (R-081). Changed in #568: on macOS the line downloads the app as `.tar.xz` (D-224). Changed in #954: the agent's install line is gone (D-426).
 
 Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for Windows.
 The release job writes the release's address over `@BASE@`, and the script takes the version from
@@ -2631,7 +2622,7 @@ failed serves a line that cannot download, until the next release.
 
 ### D-174: An own-setup Claude Code turn turns on Claude in Chrome
 
-Status: Accepted 2026-12-02 in #370.
+Status: Superseded by D-426 in #954. Accepted 2026-12-02 in #370.
 
 `claudeArgs` passes `--chrome` on the own-setup path only. A `claude -p` run loads the Claude in
 Chrome tools only with that flag, so an agent turn lacked a browser the owner's terminal has. Why:
@@ -2642,7 +2633,7 @@ site still asks the owner first in the extension. Without the extension, the fla
 
 ### D-175: A card's check names its verdict and holds only for the text it read
 
-Status: Accepted 2026-12-02 in #372. It changes D-116. Changed in #424: only a clear check that holds lets a card go on or run (D-194).
+Status: Superseded by D-426 in #954. Accepted 2026-12-02 in #372. It changes D-116. Changed in #424: only a clear check that holds lets a card go on or run (D-194).
 
 A draft's check says `clear`, `duplicate` or `conflict`; the agent keeps a verdict only when it
 agrees with `related`. The page writes `Checked: 2026-12-02, conflict D-5, text 1a2b3c4d. …`: the
@@ -2655,7 +2646,7 @@ check outlived any edit. Cost: every card checked before this shows Unchecked un
 
 ### D-176: A turn reads the board by its index, and asks for the items it needs
 
-Status: Accepted 2026-12-02 in #375. It changes D-116.
+Status: Superseded by D-426 in #954. Accepted 2026-12-02 in #375. It changes D-116.
 
 A check or conversation brief holds one line per held decision and card: its id, status and title.
 It holds in full only the card under check and the items the card or the prompt names, and a
@@ -2669,7 +2660,7 @@ whose title hides that it bears on the card, and a read costs a round.
 
 ### D-177: In the desktop app, a folder picked in its own window connects at once
 
-Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168. Changed in #418.
+Status: Superseded by D-426 in #954. Accepted 2026-12-02 for R-082. It changes D-101 and D-168. Changed in #418.
 
 Add folder in WebChat.app offers This computer. The main process opens Electron's folder window,
 and writes the folder picked to its own agent's stdin, one line each. The agent marks it when it is
@@ -2684,17 +2675,17 @@ so its button says to use that agent's. A page could open folder windows the own
 
 ### D-178: A coding agent drives a test copy of the desktop app over DevTools
 
-Status: Accepted 2026-12-02. It adds to D-168. Changed 2026-12-23 in #669: a test copy opens behind the other windows.
+Status: Accepted 2026-12-02. It adds to D-168. Changed 2026-12-23 in #669: a test copy opens behind the other windows. Changed in #954: the app has no folder window and no agent (D-426).
 
 An unpackaged app opens Chromium's DevTools on 127.0.0.1 at `WEBCHAT_DESKTOP_DEBUG_PORT`, and
-chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test
-copy keeps its own data folder, `WebChat Dev`, or the one `--user-data-dir` names (#380).
-`WEBCHAT_DESKTOP_PICK` answers its folder window, which DevTools cannot reach. A packaged app ignores both, and these functions sit in `policy.ts`.
+chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test copy
+keeps its own data folder, `WebChat Dev`, or the one `--user-data-dir` names (#380). A packaged app
+ignores the port, and these functions sit in `policy.ts`.
 Why: a coding agent could not see or click the app, so Add folder went untested in Electron (R-082).
 Cost: DevTools has no password, so any program of the owner can read the test copy's chats while it
-runs. Only test accounts belong in it, with its own `WEBCHAT_AGENT_HOME`.
-With the port set, the window opens behind every other app's and skips the splash (D-250), which
-gets no frames there. The owner works on the same screen, and the app took their focus.
+runs. Only test accounts belong in it. With the port set, the window opens behind every other app's
+and skips the splash (D-250), which gets no frames there. The owner works on the same screen, and
+the app took their focus.
 
 ### D-179: On macOS, closing the desktop app's window hides it
 
@@ -2740,7 +2731,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). No teammate's message reaches a bot or starts its turn (D-286).
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). No teammate's message reaches a bot or starts its turn (D-286).
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
@@ -2781,7 +2772,7 @@ has no drag strip and the traffic lights sit over the rail, so the server ships 
 
 ### D-184: Every request names its model and effort
 
-Status: Accepted 2026-12-03 in #393. Changed in #655: Claude Code discovers models dynamically. Changed in #690: `doctor` and setup list none.
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #393. Changed in #655: Claude Code discovers models dynamically. Changed in #690: `doctor` and setup list none.
 
 The ask box never shows "Default": it picks a harness's first visible model and medium effort, or
 its first effort, and signs both. Claude Code probes its CLI's `initialize` control request on
@@ -2794,7 +2785,7 @@ process, the owner's default is unused, and favorites with old aliases stop show
 
 ### D-185: Any folder joins as a workspace, listed to its owner sealed
 
-Status: Accepted 2026-12-03 in #392, for R-085. It changes D-101 and D-103. Changed in #419: New project is the only way a folder joins (D-193).
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #392, for R-085. It changes D-101 and D-103. Changed in #419: New project is the only way a folder joins (D-193).
 
 A folder the owner picks for New project (D-193), in the page or the desktop app, always joins as a
 workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, a checkout picked
@@ -2820,7 +2811,7 @@ routes would need a migration and break agents on older releases.
 
 ### D-188: People see projects, the code keeps workspaces
 
-Status: Accepted 2026-12-03 in #398.
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #398.
 
 Every word a person reads about a folder connected on its own says "project" where it said
 "workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
@@ -2846,7 +2837,7 @@ results; keeping them all on the server, which each check of the page would then
 
 ### D-190: The box shows how much of the plan's limits is used
 
-Status: Accepted 2026-12-03 in #400. Changed in #919: Codex reports its limits too, and the agent keeps the last ones (D-424).
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #400. Changed in #919: Codex reports its limits too, and the agent keeps the last ones (D-424).
 
 Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
@@ -2861,7 +2852,7 @@ a warning. The documented `usage_report` stays unused: it is experimental and ar
 
 ### D-191: The board is the only place, and no repository keeps a copy
 
-Status: Accepted 2026-12-03 in #412 (R-086). Supersedes D-117. Changed in #918: a drafted change moves a card too (D-104).
+Status: Partly superseded by D-426 in #954: a card moves only by hand, and no command finds a board; the board stays the only place. Accepted 2026-12-03 in #412 (R-086). Supersedes D-117. Changed in #918: a drafted change moves a card too (D-104).
 
 A team's roadmap and decisions live only on its board. The agent no longer imports a repository's
 entries, writes `docs/roadmap.md` and `docs/decisions.md` to `agent/board`, turns proposal files into
@@ -2877,7 +2868,7 @@ GitHub App no team links a repository, so neither the page nor the command finds
 
 ### D-192: People see "machine", never "laptop"
 
-Status: Accepted 2026-12-03 in #418.
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #418.
 
 Every word a person reads about where an agent runs says "machine": the pages, the desktop app,
 the agent's answers and its command line. The agent's `laptop` data folder, the code's names and
@@ -2887,7 +2878,7 @@ code and screens use two words for one thing, as D-188 does, and the README stil
 
 ### D-193: A project names one or more folders on one machine
 
-Status: Accepted 2026-12-03 in #419, for R-088. It changes D-185.
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #419, for R-088. It changes D-185.
 
 New project takes a name, a machine and folders on it, the first one main. Each folder joins as
 before, picked in the app or approved, so the agent holds it as a workspace. Create sends the
@@ -2902,7 +2893,7 @@ older than its `--add-dir` fails to start in one, and the pane cannot forget a f
 
 ### D-194: Only a card a check cleared goes on the board, is taken or runs
 
-Status: Accepted 2026-12-03 in #424, for R-089. It changes D-116 and D-175. Changed by D-239: a card that names what it changes is clear of it.
+Status: Superseded by D-426 in #954. Accepted 2026-12-03 in #424, for R-089. It changes D-116 and D-175. Changed by D-239: a card that names what it changes is clear of it.
 
 `addCard` saves a new card, a pick or a take moves one, and a run starts only while its Checked line
 holds and says `clear` (`checkBlock`). `duplicate`, `conflict`, an edit since the check or no check
@@ -2916,7 +2907,7 @@ Checked line by hand.
 
 ### D-195: The box offers a folder's files after `@` and the harness's commands after `/`
 
-Status: Accepted 2026-12-04 in #442.
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #442.
 
 When `@` or `/` opens an offer, the page sends its owner's signed `files` ask, naming a repository
 or a workspace, at most once a minute per folder. An agent at level 1024 answers with a quiet sealed
@@ -2929,7 +2920,7 @@ show only once a turn of that harness ran on the laptop.
 
 ### D-196: A folder joins a team for its owner alone, by a sealed note
 
-Status: Accepted 2026-12-04 in #444, for R-090.
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #444, for R-090.
 
 The owner connects one of their agent's workspaces to a team with a quiet sealed `link` note,
 `{ workspace, team, on }`, in their chat with the agent. The newest note per workspace and team
@@ -2940,7 +2931,7 @@ learning anything. Cost: a link lives in the agent's chat, so removing the agent
 
 ### D-197: A question's files ride in its sealed prompt, and the agent keeps them apart
 
-Status: Accepted 2026-12-04 in #447, for R-092.
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #447, for R-092.
 
 The page uploads each attached file as R-005 does, then sends the prompt or reply with `files`, their
 sealed `FileDTO`s, at most 10. The send names every upload in `fileIds`, so the server keeps them.
@@ -2953,7 +2944,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder. Changed 2026-12-26 in #843, for K-327: a tick names the owner it counts for. Changed 2026-12-26 in #860: the owner approves in a window with the skill's files (D-364).
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -2972,7 +2963,7 @@ each member ticks again, as for a tick from before #843, which names nobody.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
-Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart. Changed in #685: Antigravity's are there before its first session, each with its own levels. Changed in #686: a change of thinking levels alone reaches the picker too.
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart. Changed in #685: Antigravity's are there before its first session, each with its own levels. Changed in #686: a change of thinking levels alone reaches the picker too.
 
 The card's Start brief offers the ask box's model button and shield. The request signs `model`,
 `effort` and `mode`, which every turn of the run takes, fix rounds too; no mode still means Auto.
@@ -2989,7 +2980,7 @@ does a kept model since removed. A listing takes up to 10 s; a failed one is ret
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
-Status: Accepted 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push. #587 (D-238) lets a clean merge of the base through.
+Status: Superseded by D-426 in #954. Accepted 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push. #587 (D-238) lets a clean merge of the base through.
 
 When someone else's commit lands on a finished run's draft, the agent marks the draft `handed`,
 tells the owner once in a `note` report, and runs no more rounds on it, for CI, conflicts or
@@ -3003,21 +2994,21 @@ the landing line finds needs the run's fix round. Cost: the agent keeps asking G
 it will never fix, until it merges or closes. The tree check needs git 2.38's `merge-tree
 --write-tree`; with an older git every push hands the draft off.
 
-### D-201: Agents and visible pages hear a ring over Server-Sent Events
+### D-201: Visible pages hear a ring over Server-Sent Events
 
-Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4. Changed in #719: a message ends the pause between two looks (D-272).
+Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4. Changed in #719: a message ends the pause between two looks (D-272). Changed in #954: only pages hold a stream (D-426).
 
-An agent, and a page while its tab is visible, hold one `GET /api/events` stream. The server writes
-`ring`, with no content, to an account's streams when its sync fingerprint changes, and a comment
-every 25 seconds. A ring only starts a `POST /api/sync`, which stays the only road for content. A
-dropped stream reconnects with a growing delay and checks in once. The intervals of D-004 keep
-running, so a ring only ends the wait early: a check-in is also presence and attention (D-007),
-which lapse after 45 s to 2 min. Hidden tabs keep Web Push. Why: an agent waits 7.6 s on average for
-a request, and a visible tab up to 15 s for a board edit. A ring takes about 0.2 s over the network,
-and Funnel held 53 streams open 16 minutes with no buffering. WebSockets would add a package for a
-direction nothing needs yet. Cost: about 5 KB of memory per stream, held in the one process (D-171).
-The server learns when each device holds a stream, which docs/security.md must list. Each ring costs
-a check-in, one round trip more than sending content.
+A page holds one `GET /api/events` stream while its tab is visible. The server writes `ring`, with
+no content, to an account's streams when its sync fingerprint changes, and a comment every 25
+seconds. A ring only starts a `POST /api/sync`, which stays the only road for content. A dropped
+stream reconnects with a growing delay and checks in once. The intervals of D-004 keep running, so a
+ring only ends the wait early: a check-in is also presence and attention (D-007), which lapse after
+45 s to 2 min. Hidden tabs keep Web Push. Why: an agent waits 7.6 s on average for a request, and a
+visible tab up to 15 s for a board edit. A ring takes about 0.2 s over the network, and Funnel held
+53 streams open 16 minutes with no buffering. WebSockets would add a package for a direction nothing
+needs yet. Cost: about 5 KB of memory per stream, held in the one process (D-171). The server learns
+when each device holds a stream, which docs/security.md must list. Each ring costs a check-in, one
+round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
@@ -3082,7 +3073,7 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 
 ### D-206: A check reads a small board in full, and a big one by an index with excerpts
 
-Status: Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one. Changed in #501:
+Status: Superseded by D-426 in #954. Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one. Changed in #501:
 an own conversation's first brief asks for at most two searches of the fetched ref per topic (R-101).
 Measured in #487 (D-210). Changed in #505: D-216 keeps the budget and the excerpt. It changes D-176.
 
@@ -3105,7 +3096,7 @@ Instead of: a scan model, which needs a trigger, a second model and a tool-less 
 
 ### D-207: An own-setup turn checks against the fetched default branch
 
-Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-401).
+Status: Superseded by D-426 in #954. Accepted 2026-12-05 in #475. It changes D-102 and D-157. Changed in #895: a chat's worktree starts at the fetched commit (D-401).
 
 A conversation in the owner's own setup works in their folder as it stands, or in a worktree of it
 (D-401). Each turn fetches the repository's default branch into that folder's `refs/remotes` only,
@@ -3118,7 +3109,7 @@ still read the working tree, since the brief only names the ref.
 
 ### D-208: A check may name a file of the code as related
 
-Status: Accepted 2026-12-05 in #476. It changes D-116 and D-175. Changed by D-239: code that does otherwise today is the work, not a conflict.
+Status: Superseded by D-426 in #954. Accepted 2026-12-05 in #476. It changes D-116 and D-175. Changed by D-239: code that does otherwise today is the work, not a conflict.
 
 A draft's `related` may name a file or folder by its path from the repository root, such as
 `src/push.ts`. The agent keeps a path only when the default branch fetched for the turn holds it,
@@ -3131,19 +3122,20 @@ Instead of: a `done` verdict, which repeats duplicate-plus-path and still leaves
 
 ### D-209: A release stays a draft until its files are on it
 
-Status: Accepted 2026-12-05 in #483, for K-118.
+Status: Accepted 2026-12-05 in #483, for K-118. Changed in #954: no agent is built, so the install lines have a job of their own (D-426).
 
 Release Please creates each release as a draft with its tag (`draft` and `force-tag-creation` in
 `release-please-config.json`). A `publish` job in `release-please.yml` publishes it and marks it
-latest once the agent and desktop jobs end, even when one failed. Why: 0.31.0 went public two
+latest once the installers and desktop jobs end, even when one failed. Why: 0.31.0 went public two
 minutes before its `latest-mac.yml`, and a 0.30.0 app that checked then said it could not reach
 GitHub. The desktop updater and the install lines follow the latest release, so a release without
 its files broke both. Cost: a release reaches users only after its slowest build, about 4 minutes.
-Instead of: treating a missing feed file as no update in the app, which still left the install lines broken.
+Instead of: treating a missing feed file as no update in the app, which still left the install lines
+broken.
 
 ### D-210: No test or script starts a real coding agent
 
-Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone. Changed in
+Status: Superseded by D-426 in #954. Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone. Changed in
 #886: it covers starting the program at all, and Hermes.
 
 Tests use stand-ins for Claude Code, Codex, Antigravity and Hermes, and a person tries the real one
@@ -3173,7 +3165,7 @@ Instead of: moving the runner, whose LXD, registration and shared folder the own
 
 ### D-212: CI holds the briefs to a byte budget on a fixed board
 
-Status: Accepted 2026-12-07 in #496, for R-100. Changed in #768: no eval runs beside it.
+Status: Superseded by D-426 in #954. Accepted 2026-12-07 in #496, for R-100. Changed in #768: no eval runs beside it.
 
 `test/board.test.ts` builds the check and draft briefs, with the board in full and as an index, on
 the board in `test/boardFixture.ts`. It fails when one holds more bytes than `BRIEF_BYTES` allows.
@@ -3184,7 +3176,7 @@ measures size, never what the model does (D-210).
 
 ### D-213: A terminal's session goes on in WebChat, for each coding agent that lists them
 
-Status: Accepted 2026-12-07 in #504, for R-072. Changed in #893, for R-36: the switch `TERMINAL` is gone, and Codex lists too.
+Status: Superseded by D-426 in #954. Accepted 2026-12-07 in #504, for R-072. Changed in #893, for R-36: the switch `TERMINAL` is gone, and Codex lists too.
 
 A linked harness with the knob `sessions`, in own setup, answers the one ask with a `sessionList`
 of its own: Claude Code and Codex. The level says `terminals` only while one does, and the page
@@ -3216,7 +3208,7 @@ Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would 
 
 ### D-215: On Windows the agent's pipe has a random name, and the agent proves its key
 
-Status: Accepted 2026-12-08 in #507, for K-98. It changes D-168.
+Status: Superseded by D-426 in #954. Accepted 2026-12-08 in #507, for K-98. It changes D-168.
 
 On Windows the agent picks a new pipe name and a 32-byte key at each start, and writes both to
 `pipe` in its folder, which only the owner's profile reads. A client sends a nonce in its hello,
@@ -3230,7 +3222,7 @@ Instead of: an explicit DACL, which Node cannot set on a pipe without a native m
 
 ### D-216: A board near the budget keeps the budget and the excerpt
 
-Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206. Changed in #768: the eval is gone.
+Status: Superseded by D-426 in #954. Accepted 2026-12-08 in #505, for R-102. It changes D-206. Changed in #768: the eval is gone.
 
 `BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. #505 ran seven cases of
 the eval D-210 removed on a fixed board of 124 items, 37 KB, with items near each case that settle
@@ -3246,7 +3238,7 @@ Instead of: a bigger budget, which nothing has measured yet.
 
 ### D-218: A merged revert reopens the run's card
 
-Status: Accepted 2026-12-08 in #513, for K-80. It changes D-118.
+Status: Superseded by D-426 in #954. Accepted 2026-12-08 in #513, for K-80. It changes D-118.
 
 The owner's agent keeps each merged run's pull request and merge commit in `merged.json` for 90
 days. Every 10 minutes, one search a repository lists merged pull requests whose body says
@@ -3260,7 +3252,7 @@ Instead of: reading `Done in` statuses on the board, which would find cards fini
 needs no request to report on and so no way to reach the owner's page.
 ### D-217: A compacted talk gets its rules and its board again, once
 
-Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
+Status: Superseded by D-426 in #954. Accepted 2026-12-08 in #512, for K-122. It changes D-206.
 
 Claude Code writes a `system` line with `subtype` `compact_boundary` into its stream-json output
 when it compacts a session, by hand or on its own (read live in 2.1.337, and in its docs). When a
@@ -3306,7 +3298,7 @@ Instead of: a cron that hunts stuck runs, which bills a runner every few minutes
 
 ### D-221: A check shows its verdict in words and what it read by source
 
-Status: Accepted 2026-12-08 in #548. It changes D-175.
+Status: Superseded by D-426 in #954. Accepted 2026-12-08 in #548. It changes D-175.
 
 An agent's check answers `sources`: the commit, files, decisions, cards and open pull requests it
 read. The agent writes them as the Checked line's text with `sourcesLine`, such as "Code at bb6e0c3:
@@ -3319,7 +3311,7 @@ Instead of: "Checked against the code and the board", true of every check, so it
 
 ### D-222: An agent offers its choices as options, and its steps stream
 
-Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
+Status: Superseded by D-426 in #954. Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
 (R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
 an edit shows its diff, ten rows long (D-252). Changed in #636: an answer reads in parts. Changed in
 #671, #674 for ACP agents and #739 for Codex: the working line names what runs now.
@@ -3347,7 +3339,7 @@ not expect.
 
 ### D-223: Words between an agent and its owner are never cut
 
-Status: Accepted 2026-12-09 in #554. Changed 2026-12-28 in #943: a doc's section and a new card keep a long text too (K-515).
+Status: Superseded by D-426 in #954. Accepted 2026-12-09 in #554. Changed 2026-12-28 in #943: a doc's section and a new card keep a long text too (K-515).
 
 What a harness writes for its owner, and what the owner writes for it, arrives whole or not at
 all. A run's report sends its text in messages as long as an agent's may be (D-124); what one
@@ -3363,7 +3355,7 @@ report's whole sentence, long ones too. Instead of: a larger limit, which only m
 
 ### D-224: The desktop app carries one runtime and shows its page first
 
-Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
+Status: Partly superseded by D-426 in #954: the app carries no agent and no second runtime; it still shows its page first. Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
 
 A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
 with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone, on
@@ -3412,7 +3404,7 @@ first click is never heard.
 
 ### D-227: The desktop app starts no agent that has neither an account nor a code
 
-Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168.
+Status: Superseded by D-426 in #954. Accepted 2026-12-11 in #568 (R-109). It changes D-168.
 
 The app starts its agent when the agent's folder holds an account, the file `accountFile` in
 `agent/socket.ts` names, or when the page hands it a pairing code. With neither it starts none, at
@@ -3457,15 +3449,13 @@ the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --h
 
 ### D-230: The page's first check-in and key database start with its code
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260). Changed in #719: the chats of the last launch show before the answer (D-273).
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260). Changed in #719: the chats of the last launch show before the answer (D-273). Changed in #954: the local channel is gone (D-426).
 
 `client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
 ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
 mount in `startChat`. Why: after a launch the draw takes 15 ms and the key database 30 ms to open,
 and the check-in waited for one after the other. In the desktop app, launched back to back, the
-chats show after 475 ms, not 516 ms, and in turns with other apps after 747 ms, not 795 ms. The
-channel's first tries come every 25 ms: its agent listens 115 ms after its start, and at 100 ms
-apart it waited for the second try.
+chats show after 475 ms, not 516 ms, and in turns with other apps after 747 ms, not 795 ms.
 
 Cost: the page changes in every browser and was tried in Chromium only. Instead of: loading the
 signed-in layout's code early, which gained nothing (518 ms against 521 ms); and loading the Mac
@@ -3488,7 +3478,7 @@ changed too. Only three plain numbers count as a version, so a pre-release would
 
 ### D-232: The agent asks servers over `node:http`, loaded without an import
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #951: `Api` reads brotli (D-425).
+Status: Superseded by D-426 in #954. Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #951: `Api` reads brotli (D-425).
 
 `send` in `agent/api.ts` is the agent's one way to ask a server, over `node:http` and `node:https`,
 and no file of the agent calls `fetch`. The agent takes `node:http` from `process.getBuiltinModule`,
@@ -3551,7 +3541,7 @@ runner's own PostgreSQL, which is not production's version.
 
 ### D-236: Pairing a machine again replaces its old agent, once the new one checks in
 
-Status: Accepted 2026-12-12 in #576. It adds to D-093.
+Status: Superseded by D-426 in #954. Accepted 2026-12-12 in #576. It adds to D-093.
 
 An agent that pairs over an account file of the same server names that account, sealed under the
 pairing code. The owner's page counts the name only when it is one of the owner's own agents, says
@@ -3600,7 +3590,7 @@ unknown.
 
 ### D-239: A card that says what it changes does not go against it
 
-Status: Accepted 2026-12-19 in #595. It changes D-194 and D-208.
+Status: Superseded by D-426 in #954. Accepted 2026-12-19 in #595. It changes D-194 and D-208.
 
 A check calls a conflict only what a card goes against without saying so. A card whose text names
 it, as `Changes: D-12`, is clear of it, and the check's hash binds that line. Code that does
@@ -3629,23 +3619,21 @@ passing one. Cost: no Board and List switch, no sort, show or fold menus per lan
 the page's own, from the lists the server already sends.
 Instead of: keeping the lanes and adding a chip per blocker, which already showed and was missed.
 
-### D-241: The desktop app holds teams and sessions in tabs
+### D-241: The desktop app holds teams in tabs
 
-Status: Accepted 2026-12-19 in #598. Changed in #602 (R-115): tabs drag, reopen and list. Changed
-in #609 (R-120): the Ask your agent form holds a New session tab.
+Status: Accepted 2026-12-19 in #598. Changed in #602 (R-115): tabs drag, reopen and list. Changed in #954: a tab holds only a team (D-426).
 
 In the desktop app the title bar holds tabs. A tab holds one team, with its channels, docs, board
-and pull requests, one coding-agent session, or the Ask your agent form; a chat never opens one. A
-move to another team or session changes the open tab, unless that one has a tab, which it jumps to;
-a move to the other kind opens a tab. Each tab keeps its own Back and Forward, which start over when
-it changes team. A tab drags to another place. The tabs come back after a restart, per account, from
+and pull requests; a chat never opens one. A move to another team changes the open tab, unless that
+one has a tab, which it jumps to. Each tab keeps its own Back and Forward, which start over when it
+changes team. A tab drags to another place. The tabs come back after a restart, per account, from
 local storage. Cmd+W closes the tab and Shift+Cmd+W the window; Cmd+Q asks before it quits, since a
-quit stops the agent and the alerts. Shift+Cmd+T reopens the tab closed last, at its place and with
-its history, until the page goes. A menu at the end of the bar lists them all once they do not fit.
-Why: a student runs several teams and sessions at once, and each switch took the rail, a sidebar
-and a search. Cost: a quit takes one more click, and a restart loses each tab's history and the
-closed tabs. Instead of: one Back and Forward for the window, which would walk a tab into another
-team's; a menu of only the hidden tabs, which would measure each tab.
+quit stops the alerts. Shift+Cmd+T reopens the tab closed last, at its place and with its history,
+until the page goes. A menu at the end of the bar lists them all once they do not fit.
+Why: a student is in several teams at once, and each switch took the rail, a sidebar and a search.
+Cost: a quit takes one more click, and a restart loses each tab's history and the closed tabs.
+Instead of: one Back and Forward for the window, which would walk a tab into another team's; a menu
+of only the hidden tabs, which would measure each tab.
 
 ### D-242: Code comments only for behavior we cannot change
 
@@ -3661,49 +3649,44 @@ Instead of: comments on why our code is the way it is, which AGENTS.md asked for
 
 ### D-243: Cmd+T opens a launcher bar
 
-Status: Accepted 2026-12-19 in #601. Changed in #609 (R-120): it starts sessions.
+Status: Accepted 2026-12-19 in #601. Changed in #954: it opens teams only, and starts no session (D-426).
 
 In the desktop app, Cmd+T and the + button open a bar over the window, after Alfred on macOS, with
-no dimmed backdrop. It opens on New session, then the six teams and sessions most recently active.
-Typing searches them all, up to eight: a title that starts with the text, then a word that does,
-then the text anywhere, then a session's team; New session comes last. A row shows a team's unread
-count or a session's state, and its tab. Return opens it in a new tab or its own, Option+Return in
-the open tab, Cmd+1 to Cmd+9 a row, and the Right arrow lists a team's New session, #general, board
-and pull requests. New session opens the Ask your agent form in a New session tab, which becomes
-the session; typed text goes in its box and is sent at once, or waits there for Send while the
-agent cannot take it.
-Why: R-113's menu had no search and hid most sessions, and Cmd+T reads as "new". Cost: a modal over
-the window, where Cmd+1 to Cmd+9 pick a row; typed text is sent with no second look.
-Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.
+no dimmed backdrop. It opens on the six teams most recently active. Typing searches them all, up to
+eight: a title that starts with the text, then a word that does, then the text anywhere. A row shows
+a team's unread count and its tab. Return opens it in a new tab or its own, Option+Return in the
+open tab, Cmd+1 to Cmd+9 a row, and the Right arrow lists a team's #general, board and pull
+requests.
+Why: R-113's menu had no search, and Cmd+T reads as "new". Cost: a modal over the window, where
+Cmd+1 to Cmd+9 pick a row.
+Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned
+down.
 
 ### D-244: A card's peek offers one step at a time
 
-Status: Accepted 2026-12-19 in #605, for R-117.
+Status: Accepted 2026-12-19 in #605, for R-117. Changed in #954: a card has no check, and its peek no run beside it, so it is 720 pixels wide (D-426).
 
 The peek shows the card's next step as its one button, with its hint. A move that is open but not
 next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
-line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
-The check keeps its panel only while it asks for something: no check yet, a card changed since its
-check, or a finding. A card's face shows its owner only when the board's cards have two owners or
-more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
-panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
+line says what each closed move waits for. Reviews are rows of the card's facts. A card's face shows
+its owner only when the board's cards have two owners or more. Why: greyed buttons stood beside the
+one a person could press. Cost: a side move, such as Mark ready from In review, takes two clicks.
 Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
 
 ### D-245: Each place in the chat pane shows once
 
-Status: Accepted 2026-12-19 in #607, for R-118.
+Status: Accepted 2026-12-19 in #607, for R-118. Changed in #954: a team has no Context (D-426).
 
 A chat's header holds Search and a More menu: Members and Add people for a group, Mute, and the
-security codes. A team's members open only from the sidebar's Members row. Context sits in the team
-menu beside GitHub repositories, and that menu no longer opens the members as the team's settings.
-The notifications warning is one line that opens the bell's dialog and closes with its ×; the
-account's dot stays. Why: members opened from three places, the header showed five icons of equal
-weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
-clicks, and Context is out of sight until the team menu opens.
+security codes. A team's members open only from the sidebar's Members row. The team menu holds
+GitHub repositories, and no longer opens the members as the team's settings. The notifications
+warning is one line that opens the bell's dialog and closes with its ×; the account's dot stays.
+Why: members opened from three places, the header showed five icons of equal weight, and the warning
+filled the top of the sidebar. Cost: Mute and the security codes take two clicks.
 
 ### D-246: A session's code counts per project and is sealed in its first message
 
-Status: Accepted 2026-12-19 in #610, for R-121.
+Status: Superseded by D-426 in #954. Accepted 2026-12-19 in #610, for R-121.
 
 Each of the owner's sessions shows a code such as `WEB-7`: its project's prefix and a number that
 counts per team or folder project, or `S` with neither. `sessionCodes` in `client/src/agents.ts`
@@ -3717,7 +3700,7 @@ an older one goes. Instead of: a counter on the server, which would see when eac
 
 ### D-247: The agents sidebar lists Done first, with waiting sessions at its top, and folds each group
 
-Status: Accepted 2026-12-20 in #613, for R-6. Changed in #638 (R-10) and in #712: a paused run waits (K-168). It supersedes D-219's order.
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #613, for R-6. Changed in #638 (R-10) and in #712: a paused run waits (K-168). It supersedes D-219's order.
 
 The Coding agents sidebar shows every session of every team and folder project, in Done, Working,
 then Settled. Done opens with the sessions that wait for the owner, with the warning icon and their
@@ -3733,7 +3716,7 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop), #727 (order), and #869 (a failure in a group).
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop), #727 (order), and #869 (a failure in a group).
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
 steps and answer go through the turn's `later` sink into the thread, as the owner's turns do, and
@@ -3752,19 +3735,19 @@ Instead of: a new run report kind for the watch, which boards, alerts and chats 
 
 ### D-249: Appearance is set per device, in one Settings dialog
 
-Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent and 860px column.
+Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent and 860px column. Changed in #954: the agent rows and the agent text size are gone (D-426).
 
-The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
-settings and Pull request alerts. Appearance holds the color scheme, five accent themes, contrast,
-chat width, density, reduce motion, the interface font and size, the agent text size, the code font
-and size, and word wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
-in `base.css` applies to any element that names it, so a card previews its own scheme. Font sizes
-are in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
-`--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps
-settings findable as they grow. Cost: a choice does not follow the account to another device.
+The account menu opens Settings: Appearance, Notifications and Account, and a row that opens Pull
+request alerts. Appearance holds the color scheme, five accent themes, contrast, chat width,
+density, reduce motion, the interface font and size, the code font and size, and word wrap.
+`appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent in
+`base.css` applies to any element that names it, so a card previews its own scheme. Font sizes are
+in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
+`--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps settings
+findable as they grow. Cost: a choice does not follow the account to another device.
 Instead of: keeping them on the account, which needs a migration and a change to the sync
-fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
-custom themes, which need a color editor and contrast checks.
+fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and custom
+themes, which need a color editor and contrast checks.
 
 ### D-250: The desktop window opens across the screen behind an ASCII warp jump
 
@@ -3796,7 +3779,7 @@ Instead of: a flat redraw that the old hand-written rasterizer could fill, which
 
 ### D-252: An edit's step carries its hunks, and diffs show as Claude Code shows them
 
-Status: Accepted 2026-12-20 in #620, for R-125. It changes D-222's three-line cut for an edit.
+Status: Partly superseded by D-426 in #954: no agent's steps show; a `diff` fence still does so. Accepted 2026-12-20 in #620, for R-125. It changes D-222's three-line cut for an edit.
 
 A Claude Code edit's step waits for its result, as a command's does, and its `detail` becomes the
 `structuredPatch` Claude Code reports: unified hunks with line numbers and three lines around each
@@ -3812,7 +3795,7 @@ Instead of: finding the line in the file at the tool call, which races the edit 
 
 ### D-253: The owner settles or unsettles a session from its sidebar row
 
-Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out. Changed in #673: a card run settles while it says Working (K-162).
+Status: Superseded by D-426 in #954. Accepted 2026-12-20. It changes D-219, which ruled a Settle button out. Changed in #673: a card run settles while it says Working (K-162).
 
 A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; a question
 that is Working has neither. A Working card run has Settle, since it may wait for a report that
@@ -3830,7 +3813,7 @@ the button always shown on a touch screen, which crowds every row.
 
 ### D-254: The watch row tells freshness from the agent's presence
 
-Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line. Changed in #922: with Antigravity, failed checks and conflicts wait for the go too (D-422).
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line. Changed in #922: with Antigravity, failed checks and conflicts wait for the go too (D-422).
 
 A card's "Watching the draft" row says the agent checks every minute while its seat is online, and
 "Not watching the draft" with the last line it sent while it is not. The row names what the agent
@@ -3843,7 +3826,7 @@ Instead of: a line on each poll with its time, which would send a message a minu
 
 ### D-255: An overlapping run stacks by itself unless the overlap is a shared contract
 
-Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128. Since #632 a landed parent restacks the draft (D-256).
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #628, for R-8. It changes D-128. Since #632 a landed parent restacks the draft (D-256).
 
 A card run whose files overlap a lower-numbered draft's stacks on it at once when no shared file is
 a contract: its body gains `Stacked on #N`, it merges that draft's branch and goes on. Its owner
@@ -3859,7 +3842,7 @@ Instead of: removing the gate, which lets two runs rewrite one contract at once.
 
 ### D-256: A stacked draft restacks by a merge commit when its parent lands
 
-Status: Accepted 2026-12-20 in #632, for R-9. It changes D-092.
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #632, for R-9. It changes D-092.
 
 When a finished card run's draft says `Stacked on #N` and #N merges, the agent restacks it with no
 owner's word. `goOn` keeps the parent's tip it took. `Keep.restack` builds, with `git merge-tree
@@ -3875,7 +3858,7 @@ Instead of: a forced push after `scripts/restack.sh`, which changes D-092.
 
 ### D-257: An agent marks its draft ready or merges it on its owner's words
 
-Status: Accepted 2026-12-20 in #633. It changes D-167 and D-202.
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #633. It changes D-167 and D-202.
 
 When the owner's words in a card's thread ask the agent to mark its draft ready or to merge it, the
 fix round's brief has the harness run `gh pr ready` or `gh pr merge` on that pull request. The
@@ -3889,7 +3872,7 @@ Instead of: an answer field the keyholder acts on, which every harness's answer 
 
 ### D-258: The Coding agents pane shows up to four sessions in a grid
 
-Status: Accepted 2026-12-20 in #635, for R-127. It changes D-241.
+Status: Superseded by D-426 in #954. Accepted 2026-12-20 in #635, for R-127. It changes D-241.
 
 On a window at least 1100 px wide, the Panes menu in the agents sidebar shows one session, two side
 by side or four in a grid. Each pane is the one `AgentThread` with its own head. A click or focus in
@@ -3904,19 +3887,18 @@ Instead of: each pane in a tab of its own, which would make a focus change jump 
 
 ### D-259: A page of messages opens in a worker, and an unchanged row is not drawn again
 
-Status: Accepted 2026-12-22 in #651. It changes D-133.
+Status: Accepted 2026-12-22 in #651. It changes D-133. Changed in #954: no agent history loads first (D-426).
 
 More than 25 messages at once are checked and decrypted in up to four copies of `unseal.worker.ts`,
 25 or more each, which end after 10 idle seconds; fewer, or those of one that fails, open on the
 page. A check-in keeps the objects it repeats, and a chat's rows are `memo`. A chat opened again
-draws its newest 50 messages. Once the agents' history is in, the page loads the first page of the 8
-newest chats, or of a chat the pointer reaches, and 1.5 s after the layout shows, the other panes'
-code. Why: Chromium checks a signature on the page's thread, 0.15 ms each, and each message drew
-every row. In a chat of 1,000 messages, in Chrome at a quarter of an M1's speed, a key typed went
-from 138 to 34 ms and a message sent from 368 to 96 ms. Cost: up to 8 more requests at each load,
-one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead of:
-`content-visibility` on rows, 56 ms a key; the newest rows drawn first, which made a session finish
-100 ms later.
+draws its newest 50 messages. The page loads the first page of the 8 newest chats, or of a chat the
+pointer reaches, and 1.5 s after the layout shows, the other panes' code. Why: Chromium checks a
+signature on the page's thread, 0.15 ms each, and each message drew every row. In a chat of 1,000
+messages, in Chrome at a quarter of an M1's speed, a key typed went from 138 to 34 ms and a message
+sent from 368 to 96 ms. Cost: up to 8 more requests at each load, one per chat the pointer crosses,
+and 60 kB of code a visit may not use. Instead of: `content-visibility` on rows, 56 ms a key; the
+newest rows drawn first, which made a session finish 100 ms later.
 
 ### D-260: The sign-in page loads no chat code, and nothing blocks its first draw
 
@@ -3934,26 +3916,23 @@ sign-in page drawn on the server, which needs a second build and flashes light i
 
 ### D-261: Enter sends on a computer, and only the Send button sends on a phone
 
-Status: Accepted 2026-12-20 in #639, changed in #645 and #746.
+Status: Accepted 2026-12-20 in #639, changed in #645 and #746. Changed in #954: the agent box and its `@` and `/` lists are gone (D-426).
 
-The chat composer and the agent box send alike. On a computer Enter sends and Shift+Enter adds a
-line. On a phone, a `(pointer: coarse)` device, return adds a line and only the Send button sends.
-While the `@` or `/` list is open, Enter and Tab pick from it. Text still being composed never sends.
-No placeholder shows the shortcut. Why: most chat apps and coding agents send on Enter, a phone's
-keyboard has no comfortable Shift+Enter, and the hint added noise and took room in the boxes. Cost:
-a stray Enter on a computer sends half a thought, and the box no longer names the key.
+On a computer Enter sends and Shift+Enter adds a line. On a phone, a `(pointer: coarse)` device,
+return adds a line and only the Send button sends. Text still being composed never sends. No
+placeholder shows the shortcut. Why: most chat apps and coding agents send on Enter, a phone's
+keyboard has no comfortable Shift+Enter, and the hint added noise and took room in the box. Cost: a
+stray Enter on a computer sends half a thought, and the box no longer names the key.
 Instead of: Shift+Enter to send on a computer (#639); the "· Enter to send" hint (#645).
 
-### D-262: "/" puts the cursor in the message or prompt box on a computer
+### D-262: "/" puts the cursor in the message box on a computer
 
-Status: Accepted 2026-12-20 in #646.
+Status: Accepted 2026-12-20 in #646. Changed in #954: only the chat box is left (D-426).
 
-With no text field focused, "/" focuses the visible chat box, or the focused pane's agent box
-(D-258), and types nothing. A second "/" there opens the command list. It does nothing on a touch
-screen (D-053), in a field, with a dialog or the launcher open, or with Cmd, Ctrl or Alt held.
-Why: after reading a thread the keyboard had no quick way back to the box. Cost: Firefox's quick find
-no longer opens on "/". Instead of: any printable key focusing the box, which takes the number keys
-that questions use (D-258).
+With no text field focused, "/" focuses the visible chat box and types nothing. It does nothing on a
+touch screen (D-053), in a field, with a dialog or the launcher open, or with Cmd, Ctrl or Alt held.
+Why: after reading a thread the keyboard had no quick way back to the box. Cost: Firefox's quick
+find no longer opens on "/".
 
 ### D-263: The page runs on Preact under React's names
 
@@ -3983,7 +3962,7 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep. Changed in #922: Antigravity runs none (D-422).
+Status: Superseded by D-426 in #954. Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290). Changed in #934 (K-455): an order that only stops something, such as sleep or removal, counts however late, and a late order wakes only a bot that a late one put to sleep. Changed in #922: Antigravity runs none (D-422).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
@@ -4002,7 +3981,7 @@ through the team's oldest channel as signed `wire` messages, both of kind `sync`
 
 ### D-267: The device keeps a sealed copy of the user's agent chats
 
-Status: Accepted 2026-12-24 in #699. It changes D-133. Changed in #719: chats with people keep their newest page (D-273).
+Status: Superseded by D-426 in #954. Accepted 2026-12-24 in #699. It changes D-133. Changed in #719: chats with people keep their newest page (D-273).
 
 The page saves the messages of each chat with the user's own agent in IndexedDB as the server sent
 them, never opened. A new tab pages back only to the newest saved one and opens the rest from the
@@ -4017,7 +3996,7 @@ recent days, which hides old drafts; sharing between tabs, which does not help t
 
 ### D-268: An agent's own questions are answered inside the running turn
 
-Status: Accepted 2026-12-24 in #701. Adds to D-120. Changed in #716: Antigravity asks too (R-132).
+Status: Superseded by D-426 in #954. Accepted 2026-12-24 in #701. Adds to D-120. Changed in #716: Antigravity asks too (R-132).
 
 When Claude Code calls `AskUserQuestion`, or Antigravity `ask_question`, the permission question of
 D-120 also carries `questions`: one to four, each with two to four options, one pick or several. The
@@ -4034,7 +4013,7 @@ which filled a phone, and an `ask_owner` tool of WebChat's, which Hermes ends af
 
 ### D-269: In its owner's chat, an agent's plain text is an answer
 
-Status: Accepted 2026-12-24 in #713 (K-167). It changes D-135 and D-165.
+Status: Superseded by D-426 in #954. Accepted 2026-12-24 in #713 (K-167). It changes D-135 and D-165.
 
 When a turn in the owner's direct chat ends with no error and no form, its text is the reply, whole
 and with no options or drafts. That holds for a hand over's summary, which the owner edits first,
@@ -4050,22 +4029,20 @@ we recorded.
 
 ### D-270: CI tests in two jobs, and main trusts the merge queue
 
-Status: Accepted 2026-12-25. Changed in #726. It changes D-076, D-224 and D-235.
+Status: Accepted 2026-12-25. Changed in #726. It changes D-076, D-224 and D-235. Changed in #954: no agent is built, so nothing runs on Electron's Node (D-426).
 
-After the `changed` job, `test` runs `npm test` while `build` builds the app and the agent and runs
-the agent's tests on Electron's Node. Each runs three test files at a time, so the agent test that
-takes 70 s has a file of its own, `test/agent.serve.test.ts`, whose name starts it among the first
-three. `checks`, which main's ruleset requires, only fails when one of them did not pass. A push to
-main skips both when the merge queue passed the same commit; when GitHub does not say so, they run.
+After the `changed` job, `test` runs `npm test`, three files at a time, while `build` builds the app
+and holds its size budget. `checks`, which main's ruleset requires, only fails when one of them did
+not pass. A push to main skips both when the merge queue passed the same commit; when GitHub does
+not say so, they run.
 Why: one job ran every file alone and took about 8 minutes, and each of the 30 pushes before this
 ran a commit again that the queue had passed, while the deploy waited (D-211). Cost: a test that
 measures time shares its runner with two other files, and a broken main shows only in the queue's
 run.
-Instead of: dropping the Electron run, which failed three times where `npm test` had passed.
 
 ### D-271: A session's end also ends what it left running
 
-Status: Accepted 2026-12-25 in #721, for K-172. It adds to D-248.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #721, for K-172. It adds to D-248.
 
 Each harness starts with its session's id in `WEBCHAT_SESSION`, which every program it starts
 inherits. When the session ends, `endLeft` reads each process's environment from `ps` and sends
@@ -4092,7 +4069,7 @@ with the messages. Instead of: a larger connection pool, which gained nothing.
 
 ### D-273: The page starts from the device, then catches up
 
-Status: Accepted 2026-12-25 in #719. Changed in #783 (K-198). It changes D-040, D-230 and D-267.
+Status: Accepted 2026-12-25 in #719. Changed in #783 (K-198). It changes D-040, D-230 and D-267. Changed in #954: agents' chats are not saved apart, and leave the device once a list lacks them (D-426).
 
 The service worker saves the page and its `/assets/` files, keeps the last version's for open tabs,
 and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The
@@ -4122,7 +4099,7 @@ which would leave most queries never run on PGlite.
 
 ### D-275: A Codex start ends on Stop, with its session or process and after 60 seconds
 
-Status: Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174, and
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #731, for K-163. #868 added the end of the session, for K-174, and
 #870 the exit of the process, for K-381.
 
 `open()` in `agent/codex.ts` races all a start waits for against the turn's signal, the end of its
@@ -4205,7 +4182,7 @@ its certificates; verifying by default, which is the owner's call.
 
 ### D-280: The install line keeps the pairing code out of every process's arguments
 
-Status: Accepted 2026-12-25 in #738, for K-137. It adds to D-155.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #738, for K-137. It adds to D-155.
 
 The Connect dialog's line pipes `set -- "<address>#<code>"` and the release's `install.sh` into
 `sh`, and the script hands the code to setup in `WEBCHAT_PAIRING`, as the desktop app does (D-168).
@@ -4233,7 +4210,7 @@ the release's upload; a separate job for the upload, which would pass every inst
 
 ### D-283: What Codex's MCP servers ask goes to the owner
 
-Status: Accepted 2026-12-25 in #742, for K-165. It adds to D-120 and D-268.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #742, for K-165. It adds to D-120 and D-268.
 
 Codex passes on what an MCP server asks as `mcpServer/elicitation/request`, and sends its own
 approval of a tool call as the same request. One with no fields shows as a permission question, with
@@ -4278,7 +4255,7 @@ leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
-Status: Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266. Changed in #767: a bot may read the board its owner picks (D-287).
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266. Changed in #767: a bot may read the board its owner picks (D-287).
 
 A bot answers its owner, wakes at its set time and talks with the owner's other bots. It has no
 team: it reads no channel, posts nowhere, wakes on no mention, and meets no teammate's bot. A bot
@@ -4293,7 +4270,7 @@ right.
 
 ### D-287: A bot looks things up on the one board its owner picks
 
-Status: Accepted 2026-12-25 in #767. It changes D-265 and D-286, and builds on D-176.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #767. It changes D-265 and D-286, and builds on D-176.
 
 A bot's owner picks one team's board for it, or none, the default. Each turn then holds one line per
 open card: its id, the first word of its status and its title. The bot asks for more with `read` and
@@ -4310,7 +4287,7 @@ nobody asked about; or a real tool, which a `talk` turn refuses (D-169).
 
 ### D-288: Every harness hears that WebChat started it
 
-Status: Accepted 2026-12-25 in #772.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #772.
 
 WebChat gives Claude Code its name and version in `CLAUDE_AGENT_SDK_CLIENT_APP`, which adds
 `client-app/webchat/<version>` to the User-Agent of its requests. Codex and the ACP agents already
@@ -4323,7 +4300,7 @@ Instead of: `CLAUDE_CODE_ENTRYPOINT`, which also reaches the User-Agent but is i
 
 ### D-289: The desktop app keeps the computer awake while the agent works
 
-Status: Accepted 2026-12-25.
+Status: Superseded by D-426 in #954. Accepted 2026-12-25.
 
 The agent pushes `busy` over the socket (`Room.busy`) while active work runs, excluding turns or
 card runs waiting on the owner for a permission, question or folder clone; the updater's `busy`
@@ -4336,7 +4313,7 @@ D-168 forbids for a `page`, or `prevent-display-sleep`.
 
 ### D-290: A bot runs in a sandbox, with only the tools its owner picked
 
-Status: Accepted 2026-12-25 in #785. It changes D-265. Changed in #922: Antigravity runs none (D-422).
+Status: Superseded by D-426 in #954. Accepted 2026-12-25 in #785. It changes D-265. Changed in #922: Antigravity runs none (D-422).
 
 A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
 through `list_files` and `read_file`, which refuse a path or a link that leads out, and it takes no
@@ -4484,18 +4461,17 @@ older pages would not write.
 
 ### D-317: A packaged desktop app ignores the switches that open a debugger
 
-Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178. Changed 2026-12-26 in #837 (K-313): its agent opens no debugger either.
+Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178. Changed in #954: the app starts no agent (D-426).
 
 `main.ts` takes `--remote-debugging-port` and `--remote-debugging-pipe` off a packaged app's command
 line as it loads, before Electron looks for them. `electron-builder.yml` turns off the fuse
 `enableNodeCliInspectArguments`, since Node reads `--inspect` and its other forms before any of our
-code runs. The app starts its agent with Node's `--disable-sigusr1`. The desktop job checks all of it
-on each app it builds (`test/packaged.test.ts`). Why: D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a
-packaged app, but a program of the owner could start it with a switch and read every open chat, or
-run code in it. Cost: a fault that shows only in a packaged app needs a build without these to debug.
+code runs. The desktop job checks all of it on each app it builds (`test/packaged.test.ts`). Why:
+D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a packaged app, but a program of the owner could start
+it with a switch and read every open chat, or run code in it. Cost: a fault that shows only in a
+packaged app needs a build without these to debug.
 Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
-app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
-the agent needs on (D-224).
+app.
 
 ### D-320: The browser's cache keeps no API answer
 
@@ -4554,19 +4530,17 @@ that brings news takes 4 ms instead of 3 in Chrome 159. Instead of: a Web Lock a
 with which one slow tab holds up the others; or a message for each change, which a frozen tab gets
 late.
 
-### D-334: On Linux the app and its agent keep no folder of the AppImage's mount
+### D-334: On Linux the app keeps no folder of the AppImage's mount
 
-Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327.
+Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327. Changed in #954: the app holds no agent (D-426).
 
 An AppImage runs from a temporary folder, and its launcher puts parts of that folder on the app's
 `PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and `GSETTINGS_SCHEMA_DIR`. As it starts, the app takes
-them off, and `APPDIR`, `ARGV0` and `OWD` with them (`leaveMount`), so its agent, an update in place
-and the programs they start get the person's own environment. The agent drops such a folder from
-every PATH it saves, and from the one of its last start (`servicePath`). Why: the folder belongs to
-one run of the app, not to the person's own setup.
+them off, and `APPDIR`, `ARGV0` and `OWD` with them (`leaveMount`), so an update in place and the
+programs the app starts get the person's own environment. Why: the folder belongs to one run of the
+app, not to the person's own setup.
 Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
 fails in the desktop job if a new runtime names it otherwise.
-Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
 
 ### D-340: The list of chats draws six pairs of font size and weight
 
@@ -4585,7 +4559,7 @@ letter.
 
 ### D-342: The Windows app runs its agent on Electron and hides what the agent starts
 
-Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
 
 On Windows too the app runs `webchat-agent.mjs` on its own Electron and ships no second Node. The
 agent's `desktop` command sets `windowsHide` on each program it starts, through Node's channel
@@ -4718,7 +4692,7 @@ Instead of: a message to the other tabs, which only takes a dot away sooner.
 
 ### D-364: A team's owner approves a skill in the window that shows its files
 
-Status: Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #860, for K-351. It adds to D-198 and D-354.
 
 A waiting skill's row has one button, Review. Its window shows every file of that version, as its
 author signed it, `SKILL.md` first. A changed skill marks each file as new, changed, removed or
@@ -4749,7 +4723,7 @@ hold; or signed changes of members, which older chats lack.
 
 ### D-368: An agent repeats what it saved about each bot
 
-Status: Accepted 2026-12-26 in #859. Fixes K-161. It adds to D-133, D-265 and D-267.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #859. Fixes K-161. It adds to D-133, D-265 and D-267.
 
 Within every 100 notes about its bots, an agent sends each bot's `saved` note again, one at a time.
 A new device loads the chat from its newest message back, so its first two requests, 250 messages,
@@ -4781,7 +4755,7 @@ someone whose add failed; or keeping the record after a sign-out, with a group's
 
 ### D-372: A browser takes a new agent as yours only once you say so
 
-Status: Accepted 2026-12-26 in #877. Fixes K-367. It adds to D-018, D-133, D-236 and D-332.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #877. Fixes K-367. It adds to D-018, D-133, D-236 and D-332.
 
 Which accounts are your agents is only the server's word, so each browser keeps their ids itself. It
 trusts the first list it sees, as D-018 does for keys, so nobody pairs an agent again. After that,
@@ -4797,7 +4771,7 @@ agents of today do not have.
 
 ### D-374: An agent whose record of keys and chats is missing or broken stops until it is paired again
 
-Status: Accepted 2026-12-26 in #885. Fixes K-371. It adds to D-018, D-085, D-303 and D-312.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #885. Fixes K-371. It adds to D-018, D-085, D-303 and D-312.
 
 What an agent remembers of people's keys and of chats is only in `laptop/account.json`, which its
 first start after a pairing makes from the pairing's own file. When that record is missing or
@@ -4813,7 +4787,7 @@ of: a command that starts a new record, or a second copy, which lacks what came 
 
 ### D-376: The card of a Hermes or Antigravity call shows what the call sends
 
-Status: Accepted 2026-12-26 in #874, for K-375. It adds to D-120, D-135 and D-283.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #874, for K-375. It adds to D-120, D-135 and D-283.
 
 When an ACP agent asks for its owner's permission, the card shows the command, with the machine when
 Hermes names one, or the call's title and its whole input. It does the latter also for a command
@@ -4829,7 +4803,7 @@ Instead of: an input cut to fit, or the new text of an edit, which is often too 
 
 ### D-378: An agent repeats its list of folder projects every 40 messages
 
-Status: Accepted 2026-12-26 in #867. Fixes K-359. It adds to D-185, D-267 and D-368.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #867. Fixes K-359. It adds to D-185, D-267 and D-368.
 
 Once 40 messages came after its sealed list in its owner's direct chat, an agent sends the list
 again, so the newest page, 50 messages, holds it. A new device then needs one request for it, or two
@@ -4845,7 +4819,7 @@ shows it when the folders change.
 
 ### D-385: The owner answers Codex's own questions and gives it wider access for one turn
 
-Status: Accepted 2026-12-26 in #878. Fixes K-187. It adds to D-120, D-268 and D-283.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #878. Fixes K-187. It adds to D-120, D-268 and D-283.
 
 A question of Codex's shows as D-268's card, only in own setup, and waits for the owner, without its
 terminal's two-minute limit. One that wants a secret, or that no card can hold, gets a line in the
@@ -4862,7 +4836,7 @@ Instead of: `scope: session`, or a card that shows only the part we know.
 
 ### D-386: A Codex patch that failed halfway shows the files that hold it
 
-Status: Accepted 2026-12-26 in #875. Fixes K-373. It adds to D-222 and D-252.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #875. Fixes K-373. It adds to D-222 and D-252.
 
 Codex writes a patch file by file. When one cannot be written, the whole patch ends as `failed`, or
 as `declined` when the owner denies the second try outside the sandbox. Its item names every file
@@ -4878,7 +4852,7 @@ patch can be over 2 ms later.
 
 ### D-389: The card of a Codex command says that it may leave the sandbox, and names another folder
 
-Status: Accepted 2026-12-26 in #880. Fixes K-401. It adds to D-120, D-376 and D-385.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #880. Fixes K-401. It adds to D-120, D-376 and D-385.
 
 The card starts with WebChat's own line: a yes may run the command outside Codex's sandbox, and in
 which folder when that is not the session's. It says "may", since Codex 0.180.0 also asks before an
@@ -4893,7 +4867,7 @@ names it. Instead of: the model's reason, which can change with each call and as
 
 ### D-391: The card of a Codex patch says what it does to each file, and where it moves one
 
-Status: Accepted 2026-12-26 in #884. Fixes K-405. It adds to D-120, D-376, D-385 and D-389.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #884. Fixes K-405. It adds to D-120, D-376, D-385 and D-389.
 
 Codex's request names no file, so the card is built from the patch's own item. A patch that only
 edits still shows its paths alone. Any other shows a line for each file: `Edit`, `New file`,
@@ -4910,7 +4884,7 @@ Codex's raw items or session file, which do not always hold the whole patch.
 
 ### D-392: A Claude Code command's card says when it asks to leave the sandbox, and a `cd` holds for one command
 
-Status: Accepted 2026-12-26 in #882. Fixes K-407. It adds to D-120 and D-376, and changes D-165.
+Status: Superseded by D-426 in #954. Accepted 2026-12-26 in #882. Fixes K-407. It adds to D-120 and D-376, and changes D-165.
 
 When Claude Code asks to run a command outside its sandbox, the card starts with WebChat's own
 line, as Codex's does (D-389). It says "may", since WebChat does not know whether that sandbox is
@@ -4925,7 +4899,7 @@ each command's folder, which owners' settings can turn off.
 
 ### D-395: A skill proves the agent by acting as its owner, on stand-ins
 
-Status: Accepted 2026-12-27 in #886. It adds to D-210. Changed 2026-12-27: `world.ts` moved to `test/`.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #886. It adds to D-210. Changed 2026-12-27: `world.ts` moved to `test/`.
 
 `test/world.ts` starts a server, a page and an agent of its own, and the skill `verify-agent` says
 how to drive them in a headless browser: which steps an owner takes, and what shows that each
@@ -4939,7 +4913,7 @@ Instead of: a real coding agent for each harness, which uses its owner's login a
 
 ### D-396: A sealed mark note carries a chat's name, pin and snooze
 
-Status: Accepted 2026-12-27 in #891. It adds to D-253.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #891. It adds to D-253.
 
 `MessageContent.mark` names a chat by the client id of its first message, `to`, and may hold a
 `title`, `pinned` and `until`, a snooze's end. `threadsOf` counts only the owner's notes and keeps
@@ -4963,21 +4937,18 @@ WebChat, and the code was not. Cost: the server sees that code (D-020), and a re
 closes one to see the next. Instead of: one room with the texts, where a long description would hide
 the code; or the raw diff in one answer, which was 7.5 MB for one pull request with a bundle in it.
 
-### D-398: The page refuses every dropped file that no part of it takes
+### D-398: The page refuses every dropped file
 
-Status: Accepted 2026-12-27 in #894. It adds to D-197 and D-258.
+Status: Accepted 2026-12-27 in #894. It adds to D-197 and D-258. Changed in #954: no part of the page takes a dropped file (D-426).
 
 A browser opens a dropped file unless the page prevents both `dragover` and `drop`. `catchFiles` in
-`client/src/drop.ts` does that at `window` for each drag of files that nothing below it took. An
-agent's message box that takes files takes them from its whole pane, the header too, through
-`useFileDrop`, and while files are over the page each such pane says so. Why: a file that misses its
-target must not cost the owner the page, and a pane is easier to hit than a box. Cost: nobody can
-open a file by dropping it on WebChat, and a new place for files must prevent both events itself.
-Instead of: a guard on the agent's pane alone, which leaves the sidebar and the board open to it.
+`client/src/drop.ts` does that at `window` for each drag of files that nothing below it took. Why: a
+file that misses its target must not cost the owner the page. Cost: nobody can open a file by
+dropping it on WebChat, and a new place for files must prevent both events itself.
 
 ### D-399: Sealed `changes`, `changeList` and `patch` carry what a chat changed
 
-Status: Accepted 2026-12-27 in #896.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #896.
 
 The owner's `changes` asks for a chat's list of changed files, or with `file` for one diff. The
 agent answers with `changeList` or `patch`, and an agent that does so sets `AGENT_LEVEL.changes`.
@@ -4988,7 +4959,7 @@ Instead of: the diff as an uploaded file, which spends the upload quota and expi
 
 ### D-402: The agents sidebar searches the text of agent chats on the device
 
-Status: Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #897, for R-33. It adds to D-133, D-247 and D-267.
 
 `searchThreads` in `client/src/agents.ts` looks for the typed words as one phrase, in any letter
 case, in what the page already holds: first in the code and the first 50 characters of the title,
@@ -5002,7 +4973,7 @@ Instead of: a stored index, which is more to keep sealed; search on the server, 
 
 ### D-404: A chat asks its agent to publish its branch with a signed `publish`
 
-Status: Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #900, for R-47. It adds to D-102.
 
 The owner's `publish` names the chat by its first message's client id and carries the title of the
 pull request, at most 120 characters. An `answer` may name the pull request the agent opened, as a
@@ -5013,7 +4984,7 @@ Instead of: the pull request's address, which the reader can build from the two.
 
 ### D-403: A pin keeps a chat out of Settled, and a snooze ends at its time or at a turn for the owner
 
-Status: Accepted 2026-12-27 in #902, for R-35. It adds to D-247, D-253 and D-396.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #902, for R-35. It adds to D-247, D-253 and D-396.
 
 A pinned chat stands first in its group, except in a search, and settles only by hand. A snoozed one
 stands in Settled with its time. `threadsOf` drops the snooze when the agent answers, asks or fails,
@@ -5027,7 +4998,7 @@ Instead of: a button for each, which leaves a row at 375 pixels no room for its 
 
 ### D-405: An agent's schedules travel sealed, and a due chat needs the owner's schedule
 
-Status: Accepted 2026-12-27 in #901, for R-45.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #901, for R-45.
 
 The owner sends `schedule`, a task or its removal, and the agent answers with `scheduleState`, the
 tasks it holds with the next and the last missed time. A task's chat starts with the agent's `due`
@@ -5038,7 +5009,7 @@ must not start a chat for one its owner never set. An agent that does this sets
 
 ### D-406: After a coding agent's update, its owner checks what a stand-in cannot show
 
-Status: Accepted 2026-12-27. It adds to D-210 and D-395.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27. It adds to D-210 and D-395.
 
 A person tries the new version in the app and compares it with what the code expects:
 - Claude Code: `error_max_structured_output_retries` after refused forms, `[structured-output-enforce]`
@@ -5065,7 +5036,7 @@ that loads by itself just after a click can leave the reader above the end. Inst
 
 ### D-401: A chat can work in a worktree of its own
 
-Status: Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420). Changed in #945: a copy with a submodule stays (D-423).
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #895. It changes D-102 and D-207. Changed in #907: a fork's worktree (D-420). Changed in #945: a copy with a submodule stays (D-423).
 
 A new chat's signed prompt may say `worktree`. On its first turn the agent fetches the default
 branch (D-207), makes a worktree of the owner's folder in its own home, on the branch `agent/<slug
@@ -5082,7 +5053,7 @@ Instead of: a worktree for every chat, which hides the owner's uncommitted work 
 
 ### D-400: The agent shows a chat's changes only from a list it computes again
 
-Status: Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #898, for R-26. It adds to D-399, D-401 and D-195.
 
 "See changes" asks with `changes`, and `to` picks the folder: a run's worktree, a chat's own copy
 or the connected folder. `Bench.patch` computes the list of `Bench.changes` again and gives a diff only
@@ -5096,7 +5067,7 @@ Instead of: a path as the page sends it, which reads any file; `--no-index`, whi
 
 ### D-409: A chat publishes its branch on its owner's press
 
-Status: Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167. Changed in #945: submodules (D-423).
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #906, for R-48. It changes D-092, D-102 and D-167. Changed in #945: submodules (D-423).
 
 The owner's signed `publish` (D-404) makes the agent commit what is left in the chat's own worktree
 (D-401), take the branch into its keep, have one turn of the session write the description, push,
@@ -5112,7 +5083,7 @@ ignore goes along. Instead of: the number kept on disk, which a crash would lose
 
 ### D-408: A queued message joins the running turn only when the coding agent says it did
 
-Status: Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #910, for R-50. It adds to D-102.
 
 The owner's `steer` names a waiting reply of plain words: one with a file, a card, or its own mode,
 model or effort needs its own turn. The agent takes it off the queue only once Codex names the
@@ -5125,7 +5096,7 @@ is answered twice. Instead of: stop the turn and ask again, which throws its wor
 
 ### D-410: A signed schedule is the order for each of its runs
 
-Status: Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #909, for R-46. It changes D-102 and adds to D-405. Changed in #934 (K-455): a pause or a removal counts however late, and a late resume undoes only a pause that came late too. Changed in #922: Antigravity runs none (D-422).
 
 The owner signs a task once: its text, days, time, repository, harness, model, effort and permission
 mode. The agent takes it like a prompt (D-102), keeps it in its own file, and starts each run with
@@ -5141,7 +5112,7 @@ stops it. Instead of: a timer, which could start a task before its pause came.
 
 ### D-424: The agent keeps what each turn spent and how full each plan is
 
-Status: Accepted 2026-12-28 in #919, for R-55. It changes D-190 and adds to D-421.
+Status: Superseded by D-426 in #954. Accepted 2026-12-28 in #919, for R-55. It changes D-190 and adds to D-421.
 
 Agent settings has a Usage page: each coding agent's plan limits with the time they are from, and
 what it spent today, in 7 and in 30 days, by model. The agent takes only what a coding agent says by
@@ -5165,7 +5136,7 @@ the owner's sign-in, which is not ours to use; a `/usage` turn (D-190).
 
 ### D-421: A chat goes on when its usage limit resets, if its owner says so
 
-Status: Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410. Changed in #919: Codex reports limits too (D-424).
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #913, for R-44. It changes D-102 and adds to D-190 and D-410. Changed in #919: Codex reports limits too (D-424).
 
 After a turn failed while a limit of the plan is used up, the page offers "Continue at" the time
 when each such limit has reset (D-190); Fable's counts only for a Fable model. The button sends a
@@ -5181,7 +5152,7 @@ Stop; ACP agents report no limits. Instead of: trying again by itself, unasked.
 
 ### D-420: A fork copies the session up to an answer, or retells the chat when it cannot
 
-Status: Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
+Status: Superseded by D-426 in #954. Accepted 2026-12-27 in #907, for R-39. It changes D-102 and D-401.
 
 A prompt's `fork` names a chat by its first message, and the last message to keep. The agent takes
 it only for a chat it still holds in the same direct chat, and refuses any other. It keeps which
@@ -5197,7 +5168,7 @@ all that follows, and text alone loses what the agent read and ran. Cost: files 
 
 ### D-423: The agent's own Git calls never look inside a submodule
 
-Status: Accepted 2026-12-28 in #945, for K-521. It adds to D-400, D-401 and D-409.
+Status: Superseded by D-426 in #954. Accepted 2026-12-28 in #945, for K-521. It adds to D-400, D-401 and D-409.
 
 An agent can make a submodule in the folder it writes, with a configuration that names programs. Git
 starts them outside that agent's sandbox and permissions when `status`, `add`, `diff-index` or
@@ -5212,7 +5183,7 @@ it, and what is not committed inside a submodule shows nowhere. Instead of:
 `diff.ignoreSubmodules=all`, which `ignore = none` undoes and `diff-index` does not read.
 ### D-422: Antigravity runs no bot, no task and no fix round without its owner
 
-Status: Accepted 2026-12-28 in #922. Fixes K-420. It changes D-254, D-265, D-290 and D-410.
+Status: Superseded by D-426 in #954. Accepted 2026-12-28 in #922. Fixes K-420. It changes D-254, D-265, D-290 and D-410.
 
 A harness with the knob `attended`, today Antigravity, offers no `bot` knob, so it runs no bot. A
 task that is due posts its chat with the reason and starts nothing; the owner's reply there runs it.
@@ -5229,7 +5200,7 @@ bot setup out, which D-290 checked and a word from Google may bring back.
 
 ### D-425: An agent's check-ins share one connection, and its answers come in brotli
 
-Status: Accepted 2026-12-28 in #951. It changes D-232 and adds to D-201 and D-272.
+Status: Superseded by D-426 in #954. Accepted 2026-12-28 in #951. It changes D-232 and adds to D-201 and D-272.
 
 `Api` in `agent/api.ts` sends every check-in over one connection, which it keeps for two minutes of
 silence. Node's own agent closes one after 5 seconds, so each check-in, 15 or 60 seconds after the
@@ -5242,3 +5213,19 @@ a test server over HTTPS: an idle check-in takes 0.8 kB down and 0.6 kB up, not 
 and a full answer with 25 people 4.5 kB, not 11.7 kB. Cost: a ring stream that dies is noticed after
 a minute of silence, not after about 10 seconds, and until then the check-ins cover it; unpacking
 holds 1 to 2 MB more. Instead of: one connection for every request, which could send a message twice.
+
+### D-426: WebChat is a ticket manager, and its old agents are hidden, not deleted
+
+Status: Accepted 2026-12-30 in #954, for R-136. It supersedes the decisions on coding agents, bots and card runs, and changes D-001.
+
+WebChat keeps the board, chat and pull requests, with Docs, Decisions and the desktop app. A person
+writes, moves and reviews each card, and none needs a check. No row or table went. `isPerson` and
+`isShown` in `server/db/rows.ts` keep an agent, its seats and its direct chats out of every answer,
+count and alert, and its session gets `403 agents_gone`. A list still names it, as deleted, with its
+public keys, so what it signed opens. `withoutAgentLines` hides the lines agents wrote on a card. A
+page that knew an agent to hold a chat's key makes the next one without it (D-369). Where another
+entry says that the agent does something too, only the page does. Why: agents were more than half of
+the code, and a card needed one to reach the board. Cost: until R-138 their rows stay in the
+database and its dumps, and a device that never saw an agent in a chat makes no new key by itself:
+there only the server keeps new messages from it. Instead of: deleting the rows now, which no dump
+older than a week undoes; or a switch that turns agents off, which keeps the code.

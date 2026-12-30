@@ -121,8 +121,8 @@ Every night the database is dumped to `/srv/webchat/backups`, one file per weekd
 of the server too.
 
 When the address changes, everyone signs in again at the new one, and their history stays
-readable. Each device turns notifications on again, an iPhone adds the new address to its Home
-Screen, and a coding agent connects again.
+readable. Each device turns notifications on again, and an iPhone adds the new address to its Home
+Screen.
 
 ## GitHub
 
@@ -179,8 +179,7 @@ on its own (`GITHUB_POLL_SECONDS`), and it repeats urgent pushes on its own too.
 WebChat follows [Semantic Versioning](https://semver.org). It is in early development, so every
 version starts with 0 and any release may change how it runs. Each release has a tag such as
 `v0.1.0`, and `CHANGELOG.md` lists its changes. The server deploys `main`, which can be ahead of the
-latest release. A coding agent follows its server's release, forward only, so update the server
-first.
+latest release.
 
 The desktop app ships only with a release. To try a desktop change before one, run the `desktop`
 workflow by hand on its branch, then download that system's installer from the run:

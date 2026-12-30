@@ -4,7 +4,7 @@
 
 <h1 align="center">WebChat</h1>
 
-<p align="center">End-to-end encrypted chat for students who run several group projects at once.</p>
+<p align="center">End-to-end encrypted ticket management for student teams, with chat and pull requests.</p>
 
 <p align="center">
   <a href="https://github.com/Hzxon-Organization/webchat/releases/latest"><strong>Download</strong></a> ·
@@ -12,15 +12,14 @@
   <a href="docs/security.md">Security</a>
 </p>
 
-WebChat puts your chats and your group projects in one place. Chat one to one or in groups. Give
-each team its own channels, shared docs and a board of decisions and roadmap cards. Urgent
-messages are never missed: you get an alert the moment someone presses send, on your desktop and
-your phone.
+WebChat keeps the work of a team in one place:
 
-Give a bot a name, a job and a manner of its own. It runs on your computer, answers only you,
-talks with your other bots, and can write to you at a set time each day. If you pick a team's board
-for it, it can look up the cards and decisions there. It runs in a sandbox: it cannot run commands,
-change your files or open them.
+- **Board.** Tickets move from Inbox to Ready, Running, In review and Done. Teammates ask each other
+  for a review on the card, and decisions have a column of their own.
+- **Chat.** One to one, in groups, and in channels for each team, next to its shared docs. Urgent
+  messages are never missed: you get an alert the moment someone presses send, on your desktop and
+  your phone.
+- **Pull requests.** See what waits for you on GitHub, read the changes, review and merge.
 
 Everything you write is encrypted in your browser. The server stores and relays only ciphertext.
 
@@ -40,28 +39,12 @@ On Windows, in PowerShell:
 irm https://github.com/Hzxon-Organization/webchat/releases/latest/download/install-desktop.ps1 | iex
 ```
 
-### Coding agent on your laptop
+### If you had a coding agent
 
-Use this to run your coding agent without the desktop app. It installs for your WebChat account alone.
-
-1. In WebChat, choose **Connect coding agent** and copy the line it shows.
-2. Run it in a terminal.
-3. Approve the agent in WebChat. The agent is one process that runs as you.
-
-### Manage the agent
-
-- `webchat-agent doctor` repeats the checks and names what is missing.
-- `webchat-agent status` says whether the agent runs, what the updater found, and whether the agent is paired and asleep.
-- `webchat-agent update` to update manually.
-- `webchat-agent uninstall` asks, then removes both services, the program and the agent's keys.
-  Remove the agent in WebChat under **Coding agents**. The clones in `~/WebChat` stay.
-- `webchat-agent connect` asks to point the agent at the current folder; approve it under **Coding
-  agents** within 10 minutes.
-- In a repository whose board is linked, `webchat-agent card docs/roadmap/new-idea.md` sends a new
-  card or decision to you as a draft. It waits up to 30 minutes for you to add it, then prints the
-  number the board gave it.
-
-The agent shows offline while it is stopped or you are logged out.
+WebChat has no coding agents or bots any more, and an agent that is still installed is refused. Run
+`webchat-agent uninstall` in a terminal: it removes the program, its services and its keys. The
+clones in `~/WebChat` stay. The desktop app no longer holds an agent once it updates. If you only had
+that one, delete the folder `~/.webchat`, which holds the agent's keys.
 
 ## Contributing
 

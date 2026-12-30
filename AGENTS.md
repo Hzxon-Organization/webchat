@@ -1,8 +1,8 @@
 # WebChat
 
-An end-to-end encrypted web chat with project boards and a coding agent. `README.md` explains it and
-`package.json` holds the commands. Typecheck, `npm test` and CI hold every rule that a check can hold,
-and a failing check says what to do instead. This file holds only what no check catches.
+An end-to-end encrypted ticket manager for teams: a board, chat and pull requests. `README.md`
+explains it and `package.json` holds the commands. Typecheck, `npm test` and CI hold every rule that a
+check can hold, and a failing check says what to do instead. This file holds only what no check catches.
 
 ## Judgment
 
@@ -15,9 +15,6 @@ and a failing check says what to do instead. This file holds only what no check 
   corrects one.
 - Before another person's public key wraps a chat key, opens one or checks a signature, ask
   `Keyring.pinned` about that exact key.
-- `/api/pairings` needs no sign-in: it holds only public keys, proofs and what the code seals.
-- A permission card names everything that a yes gives. What it cannot show whole gets a no, or a yes
-  for that one call.
 - Look up a name that a message, a file or an address holds in a `Map`, or after `Object.hasOwn`.
 - A write that puts an account in a chat or a team, or keeps a row of its own, calls `lockLiveUsers`
   before it locks a project or a chat. Any other order leaves rows of a deleted account, or deadlocks.
@@ -32,7 +29,7 @@ and a failing check says what to do instead. This file holds only what no check 
 ## This is the owner's laptop, and the repository is public
 
 - Never start a real Claude Code, Codex, Antigravity or Hermes, not even for its version: it uses the
-  owner's login. `test/fakes.ts` has stand-ins.
+  owner's login.
 - Never use `~/.webchat` or the live server, and never take the owner's windows, pointer or keyboard:
   a browser runs headless.
 - No secret, server name, real person or home folder goes into a commit, pull request or screenshot.

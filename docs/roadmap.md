@@ -3,25 +3,6 @@
 Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit an entry in place
 (D-163). Finished items are rows of [roadmap-done.md](roadmap-done.md) (D-237).
 
-## Running
-
-### R-136: WebChat is a ticket manager, without agents or bots
-
-Status: Running.
-
-Why: the owner wants one thing done well: chat, a board and pull requests for a team. The coding
-agent, the bots and card runs are more than half of the code, and a card cannot reach the board
-until an agent has checked it.
-
-Scope: take out the coding agent, bots, card runs, schedules, usage and the team's agent files, from
-the page, the server, the desktop app and the releases. Docs, Decisions and the desktop app stay.
-Agent accounts and their chats stay in the database, hidden and unable to sign in, so the change can
-be undone. Deleting them is R-138.
-
-Done when a person adds a card and moves it to Done with no agent anywhere, a page shows no agent
-account or its chats, an installed agent is refused, and old cards and messages that an agent signed
-still open.
-
 ## Ready
 
 ### R-137: Assign a ticket and drag it between lanes
@@ -37,31 +18,6 @@ under "Mine". It changes D-148 and D-150, which let only a card's owner move it 
 
 Done when two accounts assign a card to each other and drag it from Inbox to Done, and both boards
 show it.
-
-### R-138: Delete the accounts and chats of agents
-
-Status: Idea. Waits until the owner is sure of R-136.
-
-Why: R-136 only hides them. They stay in the database and its dumps, and in use of the disk.
-
-Scope: a migration deletes every account with an `agent_owner`, its direct chats and the tables only
-agents used. Cards and messages in teams that an agent signed need its public key to open, so its
-row stays as a deleted account's does.
-
-Done when no table holds an agent's chat, and an old card that an agent signed still opens.
-
-### R-134: Pick what a bot can use on its page
-
-Status: Ready.
-
-Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
-still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
-
-Scope: one short page to make a bot and to change it, with "Can use": a folder, picked from the
-connected ones, and web search. It shows them only for an agent with `AGENT_LEVEL.botTools`, since an
-older one drops the pick without a word, and says why a computer that is no Mac offers none.
-
-Done when an owner gives a bot a folder on the page, and the bot answers from a file in it.
 
 ### R-014: Cards for pasted pull request links
 
@@ -80,18 +36,17 @@ and in D-020. Without a connected account, the link stays a plain link.
 
 ## Ideas
 
-### R-093: A card run loads the team's context
+### R-138: Delete the accounts and chats of agents
 
-Status: Idea. Proposed 2026-12-04 in #446.
+Status: Idea. Waits until the owner is sure of R-136.
 
-Why: R-091 gives a team's files and approved skills to questions only. A card run, its fix rounds
-and Check again work without them.
+Why: R-136 only hides them. They stay in the database and its dumps, and in use of the disk.
 
-Scope: a card run's brief names the entries it loads and their hashes, so the owner's signed brief
-covers them (D-105), and the run gets the same folders as a question.
+Scope: a migration deletes every account with an `agent_owner`, its direct chats and the tables only
+agents used. Cards and messages in teams that an agent signed need its public key to open, so its
+row stays as a deleted account's does.
 
-Done when a card run in a team with a ticked, approved skill shows the skill applied, and a change
-to that skill after Start does not reach the run.
+Done when no table holds an agent's chat, and an old card that an agent signed still opens.
 
 ### R-004: Private channels
 
@@ -122,10 +77,9 @@ keeps their copy.
 
 Status: Idea.
 
-The server cannot search encrypted text. A chat can already search its loaded messages (#295), and
-the Coding agents sidebar searches the whole text of agent chats (D-402). What is missing is search
-across chats with people and over their history not yet loaded, which must then be loaded or kept on
-the device, for example in IndexedDB.
+The server cannot search encrypted text. A chat can already search its loaded messages (#295). What is
+missing is search across chats and over their history not yet loaded, which must then be loaded or
+kept on the device, for example in IndexedDB.
 
 ### R-009: Threads
 
@@ -158,43 +112,6 @@ D-043). The other members see it only in the member count and the member list. W
 "Alice added Carol" in the chat, and Slack shows "Carol joined #general". A note in the message
 list would tell everyone who can read along. The server already knows when each member joined, so
 the notes would show it nothing new. They should not count as unread.
-
-### R-073: Finish the parts of the agents window that need the agent
-
-Status: Idea. Proposed 2026-11-22 with the agents window redesign (#298).
-
-Why: the agents window design (the Claude Design canvas, artboards Main and ModelPicker) shows
-controls that the page could not drive. The agent has no message for them, so #298 left
-them out instead of showing controls that do nothing.
-
-Scope: the folder browser, effort and switching setup are done (D-153, D-162). What is left is a
-new folder by cloning: the owner clones a project's repository on a laptop from New project
-(D-193), without a run or a question waiting for it. Today `askClone` needs one.
-
-Done when: cloning works from the window, signed, and the rules files name the new fields.
-
-### R-135: Give bots tools on Linux and Windows
-
-Status: Idea.
-
-Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
-to put around the harness's program (D-290).
-
-Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
-Each must keep the program's own sign-in writable, or a refresh signs the owner out.
-
-## Known issues
-
-### K-513: An agent cannot push files that Git LFS holds
-
-Status: Idea.
-
-Why: the keyholder pushes from a bare clone of its own, which has only the pointers. GitHub refuses
-such a push, so the run pauses, or the chat says why, and the commits stay on the machine. The owner
-can push the branch from the folder by hand.
-
-Done when: a push also uploads the LFS files of its new commits, and a test with a stand-in for
-`git lfs` holds it.
 
 ## Open questions
 
@@ -285,6 +202,9 @@ with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old 
 On Linux and Windows the downloads are 116 MB (D-327) and 113 MB (D-342), where half is 87 MB and
 75 MB.
 
+Since D-426 the app holds no agent, so every figure here that counts one is about 21 MB too high, and
+another shell needs no Node.
+
 Done when the owner picks one, and a new R-item follows if the shell changes.
 
 ### Q-11: May some pull requests join the merge queue without the owner's go?
@@ -313,6 +233,43 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### R-073: Finish the parts of the agents window that need the agent
+
+Status: Dropped on 2026-12-30 by D-426 in #954. WebChat has no agents or bots any more.
+
+Why: the agents window design (the Claude Design canvas, artboards Main and ModelPicker) shows
+controls that the page could not drive. The agent has no message for them, so #298 left
+them out instead of showing controls that do nothing.
+
+### R-093: A card run loads the team's context
+
+Status: Dropped on 2026-12-30 by D-426 in #954. WebChat has no agents or bots any more.
+
+Why: R-091 gives a team's files and approved skills to questions only. A card run, its fix rounds
+and Check again work without them.
+
+### R-134: Pick what a bot can use on its page
+
+Status: Dropped on 2026-12-30 by D-426 in #954. WebChat has no agents or bots any more.
+
+Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
+still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
+
+### R-135: Give bots tools on Linux and Windows
+
+Status: Dropped on 2026-12-30 by D-426 in #954. WebChat has no agents or bots any more.
+
+Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
+to put around the harness's program (D-290).
+
+### K-513: An agent cannot push files that Git LFS holds
+
+Status: Dropped on 2026-12-30 by D-426 in #954. WebChat has no agents or bots any more.
+
+Why: the keyholder pushes from a bare clone of its own, which has only the pointers. GitHub refuses
+such a push, so the run pauses, or the chat says why, and the commits stay on the machine. The owner
+can push the branch from the folder by hand.
 
 ### K-99: The Mac desktop app may not update itself
 
