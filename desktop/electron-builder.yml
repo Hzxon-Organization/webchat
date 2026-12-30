@@ -21,6 +21,9 @@ mac:
 win:
   target: nsis
   icon: ../client/public/icons/icon-512.png
+nsis:
+  # GitHub stores a space in a file's name as a dot, and electron-updater asks for a hyphen.
+  artifactName: ${productName}-Setup-${version}.${ext}
 linux:
   # The one Linux package electron-updater updates in place.
   target: AppImage

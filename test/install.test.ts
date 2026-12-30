@@ -25,6 +25,13 @@ test('a release upload that fails is tried again, replacing what it left, and gi
   assert.equal(down.calls.length, 4);
 });
 
+test('the Windows line asks for the installer by the name that its build gives it, with no space (D-183)', async () => {
+  const name = /^nsis:\n(?: .*\n)*? {2}artifactName: (.+)$/m.exec(await fs.readFile('desktop/electron-builder.yml', 'utf8'))![1]!;
+  const file = name.replace('${productName}', 'WebChat').replace('${version}', '$version').replace('${ext}', 'exe');
+  assert.match(file, /^[\w$.-]+$/);
+  assert.ok((await fs.readFile('desktop/install.ps1', 'utf8')).includes(`"$base/${file}"`));
+});
+
 const desktop = `${process.platform}-${process.arch}`;
 test('the desktop line installs the app of its own release', { skip: !['darwin-arm64', 'linux-x64'].includes(desktop) }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-desktop-'));
