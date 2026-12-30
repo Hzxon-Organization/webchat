@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
+import { dragCard, holdPage } from '../cardDrag';
 import { initials } from './Avatar';
 import { CloseIcon, PlusIcon, PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
@@ -129,11 +130,11 @@ export const Face = ({ person, size = 22 }: { person: Person; size?: number }) =
   </span>
 );
 
-const Owner = ({ owner }: { owner: Person | null }) =>
-  owner ? (
-    <Face person={owner} />
+const Assignee = ({ assignee }: { assignee: Person | null }) =>
+  assignee ? (
+    <Face person={assignee} />
   ) : (
-    <span className="board-no-owner" role="img" title="No owner" aria-label="No owner" />
+    <span className="board-nobody" role="img" title="Unassigned" aria-label="Unassigned" />
   );
 
 export function BoardMenu({ label, entries, anchor, onClose }: { label: string; entries: MenuEntry[]; anchor?: HTMLElement | null; onClose: () => void }) {
@@ -231,6 +232,7 @@ export function BoardLane({
   name,
   kind,
   count,
+  lane,
   add,
   menu,
   onHide,
@@ -239,13 +241,14 @@ export function BoardLane({
   name: string;
   kind: LaneKind;
   count: number;
+  lane?: string;
   add?: MenuEntry[];
   menu?: MenuEntry[];
   onHide?: () => void;
   children?: ReactNode;
 }) {
   return (
-    <section className={`board-lane${onHide ? ' is-finished' : ''}`} aria-label={name}>
+    <section className={`board-lane${onHide ? ' is-finished' : ''}`} aria-label={name} data-lane={lane}>
       <div className="board-lane-head">
         <h3>
           <LaneIcon kind={kind} />
@@ -265,16 +268,16 @@ export function BoardLane({
   );
 }
 
-export const FoldChip = ({ name, kind, count, onUnfold }: { name: string; kind: LaneKind; count: number; onUnfold: () => void }) => (
-  <button type="button" className="board-fold-chip" aria-label={`Unfold ${name}`} title={`Unfold ${name}`} onClick={onUnfold}>
+export const FoldChip = ({ name, kind, count, lane, onUnfold }: { name: string; kind: LaneKind; count: number; lane?: string; onUnfold: () => void }) => (
+  <button type="button" className="board-fold-chip" data-lane={lane} aria-label={`Unfold ${name}`} title={`Unfold ${name}`} onClick={onUnfold}>
     <LaneIcon kind={kind} />
     {name}
     <span className="board-count">{count}</span>
   </button>
 );
 
-export const BoardGroup = ({ name, kind, count, add, children }: { name: string; kind: LaneKind; count: number; add?: MenuEntry[]; children?: ReactNode }) => (
-  <section className="board-group" aria-label={name}>
+export const BoardGroup = ({ name, kind, count, lane, add, children }: { name: string; kind: LaneKind; count: number; lane?: string; add?: MenuEntry[]; children?: ReactNode }) => (
+  <section className="board-group" aria-label={name} data-lane={lane}>
     <div className="board-group-head">
       <h3>
         <LaneIcon kind={kind} />
@@ -287,33 +290,56 @@ export const BoardGroup = ({ name, kind, count, add, children }: { name: string;
   </section>
 );
 
+export type CardMoves = { section: string; toLane: (lane: string) => void; step: (by: -1 | 1) => void };
+
+function movable(moves: CardMoves | undefined) {
+  if (!moves) return { card: {}, button: {} };
+  return {
+    card: {
+      'data-card': moves.section,
+      onPointerDown: (e: PointerEvent<HTMLElement>) => dragCard(e, e.currentTarget, moves.toLane),
+      onTouchMove: holdPage,
+    },
+    button: {
+      'aria-keyshortcuts': 'Shift+ArrowLeft Shift+ArrowRight',
+      onKeyDown: (e: KeyboardEvent) => {
+        if (!e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        e.preventDefault();
+        moves.step(e.key === 'ArrowLeft' ? -1 : 1);
+      },
+    },
+  };
+}
+
 type FaceProps = {
   title: string;
   id?: string;
-  owner?: Person | null;
+  assignee?: Person | null;
   chips?: Chip[];
   pull?: PullMark;
   action?: ReactNode;
   isWaiting?: boolean;
   isLocked?: boolean;
+  moves?: CardMoves;
   onOpen: () => void;
   children?: ReactNode;
 };
 
-const Foot = ({ owner, chips, pull, action }: Pick<FaceProps, 'owner' | 'chips' | 'pull' | 'action'>) =>
-  owner !== undefined || chips?.length || pull || action ? (
+const Foot = ({ assignee, chips, pull, action }: Pick<FaceProps, 'assignee' | 'chips' | 'pull' | 'action'>) =>
+  assignee !== undefined || chips?.length || pull || action ? (
     <span className="board-card-foot">
-      {owner !== undefined && <Owner owner={owner} />}
+      {assignee !== undefined && <Assignee assignee={assignee} />}
       {chips?.map((chip) => <StateChip key={chip.label} chip={chip} />)}
       {pull && <PullNumber pull={pull} />}
       {action && <span className="board-card-action">{action}</span>}
     </span>
   ) : null;
 
-export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps & { text?: string }) {
+export function CardFace({ title, id, text, isWaiting, isLocked, moves, onOpen, children, ...foot }: FaceProps & { text?: string }) {
+  const { card, button } = movable(moves);
   return (
-    <article className={`board-card${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
-      <button type="button" className="board-card-open" onClick={onOpen} aria-haspopup="dialog">
+    <article className={`board-card${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`} {...card}>
+      <button type="button" className="board-card-open" onClick={onOpen} aria-haspopup="dialog" {...button}>
         {id && <small>{id}</small>}
         <strong>{title}</strong>
         {text && <span className="board-card-text">{text}</span>}
@@ -324,10 +350,11 @@ export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, childre
   );
 }
 
-export function CardRow({ title, id, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps) {
+export function CardRow({ title, id, isWaiting, isLocked, moves, onOpen, children, ...foot }: FaceProps) {
+  const { card, button } = movable(moves);
   return (
-    <div className={`board-row${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
-      <button type="button" className="board-row-open" onClick={onOpen} aria-haspopup="dialog">
+    <div className={`board-row${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`} {...card}>
+      <button type="button" className="board-row-open" onClick={onOpen} aria-haspopup="dialog" {...button}>
         {id && <small>{id}</small>}
         <strong>{title}</strong>
       </button>

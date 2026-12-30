@@ -12,13 +12,13 @@ const pick = (
 
 export const Ready = () => (
   <div style={lane}>
-    <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown, decrypted in the browser. The server never sees the file." owner={null} action={pick} onOpen={open} />
+    <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown, decrypted in the browser. The server never sees the file." assignee={null} action={pick} onOpen={open} />
   </div>
 );
 
 export const Running = () => (
   <div style={lane}>
-    <CardFace id="R-35" title="Search in channels" text="The browser builds a search index from decrypted messages. The server never sees it." owner={ann} pull={{ number: 209, state: 'draft' }} onOpen={open} />
+    <CardFace id="R-35" title="Search in channels" text="The browser builds a search index from decrypted messages. The server never sees it." assignee={ann} pull={{ number: 209, state: 'draft' }} onOpen={open} />
   </div>
 );
 
@@ -28,7 +28,7 @@ export const AsksYou = () => (
       id="K-12"
       title="Drop bad push keys"
       text="A 410 from the push service drops the key."
-      owner={ann}
+      assignee={ann}
       chips={[{ tone: 'warn', label: 'Asks for your review' }]}
       pull={{ number: 214, state: 'review' }}
       isWaiting
@@ -39,8 +39,8 @@ export const AsksYou = () => (
 
 export const InReviewAndDone = () => (
   <div style={{ ...lane, display: 'grid', gap: 8 }}>
-    <CardFace id="R-31" title="Pin messages in channels" text="Pins are encrypted like messages and sync with the channel." owner={rafi} chips={[{ tone: 'muted', label: 'Approved' }]} pull={{ number: 205, state: 'review' }} onOpen={open} />
-    <CardFace id="K-9" title="Cap push payloads at 3,000 bytes" owner={ann} pull={{ number: 198, state: 'merged' }} onOpen={open} />
+    <CardFace id="R-31" title="Pin messages in channels" text="Pins are encrypted like messages and sync with the channel." assignee={rafi} chips={[{ tone: 'muted', label: 'Approved' }]} pull={{ number: 205, state: 'review' }} onOpen={open} />
+    <CardFace id="K-9" title="Cap push payloads at 3,000 bytes" assignee={ann} pull={{ number: 198, state: 'merged' }} onOpen={open} />
   </div>
 );
 

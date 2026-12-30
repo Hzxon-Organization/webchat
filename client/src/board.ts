@@ -1,4 +1,4 @@
-import { ASKED, cardText, dateOf, laneOf, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { cardText, dateOf, laneOf, WAITS, withAssignee, withoutAsks, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import type { UserDTO } from '../../shared/types';
 import type { ChatConversation, ChatDoc } from './e2ee/keyring';
@@ -20,63 +20,53 @@ export const KIND_NAMES: Record<CardKind, string> = {
 
 export const openChange = (reviews: Review[]) => reviews.some((r) => r.verdict === 'changes_requested' && r.answer !== 'declined');
 
-export type Move = keyof typeof MOVE_FROM | { request: Pick<UserDTO, 'id' | 'username'> } | { changes: string } | { accept: number } | { decline: number };
-export const MOVE_FROM: Record<'ask' | 'ready' | 'pick' | 'review' | 'close' | 'approve' | 'again', Lane[]> = {
-  ask: ['open'],
-  ready: ['open', 'review'],
-  pick: ['ready'],
-  review: ['running'],
-  close: ['review'],
-  approve: ['review'],
-  again: ['review'],
-};
+export const LANE_ORDER: Lane[] = ['open', 'ready', 'running', 'review', 'done'];
 
-export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username' | 'displayName'>, today = new Date()): string | null {
-  if (!card.kind || !(typeof move === 'string' ? MOVE_FROM[move] : ['review']).includes(laneOf(card.status))) return null;
-  if (move === 'pick' && card.waits) return null;
-  const mine = card.owner === me.id;
-  const asks = `@${me.username} asks its owner to mark it ready.`;
-  const write = (status: string, body = card.body) => cardText(card.cardId, card.title, status, body);
+type Named = Pick<UserDTO, 'id' | 'username'>;
+export type Move = 'pick' | 'approve' | { to: Lane } | { assign: Named | null } | { request: Named } | { changes: string } | { accept: number } | { decline: number };
+
+export function moved(card: Card, move: Move, me: Named, today = new Date()): string | null {
+  if (!card.kind) return null;
+  const { kind, reviews } = card;
+  const lane = laneOf(card.status);
   const date = dateOf(today);
+  const write = (body: string, status = card.status) => cardText(card.cardId, card.title, status, body);
   const asked = (name: string) => `Review: @${name} Review required. Asked by @${me.username} ${date}.`;
-  const review = (who: number, line: string) => write(card.status, withReviews(card.body, [...card.reviews.filter((r) => r.who !== who).map((r) => r.line), line]));
-  const reviewer = card.reviews.find((r) => r.who === me.id);
-  const pull = pullIn(card.status);
-  if (typeof move === 'object') {
-    if ('request' in move) return card.reviews.some((r) => r.who === move.request.id) ? null : review(move.request.id, asked(move.request.username));
-    if ('changes' in move) {
-      const note = move.changes.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
-      return reviewer && note ? review(me.id, `Review: @${me.username} Changes requested ${date}: ${note}.`) : null;
-    }
-    const [who, answer] = 'accept' in move ? [move.accept, 'Accepted'] : [move.decline, 'Declined'];
-    const change = card.reviews.find((r) => r.who === who && r.verdict === 'changes_requested' && !r.answer);
-    return mine && change ? review(who, `${change.line} ${answer} ${date}.`) : null;
-  }
-  switch (move) {
-    case 'ask':
-      return card.owner === undefined || mine || card.body.includes(asks) ? null : write(card.status, `Asked: ${date}. ${asks}\n\n${card.body}`);
-    case 'ready':
-      return mine ? write('Ready', withReviews(card.body.replace(ASKED, '').trim(), [])) : null;
-    case 'pick':
-      return write(`Running: ${me.displayName}`);
-    case 'review':
-      return write(pull ? `In review: ${pull}` : 'In review');
-    case 'close': {
-      const approved = card.reviews.some((r) => r.verdict === 'approved');
-      return mine && approved && !openChange(card.reviews) ? write(`${card.kind === 'K' ? 'Fixed' : 'Done'} ${pull ? `in ${pull}` : `on ${date}`}`) : null;
-    }
-    case 'approve':
-      return reviewer ? review(me.id, `Review: @${me.username} Approved ${date}.`) : null;
-    case 'again':
-      if (!mine || !card.reviews.some((r) => r.answer === 'accepted') || card.reviews.some((r) => r.verdict === 'changes_requested' && !r.answer)) return null;
-      return write(
-        `Running: ${me.displayName}`,
-        withReviews(card.body, card.reviews.flatMap((r) => (r.answer === 'accepted' ? [asked(r.name)] : r.verdict === 'review_required' ? [r.line] : []))),
-      );
-  }
-}
+  const reviewed = (who: number, line: string) => write(withReviews(card.body, [...reviews.filter((r) => r.who !== who).map((r) => r.line), line]));
+  const reviewer = lane === 'review' && reviews.some((r) => r.who === me.id);
 
-export const takeable = (card: Card) => card.owner === undefined && !!card.kind && laneOf(card.status) !== 'done';
+  if (move === 'pick') {
+    const free = card.assignee === undefined || card.assignee === me.id;
+    return lane === 'ready' && free && !card.waits ? moved(card, { to: 'running' }, me, today) : null;
+  }
+  if (move === 'approve') return reviewer ? reviewed(me.id, `Review: @${me.username} Approved ${date}.`) : null;
+  if ('assign' in move) return card.assignee === move.assign?.id ? null : write(withAssignee(card.body, move.assign?.username ?? null));
+  if ('request' in move) return lane !== 'review' || reviews.some((r) => r.who === move.request.id) ? null : reviewed(move.request.id, asked(move.request.username));
+  if ('changes' in move) {
+    const note = move.changes.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+    return reviewer && note ? reviewed(me.id, `Review: @${me.username} Changes requested ${date}: ${note}.`) : null;
+  }
+  if ('to' in move) {
+    if (move.to === lane) return null;
+    const pull = /^\S*#\d+$/.exec(runnerOf(card.status))?.[0];
+    const body = withoutAsks(card.body);
+    switch (move.to) {
+      case 'open':
+        return write(withReviews(body, []), NEW_STATUS[kind]);
+      case 'ready':
+        return write(withReviews(body, []), 'Ready');
+      case 'running':
+        return write(card.assignee === undefined ? withAssignee(body, me.username) : body, pull ? `Running: ${pull}` : 'Running');
+      case 'review':
+        return write(withReviews(body, reviews.map((r) => (openChange([r]) ? asked(r.name) : r.line))), pull ? `In review: ${pull}` : 'In review');
+      case 'done':
+        return write(body, `${kind === 'K' ? 'Fixed' : 'Done'} ${pull ? `in ${pull}` : `on ${date}`}`);
+    }
+  }
+  const [who, answer] = 'accept' in move ? [move.accept, 'Accepted'] : [move.decline, 'Declined'];
+  const change = reviews.find((r) => r.who === who && r.verdict === 'changes_requested' && !r.answer);
+  return lane === 'review' && change && [card.owner, card.assignee].includes(me.id) ? reviewed(who, `${change.line} ${answer} ${date}.`) : null;
+}
 
 export const waitingFace = (waits: Waits) => `${WAITS}${waits.on.join(', ')}`;
 
@@ -89,8 +79,6 @@ export function afterWarnings({ loop, dropped }: Waits) {
 }
 
 export const runnerOf = (status: string) => /^(?:Running|In review):\s*(.*)$/.exec(status)?.[1] ?? '';
-
-const pullIn = (status: string) => /^\S*#\d+$/.exec(runnerOf(status))?.[0];
 
 export function idOf(ids: string[], kind: CardKind, ahead = 0) {
   const own = ids.filter((id) => id.startsWith(`${kind}-`));
@@ -126,13 +114,5 @@ export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<n
   return found;
 }
 
-export const NEEDS = {
-  review: 'Asks for your review',
-  ready: 'Asks you to mark it ready',
-} as const;
-
-export function needOf(card: Card, meId: number | undefined): keyof typeof NEEDS | undefined {
-  const lane = laneOf(card.status);
-  if (lane === 'review' && card.reviews.some((r) => r.who === meId && r.verdict === 'review_required')) return 'review';
-  if (lane === 'open' && card.owner === meId && card.body.match(ASKED)) return 'ready';
-}
+export const asksReview = (card: Card, meId: number | undefined) =>
+  laneOf(card.status) === 'review' && card.reviews.some((r) => r.who === meId && r.verdict === 'review_required');

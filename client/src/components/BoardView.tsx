@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   cardsOf,
   cardText,
@@ -7,31 +7,32 @@ import {
   keepReviews,
   laneOf,
   parseCard,
+  savedBy,
   usernamesOf,
   WAITING,
+  withAssignee,
   withoutAgentLines,
+  withoutAsks,
   withReviews,
   type Card,
   type DocSection,
   type Lane,
 } from '../../../shared/board';
-import { LIMITS, type CardNoteDTO, type ProjectDTO } from '../../../shared/types';
+import { LIMITS, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
 import {
   afterWarnings,
+  asksReview,
   boardDocs,
   cardTemplate,
   COLUMN_TITLES,
   COLUMNS,
   duplicates,
   KIND_NAMES,
-  MOVE_FROM,
+  LANE_ORDER,
   moved,
-  needOf,
-  NEEDS,
   NEW_STATUS,
   openChange,
   runnerOf,
-  takeable,
   waitingFace,
   type BoardColumn,
   type CardKind,
@@ -47,7 +48,6 @@ import {
   newSectionId,
   replaceSection,
   rewriteCard,
-  takeCard,
   type Editing,
 } from '../docs';
 import type { ChatDoc } from '../e2ee/keyring';
@@ -56,6 +56,7 @@ import { actions, senderName, store, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
+import a11y from '../ui/Hidden.module.css';
 import { Menu, MenuItem } from '../ui/Menu';
 import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
@@ -136,29 +137,29 @@ export function BoardView({ project }: { project: ProjectDTO }) {
 
 const NO_MEMBERS: number[] = [];
 type Layout = 'board' | 'list';
-type Sort = 'newest' | 'oldest' | 'owner' | 'id';
+type Sort = 'newest' | 'oldest' | 'assignee' | 'id';
 type Show = 'all' | 'mine' | 'none';
 const SORTS: Array<[Sort, string]> = [
   ['newest', 'Newest'],
   ['oldest', 'Oldest'],
-  ['owner', 'Owner'],
+  ['assignee', 'Assignee'],
   ['id', 'Id'],
 ];
 const SHOWS: Array<[Show, string]> = [
   ['all', 'All cards'],
   ['mine', 'Mine'],
-  ['none', 'No owner'],
+  ['none', 'Unassigned'],
 ];
-type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: true };
+type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; key?: Lane; starts?: true };
 const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   roadmap: {
     lanes: [
-      { group: 3, name: 'Inbox', kind: 'idea', starts: true },
-      { group: 0, name: 'Ready', kind: 'ready' },
-      { group: 1, name: 'Running', kind: 'running' },
-      { group: 2, name: 'In review', tab: 'Review', kind: 'review' },
+      { group: 3, name: 'Inbox', kind: 'idea', key: 'open', starts: true },
+      { group: 0, name: 'Ready', kind: 'ready', key: 'ready' },
+      { group: 1, name: 'Running', kind: 'running', key: 'running' },
+      { group: 2, name: 'In review', tab: 'Review', kind: 'review', key: 'review' },
     ],
-    finished: { group: 4, name: 'Done', kind: 'done' },
+    finished: { group: 4, name: 'Done', kind: 'done', key: 'done' },
   },
   decisions: {
     lanes: [
@@ -169,15 +170,20 @@ const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   },
 };
 const FINISHED_FEW = 3;
-const ROADMAP_KINDS: Record<string, LaneKind> = { open: 'idea', ready: 'ready', running: 'running', review: 'review', done: 'done' };
+const ASKS_REVIEW = 'Asks for your review';
+const ROADMAP_KINDS: Record<Lane, LaneKind> = { open: 'idea', ready: 'ready', running: 'running', review: 'review', done: 'done' };
 const kindOf = (column: BoardColumn, status: string): LaneKind =>
   column === 'decisions'
     ? [...LANES.decisions.lanes, LANES.decisions.finished].find((l) => l.group === groupOf(column, status))!.kind
     : status.startsWith('Dropped')
       ? 'dropped'
-      : ROADMAP_KINDS[laneOf(status)]!;
+      : ROADMAP_KINDS[laneOf(status)];
+const bodyOf = (card: Card) => {
+  const body = withoutAsks(withoutAgentLines(withReviews(card.body, [])));
+  return card.assignee === undefined ? body : withAssignee(body, null);
+};
 const excerpt = (body: string) =>
-  withoutAgentLines(body)
+  body
     .split('\n')
     .filter((line) => line.trim() && !/^\s*(After|Review):/.test(line))
     .map((line) => line.replace(/^\s*([-+*]|\d+\.)\s+/, '').replace(/[*_`#>]/g, ''))
@@ -199,23 +205,19 @@ function pullOf(column: BoardColumn, card: Card): PullMark | undefined {
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
 }
-const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
-  ['ask', 'Ask owner to mark ready'],
-  ['ready', 'Mark ready'],
-  ['pick', 'Pick'],
-  ['review', 'Send to review'],
-  ['again', 'Back to Running'],
-  ['close', 'Close'],
-];
-const NEXT: Partial<Record<Lane, Array<keyof typeof MOVE_FROM>>> = { open: ['ready', 'ask'], ready: ['pick'], running: ['review'], review: ['close', 'again'] };
-const HINTS: Partial<Record<keyof typeof MOVE_FROM, string>> = {
-  ready: 'Tells the team that anyone can pick it.',
-  pick: 'Puts your name on it and moves it to Running.',
-  ask: 'Sends its owner a message asking them to mark it ready.',
-  review: 'Moves it to In review.',
-  again: 'Puts your name on it, to make the accepted changes.',
-  close: 'Marks it done.',
-};
+const laneName = (lane: Lane) => [...LANES.roadmap.lanes, LANES.roadmap.finished].find((l) => l.key === lane)!.name;
+const laneSaid = (card: Card, lane: Lane) => `${card.cardId} is in ${laneName(lane)} now.`;
+type Step = { move: Move; to: Lane; label: string; hint: string };
+
+function nextStep(card: Card, me: UserDTO): Step | undefined {
+  const lane = laneOf(card.status);
+  if (lane === 'open') return { move: { to: 'ready' }, to: 'ready', label: 'Mark ready', hint: 'Tells the team that anyone can pick it.' };
+  if (lane === 'ready' && moved(card, 'pick', me) !== null) return { move: 'pick', to: 'running', label: 'Pick', hint: card.assignee === me.id ? 'Moves it to Running.' : 'Puts your name on it and moves it to Running.' };
+  if (lane === 'running') return { move: { to: 'review' }, to: 'review', label: 'Send to review', hint: 'Moves it to In review.' };
+  if (lane !== 'review') return undefined;
+  if (openChange(card.reviews)) return { move: { to: 'running' }, to: 'running', label: 'Back to Running', hint: 'To make the requested changes.' };
+  if (card.reviews.some((r) => r.verdict === 'approved')) return { move: { to: 'done' }, to: 'done', label: 'Close', hint: 'Marks it done.' };
+}
 
 function BoardColumnView({
   column,
@@ -248,9 +250,10 @@ function BoardColumnView({
   const [sections, setSections] = useState<DocSection[]>([]);
   const usernames = useMemo(() => usernamesOf(memberIds, users, me), [memberIds, users, me]);
   const cards = useMemo(() => cardsOf(sections, memberIds, usernames), [sections, memberIds, usernames]);
-  const oneOwner = new Set(cards.map((c) => c.owner)).size < 2;
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [said, setSaid] = useState('');
+  const refocus = useRef<string | null>(null);
   const boardCard = useAppState((s) => s.boardCard);
   const phone = useNarrow();
   const [views, setViews] = useState<Record<number, { sort: Sort; show: Show }>>({});
@@ -270,10 +273,11 @@ function BoardColumnView({
   const [history, setHistory] = useState(false);
   const [asking, setAsking] = useState('');
   const [changes, setChanges] = useState<string | null>(null);
+  const load = (from: ChatDoc) => (column === 'roadmap' ? loadCards : loadSections)(from);
   useEffect(() => {
     if (!doc) return;
     let live = true;
-    (column === 'roadmap' ? loadCards : loadSections)(doc).then(
+    load(doc).then(
       (loaded) => live && setSections(loaded),
       (err: Error) => live && setError(err.message),
     );
@@ -283,16 +287,21 @@ function BoardColumnView({
     };
   }, [doc?.id, doc?.version]);
 
+  useLayoutEffect(() => {
+    if (refocus.current) document.querySelector<HTMLElement>(`[data-card="${refocus.current}"] button`)?.focus();
+    refocus.current = null;
+  }, [sections]);
+
   const nameOf = (id: number) => (id === meId ? 'You' : senderName(users, id));
   const lockOf = (section: string) => doc?.locks.find((l) => l.section === section && l.userId !== meId);
   const same = useMemo(() => duplicates(cards), [cards]);
   const laneView = (spec: LaneSpec) => {
     const { sort, show } = views[spec.group] ?? { sort: 'newest', show: 'all' };
-    const ownerName = (c: Card) => (c.owner === undefined ? '\uffff' : senderName(users, c.owner));
+    const doerName = (c: Card) => (c.assignee === undefined ? '\uffff' : c.assignee === meId ? meName : senderName(users, c.assignee));
     const order: Record<Sort, (a: Card, b: Card) => number> = {
       newest: (a, b) => (b.number ?? -1) - (a.number ?? -1),
       oldest: (a, b) => (a.number ?? -1) - (b.number ?? -1),
-      owner: (a, b) => ownerName(a).localeCompare(ownerName(b)) || (b.number ?? -1) - (a.number ?? -1),
+      assignee: (a, b) => doerName(a).localeCompare(doerName(b)) || (b.number ?? -1) - (a.number ?? -1),
       id: (a, b) => a.cardId.localeCompare(b.cardId, undefined, { numeric: true }),
     };
     return {
@@ -301,7 +310,7 @@ function BoardColumnView({
       show,
       cards: cards
         .filter((c) => groupOf(column, c.status) === spec.group)
-        .filter((c) => show === 'all' || (show === 'mine' ? c.owner === meId : c.owner === undefined))
+        .filter((c) => show === 'all' || (show === 'mine' ? c.assignee === meId : c.assignee === undefined))
         .sort(order[sort]),
     };
   };
@@ -402,14 +411,31 @@ function BoardColumnView({
   }
 
   async function move(card: Card, kind: Move) {
-    await rewriteCard(doc!, card.id, (now) => moved(now, kind, me!));
+    const text = moved(card, kind, me!);
+    if (text !== null) setSections((all) => all.map((s) => (s.id === card.id ? savedBy(s, text, me!.id) : s)));
+    try {
+      if (!(await rewriteCard(doc!, card.id, (now) => moved(now, kind, me!)))) throw new Error('This card changed. Look at it again.');
+    } catch (err) {
+      setSections(await load(doc!).catch(() => sections));
+      throw err;
+    }
   }
 
-  async function ask(card: Card, to: number, kind: Move, note: CardNoteDTO['kind'], text: string) {
-    const chat = to === meId ? null : await startDirectChat(to);
-    if ((await rewriteCard(doc!, card.id, (now) => moved(now, kind, me!))) && chat !== null)
-      await sendCardNote(chat, { kind: note, card: card.cardId, docId: doc!.id, section: card.id }, text);
+  function moveTo(card: Card, to: Lane, kind: Move = { to }) {
+    if (laneOf(card.status) === to) return;
+    run(move(card, kind).then(() => setSaid(laneSaid(card, to))));
   }
+
+  async function tell(card: Card, to: number, kind: Move, note: CardNoteDTO['kind'], text: string) {
+    const chat = to === meId ? null : await startDirectChat(to);
+    await move(card, kind);
+    if (chat !== null) await sendCardNote(chat, { kind: note, card: card.cardId, docId: doc!.id, section: card.id }, `${text}: ${card.title}`);
+  }
+
+  const assign = (card: Card, id: number | null) =>
+    id === null
+      ? move(card, { assign: null })
+      : tell(card, id, { assign: { id, username: usernames[id]! } }, 'assign', `Assigned ${card.cardId} to you`);
 
   async function copy() {
     await navigator.clipboard.writeText(
@@ -427,20 +453,17 @@ function BoardColumnView({
 
   const factsOf = (card: Card): Array<[string, ReactNode]> => {
     const lock = lockOf(card.id);
-    const need = column === 'roadmap' ? needOf(card, meId) : undefined;
+    const roadmap = column === 'roadmap';
     const pull = pullOf(column, card);
     const person = (id: number) => (
       <>
         {avatarOf(id, 20)} {nameOf(id)}
       </>
     );
-    const inReview = column === 'roadmap' && laneOf(card.status) === 'review';
+    const inReview = roadmap && laneOf(card.status) === 'review';
+    const members = Object.keys(usernames).map(Number);
     const askable =
-      inReview && me && !lock
-        ? Object.keys(usernames)
-            .map(Number)
-            .filter((id) => !card.reviews.some((r) => r.who === id))
-        : [];
+      inReview && me && !lock ? members.filter((id) => !card.reviews.some((r) => r.who === id)) : [];
     return [
       [
         'Status',
@@ -452,12 +475,34 @@ function BoardColumnView({
           ) : (
             card.status.startsWith(WAITING) && <StateChip chip={{ tone: 'muted', label: WAITING }} />
           )}
-          {need && <StateChip chip={{ tone: 'warn', label: NEEDS[need] }} />}
+          {roadmap && asksReview(card, meId) && <StateChip chip={{ tone: 'warn', label: ASKS_REVIEW }} />}
         </>,
       ],
-      ['Owner', card.owner !== undefined && person(card.owner)],
-      ['Set by', card.setBy !== undefined && card.setBy !== card.owner && laneOf(card.status) !== 'open' && person(card.setBy)],
-      ['Working on it', !pull && runnerOf(card.status)],
+      [
+        'Assignee',
+        roadmap && !!card.kind && (
+          <>
+            {card.assignee !== undefined && avatarOf(card.assignee, 20)}
+            {me && !lock ? (
+              <Select
+                label="Assignee"
+                isLabelHidden
+                size="sm"
+                options={[{ value: '', label: 'Nobody' }, ...members.map((id) => ({ value: String(id), label: nameOf(id) }))]}
+                value={card.assignee === undefined ? '' : String(card.assignee)}
+                onChange={(id) => run(assign(card, id ? Number(id) : null))}
+              />
+            ) : card.assignee === undefined ? (
+              'Nobody'
+            ) : (
+              nameOf(card.assignee)
+            )}
+          </>
+        ),
+      ],
+      ['Working on it', !pull && card.assignee === undefined && runnerOf(card.status)],
+      ['Opened by', card.owner !== undefined && person(card.owner)],
+      ['Last change by', roadmap && card.authorId !== undefined && card.authorId !== card.owner && person(card.authorId)],
       [
         'Pull request',
         pull && (
@@ -494,7 +539,7 @@ function BoardColumnView({
                 onClick={() => {
                   const id = Number(asking);
                   setAsking('');
-                  run(ask(card, id, { request: { id, username: usernames[id]! } }, 'review', `Asks you to review ${card.cardId}: ${card.title}`));
+                  run(tell(card, id, { request: { id, username: usernames[id]! } }, 'review', `Asks you to review ${card.cardId}`));
                 }}
               >
                 Ask
@@ -510,46 +555,14 @@ function BoardColumnView({
   const cardView = (card: Card, part: 'face' | 'row' | 'body') => {
     const lock = lockOf(card.id);
     const face = column === 'roadmap';
-    const need = face ? needOf(card, meId) : undefined;
-    const canMove = face && me && !lock;
+    const asked = face && asksReview(card, meId);
+    const canMove = face && me && !lock && !!card.kind;
     const inReview = face && laneOf(card.status) === 'review';
-    const pick = canMove && (card.owner === undefined || card.owner === me.id) && moved(card, 'pick', me);
-    const take = canMove && takeable(card);
-    const moves = canMove
-      ? MOVES.filter(
-          ([kind]) =>
-            MOVE_FROM[kind].includes(laneOf(card.status)) &&
-            (kind !== 'ask' || (card.owner !== undefined && card.owner !== me.id)) &&
-            (kind !== 'ready' || !inReview || card.owner === me.id) &&
-            (kind !== 'again' || card.reviews.some((r) => r.answer === 'accepted')),
-        )
-      : [];
-    const offWhy = (kind: (typeof MOVES)[number][0]) =>
-      moved(card, kind, me!) !== null
-        ? undefined
-        : kind === 'ask'
-          ? 'You asked already'
-          : card.waits
-            ? waitingFace(card.waits)
-            : card.owner === undefined
-              ? 'It has no owner'
-              : card.owner !== meId
-                ? `Only ${whom(card.owner)} can`
-                : kind === 'again'
-                  ? 'Answer every requested change first'
-                  : openChange(card.reviews)
-                    ? 'A requested change is open'
-                    : 'It needs an approval';
-    const off = new Map<string, string[]>();
-    for (const [kind, label] of moves) {
-      const why = offWhy(kind);
-      if (why) off.set(why, [...(off.get(why) ?? []), label]);
-    }
-    const reviewer = canMove && inReview && !!card.kind && card.reviews.some((r) => r.who === me.id);
+    const reviewer = canMove && inReview && card.reviews.some((r) => r.who === me.id);
     if (part !== 'body') {
       const verdict = inReview && (['changes_requested', 'approved', 'review_required'] as const).find((v) => card.reviews.some((r) => r.verdict === v));
       const chips: Chip[] = [
-        ...(need ? [{ tone: 'warn' as const, label: NEEDS[need] }] : []),
+        ...(asked ? [{ tone: 'warn' as const, label: ASKS_REVIEW }] : []),
         ...(card.waits ? [{ tone: 'muted' as const, label: waitingFace(card.waits) }] : card.status.startsWith(WAITING) ? [{ tone: 'muted' as const, label: WAITING }] : []),
         ...(verdict ? [{ tone: 'muted' as const, label: REVIEWS[verdict][1] }] : []),
         ...(lock ? [{ tone: 'warn' as const, label: `${nameOf(lock.userId)} is editing` }] : []),
@@ -557,15 +570,27 @@ function BoardColumnView({
       const props = {
         title: titleOf(card),
         id: card.kind ? card.cardId : undefined,
-        owner: !face || oneOwner ? undefined : card.owner !== undefined ? personOf(card.owner) : null,
+        assignee: card.assignee !== undefined ? personOf(card.assignee) : null,
         chips,
         pull: pullOf(column, card),
-        action: pick && (
-          <button type="button" className="board-small-button" onClick={() => run(move(card, 'pick'))}>
+        action: canMove && moved(card, 'pick', me) !== null && (
+          <button type="button" className="board-small-button" onClick={() => moveTo(card, 'running', 'pick')}>
             Pick
           </button>
         ),
-        isWaiting: face && !!need,
+        moves: canMove
+          ? {
+              section: card.id,
+              toLane: (lane: string) => moveTo(card, lane as Lane),
+              step: (by: -1 | 1) => {
+                const to = LANE_ORDER[LANE_ORDER.indexOf(laneOf(card.status)) + by];
+                if (!to) return;
+                refocus.current = card.id;
+                moveTo(card, to);
+              },
+            }
+          : undefined,
+        isWaiting: asked,
         isLocked: !!lock,
         onOpen: () => openCard(card.id),
       };
@@ -581,58 +606,41 @@ function BoardColumnView({
           </CardRow>
         );
       return (
-        <CardFace key={card.id} {...props} text={card.failed ? undefined : excerpt(face ? withReviews(card.body, []) : card.body)}>
+        <CardFace key={card.id} {...props} text={card.failed ? undefined : excerpt(face ? bodyOf(card) : card.body)}>
           {warnings.map((w) => (
             <Banner key={w} status="warning" title={w} />
           ))}
         </CardFace>
       );
     }
-    const next = NEXT[laneOf(card.status)]?.find((kind) => moves.some(([m]) => m === kind) && !offWhy(kind));
-    const act = (kind: (typeof MOVES)[number][0]) =>
-      kind === 'ask' ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`) : move(card, kind);
-    const others = moves.filter(([kind]) => kind !== next && !offWhy(kind));
-    const shown = withoutAgentLines(face ? withReviews(card.body, []) : card.body);
+    const next = canMove ? nextStep(card, me) : undefined;
+    const lanes = LANE_ORDER.filter((lane) => lane !== laneOf(card.status));
+    const shown = face ? bodyOf(card) : withoutAgentLines(card.body);
     return (
       <div className="board-card-body">
-        {card.refused && (
-          <Banner
-            status="warning"
-            title={`${nameOf(card.refused.by)} ${card.refused.status === null ? 'deleted this card' : `set “${card.refused.status}”`}. Only ${whom(card.owner!)}, who opened it, can do that.`}
-          />
+        {card.removedBy !== undefined && (
+          <Banner status="warning" title={`${nameOf(card.removedBy)} deleted this card. Only ${whom(card.owner!)}, who opened it, can do that.`} />
         )}
-        {(moves.length > 0 || take) && (
+        {canMove && (
           <div className={styles.next}>
             {next && (
-              <>
-                <button type="button" className="btn btn-primary sm" onClick={() => run(act(next))}>
-                  {MOVES.find(([kind]) => kind === next)![1]}
-                </button>
-                <span className={styles.hint}>{HINTS[next]}</span>
-              </>
-            )}
-            {take && (
-              <button
-                type="button"
-                className="btn btn-secondary sm"
-                title="Become its owner, who marks it ready and closes it"
-                onClick={() => run(takeCard(doc!, card.id))}
-              >
-                Take
+              <button type="button" className="btn btn-primary sm" onClick={() => moveTo(card, next.to, next.move)}>
+                {next.label}
               </button>
             )}
-            {!next && off.size > 0 && (
-              <span className="board-why">
-                {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
-              </span>
-            )}
-            {others.length > 0 && (
-              <Menu placement="below" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label="More moves" icon={<DotsIcon />} />}>
-                {others.map(([kind, label]) => (
-                  <MenuItem key={kind} label={label} onClick={() => run(act(kind))} />
-                ))}
-              </Menu>
-            )}
+            <Menu
+              placement="below"
+              renderTrigger={(trigger) => (
+                <button {...trigger} type="button" className="btn btn-secondary sm">
+                  Move to…
+                </button>
+              )}
+            >
+              {lanes.map((lane) => (
+                <MenuItem key={lane} label={laneName(lane)} icon={<LaneIcon kind={ROADMAP_KINDS[lane]} />} onClick={() => moveTo(card, lane)} />
+              ))}
+            </Menu>
+            {next && <span className={styles.hint}>{next.hint}</span>}
           </div>
         )}
         {card.reviews.map((r) => (
@@ -708,7 +716,7 @@ function BoardColumnView({
   };
   const menuOf = (lane: LaneView): MenuEntry[] => [
     { heading: 'Sort by' },
-    ...SORTS.filter(([sort]) => column === 'roadmap' || sort !== 'owner').map(([sort, label]) => ({
+    ...SORTS.filter(([sort]) => column === 'roadmap' || sort !== 'assignee').map(([sort, label]) => ({
       label,
       isChecked: lane.sort === sort,
       onSelect: () => setViews((v) => ({ ...v, [lane.group]: { sort, show: lane.show } })),
@@ -747,6 +755,7 @@ function BoardColumnView({
       type="button"
       className="board-quiet-button"
       aria-pressed={finished}
+      data-lane="done"
       onClick={() => {
         setFinished(!finished);
         if (!finished) setTab(done.group);
@@ -778,7 +787,7 @@ function BoardColumnView({
               <span className="board-decision-id">{card.cardId || 'D'}</span>
               <span className="board-decision-text">
                 <strong>{titleOf(card)}</strong>
-                {!card.failed && <small>{excerpt(card.body)}</small>}
+                {!card.failed && <small>{excerpt(withoutAgentLines(card.body))}</small>}
               </span>
               <span className="board-decision-status">{decisionName(card)}</span>
             </button>
@@ -796,6 +805,9 @@ function BoardColumnView({
 
   return (
     <div className={`board-column board-${column}`}>
+      <p role="status" className={a11y.hidden}>
+        {said}
+      </p>
       {phone ? (
         <>
           <header className="board-head">
@@ -838,6 +850,7 @@ function BoardColumnView({
                 name={lane.name}
                 kind={lane.kind}
                 count={lane.cards.length}
+                lane={lane.key}
                 onUnfold={() => setFolded((f) => f.filter((g) => g !== lane.group))}
               />
             ))}
@@ -876,7 +889,7 @@ function BoardColumnView({
       ) : layout === 'list' ? (
         <div className="board-list">
           {[...lanes, ...(finished ? [done] : [])].map((lane) => (
-            <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={lane.cards.length} add={addOf(lane)}>
+            <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={lane.cards.length} lane={lane.key} add={addOf(lane)}>
               {!folded.includes(lane.group) && laneCards(lane, 'row')}
             </BoardGroup>
           ))}
@@ -885,13 +898,15 @@ function BoardColumnView({
         <>
           <nav className="board-tabs" aria-label="Lanes">
             {shownLanes.map((lane) => (
-              <button key={lane.group} type="button" aria-pressed={lane === tabbed} onClick={() => setTab(lane.group)}>
+              <button key={lane.group} type="button" aria-pressed={lane === tabbed} data-lane={lane.key} onClick={() => setTab(lane.group)}>
                 {lane.tab ?? lane.name}
                 <small>{lane.cards.length}</small>
               </button>
             ))}
           </nav>
-          <div className="board-lane-cards is-alone">{laneCards(tabbed, 'face')}</div>
+          <div className="board-lane-cards is-alone" data-lane={tabbed.key}>
+            {laneCards(tabbed, 'face')}
+          </div>
           {sheet && <BoardMenu label={`More for ${tabbed.name}`} entries={menuOf(tabbed)} onClose={() => setSheet(false)} />}
         </>
       ) : (
@@ -902,6 +917,7 @@ function BoardColumnView({
               name={lane.name}
               kind={lane.kind}
               count={lane.cards.length}
+              lane={lane.key}
               add={lane === done ? undefined : addOf(lane)}
               menu={lane === done ? undefined : menuOf(lane)}
               onHide={lane === done ? () => setFinished(false) : undefined}

@@ -78,8 +78,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
   has, who edited which section and when, who edits one now and in which tab, and each section's
   padded size. It never sees a title or text. It could hide the newest edits, as it could hold back
-  messages. On the board it could hold back a member's edit or a card's first revision, so the card
-  looks unowned, but it cannot forge a member's move. Right after a card is saved, it can guess that
+  messages. On the board it could hold back a member's move, or a card's first revision, so nobody
+  seems to have opened the card and anyone may delete it. It cannot forge a member's move. Right after a card is saved, it can guess that
   a direct message is a request about that card.
 - **The order and times of messages and doc edits.** The server numbers and timestamps them, and
   neither is signed. It could show messages in another order, change the time a message shows, or

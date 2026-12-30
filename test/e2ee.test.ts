@@ -304,7 +304,7 @@ describe('end-to-end encryption', () => {
     const keyId = newKeyId();
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'n1' };
     const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, content as MessageContent));
-    const content = { text: 'Asks you to mark K-4 ready: Fix it', card: { kind: 'ready' as const, card: 'K-4', docId: 'd1', section: 's1' } };
+    const content = { text: 'Assigned K-4 to you: Fix it', card: { kind: 'assign' as const, card: 'K-4', docId: 'd1', section: 's1' } };
     const opened = await open(content);
     assert.deepEqual(opened, content);
     assert.equal(previewOf(opened), content.text, 'the notification shows the text');

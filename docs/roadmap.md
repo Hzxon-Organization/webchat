@@ -5,20 +5,6 @@ Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit a
 
 ## Ready
 
-### R-137: Assign a ticket and drag it between lanes
-
-Status: Ready.
-
-Why: only a card's owner can move most cards, and nobody can be asked to do one. A team needs both to
-plan its work.
-
-Scope: a card names one member of the team who does it. Any member sets or changes that, and any
-member drags a card to another lane, on a phone and with a keyboard too. The assignee sees the card
-under "Mine". It changes D-148 and D-150, which let only a card's owner move it past Inbox.
-
-Done when two accounts assign a card to each other and drag it from Inbox to Done, and both boards
-show it.
-
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.

@@ -3,7 +3,7 @@ import { cardsOf, cardSections, keepReviews, parseCard, sectionOf, usernamesOf, 
 import type { DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
 import { diff } from './diff';
-import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
+import { boardDocs, COLUMN_TITLES, idOf, type BoardColumn, type CardKind } from './board';
 import { currentLookup, keptDraft, openDocs, saveDraft, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
@@ -170,19 +170,6 @@ export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Ca
 export async function restoreSection(doc: ChatDoc, section: DocSection, text: string) {
   if (doc.board === 'roadmap') await rewriteCard(doc, section.id, (card) => keepReviews(text, card.reviews.map((r) => r.line)));
   else await replaceSection(doc, section.id, { text, pos: section.pos });
-}
-
-export async function takeCard(doc: ChatDoc, section: string) {
-  await api.lockSection(doc.id, section);
-  try {
-    const card = (await boardCards(doc)).find((c) => c.id === section);
-    if (!card || !takeable(card)) throw new Error('This card changed. Look at it again.');
-    await replaceSection(doc, newSectionId(), { text: card.text, pos: card.pos, opened: true });
-    await saveSection(doc, section, { text: card.text, pos: card.pos, removed: true });
-  } finally {
-    await api.unlockSection(doc.id, section);
-  }
-  void syncNow();
 }
 
 export async function addCard(doc: ChatDoc, section: string, kind: CardKind, text: (id: string) => string) {

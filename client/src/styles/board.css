@@ -355,7 +355,7 @@
   color: var(--muted);
 }
 
-.board-no-owner {
+.board-nobody {
   flex: none;
   width: 20px;
   height: 20px;
@@ -405,6 +405,53 @@
 .board-card.is-locked,
 .board-row.is-locked {
   box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.board-card,
+.board-row {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.board-card.is-lifted,
+.board-row.is-lifted {
+  opacity: 0.4;
+}
+
+.is-ghost {
+  position: fixed;
+  z-index: 30;
+  margin: 0;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+
+.board-card.is-ghost {
+  rotate: 1.5deg;
+}
+
+.is-under-finger {
+  scale: 0.65;
+  transform-origin: top;
+}
+
+.is-dragging-card,
+.is-dragging-card * {
+  cursor: grabbing;
+}
+
+.is-dragging-card .board-view [data-lane] {
+  outline: 1px dashed var(--muted);
+  outline-offset: -1px;
+}
+
+.is-dragging-card .board-view [data-lane].is-target {
+  outline: 2px solid var(--accent);
+  background: var(--accent-soft);
 }
 
 .board-list {
