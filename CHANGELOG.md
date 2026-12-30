@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.36.0](https://github.com/Hzxon-Organization/webchat/compare/v0.35.23...v0.36.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* an installed coding agent stops working. Remove it with `webchat-agent uninstall`.
+
+### Features
+
+* **board:** Assign and drag tickets (R-137) ([#955](https://github.com/Hzxon-Organization/webchat/issues/955)) ([569cf07](https://github.com/Hzxon-Organization/webchat/commit/569cf07e94af0ac6b23fb4d119a160cba623536d))
+* Make WebChat a ticket manager (R-136) ([#954](https://github.com/Hzxon-Organization/webchat/issues/954)) ([cf12375](https://github.com/Hzxon-Organization/webchat/commit/cf1237563066eb71fa0b329c2be3d1e3249d58ea))
+
+
+### Bug Fixes
+
+* **agent:** Reuse the check-in connection ([#951](https://github.com/Hzxon-Organization/webchat/issues/951)) ([0b82765](https://github.com/Hzxon-Organization/webchat/commit/0b827657ba431d957412a7673f9d3ef7c08534cc))
+
 ## [0.35.23](https://github.com/Hzxon-Organization/webchat/compare/v0.35.22...v0.35.23) (2026-12-28)
 
 
