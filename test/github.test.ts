@@ -100,6 +100,7 @@ async function startFakeGithub() {
     site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
+  /** GitHub sends only the last ones a query asks for, oldest first, beside the count of all. */
   const lastOf = (query: string, field: string, logins: string[]) => {
     const last = new RegExp(`\\b${field}\\(last: (\\d+)`).exec(query);
     return last ? { totalCount: logins.length, nodes: logins.slice(-Number(last[1])).map((login) => ({ author: { login } })) } : undefined;
