@@ -38,7 +38,7 @@ const preact = 'preact';
 const { render: draw } = await import(preact);
 const { Toasts, UrgentAlert } = await import(alertsModule);
 const dialogModule = '../client/src/ui/Dialog.tsx';
-const { Dialog } = await import(dialogModule);
+const { Dialog, holdBack } = await import(dialogModule);
 const boardView = '../client/src/components/BoardView.tsx';
 const { BoardView } = await import(boardView);
 const confirmHost = '../client/src/components/ConfirmHost.tsx';
@@ -542,8 +542,6 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
 });
 
 test("the browser's Back over a dialog that asks about typed text asks too, and changes the page over any other (K-478)", async () => {
-  const dialogModule = '../client/src/ui/Dialog.tsx';
-  const { Dialog, holdBack } = await import(dialogModule);
   const root = new FakeElement('main');
   const closed: string[] = [];
   const dialog = (name: string) => React.createElement(Dialog, { key: name, title: name, asks: name === 'card', onClose: () => closed.push(name) });
@@ -651,6 +649,20 @@ describe('Escape in a window with something open on top, in client/src/ui/Dialog
     dialog.dispatchEvent(escape());
     assert.equal(closed, 1);
   });
+
+  test('a window that the browser closed while its card is being saved opens again', async (t) => {
+    const root = new FakeElement('main');
+    draw(React.createElement(Dialog, { title: 'New task', busy: true, onClose: () => assert.fail('it is busy') }), root);
+    t.after(() => draw(null, root));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const shown = t.mock.method(FakeElement.prototype, 'showModal');
+    const dialog = root.all().find((el) => el.localName === 'dialog')!;
+    dialog.dispatchEvent(escape());
+    Object.assign(dialog, { isConnected: true, open: false }).dispatchEvent(new Event('close'));
+    assert.equal(shown.mock.callCount(), 1);
+    Object.assign(dialog, { isConnected: false }).dispatchEvent(new Event('close'));
+    assert.equal(shown.mock.callCount(), 1, 'one that left the page stays closed');
+  });
 });
 
 describe('Words typed about a review are not lost without a yes', () => {
@@ -665,20 +677,31 @@ describe('Words typed about a review are not lost without a yes', () => {
     draw(React.createElement('div', null, element, React.createElement(ConfirmHost)), root);
     t.after(() => draw(null, root));
     const text = () => root.all().map((el) => el.data).join('');
-    const button = (words: string) => root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!;
+    const input = (field: FakeElement, value: string) => {
+      Object.assign(field, { value });
+      for (let el: FakeElement | null = field; el; el = el.parentNode) el.dispatchEvent(new Event('input'));
+    };
+    const top = () => root.all().findLast((el) => el.localName === 'dialog') ?? root;
+    const button = (words: string) => top().all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === words))!;
     return {
       text,
+      button,
       async click(words: string) {
         button(words).click();
         await settle();
       },
       async type(field: string, value: string) {
-        Object.assign(root.all().find((el) => el.localName === field && (el as { type?: string }).type !== 'radio' && (field !== 'input' || (el as { 'aria-label'?: string })['aria-label'] === 'What to change'))!, { value }).dispatchEvent(new Event('input'));
+        input(root.all().find((el) => el.localName === field && (el as { type?: string }).type !== 'radio' && (field !== 'input' || (el as { 'aria-label'?: string })['aria-label'] === 'What to change'))!, value);
         await settle();
       },
       async name(value: string) {
-        Object.assign(root.all().find((el) => el.localName === 'input' && !['radio', 'checkbox', 'search'].includes((el as { type?: string }).type ?? ''))!, { value }).dispatchEvent(new Event('input'));
+        input(root.all().find((el) => el.localName === 'input' && !['radio', 'checkbox', 'search'].includes((el as { type?: string }).type ?? ''))!, value);
         await settle();
+      },
+      async back() {
+        const held = holdBack();
+        await settle();
+        return held;
       },
       async close() {
         root.all().find((el) => (el as { 'aria-label'?: string })['aria-label'] === 'Close')!.click();
@@ -687,7 +710,7 @@ describe('Words typed about a review are not lost without a yes', () => {
     };
   }
 
-  test("the note of Ask for changes on a card asks before the card closes (K-431)", async (t) => {
+  async function cardInReview(t: TestContext) {
     t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
     t.mock.method(api, 'docWords', async () => [{ id: 1, section: 's1', authorId: BO, createdAt: 1, updatedAt: 1, envelope: {} }]);
     t.mock.method(api, 'projectRepos', async () => ({ configured: false, repos: [], choices: [] }));
@@ -703,6 +726,11 @@ describe('Words typed about a review are not lost without a yes', () => {
     }));
     const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
     await settle();
+    return board;
+  }
+
+  test("the note of Ask for changes on a card asks before the card closes (K-431)", async (t) => {
+    const board = await cardInReview(t);
     await board.click('Ask for changes');
     await board.type('input', 'Handle the empty list');
     await board.close();
@@ -710,6 +738,47 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(store.get().boardCard, 's1', 'the card stays open');
     await board.click('Discard');
     assert.equal(store.get().boardCard, null);
+  });
+
+  test("the browser's Back asks about the note of Ask for changes, and passes a card without one", async (t) => {
+    const board = await cardInReview(t);
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await board.click('Cancel');
+    assert.equal(await board.back(), false, 'the note is gone already');
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    assert.equal(await board.back(), true);
+    assert.match(board.text(), /Discard your note\?/);
+    assert.equal(store.get().boardCard, 's1', 'the card stays open');
+    await board.click('Discard');
+    assert.equal(store.get().boardCard, null);
+  });
+
+  test('a new card does not ask to be discarded while it is being saved, and asks again once that failed', async (t) => {
+    let fail = () => {};
+    t.mock.method(globalThis, 'fetch', () => new Promise((_, no) => (fail = () => no(new Error('offline')))));
+    store.set((s: object) => ({ ...s, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, conversations: { 9: { id: 9, type: 'channel', projectId: 5, general: true, title: 'general', members: [{ userId: ME }], unread: 0 } }, boardOpen: 5, boardCard: null }));
+    const board = page(React.createElement(BoardView, { project: store.get().projects[5] }), t);
+    await settle();
+    await board.click('New task');
+    await board.name('Write the report');
+    const cancelIsOff = () => Boolean((board.button('Cancel') as { disabled?: boolean }).disabled);
+    assert.equal(cancelIsOff(), false);
+    await board.click('Done');
+    assert.equal(cancelIsOff(), true);
+    await board.close();
+    assert.doesNotMatch(board.text(), /Discard this card\?/);
+    assert.equal(await board.back(), true, 'the page stays');
+    assert.doesNotMatch(board.text(), /Discard this card\?/);
+    fail();
+    await settle();
+    assert.match(board.text(), /Cannot reach the server/);
+    assert.equal(cancelIsOff(), false);
+    await board.click('Cancel');
+    assert.match(board.text(), /Discard this card\?/);
+    await board.click('Discard');
+    assert.doesNotMatch(board.text(), /Discard this card\?|Cannot reach the server/);
   });
 
   const pull = { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', state: 'open', draft: false, author: 'bo', base: 'main', branch: 'f', body: '', createdAt: now, additions: 1, deletions: 0, conflicts: false, review: null, checks: [], checksTotal: 0, rollup: null, reviews: [], requested: [], comments: { total: 0, list: [] }, files: { total: 0, list: [] }, methods: ['squash'], autoMerge: false, autoMergeBy: null, mergeable: true, fork: false, behind: 0, queue: false, line: null };
@@ -727,6 +796,20 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(closed, 0);
     await dialog.click('Discard');
     assert.equal(closed, 1);
+  });
+
+  test('Open the card asks before a typed review goes', async (t) => {
+    t.mock.method(api, 'githubPull', async () => ({ ...pull, id: 'PR_7', title: 'Add a thing', head: 'c'.repeat(40) }));
+    let peeked = 0;
+    const dialog = page(React.createElement(PullDetails, { pull, onClose: () => assert.fail('it closed'), peek: () => peeked++ }), t);
+    await settle();
+    await dialog.click('Review');
+    await dialog.type('textarea', 'Ten minutes of remarks');
+    await dialog.click('Open the card');
+    assert.match(dialog.text(), /Discard this review\?/);
+    assert.equal(peeked, 0);
+    await dialog.click('Discard');
+    assert.equal(peeked, 1);
   });
 
   const nothing = () => assert.fail('it closed without a yes');

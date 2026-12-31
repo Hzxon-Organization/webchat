@@ -104,7 +104,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   const room = useMemo(() => ({ left: PAGE_ROOM }), [texts]);
   const ownPull = Boolean(viewer && details?.author && viewer.toLowerCase() === details.author.toLowerCase());
 
-  async function handleClose() {
+  async function leave(go: () => void) {
     if (
       reviewBody.trim() &&
       !(await confirmAction({
@@ -115,11 +115,11 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     ) {
       return;
     }
-    onClose();
+    go();
   }
 
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} asks width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void leave(onClose)} asks width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (
@@ -144,7 +144,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
               </button>
             )}
             {peek && (
-              <button type="button" className="btn btn-secondary sm" onClick={peek}>
+              <button type="button" className="btn btn-secondary sm" onClick={() => void leave(peek)}>
                 Open the card
               </button>
             )}

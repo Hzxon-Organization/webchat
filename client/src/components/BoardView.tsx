@@ -936,6 +936,7 @@ function BoardColumnView({
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
           onClose={() => void closeCard()}
+          asks={!!changes?.trim()}
           isEditing={editsPeek}
           editOff={editOff}
           onEditing={(on) => {
@@ -1019,6 +1020,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
       asks
+      busy={busy}
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
     >
@@ -1056,7 +1058,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
         )}
         <div className="doc-editor-actions">
           <span className={`doc-editor-status ${styles.muted}`}>{long ?? error}</span>
-          <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void cancel()}>
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={busy || !!long} onClick={() => void done()}>
