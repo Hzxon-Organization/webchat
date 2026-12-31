@@ -250,6 +250,15 @@ describe('Any member moves a card and gives it to someone, in client/src/board.t
     assert.equal(cardOf(section('s', text('Open', 'Assignee: @bo')), [1], { 1: 'ann' }).assignee, undefined, 'Bo left the team');
   });
 
+  test('a move or a new assignee keeps every blank line that a person wrote', () => {
+    const code = 'Seen: here.\n\n```\none\n\n\n\ntwo\n```\n\n\nEnd.';
+    const ready = card([word(1, 1, 'Ready', code)]);
+    assert.equal(read(moved(ready, { to: 'open' }, cy, today)).body, code);
+    const given = moved(ready, { assign: cy }, bo, today)!;
+    assert.equal(read(given).body, `Assignee: @cy\n\n${code}`);
+    assert.equal(read(moved(card([{ id: 2, authorId: 2, text: given }, word(1, 1, 'Ready', code)]), { assign: null }, ann, today)).body, code);
+  });
+
   test('a card that starts to run goes to who started it, unless somebody has it', () => {
     const ready = card([word(1, 1, 'Ready')]);
     const line = (written: string | null) => read(written).body.split('\n')[0];
