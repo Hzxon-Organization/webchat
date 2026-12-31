@@ -70,6 +70,7 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
     <Dialog
       title={project ? 'New team' : 'New chat'}
       onClose={() => void closeTyped(!!groupName.trim(), onClose)}
+      busy={busy}
       footer={
         project ? (
           <button type="button" className="btn btn-primary" onClick={() => void startProject()} disabled={busy || !groupName.trim()}>

@@ -5,7 +5,7 @@ import { lazily } from './lazily';
 import { formatRoute, parseRoute, routeOf } from './route';
 import { desktopApp } from './push';
 import { actions, store, useAppState } from './store';
-import { Toasts, UrgentAlert } from './components/Alerts';
+import { openFromNotification, Toasts, UrgentAlert } from './components/Alerts';
 import { ChatView } from './components/ChatView';
 import { ConfirmHost } from './components/ConfirmHost';
 import { MembersDialog, type MembersTarget } from './components/MembersDialog';
@@ -82,6 +82,12 @@ function followHash() {
   };
 }
 
+function followNotifications() {
+  const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+  worker?.addEventListener('message', openFromNotification);
+  return () => worker?.removeEventListener('message', openFromNotification);
+}
+
 function ChatLayout() {
   const activeId = useAppState((s) => s.activeId);
   const active = useAppState((s) => (s.activeId === null ? undefined : s.conversations[s.activeId]));
@@ -111,6 +117,7 @@ function ChatLayout() {
   useEffect(fitToVisualViewport, []);
   useEffect(catchFiles, []);
   useEffect(followHash, []);
+  useEffect(followNotifications, []);
   useEffect(() => {
     const timer = setTimeout(() => [BoardView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
     return () => clearTimeout(timer);

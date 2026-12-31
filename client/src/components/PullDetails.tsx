@@ -70,6 +70,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   const opening = useRef(true);
   const [reviewing, setReviewing] = useState(false);
   const [reviewBody, setReviewBody] = useState('');
+  const [sending, setSending] = useState(false);
   useEffect(() => {
     opening.current = true;
   }, [pull.repo, pull.number]);
@@ -119,7 +120,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   }
 
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void leave(onClose)} asks width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void leave(onClose)} asks={!!reviewBody.trim()} busy={sending} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (
@@ -144,7 +145,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
               </button>
             )}
             {peek && (
-              <button type="button" className="btn btn-secondary sm" onClick={() => void leave(peek)}>
+              <button type="button" className="btn btn-secondary sm" disabled={sending} onClick={() => void leave(peek)}>
                 Open the card
               </button>
             )}
@@ -158,6 +159,8 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
               own={ownPull}
               body={reviewBody}
               onBodyChange={setReviewBody}
+              busy={sending}
+              onBusyChange={setSending}
               onCancel={() => {
                 setReviewing(false);
                 setReviewBody('');
@@ -540,6 +543,8 @@ export function ReviewBox({
   own,
   body,
   onBodyChange,
+  busy,
+  onBusyChange,
   onCancel,
   onReload,
   onDone,
@@ -549,12 +554,13 @@ export function ReviewBox({
   own: boolean;
   body: string;
   onBodyChange: (value: string) => void;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
   onReload: () => void;
   onDone: () => void;
 }) {
   const [event, setEvent] = useState<ReviewEvent>(own ? 'comment' : 'approve');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
 
@@ -573,7 +579,7 @@ export function ReviewBox({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || moved || (needsText && !body.trim())) return;
-    setBusy(true);
+    onBusyChange(true);
     setError('');
     setStale(false);
     try {
@@ -583,7 +589,7 @@ export function ReviewBox({
       setError((err as Error).message);
       setStale(err instanceof ApiError && err.code === 'head_moved');
     } finally {
-      setBusy(false);
+      onBusyChange(false);
     }
   }
 

@@ -36,7 +36,7 @@ const { LinkHelp, NewChannelDialog, NewDocDialog } = await import(projectDialogs
 await import(preactModule);
 const preact = 'preact';
 const { render: draw } = await import(preact);
-const { Toasts, UrgentAlert } = await import(alertsModule);
+const { openFromNotification, Toasts, UrgentAlert } = await import(alertsModule);
 const dialogModule = '../client/src/ui/Dialog.tsx';
 const { Dialog, holdBack } = await import(dialogModule);
 const boardView = '../client/src/components/BoardView.tsx';
@@ -686,6 +686,8 @@ describe('Words typed about a review are not lost without a yes', () => {
     return {
       text,
       button,
+      form: () => top().all().find((el) => el.localName === 'form')!,
+      fields: () => top().all().filter((el) => ['input', 'textarea'].includes(el.localName) && (el as { type?: string }).type !== 'radio') as Array<FakeElement & { readOnly?: boolean }>,
       async click(words: string) {
         button(words).click();
         await settle();
@@ -755,6 +757,53 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(store.get().boardCard, null);
   });
 
+  test('Open pull request asks before the note of Ask for changes goes', async (t) => {
+    const board = await cardInReview(t);
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await board.click('Open pull request');
+    assert.match(board.text(), /Discard your note\?/);
+    assert.equal(store.get().githubOpen, null, 'the board stays');
+    await board.click('Discard');
+    assert.equal(store.get().githubOpen, 5);
+  });
+
+  test('a clicked notification asks before the note of Ask for changes goes, and opens its chat at once without one', async (t) => {
+    const board = await cardInReview(t);
+    const click = async () => {
+      openFromNotification({ data: { type: 'open-conversation', conversationId: 9 } });
+      await settle();
+    };
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await click();
+    assert.match(board.text(), /Leave the open window\?/);
+    assert.equal(store.get().activeId, null);
+    await board.click('Cancel');
+    assert.equal(store.get().activeId, null);
+    await board.click('Cancel');
+    await click();
+    assert.equal(store.get().activeId, 9);
+  });
+
+  test('a note does not ask to be discarded while it is being sent, and asks again once that failed', async (t) => {
+    const board = await cardInReview(t);
+    let fail = () => {};
+    t.mock.method(globalThis, 'fetch', () => new Promise((_, no) => (fail = () => no(new Error('offline')))));
+    await board.click('Ask for changes');
+    await board.type('input', 'Handle the empty list');
+    await board.click('Send');
+    await board.close();
+    assert.doesNotMatch(board.text(), /Discard your note\?/);
+    assert.equal(store.get().boardCard, 's1', 'the card stays open');
+    for (const words of ['Send', 'Cancel', 'Open pull request']) assert.ok((board.button(words) as { disabled?: boolean }).disabled, words);
+    fail();
+    await settle();
+    assert.match(board.text(), /Cannot reach the server/);
+    await board.close();
+    assert.match(board.text(), /Discard your note\?/);
+  });
+
   test('a new card does not ask to be discarded while it is being saved, and asks again once that failed', async (t) => {
     let fail = () => {};
     t.mock.method(globalThis, 'fetch', () => new Promise((_, no) => (fail = () => no(new Error('offline')))));
@@ -767,6 +816,7 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(cancelIsOff(), false);
     await board.click('Done');
     assert.equal(cancelIsOff(), true);
+    for (const field of board.fields()) assert.ok(field.readOnly, 'words typed now would be lost');
     await board.close();
     assert.doesNotMatch(board.text(), /Discard this card\?/);
     assert.equal(await board.back(), true, 'the page stays');
@@ -812,6 +862,27 @@ describe('Words typed about a review are not lost without a yes', () => {
     assert.equal(peeked, 1);
   });
 
+  test('a pull request review does not ask to be discarded while it is being sent, and asks again once that failed', async (t) => {
+    t.mock.method(api, 'githubPull', async () => ({ ...pull, id: 'PR_7', title: 'Add a thing', head: 'c'.repeat(40) }));
+    let fail = () => {};
+    t.mock.method(api, 'reviewPull', () => new Promise((_, no) => (fail = () => no(new Error('GitHub is down')))));
+    const left = () => assert.fail('it left while the review was being sent');
+    const dialog = page(React.createElement(PullDetails, { pull, onClose: left, peek: left }), t);
+    await settle();
+    await dialog.click('Review');
+    await dialog.type('textarea', 'Ten minutes of remarks');
+    dialog.form().dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    await dialog.close();
+    assert.doesNotMatch(dialog.text(), /Discard this review\?/);
+    assert.ok((dialog.button('Open the card') as { disabled?: boolean }).disabled);
+    fail();
+    await settle();
+    assert.match(dialog.text(), /GitHub is down/);
+    await dialog.close();
+    assert.match(dialog.text(), /Discard this review\?/);
+  });
+
   const nothing = () => assert.fail('it closed without a yes');
   for (const [name, view] of Object.entries({
     'New team': (onClose: () => void) => React.createElement(NewChatDialog, { initialMode: 'project', onClose }),
@@ -837,6 +908,20 @@ describe('Words typed about a review are not lost without a yes', () => {
       close = () => void closed++;
       await typed.click('Discard');
       assert.equal(closed, 2);
+    });
+
+    test(`${name} does not ask to be discarded while it is being saved`, async (t) => {
+      store.set((s: object) => ({ ...s, projects: { 5: { id: 5, name: 'Capstone', ownerId: ME, memberIds: [ME] } }, users: {}, conversations: { 9: { id: 9, type: 'channel', projectId: 5, general: true, title: 'general', members: [{ userId: ME }], unread: 0 } } }));
+      t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+      for (const work of ['chatOfDoc', 'myKeys']) t.mock.method(keyring, work, () => new Promise(() => {}));
+      const saving = page(view(nothing), t);
+      await settle();
+      await saving.name('thesis');
+      if (name === 'New team') await saving.click('Create team');
+      else saving.form().dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle();
+      await saving.close();
+      assert.doesNotMatch(saving.text(), /Discard what you typed\?/);
     });
   }
 });
@@ -925,5 +1010,27 @@ describe('The urgent alert, in client/src/components/Alerts.tsx', () => {
     assert.notEqual(store.get().activeId, 9);
     await click('Leave');
     assert.equal(store.get().activeId, 9);
+  });
+
+  test('Open chat asks first when the words are in no visible field, as in a preview', async (t) => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    const { document } = globalThis as unknown as { document: { querySelectorAll?: unknown } };
+    const real = document.querySelectorAll;
+    document.querySelectorAll = () => [];
+    store.set((s: object) => ({ ...s, activeId: null, conversations: { 9: { id: 9, type: 'channel', projectId: 5, title: 'general', members: [{ userId: ME }, { userId: BO }], unread: 0 } }, urgent: [{ id: 5, conversationId: 9, senderId: BO, createdAt: now, text: 'Server is down', security: 'encrypted' }] }));
+    const root = new FakeElement('main');
+    draw(React.createElement('div', null, React.createElement(Dialog, { title: 'New task', asks: true, onClose: () => undefined }), React.createElement(UrgentAlert), React.createElement(ConfirmHost)), root);
+    t.after(() => {
+      draw(null, root);
+      document.querySelectorAll = real;
+      store.set((s: object) => ({ ...s, urgent: [] }));
+    });
+    await settle();
+    root.all().find((el) => el.localName === 'dialog')!.dispatchEvent(new Event('input'));
+    root.all().find((el) => el.localName === 'button' && el.all().some((child) => child.data === 'Open chat'))!.click();
+    await settle();
+    assert.ok(root.all().some((el) => el.data === 'Leave the open window?'));
+    assert.notEqual(store.get().activeId, 9);
   });
 });

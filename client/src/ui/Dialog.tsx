@@ -20,9 +20,11 @@ type Props = {
 
 const open: Array<{ asks: () => boolean | undefined; typed: () => boolean; close: () => void }> = [];
 
+export const holdsTyped = () => open.some((dialog) => dialog.asks() && dialog.typed());
+
 /** Whether typed text that would go with the page keeps it open. The top dialog then asks, as on Escape. */
 export function holdBack() {
-  if (!open.some((dialog) => dialog.asks() && dialog.typed())) return false;
+  if (!holdsTyped()) return false;
   const top = open.at(-1)!;
   if (top.asks() || !top.typed()) top.close();
   return true;
