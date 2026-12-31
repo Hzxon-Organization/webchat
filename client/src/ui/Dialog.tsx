@@ -18,13 +18,13 @@ type Props = {
   className?: string;
 };
 
-const open: Array<{ asks?: boolean; typed: () => boolean; close: () => void }> = [];
+const open: Array<{ asks: () => boolean | undefined; typed: () => boolean; close: () => void }> = [];
 
 /** Whether typed text that would go with the page keeps it open. The top dialog then asks, as on Escape. */
 export function holdBack() {
-  if (!open.some((dialog) => dialog.asks && dialog.typed())) return false;
+  if (!open.some((dialog) => dialog.asks() && dialog.typed())) return false;
   const top = open.at(-1)!;
-  if (top.asks || !top.typed()) top.close();
+  if (top.asks() || !top.typed()) top.close();
   return true;
 }
 
@@ -52,10 +52,10 @@ export function Dialog(props: Props) {
   };
 
   useModal(ref);
-  const latest = useRef(close);
-  latest.current = close;
+  const latest = useRef({ asks: props.asks, close });
+  latest.current = { asks: props.asks, close };
   useEffect(() => {
-    const entry = { asks: props.asks, typed: () => typed.current, close: () => latest.current() };
+    const entry = { asks: () => latest.current.asks, typed: () => typed.current, close: () => latest.current.close() };
     open.push(entry);
     return () => void open.splice(open.indexOf(entry), 1);
   }, []);
@@ -78,6 +78,11 @@ export function Dialog(props: Props) {
         event.preventDefault();
         event.stopPropagation();
         close();
+      }}
+      // Chrome closes it on a second Escape or Back even when its cancel event is prevented.
+      onClose={() => {
+        const box = ref.current;
+        if (box?.isConnected && !box.open) box.showModal();
       }}
       onInput={() => (typed.current = true)}
       onMouseDown={(event) => (downOnBackdrop.current = event.target === event.currentTarget)}

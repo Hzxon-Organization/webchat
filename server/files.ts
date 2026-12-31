@@ -9,6 +9,7 @@ import { FILE_ID, LIMITS } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 
 export const UPLOAD_MS = 10 * 60_000;
+export const SEALED_BYTES = LIMITS.fileBytes + FILE_OVERHEAD;
 
 export interface FileStore {
   uploadUrl(id: string, size: number, until: number): Promise<string>;
@@ -33,7 +34,7 @@ export function diskStore(dir: string, secret: string, known: (ids: string[]) =>
   }
 
   const router = express.Router();
-  const readBody = promisify(express.raw({ type: () => true, limit: LIMITS.fileBytes + FILE_OVERHEAD }));
+  const readBody = promisify(express.raw({ type: () => true, limit: SEALED_BYTES }));
   router.put('/files/:id/data', async (req, res) => {
     const target = signed(req, 'put');
     if (!target) return void res.status(403).json({ error: 'This upload address is not valid.' });

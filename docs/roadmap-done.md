@@ -382,6 +382,7 @@ finishes an item adds its row (D-237).
 | K-533: An agent on a slow line reads an answer or a file whole while parts of it keep coming. Before, it dropped an answer after a minute, and asked for the same messages again for good (D-077) | #949 |
 | K-534: The tools that package the desktop app hold `tar` 8.2.3 and `minimatch` 11.0.31, which closes 8 Dependabot alerts. Only the lock file moved, and no installed app held either package | #956 |
 | K-535: An installed Windows app updates itself. Its feed named `WebChat-Setup-<version>.exe` and the release held `WebChat.Setup.<version>.exe`, so every update got a 404. The two now match, and a build whose feed names a missing file fails (D-183) | #957 |
+| K-536: A large file uploads on a slow line, since the server waits as long as the page; before, it stopped every request after five minutes (D-077). The browser's Back asks before a typed Ask for changes note goes, and Open the card before a typed review does. A new card cannot be discarded while it is being saved; before, it appeared anyway. A line that a person starts with "Checked:" shows on the card (D-426) | #961 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

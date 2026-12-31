@@ -104,7 +104,7 @@ export function parseCard(section: DocSection): Card {
 }
 
 /** Lines that coding agents left in cards, which nothing reads any more (D-426). */
-const AGENT_LINE = /^(Checked:|Session: [\w-]{1,64}$|Overlap with \S+: (wait|stack|fold)\s*$)/i;
+const AGENT_LINE = /^(Checked: (\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)( \S+)*, text [\da-f]{8}\.|2026-1[12]-\d{2}\. (2026-11-\d{2}: )?[Rr]ead\b)|Session: ([\da-f-]{36}|[\w-]{43})$|Overlap with ([RKQ]-\d+|#\d+): (wait|stack|fold)$)/;
 
 const withoutLines = (body: string, line: RegExp) =>
   body.split('\n').filter((l) => !line.test(l.trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();

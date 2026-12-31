@@ -43,6 +43,7 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['never change a chat’s type or project_id: every device would refuse it (D-312)', ['server/'], /UPDATE webchat\.conversations SET(?:(?!WHERE)[^'"`])*\b(type|project_id)\s*=/, [], 'UPDATE webchat.conversations SET project_id = $1'],
   ['start no child process: the service is sandboxed (D-164)', ['server/', 'shared/'], /(from\s+|import\(\s*|require\(\s*)['"](node:)?child_process['"]/, [], "import { spawn } from 'node:child_process';"],
   ['put a new secret in the settings, never in webchat.meta, which every dump copies (D-284)', ['server/'], /claimMeta\(\s*'(?!(invite_code|kdf_salt|vapid_keys|files_secret)')/, [], "claimMeta('cron_secret', value)"],
+  ['make the server through createServer in helpers.ts, or Node cuts off a slow upload (D-077)', ['server/'], /\bhttp\.createServer\(/, ['server/api/helpers.ts'], 'const server = http.createServer(app);'],
   // The desktop app
   ['name the app’s address only in policy.ts (D-168)', ALL, /https:\/\/[\w.-]+\.ts\.net/, ['desktop/policy.ts'], 'https://webchat.example.ts.net'],
   ['policy.ts imports no Electron, so tests can read it (D-168)', ['desktop/policy.ts'], /^\s*import\s+(?!type\b)[^;]*['"]electron['"]|require\(\s*['"]electron['"]\)/, [], "import { app } from 'electron';"],
