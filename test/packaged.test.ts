@@ -39,6 +39,7 @@ for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect',
     (child.stdio[3] as Writable).on('error', () => undefined).write('{"id":1,"method":"Browser.getVersion"}\0');
     (child.stdio[4] as Readable).on('data', (chunk: Buffer) => (heard += chunk));
     try {
+      // Chromium makes this folder for the window's page, after it would open a port.
       for (let settled = 0; settled < 20; await sleep(100)) {
         if (pageHasStorage()) settled++;
         assert.equal(child.exitCode, null, 'the app stopped');

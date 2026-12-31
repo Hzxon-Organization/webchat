@@ -31,7 +31,7 @@ async function tlsPostgres(t: TestContext, listen: net.ListenOptions = { port: 0
   const server = net.createServer((socket) => {
     socket.on('error', () => undefined);
     socket.once('data', (first: Buffer) => {
-      if (first.readInt32BE(4) !== SSL_REQUEST) return signIn(socket, first);
+      if (first.length !== 8 || first.readInt32BE(4) !== SSL_REQUEST) return signIn(socket, first);
       socket.write('S');
       const secure = new tls.TLSSocket(socket, { isServer: true, key, cert });
       secure.on('error', () => undefined);

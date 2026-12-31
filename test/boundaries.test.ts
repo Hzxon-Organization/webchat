@@ -43,7 +43,7 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['keep context isolation and the sandbox (D-168)', ['desktop/'], /nodeIntegration:\s*true|(contextIsolation|sandbox|webSecurity):\s*false/, [], 'nodeIntegration: true'],
   ['import electron-updater at the first check, or the window opens late (D-224)', ['desktop/'], /^\s*import\s+(?!type\b)[^;]*['"]electron-updater['"]/, [], "import updater from 'electron-updater';"],
   ['the main process checks in and reads for no page (D-234)', ['desktop/'], /\/api\/sync|shared\/e2ee/, [], "from '../shared/e2ee.ts'"],
-  ['close the window with main.close(), never destroy(): the page may refuse the unload, and hands over in it (D-234)', ['desktop/'], /\bmain[?!]?\.destroy\(/, [], 'main.destroy();'],
+  ['close the window with close(), never destroy(), except after a failed load: the page may refuse the unload, and hands over in it (D-234)', ['desktop/'], /(?<!offlinePage\(origin\)\);\s+else )\b(main|window)[?!]?\.destroy\(/, [], 'window.destroy();'],
   ['ask webchat:start and webchat:keep with sendSync: an unload waits for nothing else (D-234)', ['desktop/preload.cts'], /\b(invoke|send)\(\s*['"]webchat:(start|keep)['"]/, [], "send('webchat:keep', state)"],
   ['import nothing that never ships (D-058)', APP, /(from|import\()\s*['"](\.\.\/)+(docs|test|scripts|deploy)\//, [], "from '../../test/person.ts'"],
   ['upload to a release through release-upload.sh, which tries again', ['.github/', 'scripts/', 'desktop/'], /gh release upload/, ['scripts/release-upload.sh'], 'gh release upload "$TAG" file'],

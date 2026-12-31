@@ -8,6 +8,13 @@ import './fakeBrowser.ts';
 Object.assign(globalThis, { React });
 const markdownModule = '../client/src/components/Markdown.tsx';
 const { Markdown, PAGE_ROOM } = await import(markdownModule);
+const highlightMod = '../client/src/highlight.ts';
+const mathMod = '../client/src/math.ts';
+const { isHighlightLoaded, loadHighlight, MAX_CODE_LENGTH } = await import(highlightMod);
+const { isMathLoaded, loadMath, MAX_MATH_LENGTH } = await import(mathMod);
+const diffTableMod = '../client/src/ui/DiffTable.tsx';
+const { DiffTable } = await import(diffTableMod);
+const { patchRows } = await import('../client/src/diff.ts');
 
 const render = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
@@ -149,14 +156,6 @@ describe('crafted Markdown in client/src/components/Markdown.tsx (K-136)', () =>
     );
   });
 });
-
-const highlightMod = '../client/src/highlight.ts';
-const mathMod = '../client/src/math.ts';
-const { isHighlightLoaded, loadHighlight, MAX_CODE_LENGTH } = await import(highlightMod);
-const { isMathLoaded, loadMath, MAX_MATH_LENGTH } = await import(mathMod);
-const diffTableMod = '../client/src/ui/DiffTable.tsx';
-const { DiffTable } = await import(diffTableMod);
-const { patchRows } = await import('../client/src/diff.ts');
 
 describe('code highlighting and math in Markdown (R-42)', () => {
   test('highlight.js and KaTeX load only when asked', async () => {
