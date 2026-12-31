@@ -17,12 +17,14 @@ type Props = {
   className?: string;
 };
 
-const open: Array<{ guardsTypedText?: boolean; typed: () => boolean; close: () => void }> = [];
+const open: Array<{ guardsTypedText: () => boolean | undefined; typed: () => boolean; close: () => void }> = [];
+
+export const holdsTyped = () => open.some((dialog) => dialog.guardsTypedText() && dialog.typed());
 
 export function askAboutTypedText() {
-  if (!open.some((dialog) => dialog.guardsTypedText && dialog.typed())) return false;
+  if (!holdsTyped()) return false;
   const top = open.at(-1)!;
-  if (top.guardsTypedText || !top.typed()) top.close();
+  if (top.guardsTypedText() || !top.typed()) top.close();
   return true;
 }
 
@@ -50,10 +52,10 @@ export function Dialog(props: Props) {
   };
 
   useModal(ref);
-  const latest = useRef(close);
-  latest.current = close;
+  const latest = useRef({ guardsTypedText: props.guardsTypedText, close });
+  latest.current = { guardsTypedText: props.guardsTypedText, close };
   useEffect(() => {
-    const entry = { guardsTypedText: props.guardsTypedText, typed: () => typed.current, close: () => latest.current() };
+    const entry = { guardsTypedText: () => latest.current.guardsTypedText, typed: () => typed.current, close: () => latest.current.close() };
     open.push(entry);
     return () => void open.splice(open.indexOf(entry), 1);
   }, []);
@@ -76,6 +78,11 @@ export function Dialog(props: Props) {
         event.preventDefault();
         event.stopPropagation();
         close();
+      }}
+      // Chrome closes it on a second Escape or Back even when its cancel event is prevented.
+      onClose={() => {
+        const box = ref.current;
+        if (box?.isConnected && !box.open) box.showModal();
       }}
       onInput={() => (typed.current = true)}
       onMouseDown={(event) => (downOnBackdrop.current = event.target === event.currentTarget)}

@@ -1,9 +1,10 @@
 import { type Request, type Response } from 'express';
-import type { Server } from 'node:http';
+import http from 'node:http';
 import { isIPv6 } from 'node:net';
 import type { Config } from '../config.js';
 import { type LeaveRefusal, type ProjectChangeRefusal, type UserRow } from '../db.js';
-import { isChannelName, LIMITS, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput } from '../../shared/types.js';
+import { SEALED_BYTES } from '../files.js';
+import { isChannelName, LIMITS, uploadMs, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput } from '../../shared/types.js';
 
 declare global {
   namespace Express {
@@ -189,7 +190,10 @@ export async function backgroundDone() {
   while (background.size > 0) await Promise.allSettled(background);
 }
 
-export async function stopServer(server: Server, close: () => Promise<void>) {
+// Node answers 408 to a request that is still arriving after requestTimeout, and takes only whole milliseconds.
+export const createServer = (listener: http.RequestListener) => http.createServer({ requestTimeout: Math.ceil(uploadMs(SEALED_BYTES)) }, listener);
+
+export async function stopServer(server: http.Server, close: () => Promise<void>) {
   // A proxy keeps its connections open and reuses them, which would keep the server from closing.
   server.prependListener('request', (_req, res) => res.setHeader('connection', 'close'));
   const sweep = setInterval(() => server.closeIdleConnections(), 250);

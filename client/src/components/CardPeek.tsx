@@ -17,6 +17,7 @@ export function CardPeek({
   facts,
   onClose,
   guardsTypedText,
+  busy,
   isEditing,
   onEditing,
   editOff,
@@ -29,6 +30,7 @@ export function CardPeek({
   facts?: Array<[string, ReactNode]>;
   onClose: () => void;
   guardsTypedText?: boolean;
+  busy?: boolean;
   isEditing: boolean;
   onEditing?: (on: boolean) => void;
   editOff?: string;
@@ -53,6 +55,7 @@ export function CardPeek({
       }
       onClose={onClose}
       guardsTypedText={guardsTypedText}
+      busy={busy}
       width={720}
       maxHeight="90dvh"
       flush

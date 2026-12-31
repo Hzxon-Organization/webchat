@@ -451,7 +451,7 @@ export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => vo
   }
 
   return (
-    <Dialog title="Rename doc" onClose={() => void closeTyped(name !== doc.name, onClose)}>
+    <Dialog title="Rename doc" onClose={() => void closeTyped(name !== doc.name, onClose)} busy={busy}>
       <form
         className={styles.form}
         onSubmit={(e) => {

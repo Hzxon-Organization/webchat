@@ -63,7 +63,7 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
 
   if (!project) return null;
   return (
-    <Dialog title={`New channel in ${project.name}`} onClose={() => void closeTyped(!!name.trim(), onClose)}>
+    <Dialog title={`New channel in ${project.name}`} onClose={() => void closeTyped(!!name.trim(), onClose)} busy={busy}>
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -119,7 +119,7 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
 
   if (!project) return null;
   return (
-    <Dialog title={`New doc in ${project.name}`} onClose={() => void closeTyped(!!title.trim(), onClose)}>
+    <Dialog title={`New doc in ${project.name}`} onClose={() => void closeTyped(!!title.trim(), onClose)} busy={busy}>
       <form
         className={styles.form}
         onSubmit={(e) => {

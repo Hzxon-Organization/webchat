@@ -3,7 +3,9 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { inBackground, stopServer } from '../server/api/helpers.js';
+import { createServer, inBackground, stopServer } from '../server/api/helpers.js';
+import { FILE_OVERHEAD } from '../shared/e2ee.js';
+import { LIMITS, uploadMs } from '../shared/types.js';
 
 const logger = { info() {}, warn() {}, error() {} };
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,4 +33,11 @@ test('a stopping server answers its requests and ends their pushes before the da
   await answer;
   assert.deepEqual(order, ['request answered', 'push sent', 'database closed']);
   assert.ok(Date.now() - stopping < 2000, 'an open connection kept the server from stopping');
+});
+
+test('the server takes an upload for as long as the page waits for it, and headers no longer than before (D-077)', () => {
+  const server = createServer(() => undefined);
+  const page = uploadMs(LIMITS.fileBytes + FILE_OVERHEAD);
+  assert.ok(server.requestTimeout >= page, `the server cuts an upload off after ${server.requestTimeout} ms, and the page waits ${page} ms`);
+  assert.equal(server.headersTimeout, http.createServer().headersTimeout);
 });

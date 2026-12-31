@@ -344,7 +344,6 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
 
   if ('serviceWorker' in navigator) {
     const onWorkerMessage = (event: MessageEvent<WorkerToPageMessage>) => {
-      if (event.data?.type === 'open-conversation') void openConversation(event.data.conversationId);
       if (event.data?.type === 'push') void (event.data.payload.kind === 'github' ? refreshGithub() : syncNow());
       if (event.data?.type === 'subscription-changed') void syncPushSubscription().then(refreshPushState).then(() => syncNow());
     };
