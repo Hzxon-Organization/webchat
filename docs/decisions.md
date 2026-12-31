@@ -1033,7 +1033,7 @@ only an author's merge of main.
 
 ### D-077: A request gives up after a minute with no new byte of its answer
 
-Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530, K-531, K-533): the timer runs on until the answer is whole, and covers files.
+Status: Accepted 2026-11-03 in #61. Changed in #949 (K-530, K-531, K-533): the timer runs on until the answer is whole, and covers files. Changed in #961 (K-536): the server waits as long as the page.
 
 `fetchWhole` in `client/src/fetch.ts` aborts a request 60 seconds after it went out or after the
 last part of its answer came. Photos and files load through them too. A page uses an
@@ -1042,10 +1042,15 @@ iOS 15.4 (D-052). A request that times out fails like one whose connection dropp
 "Not sent", and the next one in its chat goes out (D-075). "Tap to retry" keeps the client id, so a
 message the server stored after all is not stored twice (D-061). Each part starts the minute again,
 so a slow connection never cuts off a large check-in answer (K-32). An upload gets a minute and the
-time its size takes at 64 kbit/s (`uploadMs`), since a browser does not say how far it is.
+time its size takes at 64 kbit/s (`uploadMs`), since a browser does not say how far it is. The
+server waits as long: `createServer` in `server/api/helpers.ts` sets Node's `requestTimeout` to
+`uploadMs` of the largest sealed file, about 23 minutes. Node's own five minutes refused a 10 MB file
+on any line slower than about 280 kbit/s, on every try. Headers still get one minute.
 
 Cost: a send on a dead connection shows "Not sent" only after a minute, and a photo after longer.
 Any other request still uploading after a minute fails, although the server might have taken it.
+A client that sends slowly on purpose holds a request for 23 minutes, not five; it could already open
+a new one each time. Instead of: a limit for the upload route alone, which Node does not have.
 
 ### D-078: A page that opens alerts for the urgent messages it missed
 
@@ -5212,19 +5217,23 @@ holds 1 to 2 MB more. Instead of: one connection for every request, which could 
 
 ### D-426: WebChat is a ticket manager, and its old agents are hidden, not deleted
 
-Status: Accepted 2026-12-30 in #954, for R-136. It supersedes the decisions on coding agents, bots and card runs, and changes D-001.
+Status: Accepted 2026-12-30 in #954, for R-136. It supersedes the decisions on coding agents, bots and card runs, and changes D-001. Changed in #961 (K-536): a line that a person wrote is not hidden.
 
 WebChat keeps the board, chat and pull requests, with Docs, Decisions and the desktop app. A person
 writes, moves and reviews each card, and none needs a check. No row or table went. `isPerson` and
 `isShown` in `server/db/rows.ts` keep an agent, its seats and its direct chats out of every answer,
 count and alert, and its session gets `403 agents_gone`. A list still names it, as deleted, with its
-public keys, so what it signed opens. `withoutAgentLines` hides the lines agents wrote on a card. A
-page that knew an agent to hold a chat's key makes the next one without it (D-369). Where another
-entry says that the agent does something too, only the page does. Why: agents were more than half of
-the code, and a card needed one to reach the board. Cost: until R-138 their rows stay in the
-database and its dumps, and a device that never saw an agent in a chat makes no new key by itself:
-there only the server keeps new messages from it. Instead of: deleting the rows now, which no dump
-older than a week undoes; or a switch that turns agents off, which keeps the code.
+public keys, so what it signed opens. `withoutAgentLines` hides a line on a card only in a form that
+the page wrote for an agent: `Checked:` with a verdict and a hash, or dated November or December
+2026 and starting with "Read"; `Session:` with an id; and `Overlap with` a card or a pull request.
+Any other line shows, since a person whose line is hidden thinks it is lost. A page that knew an
+agent to hold a chat's key makes the next one without it (D-369). Where another entry says that the
+agent does something too, only the page does. Why: agents were more than half of the code, and a
+card needed one to reach the board. Cost: until R-138 their rows stay in the database and its dumps,
+and a device that never saw an agent in a chat makes no new key by itself: there only the server
+keeps new messages from it. An agent's early check that does not start with "Read" shows, and a
+person's line in one of these forms does not. Instead of: deleting the rows now, which no dump older
+than a week undoes; or a switch that turns agents off, which keeps the code.
 
 ### D-427: Any member gives a card to someone and moves it to any lane
 
