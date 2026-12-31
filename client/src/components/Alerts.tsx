@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
+import type { WorkerToPageMessage } from '../../../shared/types';
 import { dismissUrgent, openConversation, previewText } from '../chat';
 import { actions, chatTitle, senderName, useAppState, type Toast } from '../store';
 import type { ChatMessage } from '../e2ee/keyring';
-import { useModal } from '../ui/Dialog';
+import { holdsTyped, useModal } from '../ui/Dialog';
 import { IconButton } from '../ui/IconButton';
 import { confirmAction } from './ConfirmHost';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
+
+async function openAsking(conversationId: number, typed: boolean) {
+  if (typed && !(await confirmAction({ title: 'Leave the open window?', body: 'What you typed in it may be lost.', confirmLabel: 'Leave' }))) return;
+  await openConversation(conversationId);
+}
+
+export function openFromNotification({ data }: Pick<MessageEvent<WorkerToPageMessage>, 'data'>) {
+  if (data?.type === 'open-conversation') void openAsking(data.conversationId, holdsTyped());
+}
 
 export function UrgentAlert() {
   const urgent = useAppState((s) => s.urgent);
@@ -22,11 +32,9 @@ function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
   useModal(dialog);
   useEffect(() => open.current?.focus(), [first.id]);
 
-  async function openChat() {
+  function openChat() {
     const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('dialog[open] textarea, dialog[open] input:is([type="text"], :not([type]))');
-    const typed = [...fields].some((field) => field.value.trim() !== '');
-    if (typed && !(await confirmAction({ title: 'Leave the open window?', body: 'What you typed in it may be lost.', confirmLabel: 'Leave' }))) return;
-    await openConversation(first.conversationId);
+    void openAsking(first.conversationId, holdsTyped() || [...fields].some((field) => field.value.trim() !== ''));
   }
 
   const sender = senderName(users, first.senderId);
@@ -65,7 +73,7 @@ function UrgentDialog({ first, more }: { first: ChatMessage; more: number }) {
           {more > 0 ? ` · ${more} more urgent` : ''}
         </p>
         <div className="urgent-actions">
-          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openChat()}>
+          <button type="button" className="btn btn-danger" ref={open} onClick={openChat}>
             Open chat
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => dismissUrgent(first)}>

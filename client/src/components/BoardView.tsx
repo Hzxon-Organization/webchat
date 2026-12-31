@@ -273,6 +273,7 @@ function BoardColumnView({
   const [history, setHistory] = useState(false);
   const [asking, setAsking] = useState('');
   const [changes, setChanges] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const load = (from: ChatDoc) => (column === 'roadmap' ? loadCards : loadSections)(from);
   useEffect(() => {
     if (!doc) return;
@@ -343,9 +344,9 @@ function BoardColumnView({
   const avatarOf = (id: number, size: number) => <Face person={personOf(id)} size={size} />;
   const titleOf = (card: Card) => (card.failed ? 'This card could not be decrypted.' : card.title || 'Untitled');
 
-  async function closeCard() {
+  async function leaveCard(go: () => void) {
     if (changes?.trim() && !(await confirmAction({ title: 'Discard your note?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))) return;
-    openCard(null);
+    go();
   }
   function openCard(id: string | null) {
     if (editing) {
@@ -357,6 +358,16 @@ function BoardColumnView({
     setChanges(null);
     setAsking('');
     setHistory(false);
+  }
+
+  async function askForChanges(card: Card, note: string) {
+    setSending(true);
+    try {
+      await move(card, { changes: note });
+      setChanges(null);
+    } finally {
+      setSending(false);
+    }
   }
 
   function run(work: Promise<unknown>) {
@@ -509,7 +520,7 @@ function BoardColumnView({
           <>
             <PullNumber pull={pull} title={titleOf(card)} />
             {pull.repo && (
-              <button type="button" className="board-small-button" onClick={() => actions.setGithubOpen(projectId, { repo: pull.repo!, number: pull.number })}>
+              <button type="button" className="board-small-button" disabled={sending} onClick={() => void leaveCard(() => actions.setGithubOpen(projectId, { repo: pull.repo!, number: pull.number }))}>
                 Open pull request
               </button>
             )}
@@ -681,6 +692,7 @@ function BoardColumnView({
                   aria-label="What to change"
                   value={changes}
                   maxLength={200}
+                  readOnly={sending}
                   onChange={(e) => setChanges(e.target.value)}
                   placeholder="What to change, in one line"
                   autoFocus
@@ -688,12 +700,12 @@ function BoardColumnView({
                 <button
                   type="button"
                   className="btn btn-secondary sm"
-                  disabled={!changes.trim()}
-                  onClick={() => run(move(card, { changes }).then(() => setChanges(null)))}
+                  disabled={sending || !changes.trim()}
+                  onClick={() => run(askForChanges(card, changes))}
                 >
                   Send
                 </button>
-                <button type="button" className="btn btn-secondary sm" onClick={() => setChanges(null)}>
+                <button type="button" className="btn btn-secondary sm" disabled={sending} onClick={() => setChanges(null)}>
                   Cancel
                 </button>
               </>
@@ -935,8 +947,9 @@ function BoardColumnView({
           tools={page && [{ label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) }]}
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
-          onClose={() => void closeCard()}
+          onClose={() => void leaveCard(() => openCard(null))}
           asks={!!changes?.trim()}
+          busy={sending}
           isEditing={editsPeek}
           editOff={editOff}
           onEditing={(on) => {
@@ -1019,7 +1032,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
-      asks
+      asks={!!(title.trim() || body.trim())}
       busy={busy}
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
@@ -1043,6 +1056,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
               }}
               description={needTitle ? 'A card needs a title.' : undefined}
               aria-invalid={needTitle}
+              readOnly={busy}
               autoFocus
               data-autofocus
             />
@@ -1051,6 +1065,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
               aria-label="Details"
               value={body}
               onChange={(e) => setBody(e.target.value)}
+              readOnly={busy}
               rows={Math.max(6, body.split('\n').length + 1)}
               placeholder={prompts}
             />
