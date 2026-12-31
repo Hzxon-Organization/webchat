@@ -120,7 +120,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
   }
 
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void leave(onClose)} asks={!!reviewBody.trim()} busy={sending} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void leave(onClose)} guardsTypedText={!!reviewBody.trim()} busy={sending} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (

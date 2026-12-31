@@ -5,8 +5,7 @@ import styles from './Dialog.module.css';
 type Props = {
   title: ReactNode;
   onClose: () => void;
-  /** Its onClose asks before typed text goes, so the browser's Back may call it. */
-  asks?: boolean;
+  guardsTypedText?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   headerEnd?: ReactNode;
@@ -18,15 +17,14 @@ type Props = {
   className?: string;
 };
 
-const open: Array<{ asks: () => boolean | undefined; typed: () => boolean; close: () => void }> = [];
+const open: Array<{ guardsTypedText: () => boolean | undefined; typed: () => boolean; close: () => void }> = [];
 
-export const holdsTyped = () => open.some((dialog) => dialog.asks() && dialog.typed());
+export const holdsTyped = () => open.some((dialog) => dialog.guardsTypedText() && dialog.typed());
 
-/** Whether typed text that would go with the page keeps it open. The top dialog then asks, as on Escape. */
-export function holdBack() {
+export function askAboutTypedText() {
   if (!holdsTyped()) return false;
   const top = open.at(-1)!;
-  if (top.asks() || !top.typed()) top.close();
+  if (top.guardsTypedText() || !top.typed()) top.close();
   return true;
 }
 
@@ -54,10 +52,10 @@ export function Dialog(props: Props) {
   };
 
   useModal(ref);
-  const latest = useRef({ asks: props.asks, close });
-  latest.current = { asks: props.asks, close };
+  const latest = useRef({ guardsTypedText: props.guardsTypedText, close });
+  latest.current = { guardsTypedText: props.guardsTypedText, close };
   useEffect(() => {
-    const entry = { asks: () => latest.current.asks, typed: () => typed.current, close: () => latest.current.close() };
+    const entry = { guardsTypedText: () => latest.current.guardsTypedText, typed: () => typed.current, close: () => latest.current.close() };
     open.push(entry);
     return () => void open.splice(open.indexOf(entry), 1);
   }, []);

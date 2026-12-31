@@ -103,8 +103,7 @@ export function parseCard(section: DocSection): Card {
   };
 }
 
-/** Lines that coding agents left in cards, which nothing reads any more (D-426). */
-const AGENT_LINE = /^(Checked: (\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)( \S+)*, text [\da-f]{8}\.|2026-1[12]-\d{2}\. (2026-11-\d{2}: )?[Rr]ead\b)|Session: ([\da-f-]{36}|[\w-]{43})$|Overlap with ([RKQ]-\d+|#\d+): (wait|stack|fold)$)/;
+const LEGACY_AGENT_LINE = /^(Checked: (\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)( \S+)*, text [\da-f]{8}\.|2026-1[12]-\d{2}\. (2026-11-\d{2}: )?[Rr]ead\b)|Session: ([\da-f-]{36}|[\w-]{43})$|Overlap with ([RKQ]-\d+|#\d+): (wait|stack|fold)$)/;
 
 function withoutLines(body: string, line: RegExp) {
   const kept: string[] = [];
@@ -119,12 +118,11 @@ function withoutLines(body: string, line: RegExp) {
   return kept.join('\n').trim();
 }
 
-export const withoutAgentLines = (body: string) => withoutLines(body, AGENT_LINE);
+export const withoutAgentLines = (body: string) => withoutLines(body, LEGACY_AGENT_LINE);
 
-/** Lines from when only a card's opener could mark it ready (D-427). */
-const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/;
+const LEGACY_ASK_LINE = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/;
 
-export const withoutAsks = (body: string) => withoutLines(body, ASKED);
+export const withoutAsks = (body: string) => withoutLines(body, LEGACY_ASK_LINE);
 
 const ASSIGNEE = /^Assignee: @(\S+)$/;
 

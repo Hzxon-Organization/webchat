@@ -10,7 +10,6 @@ let letGo: () => void;
 beforeEach(() => (letGo = catchFiles()));
 afterEach(() => letGo());
 
-/** It returns whether the page kept the browser from its own action. */
 function drag(type: 'dragover' | 'drop', types: string[]) {
   const dataTransfer = { types, dropEffect: 'copy' };
   const event = Object.defineProperties(new Event(type, { cancelable: true }), { target: { value: new FakeElement('main') }, dataTransfer: { value: dataTransfer } });

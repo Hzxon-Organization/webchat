@@ -55,8 +55,10 @@ export async function openSection(...asked: Parameters<typeof beginEditing>) {
   }
 }
 
-// A4 paper, which is narrower than Letter, with margins of 2 cm.
-const PAPER_PX = (170 / 25.4) * 96;
+const A4_WIDTH_MM = 210;
+const MARGIN_MM = 20;
+const PX_PER_MM = 96 / 25.4;
+const PAPER_PX = (A4_WIDTH_MM - 2 * MARGIN_MM) * PX_PER_MM;
 
 export function fitPaper() {
   for (const table of document.querySelectorAll<HTMLElement>('.markdown table')) {

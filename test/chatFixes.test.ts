@@ -1,3 +1,4 @@
+import './noBroadcastChannel.ts';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, describe, test } from 'node:test';
@@ -29,7 +30,6 @@ Object.assign(globalThis, {
   IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
   localStorage: { getItem: (key: string) => local[key] ?? null, setItem: (key: string, value: string) => void (local[key] = value), removeItem: (key: string) => void delete local[key] },
 });
-delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 registerHooks({
   load(url, context, next) {
     const loaded = next(url, context);
@@ -405,7 +405,6 @@ describe('Subscribing to push, in client/src/push.ts', () => {
     const endpoint = `https://push.test/${made++}`;
     return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
   };
-  // The page keeps the first registration that it gets.
   const registration = { pushManager: { getSubscription: async () => current, subscribe } };
 
   async function withPush(answer: (path: string, endpoint: string) => Response, work: () => Promise<void>) {

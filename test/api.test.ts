@@ -1,11 +1,8 @@
+import './noBroadcastChannel.ts';
 import assert from 'node:assert/strict';
 import { afterEach, before, describe, test } from 'node:test';
 import { keyedQueue } from '../client/src/queue.ts';
 import { uploadMs } from '../shared/types.ts';
-
-// The client module opens a BroadcastChannel when it loads. Node has that global too, and an open
-// channel would keep this process alive after the tests.
-delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 const clientApi = '../client/src/api.ts';
 const clientFetch = '../client/src/fetch.ts';

@@ -1,9 +1,9 @@
+import './noBroadcastChannel.ts';
 import { registerHooks } from 'node:module';
 
 const { setInterval } = globalThis;
 const events = new EventTarget();
 export const local = new Map<string, string>();
-delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 export class FakeElement extends EventTarget {
   childNodes: FakeElement[] = [];

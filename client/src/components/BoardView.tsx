@@ -948,7 +948,7 @@ function BoardColumnView({
           onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
           onClose={() => void leaveCard(() => openCard(null))}
-          asks={!!changes?.trim()}
+          guardsTypedText={!!changes?.trim()}
           busy={sending}
           isEditing={editsPeek}
           editOff={editOff}
@@ -1032,7 +1032,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
-      asks={!!(title.trim() || body.trim())}
+      guardsTypedText={!!(title.trim() || body.trim())}
       busy={busy}
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}

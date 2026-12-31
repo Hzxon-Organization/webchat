@@ -16,7 +16,7 @@ import { followTabs, showRoute } from './components/Tabs';
 import type { SettingsSection } from './components/SettingsDialog';
 import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
-import { holdBack } from './ui/Dialog';
+import { askAboutTypedText } from './ui/Dialog';
 
 const pane = <section className="chat chat-empty" />;
 const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
@@ -71,7 +71,7 @@ function followHash() {
   };
   if (location.hash) open();
   else write(history.replaceState);
-  const back = () => (holdBack() ? write(history.pushState) : open());
+  const back = () => (askAboutTypedText() ? write(history.pushState) : open());
   window.addEventListener('popstate', back);
   const unsubscribe = store.subscribe(() => {
     if (!opening) write(history.pushState);

@@ -21,7 +21,6 @@ await import(`${client}/preact.ts`);
 
 const fill = (part: string, length: number) => part.repeat(Math.ceil(length / part.length)).slice(0, length);
 
-// Processor time, since other work on the laptop stretches the time on the clock.
 function quick(name: string, work: () => unknown) {
   const started = process.cpuUsage();
   work();

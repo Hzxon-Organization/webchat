@@ -40,8 +40,7 @@ interface SitePull {
   checks: 'pending' | 'done' | 'none';
   state: 'OPEN' | 'MERGED';
   fork?: boolean;
-  /** What GitHub says of its checks, instead of the one check that `checks` describes. */
-  rollup?: { state: string; contexts: object[] };
+  rollupInsteadOfChecks?: { state: string; contexts: object[] };
 }
 
 const run = (name: string, conclusion: string | null) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion, detailsUrl: null });
@@ -253,7 +252,7 @@ async function startFakeGithub() {
           if (!pull) return json(200, { data: { repository: { pullRequest: null } } });
           const head = oidOf(pull.changes);
           const fails = pull.changes.includes('a') && pull.changes.includes('b');
-          const { state: rollup, contexts } = pull.rollup ?? {
+          const { state: rollup, contexts } = pull.rollupInsteadOfChecks ?? {
             state: pull.checks === 'pending' ? 'PENDING' : fails ? 'FAILURE' : 'SUCCESS',
             contexts: [run('test', pull.checks === 'pending' ? null : fails ? 'FAILURE' : 'SUCCESS')],
           };
@@ -1398,10 +1397,10 @@ describe('GitHub connector', () => {
 
   describe('Land decides from every check of the commit (K-293)', () => {
     let number = 50;
-    const send = async (rollup?: SitePull['rollup']) => {
+    const send = async (rollup?: SitePull['rollupInsteadOfChecks']) => {
       const { site } = github.state;
       const changes = [...site.main, `h${++number}`];
-      site.pulls.set(number, { id: `PR_${number}`, changes, checks: rollup ? 'done' : 'none', state: 'OPEN', rollup });
+      site.pulls.set(number, { id: `PR_${number}`, changes, checks: rollup ? 'done' : 'none', state: 'OPEN', rollupInsteadOfChecks: rollup });
       await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'github-merge:%'");
       const { status } = (await request('POST', `/github/pulls/acme/site/${number}/land`, { body: { method: 'squash', head: oidOf(changes) } })).res;
       assert.equal(status, 204);
@@ -1425,7 +1424,7 @@ describe('GitHub connector', () => {
     test('a running 58th of 60 checks holds it until it passes', async () => {
       await send(sixty(null));
       assert.equal(await look(), 'waits');
-      github.state.site.pulls.get(number)!.rollup = sixty('SUCCESS');
+      github.state.site.pulls.get(number)!.rollupInsteadOfChecks = sixty('SUCCESS');
       assert.equal(await look(), 'merged');
     });
 

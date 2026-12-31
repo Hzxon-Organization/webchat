@@ -281,8 +281,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
   const revoked: string[] = [];
   const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-files-'));
 
-  // One answer for every address of GitHub's that these requests read.
-  const githubAnswer = (code = '') => ({
+  const answerToAnyGithubRequest = (code = '') => ({
     id: 4242,
     login: 'octo',
     name: null,
@@ -308,7 +307,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     github = http.createServer(async (req, res) => {
       const body = req.method === 'GET' ? {} : ((await json(req)) as { code?: string; access_token?: string });
       if (req.method === 'DELETE' && req.url === '/applications/id/grant') revoked.push(body.access_token!);
-      res.end(JSON.stringify(githubAnswer(body.code)));
+      res.end(JSON.stringify(answerToAnyGithubRequest(body.code)));
     });
     await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
     const githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;

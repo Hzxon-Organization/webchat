@@ -226,7 +226,6 @@ ipcMain.on('webchat:mayGo', (event) => {
   if (event.sender !== main?.webContents || main.isVisible() || rung || !rings.live || !mayBridge(event.senderFrame?.origin, origin)) return;
   place = event.sender.getURL();
   leaving = true;
-  // Through close(), never destroy(): the page may still refuse the unload, and it hands over in it.
   main.close();
 });
 

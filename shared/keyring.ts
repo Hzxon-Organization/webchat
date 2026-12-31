@@ -235,8 +235,7 @@ export class Keyring {
     if (left.length) throw new LeftKeyError(left.filter((userId) => userId !== ASKED));
   }
 
-  /** Whether `raw` is the last key this device took for the chat, or one that links join to it. A server knows neither. */
-  async joinsLast(conversation: KeyedConversation, raw: Uint8Array<ArrayBuffer>) {
+  async joinsLastIfAny(conversation: KeyedConversation, raw: Uint8Array<ArrayBuffer>) {
     const last = await this.taken.get(conversation.id);
     return !last || !('keyId' in last) || leadsTo(last, conversation, await importChatKey(raw));
   }

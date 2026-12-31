@@ -10,9 +10,7 @@ const PAGE = ['client/src/'];
 const APP = ['client/src/', 'server/', 'shared/'];
 const ALL = [...APP, 'desktop/'];
 
-/** What to do instead, where it holds, what breaks it, the files that may, and a line that must be caught. */
 const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: string[], bad: string][] = [
-  // The page
   ['ask the API through request in api.ts (D-273)', PAGE, /\bfetch\(\s*['"`]\/api/, ['client/src/api.ts', 'client/src/sw.ts'], "await fetch('/api/sync')"],
   ['name colors by the variables of base.css (D-083)', ['client/src/styles/'], /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|lab)\(/i, ['base', 'board', 'chat', 'print'].map((name) => `client/src/styles/${name}.css`), 'color: #123456;'],
   ['position menus and dialogs without the Popover API, which Safari before 17 lacks (D-052)', PAGE, /\bpopover(Target|TargetAction)?=|\b(show|hide|toggle)Popover\(|:popover-open/, [], '<div popover="auto">'],
@@ -23,19 +21,16 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['let a message box keep what was typed, and show tooLong (D-223)', PAGE, /\bmaxLength=\{[^}]*messageLength/, [], '<textarea maxLength={LIMITS.messageLength} />'],
   ['mark a card change through changeMarks (R-108)', PAGE, /\\u000[1-3]|\\x0[1-3]/, ['client/src/diff.ts', 'client/src/components/Markdown.tsx'], "'\\u0001'"],
   ['take a team’s chats through channelsOf (D-312)', PAGE, /Object\.values\([^)\n]*conversations\)\.(filter|find|some)\([^\n]*projectId/i, ['client/src/store.ts'], 'Object.values(s.conversations).filter((c) => c.projectId === id)'],
-  // Docs and the board
   ['open and seal a doc through keyring.openDoc and sealDoc (D-351)', PAGE, /\b(decryptDoc|encryptDoc)\b/, ['client/src/e2ee/keyring.ts'], 'await decryptDoc(key, sign, meta, envelope)'],
   ['read a card’s old status words through readCard (D-150)', ALL, /['"`](Planned|In progress)\b/, [], "status === 'In progress'"],
   ['mark who opened a card only in docs.ts (D-150)', ALL, /\bopened:\s*true\b/, ['client/src/docs.ts'], '{ text, pos, opened: true }'],
   ['copyOf is only Copy as Markdown (D-191)', ALL, /\bcopyOf\b/, ['shared/board.ts', 'client/src/components/BoardView.tsx'], 'copyOf(column, texts)'],
-  // Encryption
   ['use Web Crypto through shared/e2ee.ts (D-014)', [...PAGE, 'shared/'], /crypto\.subtle\b|\bsubtle\(\)\./, ['shared/e2ee.ts'], 'crypto.subtle.decrypt(alg, key, data)'],
   ['open messages through unseal (D-259)', PAGE, /\bdecryptContent\(/, ['client/src/e2ee/unseal.ts', 'client/src/e2ee/unseal.worker.ts', 'client/src/sw.ts'], 'await decryptContent(key, signKey, meta, envelope)'],
   ['make, share and open chat keys through the keyrings (D-277)', ALL, /\b(newChatKeyBytes|wrapChatKey|unwrapChatKey|openChatKeyBytes)\(/, ['shared/e2ee.ts', 'shared/keyring.ts', 'client/src/e2ee/keyring.ts'], 'wrapChatKey(raw, self, member, keyId, id)'],
   ['pin changed keys through codes.ts, which asks for the code first (D-110)', PAGE, /keyring\.trust\(/, ['client/src/chat/codes.ts'], 'await keyring.trust(user)'],
   ['never answer upgrade_required: a page from before #801 then sends the password (D-019)', ['server/'], /upgrade_required/, [], "'upgrade_required'"],
   ['keep private keys in the settings, never in git (D-054)', [''], /-----BEGIN [A-Z ]*PRIVATE KEY-----/, [], '-----BEGIN PRIVATE KEY-----'],
-  // The server
   ['put every table in the webchat schema (D-006)', ['server/'], /CREATE\s+(UNLOGGED\s+|TEMP(ORARY)?\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(?!IF\b)(?!webchat\.)\w/, [], 'CREATE TABLE IF NOT EXISTS public.notes (id INTEGER)'],
   ['count a sign-in attempt before it runs, not on finish (D-068)', ['server/'], /\.(on|once)\(\s*['"]finish['"]/, [], "res.on('finish', count)"],
   ['check a password only under /api/auth, with limitAuth and limitName (D-306)', ['server/'], /\bverifyPassword\b/, ['server/auth.ts', 'server/api/auth.ts'], 'verifyPassword(authKey, hash)'],
@@ -44,14 +39,13 @@ const BOUNDARIES: [says: string, roots: string[], pattern: RegExp, allowed: stri
   ['start no child process: the service is sandboxed (D-164)', ['server/', 'shared/'], /(from\s+|import\(\s*|require\(\s*)['"](node:)?child_process['"]/, [], "import { spawn } from 'node:child_process';"],
   ['put a new secret in the settings, never in webchat.meta, which every dump copies (D-284)', ['server/'], /claimMeta\(\s*'(?!(invite_code|kdf_salt|vapid_keys|files_secret)')/, [], "claimMeta('cron_secret', value)"],
   ['make the server through createServer in helpers.ts, or Node cuts off a slow upload (D-077)', ['server/'], /\bhttp\.createServer\(/, ['server/api/helpers.ts'], 'const server = http.createServer(app);'],
-  // The desktop app
   ['name the app’s address only in policy.ts (D-168)', ALL, /https:\/\/[\w.-]+\.ts\.net/, ['desktop/policy.ts'], 'https://webchat.example.ts.net'],
   ['policy.ts imports no Electron, so tests can read it (D-168)', ['desktop/policy.ts'], /^\s*import\s+(?!type\b)[^;]*['"]electron['"]|require\(\s*['"]electron['"]\)/, [], "import { app } from 'electron';"],
   ['keep context isolation and the sandbox (D-168)', ['desktop/'], /nodeIntegration:\s*true|(contextIsolation|sandbox|webSecurity):\s*false/, [], 'nodeIntegration: true'],
   ['import electron-updater at the first check, or the window opens late (D-224)', ['desktop/'], /^\s*import\s+(?!type\b)[^;]*['"]electron-updater['"]/, [], "import updater from 'electron-updater';"],
   ['the main process checks in and reads for no page (D-234)', ['desktop/'], /\/api\/sync|shared\/e2ee/, [], "from '../shared/e2ee.ts'"],
+  ['close the window with close(), never destroy(), except after a failed load: the page may refuse the unload, and hands over in it (D-234)', ['desktop/'], /(?<!offlinePage\(origin\)\);\s+else )\b(main|window)[?!]?\.destroy\(/, [], 'window.destroy();'],
   ['ask webchat:start and webchat:keep with sendSync: an unload waits for nothing else (D-234)', ['desktop/preload.cts'], /\b(invoke|send)\(\s*['"]webchat:(start|keep)['"]/, [], "send('webchat:keep', state)"],
-  // The repository
   ['import nothing that never ships (D-058)', APP, /(from|import\()\s*['"](\.\.\/)+(docs|test|scripts|deploy)\//, [], "from '../../test/person.ts'"],
   ['upload to a release through release-upload.sh, which tries again', ['.github/', 'scripts/', 'desktop/'], /gh release upload/, ['scripts/release-upload.sh'], 'gh release upload "$TAG" file'],
   ['run pull requests on GitHub’s runners only (D-211)', ['.github/'], /self-hosted/, [], 'runs-on: [self-hosted]'],

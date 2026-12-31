@@ -79,8 +79,7 @@ const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, pro
 
 const readers = (c?: ChatConversation) => c && JSON.stringify([c.keyId, c.needsNewKey, c.members.map((m) => m.userId)]);
 
-/** A chat's new key or members can open messages that did not open before. */
-export async function reopen(chats: ChatConversation[]) {
+export async function retryUnreadable(chats: ChatConversation[]) {
   if (!chats.length) return;
   const run = generation;
   const found = await keyring.reopen(Object.fromEntries(chats.map((c) => [c.id, c])), currentLookup());
@@ -105,8 +104,8 @@ export function setEditing(section: typeof editing) {
 }
 
 function syncInterval(): number {
-  // Safari gets no push while the user looks (D-047), so its tab checks in as often as one without push.
-  if (attention.isAttentive()) return pushActiveHere && !showsEveryPush(pushEndpoint) ? 15_000 : 3_000;
+  const pushReachesOpenTab = pushActiveHere && !showsEveryPush(pushEndpoint);
+  if (attention.isAttentive()) return pushReachesOpenTab ? 15_000 : 3_000;
   return pushActiveHere ? 60_000 : 10_000;
 }
 
@@ -215,7 +214,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
   for (const c of conversations) if (c.keyId && c.needsNewKey) replaceChatKey(c.id).catch(() => undefined);
-  await reopen(conversations.filter((c) => readers(c) !== readers(before.conversations[c.id])));
+  await retryUnreadable(conversations.filter((c) => readers(c) !== readers(before.conversations[c.id])));
   return true;
 }
 
@@ -683,7 +682,7 @@ export async function adoptConversation(dto: ConversationDTO, created?: { id: nu
   if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
   const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
-  await reopen([conversation!]);
+  await retryUnreadable([conversation!]);
   return dto.id;
 }
 

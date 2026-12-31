@@ -1,7 +1,7 @@
 import type { UserDTO } from '../../../shared/types';
 import { keyring } from '../e2ee/keyring';
 import { store } from '../store';
-import { checkKeys, reopen } from './core';
+import { checkKeys, retryUnreadable } from './core';
 
 const checkedCodes = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('webchat-checked-codes');
 checkedCodes?.addEventListener('message', () => {
@@ -10,7 +10,7 @@ checkedCodes?.addEventListener('message', () => {
 
 async function afterCheck() {
   await checkKeys();
-  await reopen(Object.values(store.get().conversations));
+  await retryUnreadable(Object.values(store.get().conversations));
 }
 
 export async function trustKeys(user: UserDTO) {

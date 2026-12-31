@@ -154,8 +154,7 @@ async function withDoc() {
   return { tab, id, section };
 }
 
-// The server names the chat of a doc, and nothing signs that name.
-async function listUnder(projectId: number, tab: Tab, id: string) {
+async function moveDocOnServer(projectId: number, tab: Tab, id: string) {
   const chat = tab.general(projectId);
   await app.sql.query('UPDATE webchat.docs SET conversation_id = $1, version = version + 1 WHERE id = $2', [chat, id]);
   await tab.hears(() => tab.doc(id)?.conversationId === chat);
@@ -230,12 +229,12 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
     test(`a section that is open in the editor${how}`, async () => {
       const { tab, id, section } = await withDoc();
       const editing = await tab.beginEditing(tab.doc(id), section.id, section.text, section.pos, false, () => true);
-      await listUnder(other, tab, id);
+      await moveDocOnServer(other, tab, id);
       await sign(id);
       await refuses(id, () => tab.saveSection(tab.doc(id), section.id, { text: TYPED, pos: editing.pos }));
       await showsNothing(tab, id);
 
-      await listUnder(team, tab, id);
+      await moveDocOnServer(team, tab, id);
       await tab.saveSection(tab.doc(id), section.id, { text: TYPED, pos: editing.pos });
       assert.equal(await tab.text(id, section.id), TYPED, 'with its team named again, it saves');
     });
@@ -243,7 +242,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
     test(`a new section, open in the editor or added after${how}`, async () => {
       const { tab, id } = await withDoc();
       const open = await tab.openNew(id);
-      await listUnder(other, tab, id);
+      await moveDocOnServer(other, tab, id);
       await sign(id);
       const next = await tab.openNew(id);
       await refuses(id, ...[open, next].map((editing) => () => tab.saveSection(tab.doc(id), editing.id, { text: TYPED, pos: editing.pos })));
@@ -254,7 +253,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
       await tab.replaceSection(tab.doc(id), section.id, { text: 'Nothing here.', pos: 1 });
       const [, first] = await tab.sectionHistory(tab.doc(id), section.id);
       assert.equal(first.content.text, SECRET);
-      await listUnder(other, tab, id);
+      await moveDocOnServer(other, tab, id);
       await sign(id);
       await refuses(id, () => tab.restoreSection(tab.doc(id), section, first.content.text));
     });
@@ -266,7 +265,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
         await tab.hears(() => tab.doc(id));
         await addCard(tab, id, kind, SECRET);
         const [card] = await tab.boardCards(tab.doc(id));
-        await listUnder(other, tab, id);
+        await moveDocOnServer(other, tab, id);
         await sign(id);
         await refuses(id, () => addCard(tab, id, kind, SECRET), () => tab.replaceSection(tab.doc(id), card.id, { text: card.text, pos: card.pos, removed: true }));
         await tab.deleteDoc(id);
@@ -276,7 +275,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
 
     test(`its name${how}`, async () => {
       const { tab, id } = await withDoc();
-      await listUnder(other, tab, id);
+      await moveDocOnServer(other, tab, id);
       await sign(id);
       await refuses(id, () => tab.replaceSection(tab.doc(id), 'title', { text: SECRET }));
     });
@@ -287,7 +286,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
       await second.launch();
       tab.saveDraft(tab.draftName(id, section.id), TYPED);
       await until(() => rows.has(`draft:${tab.draftName(id, section.id)}`));
-      await listUnder(other, tab, id);
+      await moveDocOnServer(other, tab, id);
       await sign(id);
       const reloaded = await openTab();
       await reloaded.launch();
@@ -307,7 +306,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
 
   test('on a device that sees it for the first time, none of whose sections are for the team it is listed in', async () => {
     const { tab, id } = await withDoc();
-    await listUnder(other, tab, id);
+    await moveDocOnServer(other, tab, id);
     await tab.signOut();
     rows.clear();
     const fresh = await signedIn();
@@ -316,7 +315,7 @@ describe('A doc is written only for the team it belongs to, in client/src/e2ee/k
     await refuses(id, () => fresh.saveSection(fresh.doc(id), editing.id, { text: TYPED, pos: 2 }));
     await fresh.stopEditing(editing.session);
 
-    await listUnder(team, fresh, id);
+    await moveDocOnServer(team, fresh, id);
     const next = await fresh.openNew(id);
     await fresh.saveSection(fresh.doc(id), next.id, { text: TYPED, pos: 2 });
     assert.deepEqual(await readBy(bo, id), [SECRET, TYPED], 'the wrong name was not remembered');
@@ -617,8 +616,7 @@ async function newTeam(tab: Tab, memberIds = [bo.id]) {
   return { first, project: tab.store.get().conversations[first].projectId as number };
 }
 
-// Nothing signs a team's list of people or of channels.
-async function list(project: number, { conversationId, keyId, wrappedKeys }: FirstChatKeyInput) {
+async function addMalloryAndChannelOnServer(project: number, { conversationId, keyId, wrappedKeys }: FirstChatKeyInput) {
   const now = Date.now();
   await app.sql.transaction(async (tx) => {
     await tx.query('INSERT INTO webchat.project_members (project_id, user_id, added_by, joined_at) VALUES ($1, $2, $2, $3)', [project, mallory.id, now]);
@@ -643,7 +641,7 @@ describe("A team's docs and boards stay in its first channel, in shared/keyring.
       const { first, project } = await newTeam(tab);
       await bo.sync();
       const key = place === 'below' ? keyBefore : await mallory.newChatKey(everyone);
-      await list(project, key);
+      await addMalloryAndChannelOnServer(project, key);
       await mallory.sync();
       const theirs = await Promise.all(
         [{ board: 'roadmap' as const }, { board: 'decisions' as const }].map(async (mark) => {
@@ -681,7 +679,7 @@ describe("A team's docs and boards stay in its first channel, in shared/keyring.
     await mallory.sync();
     const key = await mallory.newChatKey([tab.store.get().me.id, bo.id, mallory.id]);
     const { first, project } = await newTeam(tab);
-    await list(project, key);
+    await addMalloryAndChannelOnServer(project, key);
     const seat = [first, tab.store.get().me.id];
     await app.sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', seat);
     await tab.hears(() => tab.store.get().conversations[key.conversationId] && !tab.store.get().conversations[first]);
