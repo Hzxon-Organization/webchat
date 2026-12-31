@@ -21,6 +21,7 @@ import { LIMITS, type EnvelopeDTO, type MessageDTO, type PushPayload, type SyncR
 import { createTestApp, freshDatabase, openTestSql, skipWithoutPostgres } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const skip = await skipWithoutPostgres();
 
 describe('the self-hosted file store (server/files.ts)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-store-'));
@@ -270,8 +271,6 @@ describe('the list of people (server/db/accounts.ts)', () => {
     }
   });
 });
-
-const skip = await skipWithoutPostgres();
 
 describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-355, K-389)', () => {
   let app: WebChatApp;
