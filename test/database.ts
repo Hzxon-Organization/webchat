@@ -39,6 +39,13 @@ export async function freshDatabase() {
   };
 }
 
+export async function skipWithoutPostgres() {
+  if (named || process.env.GITHUB_ACTIONS) return false;
+  const database = await freshDatabase();
+  await database?.drop();
+  return !database && 'set WEBCHAT_TEST_DATABASE_URL to a Postgres that may create databases';
+}
+
 const testDatabase = async () => (process.env.GITHUB_ACTIONS ? undefined : freshDatabase());
 
 function dropOnClose<T extends { close(): Promise<void> }>(resource: T, database?: { drop(): Promise<void> }): T {
