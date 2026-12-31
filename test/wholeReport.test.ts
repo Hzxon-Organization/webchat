@@ -8,8 +8,7 @@ import { test } from 'node:test';
 
 const flags = /^node (.+) test\/\*\.test\.ts$/.exec(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test)![1]!;
 
-// The last test ends while the pipe is full and part of the report still waits in the file's own process.
-const FILE = `import { test } from 'node:test';
+const FAILS_WITH_A_FULL_PIPE = `import { test } from 'node:test';
 setInterval(() => {}, 1000);
 test('the first test passes', () => {});
 test('the last test fails', () => {
@@ -22,7 +21,7 @@ test('npm test names a file’s last failing test, and ends though the file leav
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-report-'));
   try {
     const file = path.join(dir, 'last.test.mjs');
-    await fs.writeFile(file, FILE);
+    await fs.writeFile(file, FAILS_WITH_A_FULL_PIPE);
     // Under NODE_TEST_CONTEXT, node takes the child for a part of this run and runs no file.
     const options = { env: { ...process.env, NODE_TEST_CONTEXT: undefined }, maxBuffer: Infinity, timeout: 10_000 };
     const output = await new Promise<string>((resolve) => execFile(process.execPath, [...flags.split(' '), file], options, (_, stdout) => resolve(stdout)));

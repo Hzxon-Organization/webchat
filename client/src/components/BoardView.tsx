@@ -1018,7 +1018,7 @@ function NewCardForm({ kind, onDone, onCancel }: { kind: CardKind; onDone: (titl
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
       onClose={() => void cancel()}
-      asks
+      guardsTypedText
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
     >

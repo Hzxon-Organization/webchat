@@ -18,10 +18,8 @@ import {
 import { Keyring, type Taken } from '../shared/keyring.ts';
 import type { BootstrapDTO, ConfigDTO, ConversationDTO, DocDTO, DocRevisionDTO, FirstChatKeyInput, MessageDTO, PublicKeysDTO, SyncResponse, UserDTO } from '../shared/types.ts';
 
-// Some tests put a browser's cookies into fetch after this file loads.
-const plainFetch = globalThis.fetch;
+const unpatchedFetch = globalThis.fetch;
 
-/** Another person of the server, who has no page open. */
 export class Person {
   docs: DocDTO[] = [];
   readonly users = new Map<number, UserDTO>();
@@ -66,7 +64,7 @@ export class Person {
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers = { cookie: this.cookie, ...(body !== undefined && { 'content-type': 'application/json' }) };
-    const res = await plainFetch(`${this.base}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await unpatchedFetch(`${this.base}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const [set] = res.headers.getSetCookie();
     if (set) this.cookie = set.split(';')[0]!;
     const text = await res.text();
@@ -130,7 +128,6 @@ export class Person {
     }
   }
 
-  /** A first key for a new chat, and the id that the server keeps for that chat. */
   async newChatKey(memberIds: number[], type?: 'direct'): Promise<FirstChatKeyInput> {
     const raw = newChatKeyBytes();
     const keyId = type ? await chatKeyId(raw, type, memberIds) : newKeyId();

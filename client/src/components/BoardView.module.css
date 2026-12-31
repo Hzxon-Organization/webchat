@@ -1,5 +1,4 @@
 @layer app {
-  /* 16px keeps Safari on iPhone from zooming the page on focus. */
   .changes {
     flex: 1 1 200px;
     width: auto;

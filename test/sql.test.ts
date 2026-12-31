@@ -19,6 +19,8 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 const [key, cert] = ['key.pem', 'cert.pem'].map((name) => fs.readFileSync(path.join(dir, name), 'utf8'));
 fs.rmSync(dir, { recursive: true });
 
+const SSL_REQUEST = 80877103;
+
 async function tlsPostgres(t: TestContext, listen: net.ListenOptions = { port: 0, host: '0.0.0.0' }) {
   const logins: string[] = [];
   const signIn = (socket: net.Socket, startup: string | Buffer) => {
@@ -28,9 +30,8 @@ async function tlsPostgres(t: TestContext, listen: net.ListenOptions = { port: 0
   };
   const server = net.createServer((socket) => {
     socket.on('error', () => undefined);
-    socket.once('data', (first) => {
-      // Only an SSLRequest is 8 bytes long.
-      if (first.length !== 8) return signIn(socket, first);
+    socket.once('data', (first: Buffer) => {
+      if (first.readInt32BE(4) !== SSL_REQUEST) return signIn(socket, first);
       socket.write('S');
       const secure = new tls.TLSSocket(socket, { isServer: true, key, cert });
       secure.on('error', () => undefined);
@@ -193,7 +194,6 @@ test('the server stops on an address it cannot read, and names the setting witho
 });
 
 test('no part of the password is printed when the first connection fails (D-307)', async (t) => {
-  // A Postgres that refuses the user chat, and anyone else's database by its name.
   const server = net.createServer((socket) => {
     socket.once('data', (startup) => {
       const asked = startup.toString();
@@ -223,13 +223,11 @@ test('no part of the password is printed when the first connection fails (D-307)
     ['postgres://chat:tulip@127.0.0.1:1/webchat', 'ECONNREFUSED'],
     [`postgres://chat:tulip@127.0.0.1:${port}/webchat`, '28P01'],
     [`postgres://chat:tulip@127.0.0.1:${port}/webchat?sslmode=require`, 'There was an error establishing an SSL connection'],
-    // Part of the password reads as the host or the port.
     ['postgres://chat:x@tulip.localhost:1#heron@db/webchat'],
     ['postgres://chat:x@tulip.localhost:1/heron@db/webchat'],
     ['postgres://chat:x@tulip.localhost:1?heron@db/webchat'],
     ['postgres://chat:x@tulip.localhost:1'],
     ['postgres://chat.localhost:4821/heron@db/webchat'],
-    // Part of the password reads as the database.
     [`postgres://127.0.0.1:${port}/heron@db/webchat`, '3D000'],
     ['postgres:/chat:tulip@db/webchat', '3D000'],
     ['chat:tulip@db/webchat', '3D000'],

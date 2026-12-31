@@ -190,8 +190,7 @@ export async function backgroundDone() {
 }
 
 export async function stopServer(server: Server, close: () => Promise<void>) {
-  // A proxy keeps its connections open and reuses them, which would keep the server from closing:
-  // each answer from now on closes its connection, and connections that fall idle are closed.
+  // A proxy keeps its connections open and reuses them, which would keep the server from closing.
   server.prependListener('request', (_req, res) => res.setHeader('connection', 'close'));
   const sweep = setInterval(() => server.closeIdleConnections(), 250);
   await new Promise((resolve) => server.close(resolve));

@@ -14,7 +14,6 @@ mac:
   # Electron's own frameworks under an ad-hoc signature.
   identity: '-'
   hardenedRuntime: false
-  # Squirrel.Mac updates from the zip.
   target: [dmg, zip]
   category: public.app-category.productivity
   icon: ../client/public/icons/icon-512.png

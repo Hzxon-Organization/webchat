@@ -115,8 +115,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
   const left = (person: number) => ({ grant: grants.has(person), tokens: tokensOf(person) });
   const NOTHING = { grant: false, tokens: [] };
 
-  /** The GitHub name that WebChat still reads pull requests as, once it has asked GitHub. */
-  async function worksAs({ id, cookie }: Person) {
+  async function pollsAs({ id, cookie }: Person) {
     await app.sql.query('UPDATE webchat.github_accounts SET polled_at = 0 WHERE user_id = $1', [id]);
     const { data } = await call<GithubDTO>('GET', '/github', cookie);
     return data.reconnect || data.error ? 'refused' : (data.account?.login ?? null);
@@ -133,7 +132,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const { finish } = await signIn(me, second);
     beforeNextTransaction(t, finish);
     assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
-    assert.equal(await worksAs(me), null);
+    assert.equal(await pollsAs(me), null);
     assert.deepEqual([left(first), left(second)], [NOTHING, NOTHING]);
   });
 
@@ -144,7 +143,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const { finish } = await signIn(me, person);
     beforeNextTransaction(t, finish);
     assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
-    assert.equal(await worksAs(me), null);
+    assert.equal(await pollsAs(me), null);
     assert.deepEqual(left(person), NOTHING);
   });
 
@@ -152,7 +151,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const [me, first, second] = [await signUp(), onGithub(), onGithub()];
     await connect(me, first);
     const { token } = await connect(me, second);
-    assert.equal(await worksAs(me), `octo-${second}`);
+    assert.equal(await pollsAs(me), `octo-${second}`);
     assert.deepEqual([left(first), left(second)], [NOTHING, { grant: true, tokens: [token] }]);
   });
 
@@ -160,7 +159,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const [me, person] = [await signUp(), onGithub()];
     await connect(me, person);
     const { token } = await connect(me, person);
-    assert.equal(await worksAs(me), `octo-${person}`);
+    assert.equal(await pollsAs(me), `octo-${person}`);
     assert.deepEqual(left(person), { grant: true, tokens: [token] });
   });
 
@@ -168,7 +167,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const [me, person] = [await signUp(), onGithub()];
     const { code, token } = await connect(me, person);
     await connect(me, person, code);
-    assert.equal(await worksAs(me), `octo-${person}`);
+    assert.equal(await pollsAs(me), `octo-${person}`);
     assert.deepEqual(left(person), { grant: true, tokens: [token] });
   });
 
@@ -187,7 +186,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     t.mock.method(app.sql, 'transaction', holdCommit, { times: 1 });
     assert.equal(await one.finish(), '/?github=connected');
     assert.equal(await other, '/?github=connected');
-    assert.equal(await worksAs(me), `octo-${person}`);
+    assert.equal(await pollsAs(me), `octo-${person}`);
     assert.deepEqual(left(person), { grant: true, tokens: [two.token] });
   });
 
@@ -219,7 +218,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     down.add('/user');
     assert.equal(await (await signIn(me, person)).finish(), '/?github=error');
     assert.equal(await (await signIn(me, person, code)).finish(), '/?github=error');
-    assert.equal(await worksAs(me), `octo-${person}`);
+    assert.equal(await pollsAs(me), `octo-${person}`);
     assert.deepEqual(left(person), { grant: true, tokens: [token] });
   });
 
@@ -245,7 +244,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     await connect(me, person);
     const { token } = await connect(other, person);
     assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
-    assert.equal(await worksAs(other), `octo-${person}`);
+    assert.equal(await pollsAs(other), `octo-${person}`);
     assert.deepEqual(left(person), { grant: true, tokens: [token] });
     assert.equal((await call('DELETE', '/github', other.cookie)).status, 200);
     assert.deepEqual(left(person), NOTHING);
@@ -254,14 +253,13 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
   test('disconnecting revokes the grant when GitHub no longer accepts the other account that used it', async () => {
     const [me, other, person] = [await signUp(), await signUp(), onGithub()];
     live.delete((await connect(other, person)).token);
-    assert.equal(await worksAs(other), 'refused');
+    assert.equal(await pollsAs(other), 'refused');
     await connect(me, person);
     assert.equal((await call('DELETE', '/github', me.cookie)).status, 200);
     assert.deepEqual(left(person), NOTHING);
   });
 
-  /** Runs the disconnect up to its first write, and goes on once `other` has ended or waits for it. */
-  async function disconnectDuring(t: TestContext, me: Person, start: () => Promise<unknown>) {
+  async function disconnectPausedAfterFirstWrite(t: TestContext, me: Person, start: () => Promise<unknown>) {
     await app.sql.query("INSERT INTO webchat.github_events (user_id, kind, repo, number, title, url, created_at) VALUES ($1, 'merged', 'acme/app', 1, 'A plan', '', 0)", [me.id]);
     const { transaction } = app.sql;
     let other: Promise<unknown> | undefined;
@@ -284,8 +282,8 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const [me, first, second] = [await signUp(), onGithub(), onGithub()];
     await connect(me, first);
     const { finish } = await signIn(me, second);
-    assert.deepEqual(await disconnectDuring(t, me, finish), [200, '/?github=connected']);
-    assert.equal(await worksAs(me), `octo-${second}`);
+    assert.deepEqual(await disconnectPausedAfterFirstWrite(t, me, finish), [200, '/?github=connected']);
+    assert.equal(await pollsAs(me), `octo-${second}`);
     assert.deepEqual(left(first), NOTHING);
   });
 
@@ -293,7 +291,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     const [me, person] = [await signUp(), onGithub()];
     await connect(me, person);
     const deletion = async () => (await call('DELETE', '/auth/account', me.cookie)).status;
-    assert.deepEqual(await disconnectDuring(t, me, deletion), [200, 204]);
+    assert.deepEqual(await disconnectPausedAfterFirstWrite(t, me, deletion), [200, 204]);
     assert.deepEqual(left(person), NOTHING);
   });
 
@@ -303,7 +301,7 @@ describe('what a GitHub connection leaves on GitHub (D-033)', () => {
     for (const what of ['grant', 'token']) down.add(`/applications/id/${what}`);
     await connect(me, second);
     await connect(me, second);
-    assert.equal(await worksAs(me), `octo-${second}`);
+    assert.equal(await pollsAs(me), `octo-${second}`);
   });
 
   test('a disconnect works while GitHub is down, and after GitHub ended the token', async () => {

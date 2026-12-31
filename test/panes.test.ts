@@ -543,30 +543,30 @@ describe('Merge box and review form in client/src/components/PullDetails.tsx (R-
 
 test("the browser's Back over a dialog that asks about typed text asks too, and changes the page over any other (K-478)", async () => {
   const dialogModule = '../client/src/ui/Dialog.tsx';
-  const { Dialog, holdBack } = await import(dialogModule);
+  const { Dialog, askAboutTypedText } = await import(dialogModule);
   const root = new FakeElement('main');
   const closed: string[] = [];
-  const dialog = (name: string) => React.createElement(Dialog, { key: name, title: name, asks: name === 'card', onClose: () => closed.push(name) });
+  const dialog = (name: string) => React.createElement(Dialog, { key: name, title: name, guardsTypedText: name === 'card', onClose: () => closed.push(name) });
   const type = (n: number) => root.all().filter((el) => el.localName === 'dialog')[n]!.dispatchEvent(new Event('input'));
   const show = async (...names: string[]) => {
     draw(React.createElement('div', null, names.map(dialog)), root);
     for (let i = 0; i < 20; i++) await new Promise(setImmediate);
   };
-  assert.equal(holdBack(), false, 'no dialog');
+  assert.equal(askAboutTypedText(), false, 'no dialog');
   await show('card');
-  assert.equal(holdBack(), false, 'nothing typed');
+  assert.equal(askAboutTypedText(), false, 'nothing typed');
   type(0);
-  assert.equal(holdBack(), true);
+  assert.equal(askAboutTypedText(), true);
   assert.deepEqual(closed, ['card'], 'its own onClose asks about the text');
   await show('card', 'question');
-  assert.equal(holdBack(), true, 'text under the question counts too');
+  assert.equal(askAboutTypedText(), true, 'text under the question counts too');
   assert.deepEqual(closed, ['card', 'question']);
   await show('name');
   type(0);
-  assert.equal(holdBack(), false, 'a dialog that never asks stays open over the next page');
+  assert.equal(askAboutTypedText(), false, 'a dialog that never asks stays open over the next page');
   assert.deepEqual(closed, ['card', 'question']);
   await show();
-  assert.equal(holdBack(), false);
+  assert.equal(askAboutTypedText(), false);
 });
 
 describe('Shortcuts that work anywhere in the window', () => {

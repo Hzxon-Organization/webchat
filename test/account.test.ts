@@ -44,7 +44,6 @@ Object.assign(globalThis, {
     return res;
   },
 });
-delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 const clientAccount = '../client/src/e2ee/account.ts';
 const { register, signIn, unlock } = (await import(clientAccount)) as {

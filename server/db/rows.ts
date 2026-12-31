@@ -97,7 +97,6 @@ export interface GithubAccountRow {
 
 export interface DroppedGithub {
   user_id: number;
-  /** Null when GitHub never said whose token it is. */
   github_id: number | null;
   token: string;
 }

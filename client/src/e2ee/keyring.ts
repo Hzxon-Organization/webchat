@@ -299,7 +299,7 @@ export const keyring = {
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
     const self = keys!.self;
     const { raw: previous, oldDirect } = await openOwnCopy(self, conversation, wrapperKeys.dh);
-    if (!(await keys!.pinned(myKey.wrappedBy, wrapperKeys)) && !(await keys!.joinsLast(conversation, previous))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
+    if (!(await keys!.pinned(myKey.wrappedBy, wrapperKeys)) && !(await keys!.joinsLastIfAny(conversation, previous))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
     const { input, key } = await keyring.createChatKey(conversation, members);
     const other = members.find((m) => m.id !== self.id)!;
     if (oldDirect && myKey.wrappedBy !== other.id) {

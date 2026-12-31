@@ -54,7 +54,6 @@ describe('Chat text styles in client/src/chatText.ts', () => {
     }
   });
 
-  // Processor time, since other work on the machine stretches the time on the clock.
   test('styles 32K characters of stars or dollars about as fast in one text as in 32', () => {
     const cost = (texts: string[]) => {
       const started = process.cpuUsage();

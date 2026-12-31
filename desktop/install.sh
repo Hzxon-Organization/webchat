@@ -12,7 +12,6 @@ case "$(uname -s)-$(uname -m)" in
     curl -#fL -o "$tmp/WebChat.tar.xz" "$base/WebChat-$version-arm64.tar.xz"
     # The system's tar reads xz by itself; one from Homebrew ahead of it in the PATH needs an xz program.
     /usr/bin/tar -xf "$tmp/WebChat.tar.xz" -C "$tmp"
-    # A copy over an older app would merge the two bundles.
     rm -rf "$dir/WebChat.app"
     { /usr/bin/aa archive -a raw -d "$tmp" -subdir WebChat.app | /usr/bin/aa extract -afsc lzbitmap -afsc-all -d "$dir"; } 2>/dev/null || {
       rm -rf "$dir/WebChat.app"

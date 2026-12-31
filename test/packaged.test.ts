@@ -33,14 +33,14 @@ for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect',
       stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'],
     });
     const exited = new Promise((resolve) => child.once('exit', resolve));
+    const pageHasStorage = () => ['Local Storage', 'Session Storage'].some((name) => existsSync(path.join(data, name)));
     let heard = '';
     // Chromium's debugging pipe reads commands on descriptor 3 and answers on 4, each ended by a zero byte.
     (child.stdio[3] as Writable).on('error', () => undefined).write('{"id":1,"method":"Browser.getVersion"}\0');
     (child.stdio[4] as Readable).on('data', (chunk: Buffer) => (heard += chunk));
     try {
-      // Chromium makes this folder for the window's page, after it would open a port.
       for (let settled = 0; settled < 20; await sleep(100)) {
-        if (existsSync(path.join(data, 'Local Storage')) || existsSync(path.join(data, 'Session Storage'))) settled++;
+        if (pageHasStorage()) settled++;
         assert.equal(child.exitCode, null, 'the app stopped');
         assert.equal(heard, '', 'the pipe answers');
         assert.equal(await connects(port), false, 'the port is open');

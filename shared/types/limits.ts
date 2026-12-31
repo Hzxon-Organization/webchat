@@ -38,5 +38,6 @@ export const LIMITS = {
 
 export const SILENT_MS = 60_000;
 
-/** A browser does not say how far an upload is, so its limit grows with its size, down to 64 kbit/s. */
-export const uploadMs = (bytes: number) => SILENT_MS + bytes / 8;
+const SLOWEST_UPLOAD_BYTES_PER_MS = 8;
+
+export const uploadMs = (bytes: number) => SILENT_MS + bytes / SLOWEST_UPLOAD_BYTES_PER_MS;

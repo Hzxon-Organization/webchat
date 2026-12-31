@@ -35,8 +35,7 @@ DATABASE_URL=$TEST_DATABASE FILES_DIR=$ROOT/files PORT=$TEST_PORT "$NODE" --env-
 echo $! >"$ROOT/pid"`,
 };
 
-// Nothing else is on the script's PATH, so a new command fails here before it can change the laptop.
-const HARMLESS = ['cat', 'curl', 'dirname', 'grep', 'id', 'openssl', 'psql', 'python3', 'rm', 'sed', 'sh', 'sleep'];
+const ONLY_COMMANDS_ON_PATH = ['cat', 'curl', 'dirname', 'grep', 'id', 'openssl', 'psql', 'python3', 'rm', 'sed', 'sh', 'sleep'];
 
 describe('deploy/setup.sh on a server, with stand-ins for what needs root', { skip: !url && !process.env.GITHUB_ACTIONS && 'set WEBCHAT_TEST_DATABASE_URL to a Postgres that may create databases' }, () => {
   let database: Awaited<ReturnType<typeof freshDatabase>>;
@@ -64,8 +63,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     const body = JSON.stringify({ username, displayName: username, authKey: random(32), keys, inviteCode });
     return (await fetch(`http://127.0.0.1:${port}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status;
   };
-  /** Signs an address for a new file the way a reader of the dump would. */
-  const leakFile = async (secret: string) => {
+  const forgeDownload = async (secret: string) => {
     const id = crypto.randomBytes(16).toString('base64url');
     await fs.mkdir(path.join(root, 'files'), { recursive: true });
     await fs.writeFile(path.join(root, 'files', id), 'ciphertext');
@@ -87,7 +85,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     await fs.writeFile(path.join(root, 'etc/apt/sources.list.d/done.list'), 'deb.nodesource.com apt.postgresql.org');
     await fs.writeFile(path.join(root, 'sbin/webchat-deploy'), '#!/bin/sh\n', { mode: 0o755 });
     for (const [command, body] of Object.entries(COMMANDS)) await fs.writeFile(path.join(root, 'bin', command), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-    for (const command of HARMLESS) await fs.symlink((await sh('which', [command])).stdout.trim(), path.join(root, 'tools', command));
+    for (const command of ONLY_COMMANDS_ON_PATH) await fs.symlink((await sh('which', [command])).stdout.trim(), path.join(root, 'tools', command));
     const script = await fs.readFile(path.join(repo, 'deploy/setup.sh'), 'utf8');
     await fs.writeFile(path.join(root, 'setup.sh'), script.replaceAll('/etc/', `${root}/etc/`).replaceAll('/usr/local/sbin', `${root}/sbin`).replaceAll('/srv/webchat', `${root}/app`).replaceAll('127.0.0.1:3000', `127.0.0.1:${port}`));
     env = { ...process.env, SUDO_USER: '', PATH: `${root}/bin:${root}/tools`, ROOT: root, REPO: repo, NODE: process.execPath, TEST_DATABASE: database!.url, TEST_PORT: String(port) };
@@ -141,7 +139,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
   test('moves the invite code and the files secret into the settings, where both keep working (K-192)', { timeout: 60_000 }, async () => {
     await restartWith((text) => text.replace(/^(INVITE_CODE|FILES_SECRET)=.*\n/gm, ''));
     const { invite_code: code, files_secret: secret } = await secrets();
-    const download = await leakFile(secret!);
+    const download = await forgeDownload(secret!);
     assert.deepEqual([await signUp('before', code!), await download()], [201, 200], 'a server without the settings uses what it has');
 
     const { stdout, stderr } = await setUp();
@@ -166,7 +164,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
   test('loses and overrides nothing when the server ignores the settings, and says so (K-192)', { timeout: 60_000 }, async () => {
     await restartWith((text) => text.replace(/^(INVITE_CODE|FILES_SECRET)=.*\n/gm, ''));
     const kept = await secrets();
-    const download = await leakFile(kept.files_secret!);
+    const download = await forgeDownload(kept.files_secret!);
     await fs.appendFile(path.join(root, 'etc/webchat.env'), 'INVITE_CODE=ours\n');
     await assert.rejects(setUp({ INVITE_CODE: '', FILES_SECRET: '' }), /still keeps the invite code or the files secret in the database/);
     await served();
