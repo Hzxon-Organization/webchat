@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.36.1](https://github.com/Hzxon-Organization/webchat/compare/v0.36.0...v0.36.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* Ask before typed text goes (K-537) ([#962](https://github.com/Hzxon-Organization/webchat/issues/962)) ([5976529](https://github.com/Hzxon-Organization/webchat/commit/59765296fde615a92d46284dc2f7819cbe43a2e4))
+* **desktop:** Let Windows apps update (K-535) ([#957](https://github.com/Hzxon-Organization/webchat/issues/957)) ([eef338e](https://github.com/Hzxon-Organization/webchat/commit/eef338e06767bed3b1b0dfefced6220b9f0ba536))
+* Keep slow uploads and typed text (K-536) ([#961](https://github.com/Hzxon-Organization/webchat/issues/961)) ([4715b5f](https://github.com/Hzxon-Organization/webchat/commit/4715b5fab6c1673d626b885decc7fd8a1fdbb4f9))
+
 ## [0.36.0](https://github.com/Hzxon-Organization/webchat/compare/v0.35.23...v0.36.0) (2026-12-30)
 
 
