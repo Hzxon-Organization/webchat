@@ -18,9 +18,10 @@ import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
 import { connectPostgres, type Sql } from '../server/sql.ts';
 import { LIMITS, type EnvelopeDTO, type MessageDTO, type PushPayload, type SyncResponse, type UserDTO } from '../shared/types.ts';
-import { createTestApp, freshDatabase, openTestSql } from './database.ts';
+import { createTestApp, freshDatabase, openTestSql, skipWithoutPostgres } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const skip = await skipWithoutPostgres();
 
 describe('the self-hosted file store (server/files.ts)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-store-'));
@@ -587,7 +588,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
   }
 
   for (const { during, seconds } of [{ during: true, seconds: 0 }, { during: true, seconds: 60 }, { during: false, seconds: 60 }]) {
-    test(`a message that commits ${during ? 'while' : 'after'} a check-in answers with a later one of another chat comes with the next check-in ${seconds} s later (K-265, K-389)`, async (t) => {
+    test(`a message that commits ${during ? 'while' : 'after'} a check-in answers with a later one of another chat comes with the next check-in ${seconds} s later (K-265, K-389)`, { skip }, async (t) => {
       t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
       const { later, checkIn, commit } = await lateSend(t);
       const { query } = app.sql;
@@ -607,7 +608,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     });
   }
 
-  test('a check-in after a long sleep repeats no old message, also when its reader left or joined a chat (K-389)', async (t) => {
+  test('a check-in after a long sleep repeats no old message, also when its reader left or joined a chat (K-389)', { skip }, async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     const { other, quiet, busy, newChat, checkIn, hasMore, commit, fill } = await lateSend(t);
     const late = await commit();
@@ -635,7 +636,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
     assert.deepEqual(await checkIn(), [], 'a message of the answer that said more does not come again');
   });
 
-  test('a fingerprint that a page made up brings each message of its own chats at most once (K-389)', async (t) => {
+  test('a fingerprint that a page made up brings each message of its own chats at most once (K-389)', { skip }, async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     const { other, quiet, busy, later, checkIn, commit } = await lateSend(t);
     const late = await commit();
@@ -648,7 +649,7 @@ describe('two requests at the same time (K-142, K-179, K-196, K-233, K-265, K-35
   });
 
   for (const fresh of [0, 600]) {
-    test(`a message that commits late, after 600 others in 15 seconds, comes with the next check-in beside ${fresh} new ones (K-355)`, async (t) => {
+    test(`a message that commits late, after 600 others in 15 seconds, comes with the next check-in beside ${fresh} new ones (K-355)`, { skip }, async (t) => {
       t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
       const { later, checkIn, hasMore, commit, fill } = await lateSend(t, 600);
       do await checkIn();

@@ -3523,11 +3523,12 @@ Instead of: the main process checking in and alerting itself, which needs the ke
 
 ### D-235: CI runs the tests on a Postgres too
 
-Status: Accepted 2026-12-11 in #572. Changed in #757 (K-179). It adds to D-006 and D-076.
+Status: Accepted 2026-12-11 in #572. Changed in #757 (K-179) and #960. It adds to D-006 and D-076.
 
 The `test` job starts Postgres 18, the version production runs, and hands its address to `npm test`
 as `WEBCHAT_TEST_DATABASE_URL`. A test that only a real Postgres can run reads it: without it the
-test skips on a laptop and fails on GitHub's runners. A test that passes on PGlite whatever the code
+test skips on a laptop and fails on GitHub's runners. One that holds a transaction open while another
+request writes would wait forever on PGlite, so it takes `skipWithoutPostgres`. A test that passes on PGlite whatever the code
 does, such as a write that races a deletion, gives `createTestApp` `freshDatabase`: it runs on that
 Postgres on GitHub, and fails there without the address. Why: PGlite runs one transaction at a time,
 so a race shows only on Postgres. Cost: each run that tests pulls the image and waits for the
