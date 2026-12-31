@@ -5,21 +5,6 @@ Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit a
 
 ## Ready
 
-### K-536: Slow uploads and typed text are lost
-
-Status: Ready. Found on 2026-12-31 from the code, in a review of `main`.
-
-Why: five faults lose what a person did, most without a word.
-
-- The server stops a request after five minutes, Node's default, though the page waits as long as the
-  file needs at 64 kbit/s (D-077). A 10 MB file at 200 kbit/s never uploads.
-- The browser's Back drops a typed "Ask for changes" note without a question.
-- "Open the card" on a pull request drops a typed review without a question.
-- A new card that is discarded while it saves is still put on the board.
-- A line that a person starts with "Checked:" is hidden on the card, as an old agent's line is (D-426).
-
-Done when each has a test, or a check in a browser, that fails without its fix.
-
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
