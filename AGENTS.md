@@ -36,11 +36,13 @@ check can hold, and a failing check says what to do instead. This file holds onl
 
 ## Work
 
-1. Before you read code, claim the item: `scripts/claim.sh -c "<what you checked>" K-12 "<title>"` on a
-   branch of its own. It opens the draft. Other agents work here too, so when it refuses, take another.
+1. Before you read code, claim the item on a branch of its own:
+   `scripts/claim.sh -c "<what you checked>" -t "<files you expect to change>" K-12 "<title>"`.
+   It opens the draft. Other agents work here too, so when it refuses, take another.
 2. Run the test files you touch, and all of them once at the end. Try a change people can see with two
    accounts, on `alice.localhost` and `bob.localhost`, at desktop width and 375 pixels, light and dark.
-3. Merge main only once the work is done. When a parent branch lands, run `scripts/restack.sh`.
+3. Merge main only once the work is done. When a parent branch lands, run
+   `scripts/restack.sh <parent's last commit>`.
 4. A finished item leaves `docs/roadmap.md` for a row in `docs/roadmap-done.md`.
 5. Leave the pull request a draft, with the evidence in its body. Ready means merged, and that is the
    owner's word to give. Close a draft you abandon, since it blocks its item.
