@@ -1,6 +1,6 @@
 import type { Router } from 'express';
 import { FILE_OVERHEAD, randomBytes, toBase64Url } from '../../shared/e2ee.js';
-import { UPLOAD_MS } from '../files.js';
+import { SEALED_BYTES, UPLOAD_MS } from '../files.js';
 import { notifyNewMessage } from '../notify.js';
 import { LIMITS, type MessageKind, type UploadDTO } from '../../shared/types.js';
 import { HttpError, MAX_ID, base64url, chatKey, currentUser, envelope, inBackground, positiveInt } from './helpers.js';
@@ -66,7 +66,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     const size = Number(req.body?.size);
-    if (!Number.isInteger(size) || size <= FILE_OVERHEAD || size > LIMITS.fileBytes + FILE_OVERHEAD) {
+    if (!Number.isInteger(size) || size <= FILE_OVERHEAD || size > SEALED_BYTES) {
       throw new HttpError(400, 'A file is at most 10 MB.');
     }
     await requireMember(conversationId, me.id);

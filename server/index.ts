@@ -1,5 +1,4 @@
-import http from 'node:http';
-import { stopServer } from './api/helpers.js';
+import { createServer, stopServer } from './api/helpers.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { URGENT_RING_SECONDS } from './db.js';
@@ -7,7 +6,7 @@ import { LAND_TICK_MS } from './land.js';
 
 const config = loadConfig();
 const { app, inviteCode, pollGithub, githubConfigured, landPulls, ringUrgent, sweepFiles, endStreams, close } = await createApp(config);
-const server = http.createServer(app);
+const server = createServer(app);
 await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
 
 const SWEEP_MS = 10 * 60_000;
