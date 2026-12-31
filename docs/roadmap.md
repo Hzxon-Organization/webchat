@@ -5,6 +5,20 @@ Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit a
 
 ## Ready
 
+### K-537: Typed text and blank lines are lost, and Discard does not stop a save
+
+Status: Ready. Found on 2026-12-31 in a browser, while K-536 was checked.
+
+Why:
+
+- "Open pull request" on a card, a clicked notification, and "Open chat" on an urgent message drop a
+  typed note, new card or review without a question. Details typed while a new card saves are lost.
+- A new channel, doc or team, a new doc name, an "Ask for changes" note and a pull request review
+  each ask "Discard" while they are being saved, and are saved anyway.
+- A card that is moved or assigned loses blank lines, also inside a code block.
+
+Done when each has a test that fails without its fix.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
