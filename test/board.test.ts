@@ -86,8 +86,33 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   });
 
   test('the lines that coding agents left in a card are not shown, and all other text is (D-426)', () => {
-    const body = 'Checked: 2026-12-02, clear, text 0a1b2c3d. Read 3 cards.\n\nSeen: here\n\nOverlap with K-12: stack\nSession: 0b9c-11\n\nSession: one line that a person wrote\nAfter: R-9';
-    assert.equal(withoutAgentLines(body), 'Seen: here\n\nSession: one line that a person wrote\nAfter: R-9');
+    const left = [
+      "Checked: 2026-11-09. Read the board's K-1 and cardText in client/src/board.ts. No open pull requests.",
+      'Checked: 2026-11-09. 2026-11-10: read D-119 on the board.',
+      'Checked: 2026-12-02, clear, text 0a1b2c3d. Read 3 cards.',
+      'Checked: 2026-12-02, conflict D-5 #12, text 1a2b3c4d. Read 3 cards.',
+      'Checked: 2027-01-08, duplicate shared/board.ts, text 1a2b3c4d. Code at bb6e0c3: shared/board.ts.',
+      'Session: 3f2b8c1e-9d47-4a06-b5e2-7c1d0f9a8e34',
+      'Session: n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg',
+      'Overlap with K-12: stack',
+      'Overlap with #276: wait',
+    ];
+    for (const line of left) assert.equal(withoutAgentLines(`Seen: here\n\n${line}\n\nAfter: R-9`), 'Seen: here\n\nAfter: R-9', line);
+  });
+
+  test('a line that a person wrote stays, though it starts as an agent line does (D-426)', () => {
+    const written = [
+      'Checked: works on iPhone, not on iPad',
+      'checked: 2026-11-20, still broken',
+      'Checked: 2026-11-20. Works on iPhone, not on iPad.',
+      'Checked: 2027-01-08. Read receipts work on iPhone.',
+      'Checked: 2026-12-02, clear on iPhone, text cut on iPad.',
+      'Session: one line that a person wrote',
+      'Session: expired',
+      'Overlap with header: fold',
+      'overlap with K-12: wait',
+    ];
+    for (const line of written) assert.equal(withoutAgentLines(line), line);
   });
 
   test('a card without the heading is titled by its first line and has no number', () => {
